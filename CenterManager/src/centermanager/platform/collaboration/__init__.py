@@ -47,7 +47,31 @@ from .json_lock_repository import JsonLockRepository
 from .json_metadata_repository import JsonMetadataRepository
 from .metadata_repository import MetadataRepository
 from .lock_repository import LockRepository
-from .poller import CollaborationPoller, CollaborationSnapshot, CollaborationStateChanged, PollerMode
+
+
+_POLLING_EXPORTS = {
+    "CollaborationPoller",
+    "CollaborationSnapshot",
+    "CollaborationStateChanged",
+    "PollerMode",
+}
+
+
+def __getattr__(name: str):
+    """Load the optional Qt polling adapter only when explicitly requested.
+
+    The collaboration package is also imported by service-layer WRITE
+    transaction code. Eagerly importing poller here would make every service
+    import require PySide6, even though the poller is a desktop UI adapter.
+    """
+    if name in _POLLING_EXPORTS:
+        from . import poller
+
+        value = getattr(poller, name)
+        globals()[name] = value
+        return value
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 
 __all__ = [
     "CollaborationManager",
