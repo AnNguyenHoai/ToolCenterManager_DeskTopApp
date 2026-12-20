@@ -1,0 +1,70 @@
+name: CI Linux
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: ci-linux-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  pytest-non-ui:
+    name: Linux non-UI pytest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      QT_QPA_PLATFORM: offscreen
+    defaults:
+      run:
+        working-directory: CenterManager
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Qt runtime libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes libegl1 libgl1 libxkbcommon-x11-0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            CenterManager/requirements.txt
+            CenterManager/requirements-dev.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          python -m pip install -r requirements-dev.txt
+
+      - name: Configure Git identity for integration tests
+        run: |
+          git config --global user.name "CenterManager CI"
+          git config --global user.email "ci@centermanager.invalid"
+
+      - name: Run non-UI tests
+        run: |
+          # Dead legacy git-sync test (missing fixture, never ran on Windows). Removed with TECH-112.
+          pytest $(python scripts/ci/list_non_ui_tests.py) --deselect=tests/test_e2e_sync.py::test_two_machine_sync --timeout=120 --junitxml=pytest-linux.xml -o addopts="--tb=short"
+
+      - name: Upload Linux pytest report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pytest-linux-report-${{ github.run_id }}
+          path: CenterManager/pytest-linux.xml
+          if-no-files-found: warn
