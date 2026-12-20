@@ -65,8 +65,9 @@ def __getattr__(name: str):
     import require PySide6, even though the poller is a desktop UI adapter.
     """
     if name in _POLLING_EXPORTS:
-        from . import poller
+        from importlib import import_module
 
+        poller = import_module(".poller", __name__)
         value = getattr(poller, name)
         globals()[name] = value
         return value
