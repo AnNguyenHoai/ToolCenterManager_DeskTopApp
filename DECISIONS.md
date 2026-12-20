@@ -67,12 +67,13 @@
 - **Tài liệu:** Đề xuất kiến trúc và lộ trình: Claude Doc "Đề xuất chuyển CenterManager sang mô hình Client–Server" (2026-12-20). Task: TECH-101 → TECH-112, QA-101.
 
 ## D-012 — Phân vai AI trong chương trình client–server
-- **Ngày:** 2026-12-20 · **Trạng thái:** PROPOSED — chờ PO xác nhận
-- **Bối cảnh:** `CenterManager/docs/AI_COLLABORATION_PROTOCOL.md` hiện đặt ChatGPT ở vai Product/Architecture và Codex ở vai developer. PO muốn Claude lập kế hoạch và review, ChatGPT/Codex làm developer chính để tiết kiệm token.
-- **Đề xuất:**
-  1. **PO (con người):** quyết định phạm vi, ưu tiên, chi phí; nghiệm thu DONE.
-  2. **Claude — Architecture/Planning/Review:** viết thiết kế và Issue (phạm vi, tiêu chí nghiệm thu, test bắt buộc, base branch); xử lý `[CODEX BLOCKER]`; review PR đối chiếu Issue + kiến trúc, post `[REVIEW BLOCKER]` / `[REVIEW PASS]`; cập nhật BACKLOG/DECISIONS.
-  3. **Codex (agent code của OpenAI, không phải ChatGPT dạng chat) — Developer:** làm theo Issue, chạy test, mở PR, sửa CI, trả lời review theo `AGENTS.md`.
-  4. GitHub Issue/PR là kênh trao đổi duy nhất giữa hai agent; giữ nguyên các prefix của protocol.
-  5. PR nhỏ (mục tiêu < ~600 dòng thay đổi, một Issue) để review rẻ và chắc.
-- **Hệ quả:** khi PO duyệt, cập nhật vai trò trong `AI_COLLABORATION_PROTOCOL.md` (thay "ChatGPT" ở vai Product/Architecture bằng "Claude").
+- **Ngày:** 2026-12-20 · **Trạng thái:** ACCEPTED (PO, 2026-12-20)
+- **Bối cảnh:** `CenterManager/docs/AI_COLLABORATION_PROTOCOL.md` trước đây đặt ChatGPT ở vai Product/Architecture và Codex ở vai developer. PO muốn Claude lập kế hoạch và review, ChatGPT làm developer chính để tiết kiệm token.
+- **Quyết định:**
+  1. **PO (con người):** quyết định phạm vi, ưu tiên, chi phí; nghiệm thu DONE; kích hoạt từng agent ("Continue Issue #N", "Review PR #N").
+  2. **Claude — Architecture/Planning/Review:** viết thiết kế và Issue (phạm vi, tiêu chí nghiệm thu, test bắt buộc, base branch); xử lý blocker; review PR đối chiếu Issue + kiến trúc, post `[REVIEW BLOCKER]` / `[REVIEW PASS]`; cập nhật BACKLOG/DECISIONS.
+  3. **ChatGPT — Developer:** làm theo Issue, commit/push lên GitHub, mở PR, sửa lỗi CI, trả lời review theo `AGENTS.md`. Các prefix `[CODEX …]` trong protocol giữ nguyên tên và do ChatGPT dùng.
+  4. **GitHub Actions là cổng kiểm thử bắt buộc:** developer có thể không chạy test cục bộ, nên mọi PR phải có CI xanh trước khi review. Không merge khi CI đỏ.
+  5. GitHub Issue/PR là kênh trao đổi duy nhất giữa hai agent.
+  6. Task nhỏ: mỗi Issue một mục tiêu kiểm chứng được, mục tiêu < ~600 dòng thay đổi/PR.
+- **Hệ quả:** cập nhật vai trò trong `AI_COLLABORATION_PROTOCOL.md` (2026-12-20). CI phải có trước mọi task code (TECH-102a).

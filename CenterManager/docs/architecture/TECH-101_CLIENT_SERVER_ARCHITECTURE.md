@@ -2,9 +2,9 @@
 
 > **Trạng thái:** DRAFT — chờ PO duyệt · **Issue:** #2 · **Quyết định gốc:** D-011
 > **Baseline source:** `ToolCenterManager_DeskTopApp` @ `4803095` (+ docs `34729c9`)
-> **Người viết:** Claude (Architecture/Review) · **Người thực hiện các task con:** Codex
+> **Người viết:** Claude (Architecture/Review) · **Người thực hiện các task con:** ChatGPT (Developer, D-012)
 
-Tài liệu này là hợp đồng kiến trúc cho TECH-102 → TECH-112 và QA-101. Developer không tự quyết định
+Tài liệu này là hợp đồng kiến trúc cho TECH-102 → TECH-112 và QA-101. Developer (ChatGPT) không tự quyết định
 lại các điểm có mã **AD-xx** dưới đây; nếu gặp xung đột, post `[CODEX BLOCKER]` vào Issue tương ứng.
 
 ---
@@ -176,7 +176,14 @@ docker compose
 | Architecture | Linux | `centermanager_server` không import Qt/ui/platform; UI không import `session_factory`/`database` |
 | UI client | GitHub Actions Windows | Test UI hiện có với `backend.mode=local` và smoke `remote` trỏ server test |
 
-Repo dev hiện **không có** `.github/workflows` → TECH-102 thêm lại.
+Repo dev hiện **không có** `.github/workflows` → thêm lại ở TECH-102a, **trước mọi task code** (D-012: developer dựa vào CI để kiểm chứng).
+
+**Tiết kiệm phút GitHub Actions (repo private dùng hạn mức miễn phí hằng tháng; runner Windows tính phí cao hơn Linux; hết hạn mức với spending limit 0 thì job ngừng chạy):**
+
+- Workflow `ci-linux.yml` — chạy mỗi push/PR: test non-UI + server trên Ubuntu với service `postgres:16`, cache pip, `pytest -x` theo nhóm thư mục thay đổi khi có thể.
+- Workflow `ci-windows.yml` — test UI/PySide6 trên Windows chỉ chạy khi: PR vào `main` có thay đổi `src/centermanager/ui/**`, `app.py` hoặc `client/**`; hoặc chạy tay (`workflow_dispatch`); hoặc hằng đêm khi có commit mới.
+- `concurrency` hủy run cũ cùng nhánh khi có push mới; `timeout-minutes` cho mọi job.
+- PO kiểm tra mức dùng Actions hằng tháng trong Settings → Billing; nếu gần hết, giảm tần suất `ci-windows.yml` trước.
 
 ## 4. Những gì bị gỡ sau cutover (TECH-112)
 
@@ -188,11 +195,20 @@ AD-02/AD-03 (RPC + dựng lại ORM transient) giảm mạnh công sức TECH-10
 
 ## 6. Kế hoạch Issue (bản nháp, tạo sau khi PO duyệt tài liệu này)
 
+Nguyên tắc chia (D-012): mỗi Issue một mục tiêu kiểm chứng được bằng CI, mục tiêu < ~600 dòng thay đổi/PR, không trộn refactor với tính năng. Các task lớn được tách thành Issue con có hậu tố a, b, c…; TECH-102 tách sẵn dưới đây, các task còn lại tách khi tới lượt.
+
+| Issue con | Phạm vi | Tiêu chí nghiệm thu | Phụ thuộc |
+|---|---|---|---|
+| TECH-102a | CI: `ci-linux.yml` (non-UI tests, Python 3.12) + `ci-windows.yml` (UI, điều kiện chạy như AD-14) | CI chạy trên PR; kết quả baseline ghi vào Issue; không sửa code production | TECH-101 |
+| TECH-102b | Tách event bus: `events/dispatcher.py` thuần Python + `events/qt_bridge.py`; services không còn import PySide6 | Import `centermanager.services` không cần PySide6 (test trong job không cài Qt); UI hoạt động như cũ | 102a |
+| TECH-102c | Fixture engine chọn SQLite hoặc PostgreSQL theo biến môi trường; job CI chạy test domain trên `postgres:16`; sửa `IncomeRepository.query_only` cho PostgreSQL | Test domain non-UI xanh trên cả SQLite và PostgreSQL | 102a |
+| TECH-102d | `centermanager_server` skeleton: `app.py`, `settings.py`, `db.py`, `GET /health`; architecture test cấm Qt/ui/platform trong server | `/health` trả DB OK trong CI; architecture test xanh | 102b |
+| TECH-102e | Alembic PostgreSQL baseline từ model hiện tại + Numeric(14,4) cho `incomes.amount`/`expenses.amount` (+ chuyển Decimal tại biên Income/Expense) | `alembic upgrade head` trên DB trống; so schema với model không lệch; test Finance xanh | 102c, 102d |
+
 | Task | Phạm vi chính | Tiêu chí nghiệm thu chính | Phụ thuộc |
 |---|---|---|---|
-| TECH-102 | `centermanager_server` skeleton, `db.py`, settings, Alembic baseline PostgreSQL (gồm Numeric), event dispatcher thuần Python + Qt bridge, `IncomeRepository.query_only` cho PostgreSQL, CI Linux+PostgreSQL và Windows | `GET /health` OK; `alembic upgrade head` trên PostgreSQL trống; bộ test domain non-UI chạy trên PostgreSQL trong CI; architecture test cấm Qt trong server | TECH-101 |
 | TECH-103 | Auth (AD-06), `auth_sessions`, contextvars cho current user, `/me`, rate limit | Login/refresh/logout/thu hồi; khóa sau N lần sai giữ nguyên; service nhận đúng actor; test có/không quyền | TECH-102 |
-| TECH-104 | Tool migrate (AD-12) + chuyển Decimal tại biên Income/Expense | Pre-flight report; đối soát = 0 trên bộ dữ liệu giả; chạy lại được | TECH-102 |
+| TECH-104 | Tool migrate (AD-12) | Pre-flight report; đối soát = 0 trên bộ dữ liệu giả; chạy lại được | TECH-102 |
 | TECH-105 | Codec `wire`, RPC registry + endpoint + manifest, `RemoteServiceProxy`, exception mapping, dời service/`session_factory` ra khỏi UI | Codec round-trip; RPC contract cho method mẫu; UI không còn import `session_factory` (architecture test) | TECH-103 |
 | TECH-106 | Allowlist + kiểm chứng remote cho Student, Class, Session, Attendance, Enrollment | Parity test; smoke UI remote; không lazy-load lỗi ở các màn hình chính | TECH-105 |
 | TECH-107 | Như trên cho Teacher/Employee, Admin (user/role/permission), xuất PDF/Excel qua server | Parity + smoke; xuất file từ server | TECH-105 |

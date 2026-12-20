@@ -28,7 +28,7 @@
 | TECH-010 | Đồng bộ tài liệu nhân viên tăng dần | Improvement | P2 | NEW | BUG-006 |
 | FEAT-005 | Đồng bộ tài liệu học sinh/giáo viên giữa các máy, xem theo quyền | Feature | P2 | ANALYZED — PO xác nhận cần (D-009) | FEAT-003 |
 | TECH-101 | ADR + thiết kế chi tiết client–server (D-011) | Refactor | P1 | IN_PROGRESS (#2) | — |
-| TECH-102 | Nền server: FastAPI, PostgreSQL, Alembic baseline PostgreSQL, CI PostgreSQL, chọn VPS | Refactor | P1 | NEW | TECH-101 |
+| TECH-102 | Nền server: CI, event bus không Qt, test PostgreSQL, server skeleton, Alembic baseline (tách 102a–e, xem thiết kế §6); chọn VPS | Refactor | P1 | NEW | TECH-101 |
 | TECH-103 | Xác thực token + phân quyền capability phía server | Refactor | P1 | NEW | TECH-102 |
 | TECH-104 | Tool migrate SQLCipher → PostgreSQL (Float → Numeric) + báo cáo đối soát | Maintenance | P1 | NEW | TECH-102 |
 | TECH-105 | Gateway phía client (Local/Remote) + DTO thay ORM ở UI + cờ theo workspace | Refactor | P1 | NEW | TECH-103 |

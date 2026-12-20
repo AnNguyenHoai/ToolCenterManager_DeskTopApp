@@ -1,7 +1,14 @@
 # ChatGPT ↔ Codex Collaboration Protocol
 
 Status: ACTIVE
-Updated: 2026-09-24
+Updated: 2026-12-20
+
+> **Vai trò hiện hành (D-012, PO 2026-12-20):**
+> - Vai **Product/Architecture** (trước đây "ChatGPT") nay do **Claude** đảm nhận, cùng PO.
+> - Vai **Developer** (trước đây "Codex") nay do **ChatGPT** đảm nhận.
+> - Các prefix `[CODEX BLOCKER]`, `[CODEX READY]`, `[CODEX RESPONSE]`, `[CODEX STATUS]`, `[CODEX CI AUDIT]` giữ nguyên tên và do Developer (ChatGPT) dùng; `[ARCHITECTURE DECISION]`, `[SPEC UPDATE]`, `[REVIEW BLOCKER]`, `[REVIEW NOTE]`, `[REVIEW PASS]` do Claude dùng.
+> - GitHub Actions là cổng kiểm thử bắt buộc: PR chỉ được review khi CI xanh.
+> Khi đọc phần dưới: "ChatGPT" = Claude (Architecture/Review), "Codex" = ChatGPT (Developer).
 
 This document defines the shared communication channel between Product/Architecture (human + ChatGPT) and Developer/Reviewer agents (Codex).
 
