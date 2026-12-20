@@ -21,7 +21,7 @@ def test_class_domain_event_contract_exists():
 def test_class_service_publishes_committed_lifecycle_events():
     for name in ("ClassCreated(", "ClassUpdated(", "ClassArchived(", "ClassRestored("):
         assert name in CLASS_SERVICE
-    assert "event_bus: Optional[EventBus] = None" in CLASS_SERVICE
+    assert "event_bus: Optional[EventDispatcherProtocol] = None" in CLASS_SERVICE
 
 
 def test_session_service_publishes_class_session_events():
