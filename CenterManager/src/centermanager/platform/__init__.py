@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 """Platform - Core platform components."""
 
+from importlib import import_module
+
 from .bootstrap import BootstrapManager
 from .context import (
     PlatformContext,
@@ -44,14 +46,6 @@ from .collaboration import (
     Priority,
     Arbitration,
 )
-from .sync import (
-    RuntimeSyncService,
-    SyncStatus,
-    AutoPullPolicy,
-    ReloadDecisionService,
-    ReloadDecision,
-    ReloadState,
-)
 from .business import (
     BusinessModule,
     BusinessModuleLifecycle,
@@ -63,6 +57,32 @@ from .business import (
 from .business.module_registry import BusinessModuleRegistry   # <-- THÊM
 from .runtime.context_manager import RuntimeContextManager
 from .runtime.context.runtime_state import RuntimeState
+
+
+_SYNC_EXPORTS = {
+    "RuntimeSyncService",
+    "SyncStatus",
+    "AutoPullPolicy",
+    "ReloadDecisionService",
+    "ReloadDecision",
+    "ReloadState",
+}
+
+
+def __getattr__(name: str):
+    """Load synchronization services only when explicitly requested.
+
+    The sync package includes the desktop Qt runtime adapter. Keeping these
+    exports lazy allows platform consumers used by headless services to import
+    the platform package without importing PySide6.
+    """
+    if name in _SYNC_EXPORTS:
+        module = import_module(".sync", __name__)
+        value = getattr(module, name)
+        globals()[name] = value
+        return value
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 
 __all__ = [
     "BootstrapManager",

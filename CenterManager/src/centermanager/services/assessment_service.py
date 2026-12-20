@@ -12,7 +12,7 @@ from centermanager.services.recovery_change_outbox import record_for_active_writ
 from centermanager.models.assessment import Assessment, AssessmentType
 from centermanager.models.timeline_event import TimelineEventType
 from centermanager.services.timeline_service import TimelineService
-from centermanager.events.event_bus import EventBus
+from centermanager.events.dispatcher import EventDispatcherProtocol
 from centermanager.events.student_events import StudentAssessmentChanged
 from centermanager.repositories.provider import RepositoryProvider, SqlAlchemyRepositoryProvider
 
@@ -40,7 +40,7 @@ class AssessmentService:
         timeline_service: Optional[TimelineService] = None,
         report_policy: Optional["ReportPolicy"] = None,
         report_service: Optional["ReportService"] = None,
-        event_bus: Optional[EventBus] = None,
+        event_bus: Optional[EventDispatcherProtocol] = None,
         repository_provider: Optional[RepositoryProvider] = None,
     ) -> None:
         self._session_factory = session_factory

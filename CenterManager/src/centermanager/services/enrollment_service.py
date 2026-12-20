@@ -14,7 +14,7 @@ from centermanager.models.enrollment import Enrollment
 from centermanager.models.enrollment_freeze import EnrollmentFreeze
 from centermanager.models.session import SessionStatus
 from centermanager.repositories.provider import RepositoryProvider, SqlAlchemyRepositoryProvider
-from centermanager.events.event_bus import EventBus
+from centermanager.events.dispatcher import EventDispatcherProtocol
 from centermanager.events.student_events import StudentEnrollmentChanged
 from centermanager.services.audit_service import AuditService
 from centermanager.services.recovery_change_outbox import record_for_active_write, mirror_after_successful_commit
@@ -58,7 +58,7 @@ class EnrollmentService:
     def __init__(
         self,
         session_factory: Callable,
-        event_bus: Optional[EventBus] = None,
+        event_bus: Optional[EventDispatcherProtocol] = None,
         repository_provider: Optional[RepositoryProvider] = None,
         audit_service: Optional[AuditService] = None,
     ):

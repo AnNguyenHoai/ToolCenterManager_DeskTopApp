@@ -23,7 +23,7 @@ from centermanager.services.exceptions import (
 from centermanager.services.timeline_service import TimelineService
 from centermanager.services.recovery_change_outbox import mirror_after_successful_commit
 from centermanager.events.student_events import StudentArchived, StudentActivated, StudentDeleted, StudentUpdated
-from centermanager.events.event_bus import EventBus
+from centermanager.events.dispatcher import EventDispatcherProtocol
 from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from centermanager.services.report_policy import ReportPolicy
@@ -43,7 +43,7 @@ class StudentService:
         timeline_service: Optional[TimelineService] = None,
         report_policy: Optional["ReportPolicy"] = None,
         report_service: Optional["ReportService"] = None,
-        event_bus: Optional[EventBus] = None,
+        event_bus: Optional[EventDispatcherProtocol] = None,
         repository_provider: Optional[RepositoryProvider] = None,
     ) -> None:
         self._session_factory = session_factory

@@ -7,10 +7,10 @@ from centermanager.repositories.provider import RepositoryProvider, SqlAlchemyRe
 from centermanager.services.session_service import SessionService, SessionNotFoundError
 from centermanager.validators.student_highlight_validator import StudentHighlightValidator
 from centermanager.events.highlight_events import StudentHighlightCreated
-from centermanager.events.event_bus import EventBus
+from centermanager.events.dispatcher import EventDispatcherProtocol
 
 class StudentHighlightService:
-    def __init__(self, session_factory: sessionmaker, session_service: SessionService, event_bus: EventBus, repository_provider: RepositoryProvider | None = None) -> None:
+    def __init__(self, session_factory: sessionmaker, session_service: SessionService, event_bus: EventDispatcherProtocol, repository_provider: RepositoryProvider | None = None) -> None:
         self._session_factory = session_factory
         self._session_service = session_service
         self._event_bus = event_bus

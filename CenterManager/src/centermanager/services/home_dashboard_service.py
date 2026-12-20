@@ -11,7 +11,7 @@ from centermanager.core.current_user import get_current_user
 from centermanager.models.user import User
 from centermanager.events.student_events import StudentArchived, StudentActivated, StudentDeleted
 from centermanager.events.finance_events import FinanceDataChanged
-from centermanager.events.event_bus import EventBus
+from centermanager.events.dispatcher import EventDispatcherProtocol
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +30,7 @@ class WorkspaceSummary:
 
 
 class HomeDashboardService:
-    def __init__(self, session_factory: sessionmaker, event_bus: Optional[EventBus] = None,
+    def __init__(self, session_factory: sessionmaker, event_bus: Optional[EventDispatcherProtocol] = None,
                  repository_provider: Optional[RepositoryProvider] = None):
         self._session_factory = session_factory
         self._repository_provider = repository_provider or create_default_repository_provider()
