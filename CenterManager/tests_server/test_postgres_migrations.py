@@ -28,6 +28,14 @@ def _normalize_predicate(value: object) -> str:
     return " ".join(text_value.replace('"', "").replace("(", "").replace(")", "").split())
 
 
+def _normalize_type(value: str) -> str:
+    """Normalize PostgreSQL's reflected aliases for SQLAlchemy generic types."""
+    normalized = " ".join(value.upper().split())
+    if normalized == "DOUBLE PRECISION":
+        return "FLOAT"
+    return normalized
+
+
 def _assert_schema_matches_metadata(engine) -> None:
     inspector = inspect(engine)
     expected_tables = set(Base.metadata.tables)
@@ -44,7 +52,7 @@ def _assert_schema_matches_metadata(engine) -> None:
             actual = actual_columns[column.name]
             expected_type = column.type.compile(dialect=engine.dialect)
             actual_type = actual["type"].compile(dialect=engine.dialect)
-            assert actual_type == expected_type, (
+            assert _normalize_type(actual_type) == _normalize_type(expected_type), (
                 table_name, column.name, actual_type, expected_type
             )
             assert actual["nullable"] is column.nullable, (table_name, column.name)
@@ -132,3 +140,4 @@ def test_postgresql_baseline_upgrade_schema_parity_and_clean_downgrade(
                     sql.Identifier(database_name)
                 )
             )
+    
