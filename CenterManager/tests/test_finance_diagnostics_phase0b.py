@@ -372,4 +372,5 @@ def test_export_sanitizes_formula_and_fails_closed_on_repository_error(db, monke
     assert failed.state == "ERROR" and failed.csv_text is None
     assert failed.error_code == "DIAGNOSTICS_EXPORT_FAILED"
     with factory() as session:
-        assert session.connection().exec_driver_sql("PRAGMA query_only").scalar() == 0
+        if session.get_bind().dialect.name == "sqlite":
+            assert session.connection().exec_driver_sql("PRAGMA query_only").scalar() == 0
