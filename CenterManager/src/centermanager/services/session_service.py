@@ -9,7 +9,7 @@ from sqlalchemy.orm import sessionmaker
 
 from centermanager.models.session import Session, SessionStatus
 from centermanager.repositories.provider import RepositoryProvider, create_default_repository_provider
-from centermanager.events.event_bus import EventBus
+from centermanager.events.dispatcher import EventDispatcherProtocol
 from centermanager.events.class_events import ClassSessionChanged
 from centermanager.services.class_timeline_service import ClassTimelineService
 from centermanager.services.recovery_change_outbox import record_for_active_write, mirror_after_successful_commit
@@ -31,7 +31,7 @@ class SessionService:
     def __init__(
         self,
         session_factory: sessionmaker,
-        event_bus: Optional[EventBus] = None,
+        event_bus: Optional[EventDispatcherProtocol] = None,
         repository_provider: Optional[RepositoryProvider] = None,
     ) -> None:
         self._session_factory = session_factory
