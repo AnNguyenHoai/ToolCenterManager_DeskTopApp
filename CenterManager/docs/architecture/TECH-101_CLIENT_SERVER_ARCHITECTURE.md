@@ -1,6 +1,6 @@
 # TECH-101 — Thiết kế kiến trúc Client–Server
 
-> **Trạng thái:** DRAFT — chờ PO duyệt · **Issue:** #2 · **Quyết định gốc:** D-011
+> **Trạng thái:** APPROVED (PO, 2026-12-20) · **Issue:** #2 · **Quyết định gốc:** D-011
 > **Baseline source:** `ToolCenterManager_DeskTopApp` @ `4803095` (+ docs `34729c9`)
 > **Người viết:** Claude (Architecture/Review) · **Người thực hiện các task con:** ChatGPT (Developer, D-012)
 
@@ -181,9 +181,10 @@ Repo dev hiện **không có** `.github/workflows` → thêm lại ở TECH-102a
 **Tiết kiệm phút GitHub Actions (repo private dùng hạn mức miễn phí hằng tháng; runner Windows tính phí cao hơn Linux; hết hạn mức với spending limit 0 thì job ngừng chạy):**
 
 - Workflow `ci-linux.yml` — chạy mỗi push/PR: test non-UI + server trên Ubuntu với service `postgres:16`, cache pip, `pytest -x` theo nhóm thư mục thay đổi khi có thể.
-- Workflow `ci-windows.yml` — test UI/PySide6 trên Windows chỉ chạy khi: PR vào `main` có thay đổi `src/centermanager/ui/**`, `app.py` hoặc `client/**`; hoặc chạy tay (`workflow_dispatch`); hoặc hằng đêm khi có commit mới.
+- Workflow `pytest-suite.yml` (giữ tên cũ vì `test_ui_prod_10` đọc file này) — test đầy đủ trên Windows chỉ chạy khi: PR vào `main` có thay đổi `src/centermanager/ui/**`, `app.py` hoặc `client/**`; hoặc chạy tay (`workflow_dispatch`); hoặc hằng đêm khi có commit mới.
 - `concurrency` hủy run cũ cùng nhánh khi có push mới; `timeout-minutes` cho mọi job.
-- PO kiểm tra mức dùng Actions hằng tháng trong Settings → Billing; nếu gần hết, giảm tần suất `ci-windows.yml` trước.
+- PO kiểm tra mức dùng Actions hằng tháng trong Settings → Billing; nếu gần hết, giảm tần suất `pytest-suite.yml` trước.
+- `windows-prototype-release.yml` (đóng gói client) được khôi phục từ repo gốc; chỉ chạy khi tag/chạy tay, không tốn phút mỗi push.
 
 ## 4. Những gì bị gỡ sau cutover (TECH-112)
 
@@ -199,7 +200,7 @@ Nguyên tắc chia (D-012): mỗi Issue một mục tiêu kiểm chứng đượ
 
 | Issue con | Phạm vi | Tiêu chí nghiệm thu | Phụ thuộc |
 |---|---|---|---|
-| TECH-102a | CI: `ci-linux.yml` (non-UI tests, Python 3.12) + `ci-windows.yml` (UI, điều kiện chạy như AD-14) | CI chạy trên PR; kết quả baseline ghi vào Issue; không sửa code production | TECH-101 |
+| TECH-102a | CI: `ci-linux.yml` (non-UI tests, Python 3.12) + `pytest-suite.yml` Windows (điều kiện chạy như AD-14) + khôi phục `windows-prototype-release.yml` | CI chạy trên PR; kết quả baseline ghi vào Issue; không sửa code production | TECH-101 |
 | TECH-102b | Tách event bus: `events/dispatcher.py` thuần Python + `events/qt_bridge.py`; services không còn import PySide6 | Import `centermanager.services` không cần PySide6 (test trong job không cài Qt); UI hoạt động như cũ | 102a |
 | TECH-102c | Fixture engine chọn SQLite hoặc PostgreSQL theo biến môi trường; job CI chạy test domain trên `postgres:16`; sửa `IncomeRepository.query_only` cho PostgreSQL | Test domain non-UI xanh trên cả SQLite và PostgreSQL | 102a |
 | TECH-102d | `centermanager_server` skeleton: `app.py`, `settings.py`, `db.py`, `GET /health`; architecture test cấm Qt/ui/platform trong server | `/health` trả DB OK trong CI; architecture test xanh | 102b |

@@ -27,8 +27,13 @@
 | TECH-009 | Giám sát dung lượng chứng từ/repo + ngưỡng cảnh báo | Improvement | P2 | NEW | FEAT-003 |
 | TECH-010 | Đồng bộ tài liệu nhân viên tăng dần | Improvement | P2 | NEW | BUG-006 |
 | FEAT-005 | Đồng bộ tài liệu học sinh/giáo viên giữa các máy, xem theo quyền | Feature | P2 | ANALYZED — PO xác nhận cần (D-009) | FEAT-003 |
-| TECH-101 | ADR + thiết kế chi tiết client–server (D-011) | Refactor | P1 | IN_PROGRESS (#2) | — |
-| TECH-102 | Nền server: CI, event bus không Qt, test PostgreSQL, server skeleton, Alembic baseline (tách 102a–e, xem thiết kế §6); chọn VPS | Refactor | P1 | NEW | TECH-101 |
+| TECH-101 | ADR + thiết kế chi tiết client–server (D-011) | Refactor | P1 | WAITING_PO (#2) — thiết kế APPROVED 2026-12-20 | — |
+| TECH-102 | Nền server: CI, event bus không Qt, test PostgreSQL, server skeleton, Alembic baseline (tách 102a–e, xem thiết kế §6); chọn VPS | Refactor | P1 | READY (Issue con #3–#7) | TECH-101 |
+| TECH-102a | CI GitHub Actions Linux + Windows | Maintenance | P1 | READY (#3) | TECH-101 |
+| TECH-102b | Tách event bus khỏi Qt | Refactor | P1 | READY (#4) | TECH-102a |
+| TECH-102c | Test domain trên PostgreSQL trong CI | QA | P1 | READY (#5) | TECH-102a |
+| TECH-102d | Khung `centermanager_server` + `/health` | Feature | P1 | READY (#6) | TECH-102b |
+| TECH-102e | Alembic baseline PostgreSQL + tiền Numeric | Refactor | P1 | READY (#7) | TECH-102c, TECH-102d |
 | TECH-103 | Xác thực token + phân quyền capability phía server | Refactor | P1 | NEW | TECH-102 |
 | TECH-104 | Tool migrate SQLCipher → PostgreSQL (Float → Numeric) + báo cáo đối soát | Maintenance | P1 | NEW | TECH-102 |
 | TECH-105 | Gateway phía client (Local/Remote) + DTO thay ORM ở UI + cờ theo workspace | Refactor | P1 | NEW | TECH-103 |
@@ -223,7 +228,7 @@
 
 ## TECH-101 — ADR + thiết kế chi tiết client–server (D-011)
 
-- **Type:** Refactor · **Priority:** P1 · **Status:** IN_PROGRESS
+- **Type:** Refactor · **Priority:** P1 · **Status:** WAITING_PO — thiết kế APPROVED (PO, 2026-12-20)
 - **Source:** PO, 2026-12-20 · **Issue:** #2 · **Branch:** `docs/tech-101-client-server-design`
 - **Business problem:** Đồng bộ DB qua Git chỉ cho một người ghi, chậm, repo phình, mỗi máy giữ bản sao DB + khóa. Trung tâm cần 5–10 người làm việc đồng thời, nhanh hơn, an toàn hơn.
 - **Expected outcome:** Tài liệu thiết kế đủ để tách các Issue TECH-102 → TECH-112: cấu trúc package server, hợp đồng API v1, quy ước DTO, gateway Local/Remote, chiến lược transaction/locking, migrate dữ liệu, triển khai VPS.
@@ -234,8 +239,8 @@
   - `IncomeRepository.query_only()` dùng `PRAGMA query_only` → cần bản PostgreSQL (`SET TRANSACTION READ ONLY`) — TECH-102.
   - PostgreSQL luôn kiểm tra khóa ngoại → tool migrate phải phát hiện/báo cáo bản ghi mồ côi trong DB cũ — TECH-104.
   - Việc thêm cho TECH-102: event bus thuần Python (hiện `events/event_bus.py` import PySide6 nên service kéo theo Qt); module database PostgreSQL thay `database/engine.py`; cài `fonts-dejavu` cho PDF; thêm lại CI (Linux + PostgreSQL cho server, Windows cho client).
-- **Acceptance criteria:** PO duyệt tài liệu thiết kế; mỗi task TECH-102 → TECH-112, QA-101 có Issue với phạm vi, tiêu chí nghiệm thu và test bắt buộc.
-- **Dependencies:** D-011 · **Implementation reference:** `CenterManager/docs/architecture/TECH-101_CLIENT_SERVER_ARCHITECTURE.md` (DRAFT) · **Verification evidence:** spike codec ORM detached chạy trên model thật (ghi trong AD-03) · **PO acceptance:** Chưa
+- **Acceptance criteria:** PO duyệt tài liệu thiết kế (đạt 2026-12-20); TECH-102 có Issue con với phạm vi, tiêu chí nghiệm thu, test bắt buộc (#3–#7); các task TECH-103 → TECH-112, QA-101 được tách Issue khi tới lượt theo thiết kế §6 (PO duyệt cách chia nhỏ theo D-012).
+- **Dependencies:** D-011 · **Implementation reference:** `CenterManager/docs/architecture/TECH-101_CLIENT_SERVER_ARCHITECTURE.md` (APPROVED) · **Verification evidence:** spike codec ORM detached chạy trên model thật (ghi trong AD-03) · **PO acceptance:** Chưa
 
 ## TECH-102 → TECH-112, QA-101 — Chương trình chuyển đổi client–server
 
