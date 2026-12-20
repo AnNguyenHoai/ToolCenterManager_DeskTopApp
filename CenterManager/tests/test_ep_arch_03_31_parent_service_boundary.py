@@ -22,5 +22,5 @@ def test_parent_service_has_no_direct_session_persistence_operations():
 def test_parent_service_constructor_keeps_existing_dependencies_compatible():
     source = SERVICE.read_text(encoding="utf-8")
     assert "timeline_service: Optional[TimelineService] = None" in source
-    assert "event_bus: Optional[EventBus] = None" in source
+    assert "event_bus: Optional[EventDispatcherProtocol] = None" in source
     assert "repository_provider: Optional[RepositoryProvider] = None" in source
