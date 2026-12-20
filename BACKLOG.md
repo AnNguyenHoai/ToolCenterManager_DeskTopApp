@@ -27,7 +27,20 @@
 | TECH-009 | Giám sát dung lượng chứng từ/repo + ngưỡng cảnh báo | Improvement | P2 | NEW | FEAT-003 |
 | TECH-010 | Đồng bộ tài liệu nhân viên tăng dần | Improvement | P2 | NEW | BUG-006 |
 | FEAT-005 | Đồng bộ tài liệu học sinh/giáo viên giữa các máy, xem theo quyền | Feature | P2 | ANALYZED — PO xác nhận cần (D-009) | FEAT-003 |
-| TECH-005 | Giới hạn kiến trúc đồng bộ Git | Improvement | P3 | NEW — để sau theo PO | D-003 |
+| TECH-005 | Giới hạn kiến trúc đồng bộ Git | Improvement | P3 | NEW — đề xuất CANCELLED, thay bằng D-011 (chờ PO) | D-003 |
+| TECH-101 | ADR + thiết kế chi tiết client–server (D-011) | Refactor | P1 | READY (PO duyệt hướng 2026-12-20) | — |
+| TECH-102 | Nền server: FastAPI, PostgreSQL, Alembic baseline PostgreSQL, CI PostgreSQL, chọn VPS | Refactor | P1 | NEW | TECH-101 |
+| TECH-103 | Xác thực token + phân quyền capability phía server | Refactor | P1 | NEW | TECH-102 |
+| TECH-104 | Tool migrate SQLCipher → PostgreSQL (Float → Numeric) + báo cáo đối soát | Maintenance | P1 | NEW | TECH-102 |
+| TECH-105 | Gateway phía client (Local/Remote) + DTO thay ORM ở UI + cờ theo workspace | Refactor | P1 | NEW | TECH-103 |
+| TECH-106 | API + chuyển workspace Học sinh, Lớp/Buổi học/Điểm danh | Feature | P1 | NEW | TECH-105 |
+| TECH-107 | API + chuyển workspace Giáo viên/Nhân sự, Quản trị | Feature | P2 | NEW | TECH-105 |
+| TECH-108 | API + chuyển workspace Tài chính (thu/chi, học phí, chốt sổ) | Feature | P1 | NEW | TECH-106 |
+| TECH-109 | Optimistic locking + thông báo thay đổi qua WebSocket | Feature | P1 | NEW | TECH-106 |
+| TECH-110 | File đính kèm lưu trên server | Feature | P2 | NEW | TECH-106 |
+| TECH-111 | Backup PostgreSQL + WAL archiving ra ngoài VPS, diễn tập khôi phục | Maintenance | P1 | NEW | TECH-102 |
+| QA-101 | Chạy song song, đối soát, UAT và cutover | QA | P1 | NEW | TECH-104, TECH-108 |
+| TECH-112 | Gỡ Git sync, WRITE lease, recovery journal, Protected Data Service, SQLCipher client | Refactor | P2 | NEW | QA-101 |
 | TECH-006 | Tách các hàm quá dài | Refactor | P3 | NEW | — |
 | TECH-007 | Thống nhất phiên bản Python (CI 3.10, ghi chú dev 3.14) | Maintenance | P3 | NEW | — |
 
@@ -208,6 +221,29 @@
 - **Verification evidence:** 4 test mới (`tests/test_bug_006_employee_attachment_publish_path.py`) pass trên logic trích xuất local; full suite chờ CI.
 - **PO acceptance:** Chưa
 
+## TECH-101 — ADR + thiết kế chi tiết client–server (D-011)
+
+- **Type:** Refactor · **Priority:** P1 · **Status:** READY (PO duyệt hướng kiến trúc 2026-12-20)
+- **Source:** PO, 2026-12-20 · **Issue:** chưa tạo
+- **Business problem:** Đồng bộ DB qua Git chỉ cho một người ghi, chậm, repo phình, mỗi máy giữ bản sao DB + khóa. Trung tâm cần 5–10 người làm việc đồng thời, nhanh hơn, an toàn hơn.
+- **Expected outcome:** Tài liệu thiết kế đủ để tách các Issue TECH-102 → TECH-112: cấu trúc package server, hợp đồng API v1, quy ước DTO, gateway Local/Remote, chiến lược transaction/locking, migrate dữ liệu, triển khai VPS.
+- **Scope:** Chỉ tài liệu (`CenterManager/docs/architecture/` + cập nhật `ARCHITECTURE.md` tóm tắt). Không đổi code.
+- **Kết quả rà source (commit `4803095`):** 550 file Python (~91.600 dòng); 79/165 file UI gọi service; 46 file UI dùng model ORM và 18 file dùng `session_factory` trực tiếp → phải chuyển sang DTO/gateway; chỉ `system_operations_service.py` dùng `sqlite3` trực tiếp; `Income.amount`/`Expense.amount` là Float; platform cần gỡ ~154 file; 625 file test, 49 migration.
+- **Ước lượng toàn bộ chương trình (thô, ±30%, 1 dev toàn thời gian):** 12,5–14,5 tuần.
+- **Đánh giá VPS Linux (2026-12-20, Ubuntu 24.04, Python 3.13, không sửa code):** phù hợp. 188 file test domain trên SQLite: 1.047 pass / 1 fail (Git auth Windows). 365 file test non-UI còn lại: 2.027 pass, 7 lỗi (6 do thiếu `.github/workflows` trong repo dev, 1 fixture cũ). PostgreSQL 16: `create_all` 48/48 bảng; 188 file test domain chuyển sang PostgreSQL: 1.022 pass; còn lại 12 do phép thử (schema tạo qua Alembic/SQLite), 7 test SQLCipher, 1 Git auth Windows, và 2 vấn đề thật:
+  - `IncomeRepository.query_only()` dùng `PRAGMA query_only` → cần bản PostgreSQL (`SET TRANSACTION READ ONLY`) — TECH-102.
+  - PostgreSQL luôn kiểm tra khóa ngoại → tool migrate phải phát hiện/báo cáo bản ghi mồ côi trong DB cũ — TECH-104.
+  - Việc thêm cho TECH-102: event bus thuần Python (hiện `events/event_bus.py` import PySide6 nên service kéo theo Qt); module database PostgreSQL thay `database/engine.py`; cài `fonts-dejavu` cho PDF; thêm lại CI (Linux + PostgreSQL cho server, Windows cho client).
+- **Acceptance criteria:** PO duyệt tài liệu thiết kế; mỗi task TECH-102 → TECH-112, QA-101 có Issue với phạm vi, tiêu chí nghiệm thu và test bắt buộc.
+- **Dependencies:** D-011 · **Implementation reference:** — · **Verification evidence:** — · **PO acceptance:** Chưa
+
+## TECH-102 → TECH-112, QA-101 — Chương trình chuyển đổi client–server
+
+- **Status:** NEW — phạm vi chi tiết và tiêu chí nghiệm thu từng task sẽ được viết trong TECH-101 trước khi chuyển READY.
+- **Thứ tự và phụ thuộc:** xem bảng tổng hợp. Tài chính (TECH-108) đi sau cùng trong các workspace vì phụ thuộc Enrollment/Session/Attendance và rủi ro sai số cao nhất.
+- **Nguyên tắc chung:** giữ hợp đồng domain hiện có; mọi thay đổi schema qua Alembic; không chuyển workspace nào sang Remote khi bộ test domain tương ứng chưa pass trên PostgreSQL; cutover chỉ sau đối soát khớp và PO nghiệm thu UAT (QA-101).
+- **PO acceptance:** Chưa
+
 ## TECH-005 — Giới hạn kiến trúc đồng bộ Git
 
 - **Type:** Improvement · **Priority:** P3 · **Status:** NEW — PO chấp nhận giới hạn, xử lý sau
@@ -216,6 +252,7 @@
 - **Expected outcome (khi kích hoạt):** Báo cáo theo dõi dung lượng repo dữ liệu và ngưỡng cần hành động; so sánh phương án (gia cố Git sync / DB server / web).
 - **Acceptance criteria:** Có ngưỡng cảnh báo được PO duyệt (ví dụ dung lượng repo hoặc thời gian publish).
 - **Dependencies:** D-003. · **Implementation reference:** — · **Verification evidence:** — · **PO acceptance:** Chưa
+- **Notes (2026-12-20):** D-011 thay thế hướng gia cố Git sync. Đề xuất CANCELLED — chờ PO xác nhận.
 
 ## TECH-006 — Tách các hàm quá dài
 
