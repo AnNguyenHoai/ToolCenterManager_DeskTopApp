@@ -1,0 +1,68 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.so
+*.egg
+*.egg-info/
+dist/
+build/
+*.spec
+
+# Virtual environments
+.venv/
+venv/
+ENV/
+env/
+
+# Testing
+.pytest_cache/
+.coverage
+htmlcov/
+visual-regression-artifacts/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Runtime generated / secrets
+# Encrypted recovery captures and protected key references must stay local.
+*.write-recovery/
+runtime/Config/
+runtime/Logs/
+runtime/Database/*.db
+runtime/Database/*.db-journal
+runtime/Export/
+runtime/Attachment/
+runtime/Backup/
+runtime/cache/
+runtime/temp/
+runtime/reports/
+runtime/repository/.git/
+# TECH-002: machine-local runtime state must never be tracked.
+runtime/repository/
+runtime/snapshots/
+runtime/attachments/
+runtime/collaboration/heartbeat/
+
+# Production rehearsal evidence can contain a full database snapshot.
+# Keep it local/off-repository and archive it only in the approved release evidence store.
+release-evidence/
+
+# Never commit local credential/config bundles
+**/runtime/Config/config.json
+**/runtime/Config/*.json
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Ignore old heartbeat files (moved out of repository in Task 3.1)
+runtime/repository/collaboration/heartbeat/
+
+# UI-PROD-00 reference screenshots may contain center data.
+artifacts/ui-baseline/
