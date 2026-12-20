@@ -228,10 +228,16 @@ def test_failed_repository_read_is_error_and_does_not_poison_pool(db):
     assert result.state == "ERROR" and result.error_code == "DIAGNOSTICS_READ_FAILED"
     assert result.total_count is None and not result.findings
     with factory() as session:
-        assert session.connection().exec_driver_sql("PRAGMA query_only").scalar() == 0
-        tables = session.connection().exec_driver_sql(
-            "SELECT name FROM sqlite_master WHERE name = 'forbidden_write'"
-        ).all()
+        if session.get_bind().dialect.name == "sqlite":
+            assert session.connection().exec_driver_sql("PRAGMA query_only").scalar() == 0
+            tables = session.connection().exec_driver_sql(
+                "SELECT name FROM sqlite_master WHERE name = 'forbidden_write'"
+            ).all()
+        else:
+            tables = session.connection().exec_driver_sql(
+                "SELECT table_name FROM information_schema.tables "
+                "WHERE table_schema = current_schema() AND table_name = 'forbidden_write'"
+            ).all()
     assert tables == []
 
 
