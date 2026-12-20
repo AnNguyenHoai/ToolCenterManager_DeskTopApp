@@ -6,7 +6,7 @@ from datetime import date, datetime
 from types import SimpleNamespace
 
 import pytest
-from sqlalchemy import create_engine, event, select
+from sqlalchemy import create_engine, event, insert, select
 from sqlalchemy.orm import sessionmaker
 
 from centermanager.core.current_user import CurrentUserContext
@@ -65,6 +65,43 @@ def _income(factory, student_id, class_id, enrollment_id=None, *,
         return row.id
 
 
+def _income_with_missing_enrollment(factory, student_id, class_id):
+    """Create an intentionally orphaned legacy link for diagnostics coverage.
+
+    Production foreign keys remain enabled. This narrowly scoped fixture
+    bypasses the FK only while inserting the synthetic historical anomaly that
+    the D02 diagnostic is specifically responsible for detecting.
+    """
+    engine = factory.kw["bind"]
+    values = {
+        "student_id": student_id,
+        "class_id": class_id,
+        "enrollment_id": 999,
+        "amount": 875000,
+        "income_type": "Tuition",
+        "payment_method": "CASH",
+        "payment_date": AS_OF,
+        "status": "ACTIVE",
+    }
+    if engine.dialect.name == "postgresql":
+        with engine.begin() as connection:
+            # CI connects as the isolated PostgreSQL service superuser.
+            connection.exec_driver_sql("SET LOCAL session_replication_role = replica")
+            result = connection.execute(insert(Income).values(**values))
+            return result.inserted_primary_key[0]
+
+    with engine.connect() as connection:
+        connection.exec_driver_sql("PRAGMA foreign_keys = OFF")
+        connection.commit()
+        try:
+            result = connection.execute(insert(Income).values(**values))
+            connection.commit()
+            return result.inserted_primary_key[0]
+        finally:
+            connection.exec_driver_sql("PRAGMA foreign_keys = ON")
+            connection.commit()
+
+
 def _read(service, **kwargs):
     with CurrentUserContext(VIEWER):
         return service.get_findings(as_of_date=AS_OF, **kwargs)
@@ -117,7 +154,7 @@ def test_no_candidate_and_missing_linked_enrollment_are_explicit(db):
     factory, _ = db
     student_id, class_id = _identity(factory)
     legacy = _income(factory, student_id, class_id)
-    missing = _income(factory, student_id, class_id, enrollment_id=999)
+    missing = _income_with_missing_enrollment(factory, student_id, class_id)
     page = _read(FinanceDiagnosticsService(factory))
     assert [(f.rule_id, f.entity_id) for f in page.findings] == [
         ("D01", legacy), ("D02", missing),
@@ -135,8 +172,9 @@ def test_combined_pagination_empty_and_input_validation(db):
     canonical = _enrollment(factory, student_id, class_id)
     first = _income(factory, student_id, class_id)
     second = _income(factory, student_id, class_id, canonical)
+    canonical_target = _enrollment(factory, student_id, class_id, status="WITHDRAWN")
     with factory.begin() as session:
-        session.get(Enrollment, canonical).reconciled_into_enrollment_id = 999
+        session.get(Enrollment, canonical).reconciled_into_enrollment_id = canonical_target
     page1 = _read(service, per_page=1)
     page2 = _read(service, per_page=1, page=2)
     assert [(f.rule_id, f.entity_id) for f in page1.findings] == [("D01", first)]
@@ -168,10 +206,11 @@ def test_permission_failure_and_query_only_connection_restoration(db):
     finally:
         event.remove(engine, "before_cursor_execute", record)
     assert result.state == "OK" and result.findings[0].entity_id == income_id
-    assert len(statements) <= 5  # PRAGMA ON/OFF + count + bounded page.
+    assert len(statements) <= 5  # Read-only guard + count + bounded page.
     with factory() as session:
         after = session.execute(select(Income.id, Income.amount, Income.enrollment_id)).all()
-        assert session.connection().exec_driver_sql("PRAGMA query_only").scalar() == 0
+        if session.get_bind().dialect.name == "sqlite":
+            assert session.connection().exec_driver_sql("PRAGMA query_only").scalar() == 0
     assert before == after
 
 
@@ -189,10 +228,16 @@ def test_failed_repository_read_is_error_and_does_not_poison_pool(db):
     assert result.state == "ERROR" and result.error_code == "DIAGNOSTICS_READ_FAILED"
     assert result.total_count is None and not result.findings
     with factory() as session:
-        assert session.connection().exec_driver_sql("PRAGMA query_only").scalar() == 0
-        tables = session.connection().exec_driver_sql(
-            "SELECT name FROM sqlite_master WHERE name = 'forbidden_write'"
-        ).all()
+        if session.get_bind().dialect.name == "sqlite":
+            assert session.connection().exec_driver_sql("PRAGMA query_only").scalar() == 0
+            tables = session.connection().exec_driver_sql(
+                "SELECT name FROM sqlite_master WHERE name = 'forbidden_write'"
+            ).all()
+        else:
+            tables = session.connection().exec_driver_sql(
+                "SELECT table_name FROM information_schema.tables "
+                "WHERE table_schema = current_schema() AND table_name = 'forbidden_write'"
+            ).all()
     assert tables == []
 
 
@@ -251,11 +296,12 @@ def test_export_is_complete_ordered_and_bounded_without_pii_or_writes(db):
     )
     assert all(r["rule_id"] == "D01" and r["source_version"] == result.source_version for r in rows)
     assert "Synthetic Student" not in result.csv_text
-    assert len(statements) <= 7  # PRAGMA ON/OFF, two counts, three bounded pages.
+    assert len(statements) <= 7  # Read-only guard, two counts, three bounded pages.
     assert sum("LIMIT" in sql.upper() for sql in statements) == 3
     with factory() as session:
         assert session.query(Income).count() == 250
-        assert session.connection().exec_driver_sql("PRAGMA query_only").scalar() == 0
+        if session.get_bind().dialect.name == "sqlite":
+            assert session.connection().exec_driver_sql("PRAGMA query_only").scalar() == 0
 
 
 def test_export_limit_empty_permission_and_invalid_scope(db):
@@ -283,7 +329,7 @@ def test_export_combines_rules_and_can_filter_one_rule(db):
     factory, _ = db
     student_id, class_id = _identity(factory)
     legacy_id = _income(factory, student_id, class_id)
-    mismatched_id = _income(factory, student_id, class_id, enrollment_id=999)
+    mismatched_id = _income_with_missing_enrollment(factory, student_id, class_id)
     with CurrentUserContext(VIEWER):
         combined = FinanceDiagnosticsService(factory).export_findings_csv(as_of_date=AS_OF)
         filtered = FinanceDiagnosticsService(factory).export_findings_csv(
@@ -326,4 +372,5 @@ def test_export_sanitizes_formula_and_fails_closed_on_repository_error(db, monke
     assert failed.state == "ERROR" and failed.csv_text is None
     assert failed.error_code == "DIAGNOSTICS_EXPORT_FAILED"
     with factory() as session:
-        assert session.connection().exec_driver_sql("PRAGMA query_only").scalar() == 0
+        if session.get_bind().dialect.name == "sqlite":
+            assert session.connection().exec_driver_sql("PRAGMA query_only").scalar() == 0

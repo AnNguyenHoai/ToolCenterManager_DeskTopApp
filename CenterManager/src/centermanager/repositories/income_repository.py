@@ -66,12 +66,25 @@ class IncomeRepository(BaseRepository[Income]):
 
     @contextmanager
     def query_only(self):
-        """Enforce read-only diagnostics at the connection boundary.
+        """Enforce read-only diagnostics at the database transaction boundary.
 
-        Restore the pooled connection even when a query fails; invalidate it
-        if SQLite cannot restore its original write capability.
+        SQLite exposes a connection-level PRAGMA, which must be restored before
+        returning the connection to the pool. PostgreSQL provides transaction-
+        scoped read-only mode; the owning Session closes/rolls back that
+        transaction after the diagnostics operation.
         """
         connection = self._session.connection()
+        dialect_name = connection.dialect.name
+        if dialect_name == "postgresql":
+            # Must be the first SQL statement in this transaction.
+            connection.exec_driver_sql("SET TRANSACTION READ ONLY")
+            yield
+            return
+        if dialect_name != "sqlite":
+            raise RuntimeError(
+                f"Read-only diagnostics are not supported for dialect {dialect_name!r}."
+            )
+
         connection.exec_driver_sql("PRAGMA query_only = ON")
         try:
             yield
