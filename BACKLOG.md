@@ -31,7 +31,7 @@
 | TECH-102 | Nền server: CI, event bus không Qt, test PostgreSQL, server skeleton, Alembic baseline (tách 102a–e, xem thiết kế §6); chọn VPS | Refactor | P1 | READY (Issue con #3–#7) | TECH-101 |
 | TECH-102a | CI GitHub Actions Linux + Windows | Maintenance | P1 | WAITING_PO (#3, PR #8, merge `371dcb7`) | TECH-101 |
 | TECH-102b | Tách event bus khỏi Qt | Refactor | P1 | WAITING_PO (#4, PR #9, merge `ed821f4`) | TECH-102a |
-| TECH-102c | Test domain trên PostgreSQL trong CI | QA | P1 | READY (#5) | TECH-102a |
+| TECH-102c | Test domain trên PostgreSQL trong CI | QA | P1 | WAITING_PO (#5, PR #10, merge `b977eb1`) | TECH-102a |
 | TECH-102d | Khung `centermanager_server` + `/health` | Feature | P1 | READY (#6) | TECH-102b |
 | TECH-102e | Alembic baseline PostgreSQL + tiền Numeric | Refactor | P1 | READY (#7) | TECH-102c, TECH-102d |
 | TECH-103 | Xác thực token + phân quyền capability phía server | Refactor | P1 | NEW | TECH-102 |
@@ -258,6 +258,15 @@
 - **Scope delivered:** `events/dispatcher.py` (thuần Python, thread-safe) + `EventDispatcherProtocol`; `events/qt_bridge.py`; `events/event_bus.py` thành facade tương thích, không import PySide6 khi import module; services dùng `EventDispatcherProtocol`; nạp lười poller/sync trong `platform` và `platform.collaboration` để chuỗi import của services không kéo Qt.
 - **Verification evidence:** PR head `03aee9d`: Linux CI run 50619129574 success; Windows suite chạy tay run 50620303915 — 3 shard success. Test mới: import services trong subprocess khi chặn PySide6; architecture test services/repositories/models/dto/dispatcher không import PySide6.
 - **Known follow-up (nit):** gộp hai nhánh `except` trùng trong `EventBus.__init__`; `"\\n".join` trong test mới.
+- **PO acceptance:** Chưa
+
+## TECH-102c — Test domain trên PostgreSQL trong CI
+
+- **Type:** QA · **Priority:** P1 · **Status:** WAITING_PO
+- **Source:** TECH-101 §6 · **Issue:** #5 · **Implementation reference:** PR #10, squash merge `b977eb1` (developer: ChatGPT; review: Claude `[REVIEW PASS]`)
+- **Scope delivered:** plugin test tạm thời `tests/plugins/pg_redirect.py` (chuyển engine SQLite sang PostgreSQL, dọn DB tạm); `scripts/ci/list_domain_tests.py`; `tests/plugins/pg_known_unsupported.txt` (19 node id, 2 nhóm, có lý do); job CI `Linux domain tests on PostgreSQL` (postgres:16); `IncomeRepository.query_only()` hỗ trợ PostgreSQL (`SET TRANSACTION READ ONLY`); sửa dữ liệu test khóa ngoại trong `test_finance_diagnostics_phase0b.py` (không nới ràng buộc production).
+- **Verification evidence:** head `ec9daa5`: PostgreSQL 1.028 passed / 1 skipped (Windows-only) / 19 deselected; SQLite non-UI 3.086 passed; Windows 3 shard success (runs 50624496341, 50634163308, 50624496232).
+- **Follow-up:** TECH-102e thu hẹp danh sách deselect và cho plugin fail khi node id không tồn tại; TECH-105 lưu ý `SET TRANSACTION READ ONLY` phải là lệnh đầu tiên của transaction.
 - **PO acceptance:** Chưa
 
 ## TECH-102 → TECH-112, QA-101 — Chương trình chuyển đổi client–server
