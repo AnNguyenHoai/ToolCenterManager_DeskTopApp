@@ -94,6 +94,7 @@ jobs:
           --health-retries 10
     env:
       QT_QPA_PLATFORM: offscreen
+      PYTHONPATH: .
       CM_TEST_PG_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/postgres
     defaults:
       run:
