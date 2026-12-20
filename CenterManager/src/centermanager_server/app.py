@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from typing import AsyncIterator
 
 from fastapi import FastAPI
+from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -35,16 +36,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.session_factory = session_factory
 
     @app.get("/api/v1/health")
-    def health() -> dict[str, str]:
+    def health() -> JSONResponse:
         try:
             with engine.connect() as connection:
                 connection.execute(text("SELECT 1"))
         except SQLAlchemyError:
             logger.exception("Server health check could not reach PostgreSQL")
-            return_health = {"status": "degraded", "db": "error"}
-            from fastapi.responses import JSONResponse
-
-            return JSONResponse(status_code=503, content=return_health)  # type: ignore[return-value]
-        return {"status": "ok", "db": "ok"}
+            return JSONResponse(
+                status_code=503,
+                content={"status": "degraded", "db": "error"},
+            )
+        return JSONResponse(
+            status_code=200,
+            content={"status": "ok", "db": "ok"},
+        )
 
     return app
