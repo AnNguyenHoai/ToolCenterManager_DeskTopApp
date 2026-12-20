@@ -1,4 +1,7 @@
 import base64
+import sys
+
+import pytest
 
 from centermanager.platform.synchronization.git.git_credential_helper import (
     GitCredentialHelper,
@@ -25,6 +28,10 @@ def test_windows_credentials_do_not_create_askpass_process(monkeypatch):
     assert helper.http_auth_header() == f"Authorization: Basic {encoded}"
 
 
+@pytest.mark.skipif(
+    sys.platform != "win32",
+    reason="Windows-only git auth behavior",
+)
 def test_provider_uses_per_process_http_auth_config_on_windows(monkeypatch):
     monkeypatch.setattr(helper_module.sys, "platform", "win32")
     helper = GitCredentialHelper("alice", "secret-token")
