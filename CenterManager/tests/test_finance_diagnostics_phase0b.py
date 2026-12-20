@@ -206,7 +206,7 @@ def test_permission_failure_and_query_only_connection_restoration(db):
     finally:
         event.remove(engine, "before_cursor_execute", record)
     assert result.state == "OK" and result.findings[0].entity_id == income_id
-    assert len(statements) <= 5  # PRAGMA ON/OFF + count + bounded page.
+    assert len(statements) <= 5  # Read-only guard + count + bounded page.
     with factory() as session:
         after = session.execute(select(Income.id, Income.amount, Income.enrollment_id)).all()
         if session.get_bind().dialect.name == "sqlite":
@@ -296,7 +296,7 @@ def test_export_is_complete_ordered_and_bounded_without_pii_or_writes(db):
     )
     assert all(r["rule_id"] == "D01" and r["source_version"] == result.source_version for r in rows)
     assert "Synthetic Student" not in result.csv_text
-    assert len(statements) <= 7  # PRAGMA ON/OFF, two counts, three bounded pages.
+    assert len(statements) <= 7  # Read-only guard, two counts, three bounded pages.
     assert sum("LIMIT" in sql.upper() for sql in statements) == 3
     with factory() as session:
         assert session.query(Income).count() == 250
