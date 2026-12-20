@@ -17,7 +17,7 @@ from centermanager.models.teacher import Teacher
 from centermanager.models.teacher_assignment import TeacherAssignment
 from centermanager.repositories.provider import RepositoryProvider, SqlAlchemyRepositoryProvider
 from centermanager.services.class_timeline_service import ClassTimelineService
-from centermanager.events.event_bus import EventBus
+from centermanager.events.dispatcher import EventDispatcherProtocol
 from centermanager.events.class_events import (
     ClassCreated, ClassUpdated, ClassArchived, ClassRestored,
 )
@@ -60,7 +60,7 @@ class ClassService:
         self,
         session_factory: sessionmaker,
         timeline_service: Optional[ClassTimelineService] = None,
-        event_bus: Optional[EventBus] = None,
+        event_bus: Optional[EventDispatcherProtocol] = None,
         repository_provider: Optional[RepositoryProvider] = None,
     ) -> None:
         self._session_factory = session_factory
