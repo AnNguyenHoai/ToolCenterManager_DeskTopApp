@@ -30,7 +30,7 @@
 | TECH-101 | ADR + thiết kế chi tiết client–server (D-011) | Refactor | P1 | WAITING_PO (#2) — thiết kế APPROVED 2026-12-20 | — |
 | TECH-102 | Nền server: CI, event bus không Qt, test PostgreSQL, server skeleton, Alembic baseline (tách 102a–e, xem thiết kế §6); chọn VPS | Refactor | P1 | READY (Issue con #3–#7) | TECH-101 |
 | TECH-102a | CI GitHub Actions Linux + Windows | Maintenance | P1 | WAITING_PO (#3, PR #8, merge `371dcb7`) | TECH-101 |
-| TECH-102b | Tách event bus khỏi Qt | Refactor | P1 | READY (#4) | TECH-102a |
+| TECH-102b | Tách event bus khỏi Qt | Refactor | P1 | WAITING_PO (#4, PR #9, merge `ed821f4`) | TECH-102a |
 | TECH-102c | Test domain trên PostgreSQL trong CI | QA | P1 | READY (#5) | TECH-102a |
 | TECH-102d | Khung `centermanager_server` + `/health` | Feature | P1 | READY (#6) | TECH-102b |
 | TECH-102e | Alembic baseline PostgreSQL + tiền Numeric | Refactor | P1 | READY (#7) | TECH-102c, TECH-102d |
@@ -249,6 +249,15 @@
 - **Scope delivered:** `ci-linux.yml` (Ubuntu 24.04, Python 3.12, non-UI tests, chỉ chạy push `main` + PR vào `main` + chạy tay); `pytest-suite.yml` Windows 3 shard khôi phục, chỉ chạy khi PR chạm UI/app/client/requirements, chạy tay, hoặc hằng đêm; `windows-prototype-release.yml` khôi phục nguyên trạng; `scripts/ci/list_non_ui_tests.py` + test.
 - **Verification evidence:** PR head `365fde0`: Linux run 50601231012 — 3.081 passed, 5 skipped, 1 deselected, 0 failed (2m41s). Windows run 50601230949 — 3 shard success (shard 2 pass ở lần chạy lại).
 - **Known follow-up:** `test_e2e_sync.py::test_two_machine_sync` bị deselect (test chết, thuộc Git sync, gỡ ở TECH-112). Theo dõi flaky `test_e0_write_recovery_audit.py::test_e1a_same_username_old_session_cannot_release_new_session` (timeout `git ls-remote` trên Windows).
+- **PO acceptance:** Chưa
+
+## TECH-102b — Tách event bus khỏi Qt
+
+- **Type:** Refactor · **Priority:** P1 · **Status:** WAITING_PO
+- **Source:** TECH-101 §6 · **Issue:** #4 · **Implementation reference:** PR #9, squash merge `ed821f4` (developer: ChatGPT; review: Claude `[REVIEW PASS]`)
+- **Scope delivered:** `events/dispatcher.py` (thuần Python, thread-safe) + `EventDispatcherProtocol`; `events/qt_bridge.py`; `events/event_bus.py` thành facade tương thích, không import PySide6 khi import module; services dùng `EventDispatcherProtocol`; nạp lười poller/sync trong `platform` và `platform.collaboration` để chuỗi import của services không kéo Qt.
+- **Verification evidence:** PR head `03aee9d`: Linux CI run 50619129574 success; Windows suite chạy tay run 50620303915 — 3 shard success. Test mới: import services trong subprocess khi chặn PySide6; architecture test services/repositories/models/dto/dispatcher không import PySide6.
+- **Known follow-up (nit):** gộp hai nhánh `except` trùng trong `EventBus.__init__`; `"\\n".join` trong test mới.
 - **PO acceptance:** Chưa
 
 ## TECH-102 → TECH-112, QA-101 — Chương trình chuyển đổi client–server

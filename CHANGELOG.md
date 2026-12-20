@@ -5,6 +5,7 @@
 ## [Unreleased]
 
 ### Changed
+- 2026-12-20 — TECH-102b: tách event bus khỏi Qt; services import được không cần PySide6 (chuẩn bị cho server). Hành vi UI không đổi. (Issue #4, PR #9)
 - 2026-12-20 — TECH-102a: thêm CI GitHub Actions (Linux non-UI mỗi PR; Windows đầy đủ khi PR chạm UI, chạy tay hoặc hằng đêm); khôi phục workflow đóng gói client. (Issue #3, PR #8)
 - 2026-12-20 — D-011: PO duyệt chuyển sang kiến trúc desktop client + application server (VPS, PostgreSQL). Thêm TECH-101 → TECH-112, QA-101 vào backlog. Không đổi code.
 - 2026-11-04 — QA-004: audit đính kèm chứng từ Thu/Chi (`CenterManager/docs/finance/QA-004_FINANCE_VOUCHER_ATTACHMENT_AUDIT.md`). Không đổi code. (Issue #572)
