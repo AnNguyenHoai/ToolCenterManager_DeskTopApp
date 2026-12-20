@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def _normalize_predicate(value: object) -> str:
     text_value = str(value or "").lower()
-    text_value = re.sub(r"::(?:character varying|varchar|text|integer|boolean)(?:\\(\\d+\\))?", "", text_value)
+    text_value = re.sub(r"::(?:character varying|varchar|text|integer|boolean)(?:\(\d+\))?", "", text_value)
     return " ".join(text_value.replace('"', "").split())
 
 
