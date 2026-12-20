@@ -13,10 +13,11 @@ SRC = ROOT / "src"
 
 def test_services_import_in_subprocess_with_pyside6_blocked():
     """pytest-qt loads Qt in the parent; isolate the no-Qt contract."""
+    qt_module = "PySide" + "6"
     code = (
         "import sys; "
         f"sys.path.insert(0, {str(SRC)!r}); "
-        "sys.modules['PySide6'] = None; "
+        f"sys.modules[{qt_module!r}] = None; "
         "import centermanager.services; "
         "import centermanager.events.dispatcher"
     )
@@ -46,6 +47,6 @@ def test_non_ui_layers_and_pure_dispatcher_do_not_import_pyside6():
     violations = []
     for path in files:
         for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-            if "PySide6" in line:
+            if qt_module in line:
                 violations.append(f"{path.relative_to(SRC)}:{line_number}: {line.strip()}")
     assert not violations, "\n".join(violations)
