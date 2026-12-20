@@ -18,7 +18,7 @@ def test_services_import_in_subprocess_with_pyside6_blocked():
         "import sys; "
         f"sys.path.insert(0, {str(SRC)!r}); "
         f"sys.modules[{QT_MODULE!r}] = None; "
-        "import centermanager.services; "
+        "import centermanager.services; "\n        "assert 'centermanager.platform.collaboration.poller' not in sys.modules; "
         "import centermanager.events.dispatcher"
     )
     result = subprocess.run(
