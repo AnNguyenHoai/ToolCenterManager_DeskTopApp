@@ -5,7 +5,11 @@ import re
 import sys
 from pathlib import Path
 
-from scripts.ci.list_non_ui_tests import list_non_ui_tests
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+from list_non_ui_tests import list_non_ui_tests
 
 DOMAIN_FILE_PATTERN = re.compile(
     r"financ|tuition|enroll|attend|income|expense|settle|wallet|outstanding|"
