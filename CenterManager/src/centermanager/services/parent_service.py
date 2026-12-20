@@ -13,7 +13,7 @@ from centermanager.models.timeline_event import TimelineEventType
 from centermanager.repositories.provider import RepositoryProvider, create_default_repository_provider
 from centermanager.services.exceptions import StudentServiceError, StudentValidationError
 from centermanager.services.timeline_service import TimelineService
-from centermanager.events.event_bus import EventBus
+from centermanager.events.dispatcher import EventDispatcherProtocol
 from centermanager.events.event import Event
 
 
@@ -52,7 +52,7 @@ class ParentService:
         self,
         session_factory: sessionmaker,
         timeline_service: Optional[TimelineService] = None,
-        event_bus: Optional[EventBus] = None,
+        event_bus: Optional[EventDispatcherProtocol] = None,
         repository_provider: Optional[RepositoryProvider] = None,
     ) -> None:
         self._session_factory = session_factory
