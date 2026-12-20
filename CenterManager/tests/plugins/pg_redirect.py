@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+import sqlite3
 import uuid
 import warnings
 
@@ -17,6 +18,9 @@ from psycopg import sql
 import pytest
 import sqlalchemy
 from sqlalchemy.engine import make_url
+
+from centermanager.database.base import Base
+import centermanager.models  # noqa: F401 — register all mapped tables
 
 
 _ORIGINAL_CREATE_ENGINE = sqlalchemy.create_engine
@@ -46,6 +50,29 @@ def _sqlite_identity(raw_url) -> tuple[bool, str | None]:
     return True, str(Path(database).expanduser().resolve())
 
 
+def _sqlite_has_initialized_schema(identity: str | None) -> bool:
+    """Distinguish a pre-created ORM test DB from an intentionally blank migration DB.
+
+    The desktop test fixture creates its SQLite schema before a service opens
+    the same path through SQLAlchemy. The redirect must mirror that schema into
+    PostgreSQL. Blank migration fixtures must remain blank so the migration
+    under test, rather than this harness, owns schema creation.
+    """
+    if identity is None or not Path(identity).is_file():
+        return False
+    try:
+        with sqlite3.connect(f"file:{Path(identity).as_posix()}?mode=ro", uri=True) as connection:
+            row = connection.execute(
+                "SELECT 1 FROM sqlite_master "
+                "WHERE type = 'table' AND name NOT LIKE 'sqlite_%' LIMIT 1"
+            ).fetchone()
+            return row is not None
+    except sqlite3.Error as exc:
+        raise pytest.UsageError(
+            f"Could not inspect SQLite test database before PostgreSQL redirect: {identity}: {exc}"
+        ) from exc
+
+
 def _new_database_name() -> str:
     return "cm_pg_" + uuid.uuid4().hex[:16]
 
@@ -73,6 +100,7 @@ def _redirected_create_engine(url, *args, **kwargs):
     if not is_sqlite:
         return _ORIGINAL_CREATE_ENGINE(url, *args, **kwargs)
 
+    mirror_initialized_schema = _sqlite_has_initialized_schema(identity)
     database_name = None if identity is None else _DATABASE_BY_SQLITE_PATH.get(identity)
     if database_name is None:
         database_name = _new_database_name()
@@ -90,9 +118,19 @@ def _redirected_create_engine(url, *args, **kwargs):
         connect_args={"cursor_factory": _PragmaFilterCursor},
         **forwarded,
     )
+    # test_db_path has already created the ORM schema in its SQLite file.
+    # Reproduce that fixture contract in its isolated PostgreSQL counterpart.
+    # Do not initialize blank migration_db_path databases.
+    if mirror_initialized_schema and database_name not in _SCHEMA_BOOTSTRAPPED_DATABASES:
+        Base.metadata.create_all(engine)
+        _SCHEMA_BOOTSTRAPPED_DATABASES.add(database_name)
+
     _REDIRECT_COUNT += 1
     _REDIRECTED_ENGINES.append(engine)
     return engine
+
+
+_SCHEMA_BOOTSTRAPPED_DATABASES: set[str] = set()
 
 
 def pytest_configure(config):
