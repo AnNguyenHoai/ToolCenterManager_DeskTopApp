@@ -25,7 +25,7 @@ def test_class_service_publishes_committed_lifecycle_events():
 
 
 def test_session_service_publishes_class_session_events():
-    assert "event_bus: Optional[EventBus] = None" in SESSION_SERVICE
+    assert "event_bus: Optional[EventDispatcherProtocol] = None" in SESSION_SERVICE
     assert 'action="created"' in SESSION_SERVICE
     assert 'action="updated"' in SESSION_SERVICE
     assert 'action="deleted"' in SESSION_SERVICE
