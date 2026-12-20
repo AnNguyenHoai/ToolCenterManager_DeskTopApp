@@ -27,8 +27,7 @@
 | TECH-009 | Giám sát dung lượng chứng từ/repo + ngưỡng cảnh báo | Improvement | P2 | NEW | FEAT-003 |
 | TECH-010 | Đồng bộ tài liệu nhân viên tăng dần | Improvement | P2 | NEW | BUG-006 |
 | FEAT-005 | Đồng bộ tài liệu học sinh/giáo viên giữa các máy, xem theo quyền | Feature | P2 | ANALYZED — PO xác nhận cần (D-009) | FEAT-003 |
-| TECH-005 | Giới hạn kiến trúc đồng bộ Git | Improvement | P3 | NEW — đề xuất CANCELLED, thay bằng D-011 (chờ PO) | D-003 |
-| TECH-101 | ADR + thiết kế chi tiết client–server (D-011) | Refactor | P1 | READY (PO duyệt hướng 2026-12-20) | — |
+| TECH-101 | ADR + thiết kế chi tiết client–server (D-011) | Refactor | P1 | IN_PROGRESS (#2) | — |
 | TECH-102 | Nền server: FastAPI, PostgreSQL, Alembic baseline PostgreSQL, CI PostgreSQL, chọn VPS | Refactor | P1 | NEW | TECH-101 |
 | TECH-103 | Xác thực token + phân quyền capability phía server | Refactor | P1 | NEW | TECH-102 |
 | TECH-104 | Tool migrate SQLCipher → PostgreSQL (Float → Numeric) + báo cáo đối soát | Maintenance | P1 | NEW | TECH-102 |
@@ -48,6 +47,7 @@
 
 | ID | Tiêu đề | Trạng thái | Lý do |
 |---|---|---|---|
+| TECH-005 | Giới hạn kiến trúc đồng bộ Git | CANCELLED | Thay bằng D-011 (client–server); PO hủy 2026-12-20 |
 | TECH-001 | Đồng bộ nhánh mặc định `main` với `main_repos` | DONE | Default branch = `main_repos`; PO accept 2026-11-04 |
 | SEC-001 | Thu hồi GitHub token trong `config.json` | DONE | PO thu hồi token; PO accept 2026-11-04 |
 | QA-001 | Ghi nhận baseline CI của `main_repos` | DONE | 3.176 passed / 7 skipped / 0 failed; PO accept 2026-11-04 |
@@ -223,8 +223,8 @@
 
 ## TECH-101 — ADR + thiết kế chi tiết client–server (D-011)
 
-- **Type:** Refactor · **Priority:** P1 · **Status:** READY (PO duyệt hướng kiến trúc 2026-12-20)
-- **Source:** PO, 2026-12-20 · **Issue:** chưa tạo
+- **Type:** Refactor · **Priority:** P1 · **Status:** IN_PROGRESS
+- **Source:** PO, 2026-12-20 · **Issue:** #2 · **Branch:** `docs/tech-101-client-server-design`
 - **Business problem:** Đồng bộ DB qua Git chỉ cho một người ghi, chậm, repo phình, mỗi máy giữ bản sao DB + khóa. Trung tâm cần 5–10 người làm việc đồng thời, nhanh hơn, an toàn hơn.
 - **Expected outcome:** Tài liệu thiết kế đủ để tách các Issue TECH-102 → TECH-112: cấu trúc package server, hợp đồng API v1, quy ước DTO, gateway Local/Remote, chiến lược transaction/locking, migrate dữ liệu, triển khai VPS.
 - **Scope:** Chỉ tài liệu (`CenterManager/docs/architecture/` + cập nhật `ARCHITECTURE.md` tóm tắt). Không đổi code.
@@ -235,7 +235,7 @@
   - PostgreSQL luôn kiểm tra khóa ngoại → tool migrate phải phát hiện/báo cáo bản ghi mồ côi trong DB cũ — TECH-104.
   - Việc thêm cho TECH-102: event bus thuần Python (hiện `events/event_bus.py` import PySide6 nên service kéo theo Qt); module database PostgreSQL thay `database/engine.py`; cài `fonts-dejavu` cho PDF; thêm lại CI (Linux + PostgreSQL cho server, Windows cho client).
 - **Acceptance criteria:** PO duyệt tài liệu thiết kế; mỗi task TECH-102 → TECH-112, QA-101 có Issue với phạm vi, tiêu chí nghiệm thu và test bắt buộc.
-- **Dependencies:** D-011 · **Implementation reference:** — · **Verification evidence:** — · **PO acceptance:** Chưa
+- **Dependencies:** D-011 · **Implementation reference:** `CenterManager/docs/architecture/TECH-101_CLIENT_SERVER_ARCHITECTURE.md` (DRAFT) · **Verification evidence:** spike codec ORM detached chạy trên model thật (ghi trong AD-03) · **PO acceptance:** Chưa
 
 ## TECH-102 → TECH-112, QA-101 — Chương trình chuyển đổi client–server
 
@@ -246,13 +246,13 @@
 
 ## TECH-005 — Giới hạn kiến trúc đồng bộ Git
 
-- **Type:** Improvement · **Priority:** P3 · **Status:** NEW — PO chấp nhận giới hạn, xử lý sau
+- **Type:** Improvement · **Priority:** P3 · **Status:** CANCELLED (PO, 2026-12-20) — thay bằng D-011
 - **Source:** Audit 2026-11-04, PO xác nhận
 - **Business problem:** Mỗi lần ghi commit cả file DB → repo dữ liệu phình; chỉ một máy ghi tại một thời điểm; phụ thuộc GitHub.
 - **Expected outcome (khi kích hoạt):** Báo cáo theo dõi dung lượng repo dữ liệu và ngưỡng cần hành động; so sánh phương án (gia cố Git sync / DB server / web).
 - **Acceptance criteria:** Có ngưỡng cảnh báo được PO duyệt (ví dụ dung lượng repo hoặc thời gian publish).
 - **Dependencies:** D-003. · **Implementation reference:** — · **Verification evidence:** — · **PO acceptance:** Chưa
-- **Notes (2026-12-20):** D-011 thay thế hướng gia cố Git sync. Đề xuất CANCELLED — chờ PO xác nhận.
+- **Notes (2026-12-20):** D-011 thay thế hướng gia cố Git sync. PO xác nhận hủy.
 
 ## TECH-006 — Tách các hàm quá dài
 

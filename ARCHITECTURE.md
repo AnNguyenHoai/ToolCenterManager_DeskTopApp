@@ -35,3 +35,7 @@ Ranh giới phụ thuộc được ép bằng architecture tests trong `tests/`.
 - Chỉ một máy giữ quyền ghi tại một thời điểm.
 - Đồng bộ phụ thuộc GitHub; ai có quyền repo dữ liệu đọc được file DB (đã mã hóa SQLCipher ở production).
 Theo dõi tại `TECH-005`.
+
+## Định hướng client–server (D-011, 2026-12-20)
+
+Chương trình TECH-101 → TECH-112 chuyển ứng dụng sang desktop client + application server (FastAPI, PostgreSQL 16, VPS Linux). Thiết kế đang chờ PO duyệt: `CenterManager/docs/architecture/TECH-101_CLIENT_SERVER_ARCHITECTURE.md`. Kiến trúc đồng bộ Git mô tả ở trên vẫn là kiến trúc đang vận hành cho đến cutover (QA-101).

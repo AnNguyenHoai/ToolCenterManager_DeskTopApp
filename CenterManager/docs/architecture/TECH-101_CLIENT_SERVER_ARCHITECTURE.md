@@ -1,0 +1,210 @@
+# TECH-101 — Thiết kế kiến trúc Client–Server
+
+> **Trạng thái:** DRAFT — chờ PO duyệt · **Issue:** #2 · **Quyết định gốc:** D-011
+> **Baseline source:** `ToolCenterManager_DeskTopApp` @ `4803095` (+ docs `34729c9`)
+> **Người viết:** Claude (Architecture/Review) · **Người thực hiện các task con:** Codex
+
+Tài liệu này là hợp đồng kiến trúc cho TECH-102 → TECH-112 và QA-101. Developer không tự quyết định
+lại các điểm có mã **AD-xx** dưới đây; nếu gặp xung đột, post `[CODEX BLOCKER]` vào Issue tương ứng.
+
+---
+
+## 1. Mục tiêu và ràng buộc
+
+| Mục | Nội dung |
+|---|---|
+| Người dùng | 5–10 người dùng đồng thời (D-011) |
+| Client | App desktop PySide6 hiện tại, chạy Windows |
+| Server | VPS cloud Linux (Ubuntu 24.04 LTS), Docker Compose |
+| Dữ liệu | PostgreSQL 16; bỏ SQLite/SQLCipher ở runtime |
+| Offline | Không hỗ trợ (D-011) |
+| Ràng buộc nghiệp vụ | Giữ nguyên toàn bộ hợp đồng domain (Finance Wallet V2, Tuition, Attendance billing, RBAC). Không đổi rule nghiệp vụ trong chương trình này. |
+| Nguyên tắc | Giải pháp đơn giản nhất đủ an toàn; không microservice, không Kubernetes, không Redis/message broker ở v1 |
+
+## 2. Hiện trạng liên quan đến thiết kế (đã kiểm chứng trên source)
+
+| Điểm | Bằng chứng | Hệ quả thiết kế |
+|---|---|---|
+| Service là API ứng dụng | 61 class `*Service`, 400 method public; UI nhận service từ `app.py` (composition root) | Tái sử dụng service nguyên trạng trên server |
+| Service trả object ORM đã tách session | vd. `StudentService.get_student() -> Student`, đọc trong `with session_factory()` rồi trả về | Client dựng lại object ORM tạm (transient) từ payload → UI giữ nguyên cách đọc thuộc tính |
+| User hiện tại | `core/current_user.py` thread-local, 22 service gọi `get_current_user()` | Server đặt user theo từng request qua `CurrentUserContext` |
+| Event bus | `events/event_bus.py` dùng `PySide6.QtCore`; 31 chỗ `publish` trong services; event là `@dataclass` | Tách dispatcher thuần Python + adapter Qt; event serialize được |
+| UI tự tạo service / session | ~20 service tạo trong UI; 18 file UI dùng `session_factory` | TECH-105 dời về composition root/gateway |
+| Phụ thuộc SQLite | `database/engine.py` (PRAGMA foreign_keys), `IncomeRepository.query_only()` (PRAGMA query_only), `system_operations_service.py` (sqlite3) | Module database PostgreSQL mới; sửa `query_only` |
+| Khả thi Linux/PostgreSQL | Test domain: 1.047 pass trên Linux; 1.022 pass khi chuyển sang PostgreSQL 16; `create_all` 48/48 bảng | Rủi ro dialect thấp |
+
+## 3. Quyết định kiến trúc (AD)
+
+### AD-01 — Một repo, hai package Python
+
+```text
+CenterManager/src/
+├── centermanager/              # hiện có: models, services, repositories, dto, core, ui, ...
+│   ├── wire/                   # MỚI — codec dùng chung client + server (không import Qt, không import SQLAlchemy engine)
+│   └── client/                 # MỚI — transport HTTPS/WebSocket, RemoteServiceProxy, token store
+└── centermanager_server/       # MỚI — chỉ chạy trên server
+    ├── app.py                  # FastAPI app factory
+    ├── settings.py             # cấu hình từ biến môi trường
+    ├── db.py                   # engine/session_factory PostgreSQL
+    ├── auth/                   # login, token, refresh, logout, /me
+    ├── rpc/                    # registry allowlist + endpoint /rpc
+    ├── files/                  # upload/download chứng từ, tài liệu
+    ├── events/                 # WebSocket hub
+    ├── composition.py          # dựng service giống app.py nhưng không có Qt/platform
+    └── migrations/             # Alembic riêng cho PostgreSQL
+```
+
+- `centermanager_server` **không được** import `PySide6`, `centermanager.ui`, `centermanager.platform`. Có architecture test chặn.
+- `centermanager.client` **không được** import `centermanager_server`.
+
+### AD-02 — Giao thức: RPC có allowlist qua HTTPS (không viết REST tay cho 400 method)
+
+- Endpoint duy nhất cho nghiệp vụ: `POST /api/v1/rpc` với body `{"service": "IncomeService", "method": "create_income", "args": [...], "kwargs": {...}, "request_id": "<uuid>"}`.
+- Server chỉ gọi method có trong **allowlist** (`rpc/registry.py`): khai báo tường minh từng `Service.method`. Method không có trong danh sách → `403 RPC_NOT_ALLOWED`.
+- Allowlist **không** chứa method nhận đường dẫn file cục bộ, method của platform/Git/backup cũ, hay method private.
+- Lý do: client là app desktop của chính mình; RPC phản chiếu đúng interface service nên UI không phải viết lại và không có lớp mapping thứ hai để sai lệch. Nếu sau này cần web/mobile thì thêm REST công khai trên cùng service, không ảnh hưởng v1.
+- Phân quyền vẫn nằm trong service (capability + domain state). Allowlist là lớp chặn bổ sung, không thay thế.
+
+### AD-03 — Codec `centermanager.wire` (JSON có gắn kiểu)
+
+| Kiểu Python | Mã hóa JSON |
+|---|---|
+| `Decimal` | `{"$d": "123.4500"}` (chuỗi, không qua float) |
+| `date` / `datetime` / `time` | `{"$date": "2026-12-20"}` / `{"$dt": "...+07:00"}` / `{"$time": "08:30:00"}` |
+| `Enum` | `{"$enum": "module.Class", "v": "ACTIVE"}` (chỉ enum trong allowlist kiểu) |
+| `dataclass` DTO / event | `{"$dc": "module.Class", "f": {...}}` |
+| ORM model | `{"$orm": "Student", "f": {cột đã nạp}, "r": {quan hệ đã nạp}}` |
+| `bytes` | không cho qua RPC — dùng endpoint file (AD-09) |
+
+- **Server → client (ORM):** chỉ serialize cột và quan hệ **đã được nạp** (dùng `sqlalchemy.inspect(obj).unloaded`) — không kích hoạt lazy-load, không N+1 ngầm. Tương đương hành vi detached hiện nay.
+- **Client:** dựng object ORM ở trạng thái **detached**: `mapper.class_manager.new_instance()` → `set_committed_value` cho từng cột/quan hệ đã nạp → `make_transient_to_detached(obj)`. Không session. UI dùng như hiện tại; truy cập quan hệ chưa nạp ném `DetachedInstanceError` giống hiện nay → phát hiện được bằng test.
+- **Không dùng trạng thái transient:** với object transient, quan hệ chưa nạp trả về danh sách rỗng một cách im lặng (UI sẽ hiện sai "không có dữ liệu").
+- **Spike đã chạy (2026-12-20, model thật):** `Class.unit_fee`/`has_course_contract` tính đúng trên client; `Student.parents` khôi phục đủ; `isinstance(obj, Student)` giữ nguyên; quan hệ chưa nạp ném `DetachedInstanceError`; payload Student + 1 Parent ≈ 0,7 KB.
+- Giải mã chỉ chấp nhận kiểu trong allowlist (`wire/types.py`); kiểu lạ → lỗi, không `eval`, không `pickle`.
+
+### AD-04 — Lỗi nghiệp vụ đi qua mạng giữ nguyên lớp exception
+
+- Server bắt exception từ service: lớp trong allowlist lỗi (vd. `StudentNotFoundError`, `IncomeValidationError`, `PermissionDenied`...) → `{"error": {"type": "centermanager.services.student_service.StudentNotFoundError", "message": "..."}}`, HTTP 409/422/403 tùy nhóm.
+- Client tái tạo **đúng lớp exception** và raise → code xử lý lỗi ở UI giữ nguyên.
+- Exception ngoài allowlist → `500 INTERNAL_ERROR` với `request_id`; chi tiết chỉ ghi log server (đã lọc bí mật/PII theo chính sách log hiện có).
+
+### AD-05 — Gateway phía client
+
+- `centermanager.client.RemoteServiceProxy(service_name, transport)`: object có cùng tên method như service thật; `__getattr__` chỉ trả callable cho method trong allowlist đã tải từ server lúc đăng nhập (`GET /api/v1/rpc/manifest`).
+- `app.py` có hai đường dựng service: `local` (như hiện tại, chỉ cho dev/test) và `remote` (production). Chọn bằng cấu hình `backend.mode`.
+- **Không trộn local và remote trong production:** hai nguồn dữ liệu khác nhau sẽ lệch. Production chuyển một lần tại cutover (QA-101). Việc chuyển dần theo workspace (TECH-106 → 108) là thứ tự **kiểm chứng và sửa UI** trong môi trường dev trỏ tới server dev, không phải chế độ vận hành.
+- Mọi service hiện được tạo trong UI phải được dời về composition root và truyền vào (TECH-105); UI không còn dùng `session_factory`.
+
+### AD-06 — Xác thực và phiên làm việc
+
+- `POST /api/v1/auth/login` dùng logic hiện có (bcrypt, đếm sai, khóa tạm, buộc đổi mật khẩu). Thành công → access token ký HMAC (JWT, sống 15 phút) + refresh token ngẫu nhiên (sống 12 giờ, xoay vòng mỗi lần dùng).
+- Refresh token lưu **dạng băm** trong bảng mới `auth_sessions` (user_id, token_hash, created_at, expires_at, revoked_at, client_version, ip) → thu hồi được (logout, khóa user, đổi mật khẩu thu hồi toàn bộ).
+- Mỗi request: dependency xác minh access token → nạp `User` (kèm role/permission) → `CurrentUserContext(user)` bao quanh lời gọi service → dọn sau request.
+- `core/current_user.py` chuyển từ `threading.local` sang `contextvars` (API giữ nguyên) để an toàn với threadpool/async.
+- `GET /api/v1/auth/me` trả user + danh sách capability để UI ẩn/hiện nút (`UIPermissionHelper` dùng dữ liệu này thay vì truy vấn DB).
+- Client lưu refresh token trong Windows Credential Manager (thư viện `keyring`); không lưu mật khẩu.
+
+### AD-07 — Database và transaction
+
+- `centermanager_server/db.py`: `create_engine(DATABASE_URL, pool_size=10, max_overflow=5, pool_pre_ping=True)`; không PRAGMA, không guard SQLCipher, không mutation-authority/WRITE lease.
+- Service giữ nguyên pattern `with session_factory() as session: ... commit`. Một lời gọi RPC = các transaction mà service đó tự mở, như hiện tại.
+- Isolation mặc định `READ COMMITTED`. Các thao tác cần tuần tự hóa (confirm/reopen Settlement, lưu điểm danh cả buổi, cấp mã học sinh/nhân viên) dùng `SELECT ... FOR UPDATE` hoặc `pg_advisory_xact_lock` trong repository — liệt kê cụ thể trong TECH-109.
+- `IncomeRepository.query_only()` trên PostgreSQL: `SET TRANSACTION READ ONLY` ở đầu transaction chẩn đoán.
+- Alembic PostgreSQL: **baseline mới** tạo từ model hiện tại + thay đổi D-011 (Numeric cho `incomes.amount`, `expenses.amount`). 49 migration SQLite cũ giữ lại cho client local/dev và cho tool migrate, không chạy trên PostgreSQL.
+- Tiền: `Numeric(14, 4)` thống nhất với `Enrollment.unit_fee`; model khai báo `Mapped[Decimal]`. Service đang nhận/trả float cho 2 cột này phải chuyển Decimal tại biên (TECH-104 liệt kê chỗ ảnh hưởng).
+
+### AD-08 — Ghi đồng thời: optimistic locking
+
+- Thêm cột `version_id INTEGER NOT NULL DEFAULT 1` + `__mapper_args__ = {"version_id_col": ...}` cho: `students`, `parents`, `classes`, `enrollments`, `sessions`, `attendances`, `incomes`, `expenses`, `financial_settlements`, `finance_periods`, `employees`, `teachers`, `users`, `roles`.
+- `StaleDataError` → exception domain mới `ConcurrentModificationError` (trong allowlist lỗi) → UI hiện "Dữ liệu đã được người khác thay đổi, vui lòng tải lại" và làm mới màn hình.
+- Idempotency key hiện có của Income/Expense giữ nguyên; client tự sinh key cho mỗi lần bấm lưu và gửi lại cùng key khi retry mạng.
+
+### AD-09 — File đính kèm và xuất file
+
+- `POST /api/v1/files` (multipart, tối đa 5 MB/file theo D-009) → server lưu theo SHA-256 trong volume `/data/files`, trả `file_id`; metadata đi qua service hiện có.
+- `GET /api/v1/files/{file_id}` stream file, kiểm tra quyền qua service sở hữu entity.
+- Xuất PDF/Excel: chạy trên server, trả bytes qua `GET /api/v1/exports/{job}`; client lưu vào nơi người dùng chọn. Service hiện ghi file ra đường dẫn cục bộ sẽ được tách "tạo bytes" và "ghi file" (TECH-107/108).
+- Server cài `fonts-dejavu` cho PDF tiếng Việt.
+
+### AD-10 — Làm mới giữa các máy: WebSocket
+
+- Server dùng event bus thuần Python (`events/dispatcher.py`, tách từ `event_bus.py`); adapter Qt (`events/qt_bridge.py`) chỉ dùng ở client.
+- Sau commit, event được đẩy tới `GET /api/v1/events` (WebSocket, xác thực bằng access token) dưới dạng `$dc` của codec.
+- Client nhận event và phát lại vào event bus Qt cục bộ → các trang đang mở tự làm mới như hiện tại.
+- Event là tín hiệu làm mới, **không** phải nguồn dữ liệu: mất kết nối thì client tải lại khi kết nối lại.
+- v1 chạy **1 worker** uvicorn (đủ cho 5–10 người); khi cần nhiều worker dùng PostgreSQL `LISTEN/NOTIFY`, không thêm Redis.
+
+### AD-11 — Triển khai trên VPS
+
+```text
+docker compose
+├── caddy     : 80/443, TLS Let's Encrypt tự động, reverse proxy → api:8000
+├── api       : python:3.12-slim, uvicorn centermanager_server.app:create_app, 1 worker
+├── postgres  : postgres:16, volume pgdata, chỉ mạng nội bộ compose (không publish cổng)
+└── backup    : pg_dump hằng đêm + WAL archive, mã hóa trước khi đẩy ra kho ngoài VPS
+```
+
+- Bí mật (`DATABASE_URL`, `JWT_SECRET`, khóa mã hóa backup) qua file `.env` chỉ có trên VPS (quyền 600), không commit.
+- Firewall: chỉ mở 22 (SSH key-only) và 80/443.
+- Client cấu hình `server_url` (HTTPS bắt buộc, kiểm tra chứng chỉ). Header `X-Client-Version`; server từ chối client cũ hơn `MIN_CLIENT_VERSION` với lỗi hướng dẫn cập nhật.
+
+### AD-12 — Migrate dữ liệu từ hệ hiện tại
+
+- Khóa SQLCipher hiện được bảo vệ bằng **Windows DPAPI** gắn với máy/user → tool migrate phải chạy trên **máy Windows đang mở được DB thật**, đọc SQLCipher cục bộ và ghi vào PostgreSQL qua kết nối an toàn (SSH tunnel), hoặc xuất ra file trung gian **đã mã hóa**. Không copy khóa thô.
+- Thứ tự: kiểm tra trước (pre-flight) → nạp theo thứ tự phụ thuộc khóa ngoại → đặt lại sequence → đối soát.
+- Pre-flight phải báo cáo (không tự sửa): bản ghi mồ côi khóa ngoại (PostgreSQL luôn kiểm tra), vi phạm unique, giá trị tiền không chuyển chính xác sang Numeric(14,4).
+- Báo cáo đối soát bắt buộc: số dòng từng bảng; tổng tiền Income/Expense theo kỳ và theo CASH/BANK; số dư Wallet từng kỳ; outstanding từng enrollment; số settlement CONFIRMED. Chênh lệch ≠ 0 → dừng, không cutover.
+- Tool chạy lặp lại được (idempotent trên DB đích rỗng); mỗi lần chạy ghi report có timestamp.
+
+### AD-13 — Bảo mật
+
+- TLS bắt buộc; PostgreSQL không ra Internet; SSH key-only.
+- Mọi request ghi audit như hiện tại (actor từ token); log server không chứa mật khẩu, token, dữ liệu liên hệ học sinh/phụ huynh.
+- Rate limit đăng nhập theo IP + theo user (bổ sung cho khóa tài khoản hiện có).
+- CORS tắt (client không phải trình duyệt).
+- Backup mã hóa; diễn tập khôi phục là tiêu chí của QA-101.
+
+### AD-14 — Kiểm thử và CI
+
+| Lớp test | Chạy ở đâu | Nội dung |
+|---|---|---|
+| Domain hiện có | GitHub Actions Linux + service `postgres:16` | Bộ test non-UI chạy trên PostgreSQL (fixture engine chọn theo biến môi trường) |
+| Codec | Linux | Round-trip mọi kiểu trong allowlist, gồm Decimal/date/enum/ORM có quan hệ |
+| RPC contract | Linux | Mỗi method trong allowlist có test gọi qua HTTP (TestClient) với user có/không có quyền |
+| Parity | Linux | Cùng kịch bản qua `local` và `remote` cho kết quả bằng nhau (Student, Enrollment, Attendance, Income, Settlement, Tuition accrual) |
+| Concurrency | Linux + PostgreSQL | Hai client sửa cùng bản ghi → một bên nhận `ConcurrentModificationError`; confirm Settlement song song chỉ một thành công |
+| Architecture | Linux | `centermanager_server` không import Qt/ui/platform; UI không import `session_factory`/`database` |
+| UI client | GitHub Actions Windows | Test UI hiện có với `backend.mode=local` và smoke `remote` trỏ server test |
+
+Repo dev hiện **không có** `.github/workflows` → TECH-102 thêm lại.
+
+## 4. Những gì bị gỡ sau cutover (TECH-112)
+
+`platform/synchronization`, `platform/collaboration`, WRITE lease/heartbeat/arbitration, `platform/write_recovery.py` và recovery outbox, `platform/protected_data_service`, `database/mutation_authority.py`, guard SQLCipher, `core/secret_store.py` (DPAPI cho khóa DB), cấu hình Git trong Admin. Gỡ chỉ sau khi QA-101 được PO nghiệm thu; giữ tool migrate đến khi hết thời gian chạy song song.
+
+## 5. Thay đổi ước lượng
+
+AD-02/AD-03 (RPC + dựng lại ORM transient) giảm mạnh công sức TECH-106 → 108 so với viết REST + DTO tay: phần lớn service chạy remote ngay khi codec hoàn thiện; công việc còn lại là sửa chỗ UI đọc quan hệ chưa nạp, dời service tạo trong UI, và tách xuất file. Ước lượng sẽ cập nhật sau khi TECH-105 xong và đo được số chỗ UI cần sửa.
+
+## 6. Kế hoạch Issue (bản nháp, tạo sau khi PO duyệt tài liệu này)
+
+| Task | Phạm vi chính | Tiêu chí nghiệm thu chính | Phụ thuộc |
+|---|---|---|---|
+| TECH-102 | `centermanager_server` skeleton, `db.py`, settings, Alembic baseline PostgreSQL (gồm Numeric), event dispatcher thuần Python + Qt bridge, `IncomeRepository.query_only` cho PostgreSQL, CI Linux+PostgreSQL và Windows | `GET /health` OK; `alembic upgrade head` trên PostgreSQL trống; bộ test domain non-UI chạy trên PostgreSQL trong CI; architecture test cấm Qt trong server | TECH-101 |
+| TECH-103 | Auth (AD-06), `auth_sessions`, contextvars cho current user, `/me`, rate limit | Login/refresh/logout/thu hồi; khóa sau N lần sai giữ nguyên; service nhận đúng actor; test có/không quyền | TECH-102 |
+| TECH-104 | Tool migrate (AD-12) + chuyển Decimal tại biên Income/Expense | Pre-flight report; đối soát = 0 trên bộ dữ liệu giả; chạy lại được | TECH-102 |
+| TECH-105 | Codec `wire`, RPC registry + endpoint + manifest, `RemoteServiceProxy`, exception mapping, dời service/`session_factory` ra khỏi UI | Codec round-trip; RPC contract cho method mẫu; UI không còn import `session_factory` (architecture test) | TECH-103 |
+| TECH-106 | Allowlist + kiểm chứng remote cho Student, Class, Session, Attendance, Enrollment | Parity test; smoke UI remote; không lazy-load lỗi ở các màn hình chính | TECH-105 |
+| TECH-107 | Như trên cho Teacher/Employee, Admin (user/role/permission), xuất PDF/Excel qua server | Parity + smoke; xuất file từ server | TECH-105 |
+| TECH-108 | Như trên cho Finance: Income, Expense, Period, Wallet, Settlement, Tuition, Outstanding | Toàn bộ test Finance/Tuition pass trên PostgreSQL; parity số liệu | TECH-106 |
+| TECH-109 | Optimistic locking (AD-08), khóa tuần tự (AD-07), WebSocket events (AD-10) | Concurrency tests; client B tự làm mới khi client A lưu | TECH-106 |
+| TECH-110 | File API (AD-09) cho chứng từ, tài liệu HS/GV/NV | Upload/download có kiểm quyền; giới hạn 5 MB; dedupe SHA-256 | TECH-106 |
+| TECH-111 | Compose production, Caddy TLS, backup mã hóa + WAL, runbook khôi phục | Khôi phục thành công từ backup trên VPS thử | TECH-102 |
+| QA-101 | Chạy song song, đối soát định kỳ, UAT 3 vai trò, cutover | Đối soát = 0; PO accept UAT; diễn tập khôi phục đạt | TECH-104, TECH-108, TECH-111 |
+| TECH-112 | Gỡ phần ở mục 4 | CI xanh; client không còn phụ thuộc Git/SQLCipher | QA-101 |
+
+## 7. Câu hỏi còn mở (không chặn việc duyệt thiết kế)
+
+1. Nhà cung cấp VPS và tên miền (chờ `vps_readiness_check.sh`).
+2. Nơi lưu backup ngoài VPS (object storage của nhà cung cấp hay dịch vụ khác).
+3. Thời gian chạy song song trước cutover (đề xuất 2 tuần).

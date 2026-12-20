@@ -65,3 +65,14 @@
 - **Phạm vi repo:** Phát triển trên repo riêng `AnNguyenHoai/ToolCenterManager_DeskTopApp`, tái sử dụng code và nghiệp vụ từ `Antechkid_Management`. App đang vận hành và dữ liệu thật không bị ảnh hưởng.
 - **Hệ quả:** Sau cutover (QA-101) gỡ đồng bộ Git, WRITE lease/arbitration, write recovery journal, Protected Data Service và SQLCipher trên máy trạm (TECH-112). Hợp đồng domain (tài chính, học phí, điểm danh) giữ nguyên.
 - **Tài liệu:** Đề xuất kiến trúc và lộ trình: Claude Doc "Đề xuất chuyển CenterManager sang mô hình Client–Server" (2026-12-20). Task: TECH-101 → TECH-112, QA-101.
+
+## D-012 — Phân vai AI trong chương trình client–server
+- **Ngày:** 2026-12-20 · **Trạng thái:** PROPOSED — chờ PO xác nhận
+- **Bối cảnh:** `CenterManager/docs/AI_COLLABORATION_PROTOCOL.md` hiện đặt ChatGPT ở vai Product/Architecture và Codex ở vai developer. PO muốn Claude lập kế hoạch và review, ChatGPT/Codex làm developer chính để tiết kiệm token.
+- **Đề xuất:**
+  1. **PO (con người):** quyết định phạm vi, ưu tiên, chi phí; nghiệm thu DONE.
+  2. **Claude — Architecture/Planning/Review:** viết thiết kế và Issue (phạm vi, tiêu chí nghiệm thu, test bắt buộc, base branch); xử lý `[CODEX BLOCKER]`; review PR đối chiếu Issue + kiến trúc, post `[REVIEW BLOCKER]` / `[REVIEW PASS]`; cập nhật BACKLOG/DECISIONS.
+  3. **Codex (agent code của OpenAI, không phải ChatGPT dạng chat) — Developer:** làm theo Issue, chạy test, mở PR, sửa CI, trả lời review theo `AGENTS.md`.
+  4. GitHub Issue/PR là kênh trao đổi duy nhất giữa hai agent; giữ nguyên các prefix của protocol.
+  5. PR nhỏ (mục tiêu < ~600 dòng thay đổi, một Issue) để review rẻ và chắc.
+- **Hệ quả:** khi PO duyệt, cập nhật vai trò trong `AI_COLLABORATION_PROTOCOL.md` (thay "ChatGPT" ở vai Product/Architecture bằng "Claude").
