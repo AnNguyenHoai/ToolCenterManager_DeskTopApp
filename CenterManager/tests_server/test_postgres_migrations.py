@@ -69,15 +69,15 @@ def _assert_schema_matches_metadata(engine) -> None:
                 assert "status = 'active'" in _normalize_predicate(actual_where), index_name
                 assert "class_id is not null" in _normalize_predicate(actual_where), index_name
 
-        expected_unique = sorted(
+        expected_unique = {
             tuple(column.name for column in constraint.columns)
             for constraint in table.constraints
             if isinstance(constraint, UniqueConstraint)
-        )
-        actual_unique = sorted(
+        }
+        actual_unique = {
             tuple(constraint["column_names"])
             for constraint in inspector.get_unique_constraints(table_name)
-        )
+        }
         assert actual_unique == expected_unique, table_name
 
 
