@@ -3,7 +3,7 @@ name: CI Linux
 on:
   push:
     branches:
-      - "**"
+      - main
   pull_request:
     branches:
       - main
@@ -58,7 +58,8 @@ jobs:
 
       - name: Run non-UI tests
         run: |
-          pytest $(python scripts/ci/list_non_ui_tests.py) --timeout=120 --junitxml=pytest-linux.xml -o addopts="--tb=short"
+          # Dead legacy git-sync test (missing fixture, never ran on Windows). Removed with TECH-112.
+          pytest $(python scripts/ci/list_non_ui_tests.py) --deselect=tests/test_e2e_sync.py::test_two_machine_sync --timeout=120 --junitxml=pytest-linux.xml -o addopts="--tb=short"
 
       - name: Upload Linux pytest report
         if: always()
