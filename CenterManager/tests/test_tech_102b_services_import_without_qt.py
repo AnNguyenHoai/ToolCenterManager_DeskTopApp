@@ -9,15 +9,15 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
+QT_MODULE = "PySide" + "6"
 
 
 def test_services_import_in_subprocess_with_pyside6_blocked():
     """pytest-qt loads Qt in the parent; isolate the no-Qt contract."""
-    qt_module = "PySide" + "6"
     code = (
         "import sys; "
         f"sys.path.insert(0, {str(SRC)!r}); "
-        f"sys.modules[{qt_module!r}] = None; "
+        f"sys.modules[{QT_MODULE!r}] = None; "
         "import centermanager.services; "
         "import centermanager.events.dispatcher"
     )
@@ -30,7 +30,7 @@ def test_services_import_in_subprocess_with_pyside6_blocked():
         timeout=30,
     )
     assert result.returncode == 0, (
-        "Service import must not require PySide6.\n"
+        "Service import must not require the Qt runtime.\n"
         f"stdout:\n{result.stdout}\nstderr:\n{result.stderr}"
     )
 
@@ -47,6 +47,6 @@ def test_non_ui_layers_and_pure_dispatcher_do_not_import_pyside6():
     violations = []
     for path in files:
         for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-            if qt_module in line:
+            if QT_MODULE in line:
                 violations.append(f"{path.relative_to(SRC)}:{line_number}: {line.strip()}")
     assert not violations, "\n".join(violations)
