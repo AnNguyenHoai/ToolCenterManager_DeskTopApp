@@ -18,7 +18,8 @@ def test_services_import_in_subprocess_with_pyside6_blocked():
         "import sys; "
         f"sys.path.insert(0, {str(SRC)!r}); "
         f"sys.modules[{QT_MODULE!r}] = None; "
-        "import centermanager.services; "\n        "assert 'centermanager.platform.collaboration.poller' not in sys.modules; "
+        "import centermanager.services; "
+        "assert 'centermanager.platform.collaboration.poller' not in sys.modules; "
         "import centermanager.events.dispatcher"
     )
     result = subprocess.run(
@@ -30,8 +31,8 @@ def test_services_import_in_subprocess_with_pyside6_blocked():
         timeout=30,
     )
     assert result.returncode == 0, (
-        "Service import must not require the Qt runtime.\n"
-        f"stdout:\n{result.stdout}\nstderr:\n{result.stderr}"
+        "Service import must not require the Qt runtime.\\n"
+        f"stdout:\\n{result.stdout}\\nstderr:\\n{result.stderr}"
     )
 
 
@@ -49,4 +50,4 @@ def test_non_ui_layers_and_pure_dispatcher_do_not_import_pyside6():
         for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             if QT_MODULE in line:
                 violations.append(f"{path.relative_to(SRC)}:{line_number}: {line.strip()}")
-    assert not violations, "\n".join(violations)
+    assert not violations, "\\n".join(violations)
