@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import re
 import uuid
+import warnings
 
 import psycopg
 from psycopg import sql
@@ -131,7 +132,6 @@ def pytest_collection_modifyitems(config, items):
         if matched is None:
             selected.append(item)
         else:
-            item.add_marker(pytest.mark.skip(reason="")) if False else None
             deselected.append(item)
     if deselected:
         config.hook.pytest_deselected(items=deselected)
@@ -166,7 +166,8 @@ def pytest_sessionfinish(session, exitstatus):
                     )
                 )
         except Exception as exc:
-            session.config.warn(
-                "C1",
+            warnings.warn(
                 f"Could not drop temporary PostgreSQL database {database_name}: {exc}",
+                RuntimeWarning,
+                stacklevel=1,
             )
