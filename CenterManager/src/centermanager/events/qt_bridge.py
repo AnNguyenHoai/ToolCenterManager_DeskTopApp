@@ -19,6 +19,10 @@ class QtEventBridge(QObject):
         self.event_ready.connect(self._dispatch_event, Qt.ConnectionType.QueuedConnection)
 
     @property
+    def qt_thread(self) -> QThread:
+        return self._qt_thread
+
+    @property
     def is_current_thread(self) -> bool:
         return QThread.currentThread() is self._qt_thread
 
