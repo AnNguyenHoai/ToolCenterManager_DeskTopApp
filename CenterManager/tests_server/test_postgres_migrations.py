@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def _normalize_predicate(value: object) -> str:
     text_value = str(value or "").lower()
-    text_value = re.sub(r"::[a-z_ ]+", "", text_value)
+    text_value = re.sub(r"::(?:character varying|varchar|text|integer|boolean)(?:\\(\\d+\\))?", "", text_value)
     return " ".join(text_value.replace('"', "").split())
 
 
@@ -69,16 +69,15 @@ def _assert_schema_matches_metadata(engine) -> None:
                 assert "status = 'active'" in _normalize_predicate(actual_where), index_name
                 assert "class_id is not null" in _normalize_predicate(actual_where), index_name
 
-        expected_unique = {
-            constraint.name: tuple(column.name for column in constraint.columns)
+        expected_unique = sorted(
+            tuple(column.name for column in constraint.columns)
             for constraint in table.constraints
-            if isinstance(constraint, UniqueConstraint) and constraint.name
-        }
-        actual_unique = {
-            constraint["name"]: tuple(constraint["column_names"])
+            if isinstance(constraint, UniqueConstraint)
+        )
+        actual_unique = sorted(
+            tuple(constraint["column_names"])
             for constraint in inspector.get_unique_constraints(table_name)
-            if constraint.get("name")
-        }
+        )
         assert actual_unique == expected_unique, table_name
 
 
