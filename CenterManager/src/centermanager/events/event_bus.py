@@ -20,9 +20,11 @@ class EventBus:
     def __init__(self) -> None:
         self._dispatcher: EventDispatcherProtocol = EventDispatcher()
         self._bridge = None
+        self._qt_thread = None
         try:
             from centermanager.events.qt_bridge import QtEventBridge
             self._bridge = QtEventBridge(self._dispatcher.publish)
+            self._qt_thread = self._bridge.qt_thread
         except ImportError:
             logger.debug("Qt event bridge unavailable; using direct dispatch", exc_info=True)
         except Exception:
