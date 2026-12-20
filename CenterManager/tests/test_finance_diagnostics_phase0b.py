@@ -300,7 +300,8 @@ def test_export_is_complete_ordered_and_bounded_without_pii_or_writes(db):
     assert sum("LIMIT" in sql.upper() for sql in statements) == 3
     with factory() as session:
         assert session.query(Income).count() == 250
-        assert session.connection().exec_driver_sql("PRAGMA query_only").scalar() == 0
+        if session.get_bind().dialect.name == "sqlite":
+            assert session.connection().exec_driver_sql("PRAGMA query_only").scalar() == 0
 
 
 def test_export_limit_empty_permission_and_invalid_scope(db):
