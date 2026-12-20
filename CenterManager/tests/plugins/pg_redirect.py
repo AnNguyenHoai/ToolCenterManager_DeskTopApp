@@ -98,6 +98,7 @@ def _redirected_create_engine(url, *args, **kwargs):
 def pytest_configure(config):
     sqlalchemy.create_engine = _redirected_create_engine
     config._cm_pg_deselect_ids = _load_deselect_ids()
+    config._cm_pg_matched_deselect_ids = set()
 
 
 def _load_deselect_ids() -> dict[str, str]:
@@ -131,10 +132,24 @@ def pytest_collection_modifyitems(config, items):
         if matched is None:
             selected.append(item)
         else:
+            config._cm_pg_matched_deselect_ids.add(matched)
             deselected.append(item)
     if deselected:
         config.hook.pytest_deselected(items=deselected)
         items[:] = selected
+
+
+def pytest_collection_finish(session):
+    config = session.config
+    exclusions = getattr(config, "_cm_pg_deselect_ids", {})
+    matched = getattr(config, "_cm_pg_matched_deselect_ids", set())
+    stale = sorted(set(exclusions) - matched)
+    if stale:
+        pytest.exit(
+            "Stale PostgreSQL deselection node id(s) were not collected; "
+            "remove or correct these entries:\n- " + "\n- ".join(stale),
+            returncode=pytest.ExitCode.USAGE_ERROR,
+        )
 
 
 def pytest_terminal_summary(terminalreporter, exitstatus, config):
@@ -144,9 +159,10 @@ def pytest_terminal_summary(terminalreporter, exitstatus, config):
         f"{len(_CREATED_DATABASES)} isolated database(s)",
     )
     exclusions = getattr(config, "_cm_pg_deselect_ids", {})
+    matched = getattr(config, "_cm_pg_matched_deselect_ids", set())
     if exclusions:
         terminalreporter.write_line(
-            f"Explicitly deselected {len(exclusions)} known-unsupported node id(s); "
+            f"Explicitly deselected {len(matched)} current known-unsupported node id(s); "
             "see pg_known_unsupported.txt for per-test rationale."
         )
 
