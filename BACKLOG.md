@@ -32,7 +32,7 @@
 | TECH-102a | CI GitHub Actions Linux + Windows | Maintenance | P1 | WAITING_PO (#3, PR #8, merge `371dcb7`) | TECH-101 |
 | TECH-102b | Tách event bus khỏi Qt | Refactor | P1 | WAITING_PO (#4, PR #9, merge `ed821f4`) | TECH-102a |
 | TECH-102c | Test domain trên PostgreSQL trong CI | QA | P1 | WAITING_PO (#5, PR #10, merge `b977eb1`) | TECH-102a |
-| TECH-102d | Khung `centermanager_server` + `/health` | Feature | P1 | READY (#6) | TECH-102b |
+| TECH-102d | Khung `centermanager_server` + `/health` | Feature | P1 | WAITING_PO (#6, PR #11, merge `6ce0df5`) | TECH-102b |
 | TECH-102e | Alembic baseline PostgreSQL + tiền Numeric | Refactor | P1 | READY (#7) | TECH-102c, TECH-102d |
 | TECH-103 | Xác thực token + phân quyền capability phía server | Refactor | P1 | NEW | TECH-102 |
 | TECH-104 | Tool migrate SQLCipher → PostgreSQL (Float → Numeric) + báo cáo đối soát | Maintenance | P1 | NEW | TECH-102 |
@@ -267,6 +267,15 @@
 - **Scope delivered:** plugin test tạm thời `tests/plugins/pg_redirect.py` (chuyển engine SQLite sang PostgreSQL, dọn DB tạm); `scripts/ci/list_domain_tests.py`; `tests/plugins/pg_known_unsupported.txt` (19 node id, 2 nhóm, có lý do); job CI `Linux domain tests on PostgreSQL` (postgres:16); `IncomeRepository.query_only()` hỗ trợ PostgreSQL (`SET TRANSACTION READ ONLY`); sửa dữ liệu test khóa ngoại trong `test_finance_diagnostics_phase0b.py` (không nới ràng buộc production).
 - **Verification evidence:** head `ec9daa5`: PostgreSQL 1.028 passed / 1 skipped (Windows-only) / 19 deselected; SQLite non-UI 3.086 passed; Windows 3 shard success (runs 50624496341, 50634163308, 50624496232).
 - **Follow-up:** TECH-102e thu hẹp danh sách deselect và cho plugin fail khi node id không tồn tại; TECH-105 lưu ý `SET TRANSACTION READ ONLY` phải là lệnh đầu tiên của transaction.
+- **PO acceptance:** Chưa
+
+## TECH-102d — Khung `centermanager_server` + `/health`
+
+- **Type:** Feature · **Priority:** P1 · **Status:** WAITING_PO
+- **Source:** TECH-101 §6 · **Issue:** #6 · **Implementation reference:** PR #11, squash merge `6ce0df5` (developer: ChatGPT; review: Claude `[REVIEW PASS]`)
+- **Scope delivered:** package `src/centermanager_server/` (`create_app()`, `Settings` prefix `CM_SERVER_` với JWT secret bắt buộc ≥ 32 ký tự, engine/session PostgreSQL theo AD-07, `composition.py` khung trống); `GET /api/v1/health` (200 / 503 không lộ thông tin kết nối); `requirements-server.txt`; `tests_server/` riêng; job CI `Server tests (no Qt)`.
+- **Verification evidence:** head `cee31b8`: 3 job Linux success (server: 5 passed, môi trường không có PySide6); Windows 3 shard success.
+- **Follow-up:** loại `requirements-server.txt` khỏi path filter Windows (TECH-102e); architecture test bắt thêm dạng `from centermanager import ui|platform` (TECH-103); `database_url` → `SecretStr` (TECH-103/111); `connect_timeout` cho engine (TECH-111).
 - **PO acceptance:** Chưa
 
 ## TECH-102 → TECH-112, QA-101 — Chương trình chuyển đổi client–server
