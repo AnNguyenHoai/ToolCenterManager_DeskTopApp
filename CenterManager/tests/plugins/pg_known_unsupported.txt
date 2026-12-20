@@ -14,8 +14,6 @@ tests/test_tuition_19_settlement_ledger.py::test_settlement_components_reconcile
 tests/test_tuition_19_settlement_ledger.py::test_settlement_components_apply_the_same_as_of_cutoff_to_every_source # schema via SQLite/Alembic path; revisit in TECH-102e
 
 # SQLCipher-only guarded-runtime tests; removed from the product in TECH-112.
-tests/test_finance_attachment_mutation_capability_contract.py::test_every_registered_orm_table_has_a_explicit_mutation_capability_floor # SQLCipher-only; removed in TECH-112
-tests/test_finance_attachment_mutation_capability_contract.py::test_finance_vouchers_admit_only_finance_write_capabilities # SQLCipher-only; removed in TECH-112
 tests/test_finance_attachment_mutation_capability_contract.py::test_expense_voucher_upload_and_remove_under_real_sqlcipher_write # SQLCipher-only; removed in TECH-112
 tests/test_finance_attachment_mutation_capability_contract.py::test_finance_view_and_unrelated_role_cannot_write_vouchers # SQLCipher-only; removed in TECH-112
 tests/test_finance_attachment_mutation_capability_contract.py::test_voucher_insert_requires_write_even_with_finance_capability # SQLCipher-only; removed in TECH-112
