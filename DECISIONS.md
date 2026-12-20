@@ -13,12 +13,12 @@
 - **Lưu ý:** Đóng Issue nghĩa là phần thực hiện đã hoàn tất; task chỉ chuyển DONE khi PO nghiệm thu rõ ràng.
 
 ## D-003 — Định hướng nền tảng: desktop hay web
-- **Ngày:** 2026-11-04 · **Trạng thái:** PROPOSED — cần PO quyết định
+- **Ngày:** 2026-11-04 · **Trạng thái:** SUPERSEDED bởi D-011 (2026-12-20)
 - **Bối cảnh:** Project Instructions mô tả "Web Application"; sản phẩm là desktop PySide6 `1.0.0-rc1`.
 - **Đề xuất tạm thời:** Giữ desktop. Giới hạn đồng bộ Git được chấp nhận và theo dõi ở `TECH-005`.
 
 ## D-004 — Chấp nhận giới hạn kiến trúc đồng bộ Git ở giai đoạn hiện tại
-- **Ngày:** 2026-11-04 · **Trạng thái:** ACCEPTED (PO xác nhận trong hội thoại 2026-11-04)
+- **Ngày:** 2026-11-04 · **Trạng thái:** SUPERSEDED bởi D-011 (2026-12-20) — trước đó ACCEPTED (PO, 2026-11-04)
 - **Nội dung:** Repo dữ liệu phình theo thời gian, một máy ghi tại một thời điểm, phụ thuộc GitHub — được chấp nhận; xử lý sau qua `TECH-005`.
 
 ## D-005 — Dữ liệu trong repo nguồn là dữ liệu giả
@@ -52,3 +52,16 @@
 - **Nội dung:** Capture không chép nội dung `.git/objects` và chứng từ bất biến (đặt tên theo SHA-256); giữ capture của 20 phiên gần nhất và mọi phiên chưa CLEAN, xóa capture của phiên CLEAN cũ hơn. Thay thế quy tắc "không bao giờ xóa capture" của E1B-1.
 - **Đánh đổi:** commit Git cục bộ chưa được chấp nhận được bảo toàn qua file working tree + snapshot DB, không qua commit object.
 - **Thực hiện:** TECH-011 (Issue #576, PR #577).
+
+## D-011 — Chuyển CenterManager sang kiến trúc desktop client + application server
+- **Ngày:** 2026-12-20 · **Trạng thái:** ACCEPTED (PO, 2026-12-20)
+- **Bối cảnh:** Đồng bộ DB SQLCipher qua Git chỉ cho một máy ghi tại một thời điểm, chậm khi khởi động/publish, repo dữ liệu phình, và mỗi máy trạm giữ bản sao DB + khóa (D-004, TECH-005).
+- **Quyết định:**
+  1. Phương án B: giữ app desktop PySide6 làm client; service/repository/model chạy trên application server (FastAPI) với PostgreSQL; client gọi qua HTTPS API.
+  2. Server đặt trên VPS cloud (thuê). Nhà cung cấp và chi phí hằng tháng chốt trong TECH-102 trước khi thuê.
+  3. Bỏ chế độ làm việc offline; client cần kết nối tới server.
+  4. Cột tiền `Income.amount`, `Expense.amount` chuyển từ Float sang Numeric khi migrate, có đối soát tổng tiền trước/sau.
+  5. Quy mô thiết kế: tối đa 5–10 người dùng đồng thời.
+- **Phạm vi repo:** Phát triển trên repo riêng `AnNguyenHoai/ToolCenterManager_DeskTopApp`, tái sử dụng code và nghiệp vụ từ `Antechkid_Management`. App đang vận hành và dữ liệu thật không bị ảnh hưởng.
+- **Hệ quả:** Sau cutover (QA-101) gỡ đồng bộ Git, WRITE lease/arbitration, write recovery journal, Protected Data Service và SQLCipher trên máy trạm (TECH-112). Hợp đồng domain (tài chính, học phí, điểm danh) giữ nguyên.
+- **Tài liệu:** Đề xuất kiến trúc và lộ trình: Claude Doc "Đề xuất chuyển CenterManager sang mô hình Client–Server" (2026-12-20). Task: TECH-101 → TECH-112, QA-101.
