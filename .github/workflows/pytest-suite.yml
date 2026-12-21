@@ -9,6 +9,7 @@ on:
       - "CenterManager/src/centermanager/app.py"
       - "CenterManager/src/centermanager/client/**"
       - "CenterManager/requirements*.txt"
+      - "!CenterManager/requirements-server.txt"
       - ".github/workflows/pytest-suite.yml"
   workflow_dispatch:
   schedule:

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+import sqlite3
 import uuid
 import warnings
 
@@ -17,6 +18,9 @@ from psycopg import sql
 import pytest
 import sqlalchemy
 from sqlalchemy.engine import make_url
+
+from centermanager.database.base import Base
+import centermanager.models  # noqa: F401 — register all mapped tables
 
 
 _ORIGINAL_CREATE_ENGINE = sqlalchemy.create_engine
@@ -46,6 +50,52 @@ def _sqlite_identity(raw_url) -> tuple[bool, str | None]:
     return True, str(Path(database).expanduser().resolve())
 
 
+def _creator_sqlite_identity(kwargs) -> str | None:
+    """Recover the backing SQLite path from create_engine's creator closure.
+
+    Production test helpers use a synthetic SQLite URL plus a creator callback
+    that opens a concrete file. Looking only at the URL loses that identity,
+    causing each engine to get a fresh PostgreSQL database.
+    """
+    creator = kwargs.get("creator")
+    closure = getattr(creator, "__closure__", None)
+    if not closure:
+        return None
+    for cell in closure:
+        try:
+            value = cell.cell_contents
+        except ValueError:
+            continue
+        if isinstance(value, Path):
+            candidate = value.expanduser().resolve()
+            if candidate.is_file():
+                return str(candidate)
+    return None
+
+
+def _sqlite_has_initialized_schema(identity: str | None) -> bool:
+    """Distinguish a pre-created ORM test DB from an intentionally blank migration DB.
+
+    The desktop test fixture creates its SQLite schema before a service opens
+    the same path through SQLAlchemy. The redirect must mirror that schema into
+    PostgreSQL. Blank migration fixtures must remain blank so the migration
+    under test, rather than this harness, owns schema creation.
+    """
+    if identity is None or not Path(identity).is_file():
+        return False
+    try:
+        with sqlite3.connect(f"file:{Path(identity).as_posix()}?mode=ro", uri=True) as connection:
+            row = connection.execute(
+                "SELECT 1 FROM sqlite_master "
+                "WHERE type = 'table' AND name NOT LIKE 'sqlite_%' LIMIT 1"
+            ).fetchone()
+            return row is not None
+    except sqlite3.Error as exc:
+        raise pytest.UsageError(
+            f"Could not inspect SQLite test database before PostgreSQL redirect: {identity}: {exc}"
+        ) from exc
+
+
 def _new_database_name() -> str:
     return "cm_pg_" + uuid.uuid4().hex[:16]
 
@@ -72,7 +122,17 @@ def _redirected_create_engine(url, *args, **kwargs):
     is_sqlite, identity = _sqlite_identity(url)
     if not is_sqlite:
         return _ORIGINAL_CREATE_ENGINE(url, *args, **kwargs)
+    if identity is None:
+        identity = _creator_sqlite_identity(kwargs)
 
+    # Genuine in-memory SQLite databases have no file whose schema can be
+    # inspected. Keep them caller-owned. File-backed databases are identified
+    # either by their URL or by the creator closure used by
+    # create_engine_for_path(), allowing the PostgreSQL database to be reused
+    # for every engine opened against the same test fixture path.
+    mirror_initialized_schema = (
+        identity is not None and _sqlite_has_initialized_schema(identity)
+    )
     database_name = None if identity is None else _DATABASE_BY_SQLITE_PATH.get(identity)
     if database_name is None:
         database_name = _new_database_name()
@@ -90,14 +150,30 @@ def _redirected_create_engine(url, *args, **kwargs):
         connect_args={"cursor_factory": _PragmaFilterCursor},
         **forwarded,
     )
+    # Mirror an initialized SQLite fixture whenever it is observed, not only
+    # on the first engine creation. Some tests open the path before the fixture
+    # finishes creating its schema; the first redirect can therefore see a
+    # blank file and a later redirect must perform the bootstrap. checkfirst
+    # makes this idempotent for databases already mirrored.
+    #
+    # Blank migration fixtures (and caller-owned in-memory schemas) remain
+    # untouched because mirror_initialized_schema is false for them.
+    if mirror_initialized_schema:
+        Base.metadata.create_all(engine)
+        _SCHEMA_BOOTSTRAPPED_DATABASES.add(database_name)
+
     _REDIRECT_COUNT += 1
     _REDIRECTED_ENGINES.append(engine)
     return engine
 
 
+_SCHEMA_BOOTSTRAPPED_DATABASES: set[str] = set()
+
+
 def pytest_configure(config):
     sqlalchemy.create_engine = _redirected_create_engine
     config._cm_pg_deselect_ids = _load_deselect_ids()
+    config._cm_pg_matched_deselect_ids = set()
 
 
 def _load_deselect_ids() -> dict[str, str]:
@@ -131,10 +207,24 @@ def pytest_collection_modifyitems(config, items):
         if matched is None:
             selected.append(item)
         else:
+            config._cm_pg_matched_deselect_ids.add(matched)
             deselected.append(item)
     if deselected:
         config.hook.pytest_deselected(items=deselected)
         items[:] = selected
+
+
+def pytest_collection_finish(session):
+    config = session.config
+    exclusions = getattr(config, "_cm_pg_deselect_ids", {})
+    matched = getattr(config, "_cm_pg_matched_deselect_ids", set())
+    stale = sorted(set(exclusions) - matched)
+    if stale:
+        pytest.exit(
+            "Stale PostgreSQL deselection node id(s) were not collected; "
+            "remove or correct these entries:\n- " + "\n- ".join(stale),
+            returncode=pytest.ExitCode.USAGE_ERROR,
+        )
 
 
 def pytest_terminal_summary(terminalreporter, exitstatus, config):
@@ -144,9 +234,10 @@ def pytest_terminal_summary(terminalreporter, exitstatus, config):
         f"{len(_CREATED_DATABASES)} isolated database(s)",
     )
     exclusions = getattr(config, "_cm_pg_deselect_ids", {})
+    matched = getattr(config, "_cm_pg_matched_deselect_ids", set())
     if exclusions:
         terminalreporter.write_line(
-            f"Explicitly deselected {len(exclusions)} known-unsupported node id(s); "
+            f"Explicitly deselected {len(matched)} current known-unsupported node id(s); "
             "see pg_known_unsupported.txt for per-test rationale."
         )
 

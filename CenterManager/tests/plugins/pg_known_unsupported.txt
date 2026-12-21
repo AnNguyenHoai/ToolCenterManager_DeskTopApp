@@ -1,18 +1,4 @@
 # Format: pytest node id # mandatory rationale
-# SQLite/Alembic-specific schema creation paths; revisit in TECH-102e.
-tests/test_ep_fin_04_financial_settlement.py::test_settlement_preview_resolves_canonical_period_and_splits_cash_bank # schema via SQLite/Alembic path; revisit in TECH-102e
-tests/test_ep_fin_04_financial_settlement.py::test_confirm_recalculates_and_freezes_snapshot # schema via SQLite/Alembic path; revisit in TECH-102e
-tests/test_ep_fin_04_financial_settlement.py::test_confirmation_requires_actual_balances_and_one_row_per_period # schema via SQLite/Alembic path; revisit in TECH-102e
-tests/test_fin_expense_funding_source.py::test_migration_normalizes_legacy_rows_outside_confirmed_periods # schema via SQLite/Alembic path; revisit in TECH-102e
-tests/test_finance_period_repository.py::test_finance_period_repository_round_trip # schema via SQLite/Alembic path; revisit in TECH-102e
-tests/test_qa_stability_s03_tuition_attribution.py::test_tuition_receipts_stay_on_exact_enrollment_and_respect_as_of # schema via SQLite/Alembic path; revisit in TECH-102e
-tests/test_teacher_26_final_integration_regression.py::test_teacher_lifecycle_create_edit_archive_restore_and_archived_queries # schema via SQLite/Alembic path; revisit in TECH-102e
-tests/test_teacher_26_final_integration_regression.py::test_teacher_assignment_relationship_is_available_from_details_and_list # schema via SQLite/Alembic path; revisit in TECH-102e
-tests/test_teacher_26_final_integration_regression.py::test_archived_teacher_is_not_returned_by_current_details_lookup # schema via SQLite/Alembic path; revisit in TECH-102e
-tests/test_tuition_07_payment_enrollment_link.py::test_repository_paid_total_is_enrollment_scoped_and_excludes_voided # schema via SQLite/Alembic path; revisit in TECH-102e
-tests/test_tuition_19_settlement_ledger.py::test_settlement_components_reconcile_all_supported_effects_without_double_refund # schema via SQLite/Alembic path; revisit in TECH-102e
-tests/test_tuition_19_settlement_ledger.py::test_settlement_components_apply_the_same_as_of_cutoff_to_every_source # schema via SQLite/Alembic path; revisit in TECH-102e
-
 # SQLCipher-only guarded-runtime tests; removed from the product in TECH-112.
 tests/test_finance_attachment_mutation_capability_contract.py::test_expense_voucher_upload_and_remove_under_real_sqlcipher_write # SQLCipher-only; removed in TECH-112
 tests/test_finance_attachment_mutation_capability_contract.py::test_finance_view_and_unrelated_role_cannot_write_vouchers # SQLCipher-only; removed in TECH-112
@@ -21,3 +7,4 @@ tests/test_finance_attachment_mutation_capability_contract.py::test_service_requ
 tests/test_finance_diagnostics_guarded_sqlcipher.py::test_finance_diagnostics_reads_real_guarded_sqlcipher_without_write # SQLCipher-only; removed in TECH-112
 tests/test_finance_diagnostics_guarded_sqlcipher.py::test_query_only_context_restores_connection_and_never_grants_write # SQLCipher-only; removed in TECH-112
 tests/test_finance_diagnostics_guarded_sqlcipher.py::test_query_only_context_restores_after_diagnostic_query_error # SQLCipher-only; removed in TECH-112
+tests/test_fin_expense_funding_source.py::test_migration_normalizes_legacy_rows_outside_confirmed_periods # SQLite Alembic migration regression test; must run on SQLite, not through PostgreSQL engine redirect
