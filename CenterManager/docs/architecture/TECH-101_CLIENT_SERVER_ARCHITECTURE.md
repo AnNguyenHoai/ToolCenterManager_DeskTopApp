@@ -178,12 +178,9 @@ docker compose
 
 Repo dev hiện **không có** `.github/workflows` → thêm lại ở TECH-102a, **trước mọi task code** (D-012: developer dựa vào CI để kiểm chứng).
 
-**Tiết kiệm phút GitHub Actions (repo private dùng hạn mức miễn phí hằng tháng; runner Windows tính phí cao hơn Linux; hết hạn mức với spending limit 0 thì job ngừng chạy):**
-
 - Workflow `ci-linux.yml` — chạy mỗi push/PR: test non-UI + server trên Ubuntu với service `postgres:16`, cache pip, `pytest -x` theo nhóm thư mục thay đổi khi có thể.
-- Workflow `pytest-suite.yml` (giữ tên cũ vì `test_ui_prod_10` đọc file này) — test đầy đủ trên Windows chỉ chạy khi: PR vào `main` có thay đổi `src/centermanager/ui/**`, `app.py` hoặc `client/**`; hoặc chạy tay (`workflow_dispatch`); hoặc hằng đêm khi có commit mới.
+- Workflow `pytest-suite.yml` — chạy tự động với mọi PR vào `main` chạm code desktop (`src/centermanager/**`, `migrations/**`, `tests/**`, `scripts/**`, `pytest.ini`, `run.py`, `requirements.txt`, `requirements-dev.txt`); không chạy với PR chỉ chạm server (`src/centermanager_server/**`, `tests_server/**`, `requirements-server.txt`) hay tài liệu; vẫn chạy hằng đêm và chạy tay được.
 - `concurrency` hủy run cũ cùng nhánh khi có push mới; `timeout-minutes` cho mọi job.
-- PO kiểm tra mức dùng Actions hằng tháng trong Settings → Billing; nếu gần hết, giảm tần suất `pytest-suite.yml` trước.
 - `windows-prototype-release.yml` (đóng gói client) được khôi phục từ repo gốc; chỉ chạy khi tag/chạy tay, không tốn phút mỗi push.
 
 ## 4. Những gì bị gỡ sau cutover (TECH-112)

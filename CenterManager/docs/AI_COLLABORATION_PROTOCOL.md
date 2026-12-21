@@ -8,6 +8,7 @@ Updated: 2026-12-20
 > - Vai **Developer** (trước đây "Codex") nay do **ChatGPT** đảm nhận.
 > - Các prefix `[CODEX BLOCKER]`, `[CODEX READY]`, `[CODEX RESPONSE]`, `[CODEX STATUS]`, `[CODEX CI AUDIT]` giữ nguyên tên và do Developer (ChatGPT) dùng; `[ARCHITECTURE DECISION]`, `[SPEC UPDATE]`, `[REVIEW BLOCKER]`, `[REVIEW NOTE]`, `[REVIEW PASS]` do Claude dùng.
 > - GitHub Actions là cổng kiểm thử bắt buộc: PR chỉ được review khi CI xanh.
+> - Developer không cần (và không thể) chạy `workflow_dispatch`: Windows tự chạy khi PR chạm code desktop. Shard lỗi chập chờn → dùng 'Re-run failed jobs', ghi link run trong PR.
 > Khi đọc phần dưới: "ChatGPT" = Claude (Architecture/Review), "Codex" = ChatGPT (Developer).
 
 This document defines the shared communication channel between Product/Architecture (human + ChatGPT) and Developer/Reviewer agents (Codex).
