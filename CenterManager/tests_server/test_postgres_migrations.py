@@ -19,6 +19,7 @@ from sqlalchemy.schema import UniqueConstraint
 
 from centermanager.database.base import Base
 import centermanager.models  # noqa: F401 — register all mapped tables
+import centermanager_server.auth.models  # noqa: F401 — register server auth tables
 
 ROOT = Path(__file__).resolve().parents[1]
 

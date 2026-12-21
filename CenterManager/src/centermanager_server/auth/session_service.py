@@ -1,0 +1,190 @@
+"""Persistent refresh-session lifecycle and reuse detection."""
+
+from __future__ import annotations
+
+import hashlib
+import uuid
+from datetime import datetime, timedelta, timezone
+from typing import Callable
+
+from sqlalchemy import select, update
+from sqlalchemy.orm import Session, sessionmaker
+
+from centermanager.models.user import User
+from centermanager_server.auth.models import AuthSession
+from centermanager_server.auth.tokens import (
+    InvalidToken,
+    issue_access_token,
+    new_refresh_token,
+)
+from centermanager_server.settings import Settings
+
+_REFRESH_LIFETIME = timedelta(hours=12)
+
+
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _hash_refresh_token(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def _user_invalid_reason(user: User | None) -> str | None:
+    if user is None or not user.is_active:
+        return "user_inactive"
+    if user.is_locked:
+        return "user_locked"
+    return None
+
+
+class SessionService:
+    """Create, rotate and revoke refresh-token sessions.
+
+    Each public operation owns its SQLAlchemy transaction. The injected
+    sessionmaker keeps this service independent of FastAPI and HTTP concerns.
+    """
+
+    def __init__(self, session_factory: sessionmaker, settings: Settings) -> None:
+        self._session_factory: Callable[[], Session] = session_factory
+        self._settings = settings
+
+    def start(
+        self,
+        user_id: int,
+        client_version: str | None = None,
+        ip: str | None = None,
+    ) -> tuple[str, str]:
+        """Start a refresh-token family with an absolute 12-hour lifetime."""
+        if client_version is not None and len(client_version) > 32:
+            raise ValueError("client_version must be at most 32 characters")
+        if ip is not None and len(ip) > 45:
+            raise ValueError("ip must be at most 45 characters")
+
+        refresh_token = new_refresh_token()
+        now = _utcnow()
+        with self._session_factory() as db:
+            with db.begin():
+                user = db.get(User, user_id)
+                if _user_invalid_reason(user) is not None:
+                    raise InvalidToken("User is not allowed to start a session")
+                db.add(
+                    AuthSession(
+                        user_id=user_id,
+                        refresh_token_hash=_hash_refresh_token(refresh_token),
+                        family_id=str(uuid.uuid4()),
+                        created_at=now,
+                        last_used_at=now,
+                        expires_at=now + _REFRESH_LIFETIME,
+                        client_version=client_version,
+                        ip_address=ip,
+                    )
+                )
+        return issue_access_token(user_id, self._settings), refresh_token
+
+    def rotate(self, refresh: str) -> tuple[str, str]:
+        """Rotate within the original family lifetime; never extend its expiry.
+
+        Reuse of a rotated token revokes the whole family.
+        """
+        if not isinstance(refresh, str) or not refresh:
+            raise InvalidToken("Invalid refresh token")
+
+        access_token: str | None = None
+        replacement_token: str | None = None
+        failure: str | None = None
+        now = _utcnow()
+        token_hash = _hash_refresh_token(refresh)
+
+        with self._session_factory() as db:
+            with db.begin():
+                current = db.scalar(
+                    select(AuthSession)
+                    .where(AuthSession.refresh_token_hash == token_hash)
+                    .with_for_update()
+                )
+                if current is None:
+                    failure = "Invalid refresh token"
+                elif current.revoked_at is not None:
+                    if current.revoked_reason == "rotated":
+                        db.execute(
+                            update(AuthSession)
+                            .where(AuthSession.family_id == current.family_id)
+                            .values(
+                                revoked_at=now,
+                                revoked_reason="reuse_detected",
+                            )
+                        )
+                    failure = "Refresh token has already been revoked"
+                elif current.expires_at <= now:
+                    current.revoked_at = now
+                    current.revoked_reason = "expired"
+                    failure = "Refresh token has expired"
+                else:
+                    user = db.get(User, current.user_id)
+                    invalid_reason = _user_invalid_reason(user)
+                    if invalid_reason is not None:
+                        current.revoked_at = now
+                        current.revoked_reason = invalid_reason
+                        failure = "User is not allowed to refresh this session"
+                    else:
+                        replacement_token = new_refresh_token()
+                        current.last_used_at = now
+                        current.revoked_at = now
+                        current.revoked_reason = "rotated"
+                        db.add(
+                            AuthSession(
+                                user_id=current.user_id,
+                                refresh_token_hash=_hash_refresh_token(
+                                    replacement_token
+                                ),
+                                family_id=current.family_id,
+                                created_at=now,
+                                last_used_at=now,
+                                expires_at=current.expires_at,
+                                client_version=current.client_version,
+                                ip_address=current.ip_address,
+                            )
+                        )
+                        access_token = issue_access_token(
+                            current.user_id, self._settings
+                        )
+
+        if failure is not None:
+            raise InvalidToken(failure)
+        assert access_token is not None and replacement_token is not None
+        return access_token, replacement_token
+
+    def revoke(self, refresh: str) -> None:
+        """Revoke one refresh session without treating logout as token reuse."""
+        if not isinstance(refresh, str) or not refresh:
+            return
+        now = _utcnow()
+        with self._session_factory() as db:
+            with db.begin():
+                current = db.scalar(
+                    select(AuthSession)
+                    .where(
+                        AuthSession.refresh_token_hash == _hash_refresh_token(refresh)
+                    )
+                    .with_for_update()
+                )
+                if current is not None and current.revoked_at is None:
+                    current.revoked_at = now
+                    current.revoked_reason = "logout"
+
+    def revoke_all_for_user(self, user_id: int, reason: str) -> int:
+        """Revoke every active refresh session for a user and return row count."""
+        if not isinstance(reason, str) or not reason or len(reason) > 40:
+            raise ValueError("reason must contain 1 to 40 characters")
+        with self._session_factory() as db:
+            with db.begin():
+                result = db.execute(
+                    update(AuthSession)
+                    .where(
+                        AuthSession.user_id == user_id,
+                        AuthSession.revoked_at.is_(None),
+                    )
+                    .values(revoked_at=_utcnow(), revoked_reason=reason)
+                )
+                return int(result.rowcount or 0)
