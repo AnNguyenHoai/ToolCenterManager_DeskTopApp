@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 import threading
 import time
+import uuid
 from collections import deque
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
@@ -16,13 +18,20 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from centermanager.core.current_user import CurrentUserContext, get_current_user
 from centermanager.models.user import User
 from centermanager.services.permission_service import AuthenticationError
+from centermanager.wire import (
+    WireDecodeError,
+    decode as wire_decode,
+    encode as wire_encode,
+    encode_exception as wire_encode_exception,
+)
+from centermanager_server.rpc.registry import RPCRegistry, Requires
 from centermanager_server.auth.tokens import InvalidToken, verify_access_token
 from centermanager_server.composition import build_auth_services
 from centermanager_server.db import create_database_engine, create_session_factory
@@ -32,10 +41,99 @@ logger = logging.getLogger(__name__)
 
 _BEARER = HTTPBearer(auto_error=False)
 _ACCESS_TOKEN_SECONDS = 15 * 60
+_MAX_RPC_BODY_BYTES = 1024 * 1024
+_MAX_RPC_JSON_DEPTH = 64
 _VERSION_RE = re.compile(
     r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)"
     r"(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$"
 )
+
+
+
+
+class RPCRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    service: str = Field(
+        min_length=1, max_length=128, pattern=r"^[A-Za-z][A-Za-z0-9_]{0,127}$"
+    )
+    method: str = Field(
+        min_length=1, max_length=128, pattern=r"^[A-Za-z][A-Za-z0-9_]{0,127}$"
+    )
+    # Positional args are wire-encoded as a tuple marker by the client.
+    args: object = Field(default_factory=list)
+    kwargs: object = Field(default_factory=dict)
+    request_id: str | None = Field(
+        default=None, max_length=128, pattern=r"^[A-Za-z0-9._:-]{1,128}$"
+    )
+
+
+def _rpc_json_depth_is_valid(
+    value: object, max_depth: int = _MAX_RPC_JSON_DEPTH
+) -> bool:
+    pending = [(value, 1)]
+    while pending:
+        current, depth = pending.pop()
+        if depth > max_depth:
+            return False
+        if isinstance(current, dict):
+            pending.extend((item, depth + 1) for item in current.values())
+        elif isinstance(current, list):
+            pending.extend((item, depth + 1) for item in current)
+    return True
+
+
+def _reject_json_constant(value: str) -> None:
+    raise ValueError(f"Invalid JSON constant: {value}")
+
+
+def _rpc_error_status(exc: Exception) -> int | None:
+    # Import service exception classes only when an RPC actually fails. Keeping
+    # these imports lazy preserves TECH-103a's headless app-import boundary.
+    from centermanager.services.permission_service import PermissionDeniedError
+    from centermanager.services.exceptions import (
+        StudentAlreadyDeletedError,
+        StudentNotDeletedError,
+        StudentNotFoundError,
+        StudentServiceError,
+        StudentValidationError,
+    )
+    from centermanager.services.parent_service import (
+        ParentNotFoundError,
+        ParentValidationError,
+    )
+    from centermanager.services.assessment_service import (
+        AssessmentNotFoundError,
+        AssessmentServiceError,
+        AssessmentValidationError,
+    )
+
+    if isinstance(exc, PermissionDeniedError):
+        return 403
+    if isinstance(exc, (StudentNotFoundError, ParentNotFoundError, AssessmentNotFoundError)):
+        return 404
+    if isinstance(
+        exc,
+        (
+            StudentValidationError,
+            ParentValidationError,
+            AssessmentValidationError,
+            ValueError,
+            TypeError,
+        ),
+    ):
+        return 422
+    if isinstance(
+        exc,
+        (
+            StudentAlreadyDeletedError,
+            StudentNotDeletedError,
+            StudentServiceError,
+            AssessmentServiceError,
+        ),
+    ):
+        return 409
+    return None
 
 
 class LoginRequest(BaseModel):
@@ -162,6 +260,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     engine = create_database_engine(config.database_url.get_secret_value())
     session_factory = create_session_factory(engine)
     permission_service, session_service = build_auth_services(session_factory, config)
+    from centermanager_server.composition import build_rpc_services
+
+    rpc_registry = RPCRegistry(build_rpc_services(session_factory))
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
@@ -176,6 +277,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.session_factory = session_factory
     app.state.permission_service = permission_service
     app.state.session_service = session_service
+    app.state.rpc_registry = rpc_registry
     app.state.login_rate_limiter = LoginRateLimiter()
 
     async def current_user(
@@ -193,6 +295,141 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise _unauthorized_exception("Invalid or expired access token.")
         with CurrentUserContext(user):
             yield user
+
+
+    @app.get("/api/v1/rpc/manifest")
+    def rpc_manifest(user: User = Depends(current_user)) -> dict:
+        return {"methods": list(rpc_registry.manifest(user, permission_service))}
+
+    @app.post("/api/v1/rpc")
+    async def rpc(request: Request, user: User = Depends(current_user)) -> JSONResponse:
+        started = time.perf_counter()
+        service_method = "invalid"
+        request_id = uuid.uuid4().hex
+        outcome = "invalid_request"
+
+        content_length = request.headers.get("content-length")
+        if content_length:
+            try:
+                if int(content_length) > _MAX_RPC_BODY_BYTES:
+                    outcome = "payload_too_large"
+                    return JSONResponse(
+                        status_code=413,
+                        content={"error": {"type": "PAYLOAD_TOO_LARGE"}, "request_id": request_id},
+                    )
+            except ValueError:
+                outcome = "invalid_request"
+                return JSONResponse(
+                    status_code=422,
+                    content={"error": {"type": "INVALID_RPC_REQUEST"}, "request_id": request_id},
+                )
+
+        chunks: list[bytes] = []
+        body_size = 0
+        async for chunk in request.stream():
+            body_size += len(chunk)
+            if body_size > _MAX_RPC_BODY_BYTES:
+                outcome = "payload_too_large"
+                return JSONResponse(
+                    status_code=413,
+                    content={"error": {"type": "PAYLOAD_TOO_LARGE"}, "request_id": request_id},
+                )
+            chunks.append(chunk)
+
+        try:
+            raw_payload = json.loads(b"".join(chunks), parse_constant=_reject_json_constant)
+            if not _rpc_json_depth_is_valid(raw_payload):
+                outcome = "invalid_depth"
+                return JSONResponse(
+                    status_code=422,
+                    content={"error": {"type": "INVALID_RPC_REQUEST"}, "request_id": request_id},
+                )
+            payload = RPCRequest.model_validate(raw_payload)
+        except (UnicodeDecodeError, json.JSONDecodeError, RecursionError, ValueError, ValidationError):
+            outcome = "invalid_request"
+            return JSONResponse(
+                status_code=422,
+                content={"error": {"type": "INVALID_RPC_REQUEST"}, "request_id": request_id},
+            )
+
+        request_id = payload.request_id or request_id
+        service_method = f"{payload.service}.{payload.method}"
+        try:
+            method = rpc_registry.resolve(payload.service, payload.method)
+            if method is None:
+                outcome = "not_allowed"
+                return JSONResponse(
+                    status_code=403,
+                    content={"error": {"type": "RPC_NOT_ALLOWED"}, "request_id": request_id},
+                )
+
+            try:
+                args = wire_decode(payload.args)
+                kwargs = wire_decode(payload.kwargs)
+                if isinstance(args, tuple):
+                    args = list(args)
+                if not isinstance(args, list) or not isinstance(kwargs, dict):
+                    raise WireDecodeError("RPC args and kwargs must decode to a positional sequence and object.")
+            except WireDecodeError:
+                outcome = "invalid_arguments"
+                return JSONResponse(
+                    status_code=422,
+                    content={"error": {"type": "INVALID_ARGUMENTS"}, "request_id": request_id},
+                )
+
+            policy = rpc_registry.policy_for(payload.service, payload.method)
+
+            def invoke_service():
+                with CurrentUserContext(user):
+                    if isinstance(policy, Requires):
+                        permission_service.require_permission(policy.capability.value)
+                    return method(*args, **kwargs)
+
+            try:
+                value = await run_in_threadpool(invoke_service)
+            except Exception as exc:
+                status_code = _rpc_error_status(exc)
+                if status_code is None:
+                    logger.exception(
+                        "RPC execution failed user_id=%s method=%s request_id=%s",
+                        user.id, service_method, request_id,
+                    )
+                    outcome = "internal_error"
+                    return JSONResponse(
+                        status_code=500,
+                        content={"error": {"type": "INTERNAL_ERROR"}, "request_id": request_id},
+                    )
+                outcome = f"error_{status_code}"
+                return JSONResponse(
+                    status_code=status_code,
+                    content={"error": wire_encode_exception(exc), "request_id": request_id},
+                )
+
+            try:
+                encoded = wire_encode(value)
+            except Exception:
+                logger.exception(
+                    "RPC result encoding failed user_id=%s method=%s request_id=%s",
+                    user.id, service_method, request_id,
+                )
+                outcome = "internal_error"
+                return JSONResponse(
+                    status_code=500,
+                    content={"error": {"type": "INTERNAL_ERROR"}, "request_id": request_id},
+                )
+
+            outcome = "success"
+            return JSONResponse(
+                status_code=200,
+                content={"result": encoded, "request_id": request_id},
+            )
+        finally:
+            elapsed_ms = (time.perf_counter() - started) * 1000
+            logger.info(
+                "RPC call user_id=%s method=%s request_id=%s duration_ms=%.2f outcome=%s",
+                user.id, service_method, request_id, elapsed_ms, outcome,
+            )
+
 
     @app.get("/api/v1/health")
     def health() -> JSONResponse:
