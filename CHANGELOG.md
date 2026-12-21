@@ -5,6 +5,7 @@
 ## [Unreleased]
 
 ### Changed
+- 2026-12-21 — TECH-102e (phần 1): Alembic baseline PostgreSQL bất biến cho server; 1.039 test nghiệp vụ chạy trên PostgreSQL. (Issue #7, PR #12)
 - 2026-12-20 — TECH-102d: thêm khung application server (FastAPI + PostgreSQL) với `GET /api/v1/health`; CI kiểm chứng server chạy không cần Qt. (Issue #6, PR #11)
 - 2026-12-20 — TECH-102c: CI chạy 1.028 test nghiệp vụ trên PostgreSQL 16; `IncomeRepository.query_only()` hỗ trợ PostgreSQL. (Issue #5, PR #10)
 - 2026-12-20 — TECH-102b: tách event bus khỏi Qt; services import được không cần PySide6 (chuẩn bị cho server). Hành vi UI không đổi. (Issue #4, PR #9)

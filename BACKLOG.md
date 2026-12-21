@@ -33,7 +33,7 @@
 | TECH-102b | Tách event bus khỏi Qt | Refactor | P1 | WAITING_PO (#4, PR #9, merge `ed821f4`) | TECH-102a |
 | TECH-102c | Test domain trên PostgreSQL trong CI | QA | P1 | WAITING_PO (#5, PR #10, merge `b977eb1`) | TECH-102a |
 | TECH-102d | Khung `centermanager_server` + `/health` | Feature | P1 | WAITING_PO (#6, PR #11, merge `6ce0df5`) | TECH-102b |
-| TECH-102e | Alembic baseline PostgreSQL + tiền Numeric | Refactor | P1 | READY (#7) | TECH-102c, TECH-102d |
+| TECH-102e | Alembic baseline PostgreSQL + tiền Numeric | Refactor | P1 | IN_PROGRESS (#7) — phần 1 merged PR #12 `a4bbb09`; phần 2 (Numeric) chưa làm | TECH-102c, TECH-102d |
 | TECH-103 | Xác thực token + phân quyền capability phía server | Refactor | P1 | NEW | TECH-102 |
 | TECH-104 | Tool migrate SQLCipher → PostgreSQL (Float → Numeric) + báo cáo đối soát | Maintenance | P1 | NEW | TECH-102 |
 | TECH-105 | Gateway phía client (Local/Remote) + DTO thay ORM ở UI + cờ theo workspace | Refactor | P1 | NEW | TECH-103 |
@@ -276,6 +276,15 @@
 - **Scope delivered:** package `src/centermanager_server/` (`create_app()`, `Settings` prefix `CM_SERVER_` với JWT secret bắt buộc ≥ 32 ký tự, engine/session PostgreSQL theo AD-07, `composition.py` khung trống); `GET /api/v1/health` (200 / 503 không lộ thông tin kết nối); `requirements-server.txt`; `tests_server/` riêng; job CI `Server tests (no Qt)`.
 - **Verification evidence:** head `cee31b8`: 3 job Linux success (server: 5 passed, môi trường không có PySide6); Windows 3 shard success.
 - **Follow-up:** loại `requirements-server.txt` khỏi path filter Windows (TECH-102e); architecture test bắt thêm dạng `from centermanager import ui|platform` (TECH-103); `database_url` → `SecretStr` (TECH-103/111); `connect_timeout` cho engine (TECH-111).
+- **PO acceptance:** Chưa
+
+## TECH-102e — Alembic baseline PostgreSQL + tiền Numeric
+
+- **Type:** Refactor · **Priority:** P1 · **Status:** IN_PROGRESS
+- **Source:** TECH-101 §6 · **Issue:** #7 (2 PR)
+- **Phần 1 — DONE kỹ thuật:** PR #12, squash merge `a4bbb09` (developer: ChatGPT; review: Claude, 2 vòng `[REVIEW BLOCKER]` rồi `[REVIEW PASS]`). Alembic server riêng (`alembic_server.ini`, `centermanager_server/migrations/`); baseline `tech102e_pg_base` là ảnh chụp DDL tường minh 48 bảng (không import model); test chống tái phạm + parity/upgrade/downgrade; plugin fail khi node id loại trừ bị cũ; loại trừ PostgreSQL 19 → 8; bộ lọc Windows bỏ `requirements-server.txt`.
+- **Evidence phần 1:** head `8c766f3`: PostgreSQL domain 1.039 passed / 1 skipped / 8 deselected; server 7 passed; Windows 3 shard success.
+- **Phần 2 — chưa làm:** `Income.amount`/`Expense.amount` Float → `Numeric(14,4)`; revision PostgreSQL mới (`alter_column … postgresql_using`); revision SQLite mới (`batch_alter_table`); Decimal tại biên service/repository/UI; test số lẻ.
 - **PO acceptance:** Chưa
 
 ## TECH-102 → TECH-112, QA-101 — Chương trình chuyển đổi client–server
