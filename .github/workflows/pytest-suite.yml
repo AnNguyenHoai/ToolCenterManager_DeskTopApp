@@ -5,11 +5,14 @@ on:
     branches:
       - main
     paths:
-      - "CenterManager/src/centermanager/ui/**"
-      - "CenterManager/src/centermanager/app.py"
-      - "CenterManager/src/centermanager/client/**"
-      - "CenterManager/requirements*.txt"
-      - "!CenterManager/requirements-server.txt"
+      - "CenterManager/src/centermanager/**"
+      - "CenterManager/migrations/**"
+      - "CenterManager/tests/**"
+      - "CenterManager/scripts/**"
+      - "CenterManager/pytest.ini"
+      - "CenterManager/run.py"
+      - "CenterManager/requirements.txt"
+      - "CenterManager/requirements-dev.txt"
       - ".github/workflows/pytest-suite.yml"
   workflow_dispatch:
   schedule:
