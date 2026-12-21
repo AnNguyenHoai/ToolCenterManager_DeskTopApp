@@ -44,7 +44,7 @@
 | TECH-104b | Nạp vào PostgreSQL rỗng, một transaction, đặt lại sequence | Maintenance | P1 | READY (#31) | TECH-104a |
 | TECH-104c | Đối soát nguồn ↔ đích bằng phép tính chuẩn | Maintenance | P1 | READY (#32) | TECH-104b |
 | TECH-105 | Gọi service qua mạng: codec, RPC, client, gỡ UI khỏi DB (tách 105a–e) | Refactor | P1 | READY (Issue con #24–#29) | TECH-103 |
-| TECH-105a | Codec `centermanager.wire` (đồ thị ORM detached, allowlist kiểu, exception) | Feature | P1 | READY (#24) | TECH-103 |
+| TECH-105a | Codec `centermanager.wire` (đồ thị ORM detached, allowlist kiểu, exception) | Feature | P1 | WAITING_PO (#24, PR #33, merge `a222c57`) | TECH-103 |
 | TECH-105b | Server RPC allowlist + `/api/v1/rpc` + manifest | Feature | P1 | READY (#25) | TECH-105a |
 | TECH-105c | Client transport, `RemoteServiceProxy`, refresh single-flight, keyring | Feature | P1 | READY (#26) | TECH-105b |
 | TECH-105d1 | Gỡ UI khỏi DB: Finance + Student | Refactor | P1 | READY (#27) | TECH-103 |
@@ -329,6 +329,16 @@
 - **Verification evidence:** head `6766f52`: Linux 3 job success (server 32 passed), gồm test đồng thời chứng minh `/health` không bị chặn.
 - **Follow-up:** uvicorn `--proxy-headers --forwarded-allow-ips` sau Caddy (TECH-111); trả `expires_at` trực tiếp từ `start`/`rotate` (tối ưu); client single-flight refresh (TECH-105).
 - **PO acceptance:** Đã nghiệm thu (PO, 2026-12-21: \"Accept TECH-101, TECH-102, TECH-103\")
+
+## TECH-105a — Codec `centermanager.wire`
+
+- **Type:** Feature · **Priority:** P1 · **Status:** WAITING_PO
+- **Source:** TECH-101 §6 · **Issue:** #24 · **Implementation reference:** PR #33, squash merge `a222c57` (developer: ChatGPT; review: Claude, 1 `[REVIEW BLOCKER]` rồi `[REVIEW PASS]`)
+- **Scope delivered:** `encode`/`decode` có gắn kiểu (Decimal, date/datetime/time, tuple, Enum, dataclass, ORM); đồ thị ORM `$id/$ref`; giải mã detached; allowlist theo tiền tố module + loại; `encode_exception`/`decode_exception`; `WireTypeNotAllowed`, `RemoteServiceError`.
+- **Quyết định trong review (bảo mật):** `allow_import=False` mặc định — server chỉ dùng lớp đã nạp (trước khi sửa: một payload làm server nạp 81 module `platform`); từ chối Decimal không hữu hạn/quá lớn (PostgreSQL cho lưu NaN vào `numeric`); cấm khóa `$` trong dict thường.
+- **Verification evidence:** head `76f2b7d`: Linux 3 job + Windows 3 shard xanh; Claude chạy lại 3 phép thử, đều bị chặn.
+- **Follow-up:** TECH-105c — `decode_exception` trả `RemoteServiceError` khi client không phân giải được lớp (server mới hơn client).
+- **PO acceptance:** Chưa
 
 ## TECH-102 → TECH-112, QA-101 — Chương trình chuyển đổi client–server
 
