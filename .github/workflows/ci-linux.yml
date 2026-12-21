@@ -185,6 +185,19 @@ jobs:
           python -m pip install -r requirements-server.txt
           python -m pip install pytest pytest-timeout httpx
 
+      - name: Export PostgreSQL baseline DDL snapshot (temporary review artifact)
+        env:
+          PG_BASELINE_OUTPUT: /tmp/tech102e_pg_baseline_snapshot.py
+        run: |
+          python scripts/export_pg_baseline_snapshot.py
+
+      - name: Upload PostgreSQL baseline DDL snapshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: tech102e-pg-baseline-snapshot-${{ github.run_id }}
+          path: /tmp/tech102e_pg_baseline_snapshot.py
+          if-no-files-found: error
+
       - name: Verify Qt is not installed
         run: |
           python -c "import importlib.util,sys; sys.exit(importlib.util.find_spec('PySide6') is not None)"
