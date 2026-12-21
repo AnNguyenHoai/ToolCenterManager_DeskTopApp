@@ -34,7 +34,10 @@
 | TECH-102c | Test domain trên PostgreSQL trong CI | QA | P1 | WAITING_PO (#5, PR #10, merge `b977eb1`) | TECH-102a |
 | TECH-102d | Khung `centermanager_server` + `/health` | Feature | P1 | WAITING_PO (#6, PR #11, merge `6ce0df5`) | TECH-102b |
 | TECH-102e | Alembic baseline PostgreSQL + tiền Numeric | Refactor | P1 | WAITING_PO (#7, PR #12 `a4bbb09` + PR #13 `0333317`) | TECH-102c, TECH-102d |
-| TECH-103 | Xác thực token + phân quyền capability phía server | Refactor | P1 | NEW | TECH-102 |
+| TECH-103 | Xác thực token + phân quyền capability phía server (tách 103a–c) | Refactor | P1 | READY (Issue con #14–#16) | TECH-102 |
+| TECH-103a | Services nạp lười, current user theo contextvars, `database_url` bí mật | Refactor | P1 | READY (#14) | TECH-102 |
+| TECH-103b | Bảng `auth_sessions` + dịch vụ token (JWT 15 phút, refresh xoay vòng 12 giờ) | Feature | P1 | READY (#15) | TECH-103a |
+| TECH-103c | API `/auth/login|refresh|logout|me` + gắn user vào request + giới hạn tần suất | Feature | P1 | READY (#16) | TECH-103b |
 | TECH-104 | Tool migrate SQLCipher → PostgreSQL (Float → Numeric) + báo cáo đối soát | Maintenance | P1 | NEW | TECH-102 |
 | TECH-105 | Gateway phía client (Local/Remote) + DTO thay ORM ở UI + cờ theo workspace | Refactor | P1 | NEW | TECH-103 |
 | TECH-106 | API + chuyển workspace Học sinh, Lớp/Buổi học/Điểm danh | Feature | P1 | NEW | TECH-105 |

@@ -206,6 +206,14 @@ Nguyên tắc chia (D-012): mỗi Issue một mục tiêu kiểm chứng đượ
 | TECH-102d | `centermanager_server` skeleton: `app.py`, `settings.py`, `db.py`, `GET /health`; architecture test cấm Qt/ui/platform trong server | `/health` trả DB OK trong CI; architecture test xanh | 102b |
 | TECH-102e | Alembic PostgreSQL baseline từ model hiện tại + Numeric(14,4) cho `incomes.amount`/`expenses.amount` (+ chuyển Decimal tại biên Income/Expense) | `alembic upgrade head` trên DB trống; so schema với model không lệch; test Finance xanh | 102c, 102d |
 
+| Issue con | Phạm vi | Tiêu chí nghiệm thu | Phụ thuộc |
+|---|---|---|---|
+| TECH-103a (#14) | `services/__init__` nạp lười (PEP 562); `current_user` dùng `contextvars`; `database_url` → `SecretStr`; architecture test runtime (không `centermanager.platform`) | Auth services import trong job server không cần gitpython/reportlab; contextvars không rò giữa thread/task | TECH-102 |
+| TECH-103b (#15) | Model server-only `auth_sessions` + revision PostgreSQL; JWT HS256 15 phút; refresh SHA-256, xoay vòng, phát hiện tái sử dụng theo `family_id` | Chỉ lưu hash; rotate đồng thời đúng một thành công; parity Alembic xanh | 103a |
+| TECH-103c (#16) | `/auth/login|refresh|logout|logout-all|me`; dependency current user; 401/423/429/426; không log bí mật | Luồng đầy đủ; dùng lại logic khóa hiện có; request song song không lẫn user | 103b |
+
+Ghi chú TECH-103 (Claude, 2026-12-21): đã kiểm chứng `PermissionService.authenticate_user` chạy đúng trên PostgreSQL không Qt/sqlcipher3, khóa tài khoản dùng `users.login_attempts/locked_until`. Thu hồi phiên khi đổi mật khẩu/vô hiệu hóa user qua RPC được đưa vào TECH-105 (khi các thao tác đó đi qua server). Container server cần `TZ=Asia/Ho_Chi_Minh` vì `locked_until`/`last_login` dùng giờ địa phương không timezone (TECH-111).
+
 | Task | Phạm vi chính | Tiêu chí nghiệm thu chính | Phụ thuộc |
 |---|---|---|---|
 | TECH-103 | Auth (AD-06), `auth_sessions`, contextvars cho current user, `/me`, rate limit | Login/refresh/logout/thu hồi; khóa sau N lần sai giữ nguyên; service nhận đúng actor; test có/không quyền | TECH-102 |
