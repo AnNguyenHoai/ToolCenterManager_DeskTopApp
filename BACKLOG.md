@@ -27,18 +27,18 @@
 | TECH-009 | Giám sát dung lượng chứng từ/repo + ngưỡng cảnh báo | Improvement | P2 | NEW | FEAT-003 |
 | TECH-010 | Đồng bộ tài liệu nhân viên tăng dần | Improvement | P2 | NEW | BUG-006 |
 | FEAT-005 | Đồng bộ tài liệu học sinh/giáo viên giữa các máy, xem theo quyền | Feature | P2 | ANALYZED — PO xác nhận cần (D-009) | FEAT-003 |
-| TECH-101 | ADR + thiết kế chi tiết client–server (D-011) | Refactor | P1 | WAITING_PO (#2) — thiết kế APPROVED 2026-12-20 | — |
-| TECH-102 | Nền server: CI, event bus không Qt, test PostgreSQL, server skeleton, Alembic baseline (tách 102a–e, xem thiết kế §6); chọn VPS | Refactor | P1 | WAITING_PO — 102a–e đã merge; còn chọn VPS (chuyển sang TECH-111) | TECH-101 |
-| TECH-102a | CI GitHub Actions Linux + Windows | Maintenance | P1 | WAITING_PO (#3, PR #8, merge `371dcb7`) | TECH-101 |
-| TECH-102b | Tách event bus khỏi Qt | Refactor | P1 | WAITING_PO (#4, PR #9, merge `ed821f4`) | TECH-102a |
-| TECH-102c | Test domain trên PostgreSQL trong CI | QA | P1 | WAITING_PO (#5, PR #10, merge `b977eb1`) | TECH-102a |
-| TECH-102d | Khung `centermanager_server` + `/health` | Feature | P1 | WAITING_PO (#6, PR #11, merge `6ce0df5`) | TECH-102b |
-| TECH-102e | Alembic baseline PostgreSQL + tiền Numeric | Refactor | P1 | WAITING_PO (#7, PR #12 `a4bbb09` + PR #13 `0333317`) | TECH-102c, TECH-102d |
-| TECH-102f | Windows suite tự chạy cho mọi PR chạm code desktop (ChatGPT không có quyền `workflow_dispatch`) | Maintenance | P1 | WAITING_PO (#19, PR #20, merge `acdf17e`) — Windows tự chạy với PR chạm code desktop | TECH-102a |
-| TECH-103 | Xác thực token + phân quyền capability phía server (tách 103a–c) | Refactor | P1 | WAITING_PO — 103a–c đã merge | TECH-102 |
-| TECH-103a | Services nạp lười, current user theo contextvars, `database_url` bí mật | Refactor | P1 | WAITING_PO (#14, PR #17, merge `43b2285`) | TECH-102 |
-| TECH-103b | Bảng `auth_sessions` + dịch vụ token (JWT 15 phút, refresh xoay vòng, hạn tuyệt đối 12 giờ/lần đăng nhập) | Feature | P1 | WAITING_PO (#15, PR #18, merge `23ae9bc`) | TECH-103a |
-| TECH-103c | API `/auth/login|refresh|logout|me` + gắn user vào request + giới hạn tần suất | Feature | P1 | WAITING_PO (#16, PR #23, merge `1f5b495`) | TECH-103b |
+| TECH-101 | ADR + thiết kế chi tiết client–server (D-011) | Refactor | P1 | DONE — PO accepted 2026-12-21 · (#2) — thiết kế APPROVED 2026-12-20 | — |
+| TECH-102 | Nền server: CI, event bus không Qt, test PostgreSQL, server skeleton, Alembic baseline (tách 102a–e, xem thiết kế §6); chọn VPS | Refactor | P1 | DONE — PO accepted 2026-12-21 · 102a–e đã merge; còn chọn VPS (chuyển sang TECH-111) | TECH-101 |
+| TECH-102a | CI GitHub Actions Linux + Windows | Maintenance | P1 | DONE — PO accepted 2026-12-21 · (#3, PR #8, merge `371dcb7`) | TECH-101 |
+| TECH-102b | Tách event bus khỏi Qt | Refactor | P1 | DONE — PO accepted 2026-12-21 · (#4, PR #9, merge `ed821f4`) | TECH-102a |
+| TECH-102c | Test domain trên PostgreSQL trong CI | QA | P1 | DONE — PO accepted 2026-12-21 · (#5, PR #10, merge `b977eb1`) | TECH-102a |
+| TECH-102d | Khung `centermanager_server` + `/health` | Feature | P1 | DONE — PO accepted 2026-12-21 · (#6, PR #11, merge `6ce0df5`) | TECH-102b |
+| TECH-102e | Alembic baseline PostgreSQL + tiền Numeric | Refactor | P1 | DONE — PO accepted 2026-12-21 · (#7, PR #12 `a4bbb09` + PR #13 `0333317`) | TECH-102c, TECH-102d |
+| TECH-102f | Windows suite tự chạy cho mọi PR chạm code desktop (ChatGPT không có quyền `workflow_dispatch`) | Maintenance | P1 | DONE — PO accepted 2026-12-21 · (#19, PR #20, merge `acdf17e`) — Windows tự chạy với PR chạm code desktop | TECH-102a |
+| TECH-103 | Xác thực token + phân quyền capability phía server (tách 103a–c) | Refactor | P1 | DONE — PO accepted 2026-12-21 · 103a–c đã merge | TECH-102 |
+| TECH-103a | Services nạp lười, current user theo contextvars, `database_url` bí mật | Refactor | P1 | DONE — PO accepted 2026-12-21 · (#14, PR #17, merge `43b2285`) | TECH-102 |
+| TECH-103b | Bảng `auth_sessions` + dịch vụ token (JWT 15 phút, refresh xoay vòng, hạn tuyệt đối 12 giờ/lần đăng nhập) | Feature | P1 | DONE — PO accepted 2026-12-21 · (#15, PR #18, merge `23ae9bc`) | TECH-103a |
+| TECH-103c | API `/auth/login|refresh|logout|me` + gắn user vào request + giới hạn tần suất | Feature | P1 | DONE — PO accepted 2026-12-21 · (#16, PR #23, merge `1f5b495`) | TECH-103b |
 | TECH-104 | Tool migrate SQLCipher → PostgreSQL (Float → Numeric) + báo cáo đối soát | Maintenance | P1 | NEW | TECH-102 |
 | TECH-105 | Gateway phía client (Local/Remote) + DTO thay ORM ở UI + cờ theo workspace | Refactor | P1 | NEW | TECH-103 |
 | TECH-106 | API + chuyển workspace Học sinh, Lớp/Buổi học/Điểm danh | Feature | P1 | NEW | TECH-105 |
@@ -232,7 +232,7 @@
 
 ## TECH-101 — ADR + thiết kế chi tiết client–server (D-011)
 
-- **Type:** Refactor · **Priority:** P1 · **Status:** WAITING_PO — thiết kế APPROVED (PO, 2026-12-20)
+- **Type:** Refactor · **Priority:** P1 · **Status:** DONE (PO, 2026-12-21)
 - **Source:** PO, 2026-12-20 · **Issue:** #2 · **Branch:** `docs/tech-101-client-server-design`
 - **Business problem:** Đồng bộ DB qua Git chỉ cho một người ghi, chậm, repo phình, mỗi máy giữ bản sao DB + khóa. Trung tâm cần 5–10 người làm việc đồng thời, nhanh hơn, an toàn hơn.
 - **Expected outcome:** Tài liệu thiết kế đủ để tách các Issue TECH-102 → TECH-112: cấu trúc package server, hợp đồng API v1, quy ước DTO, gateway Local/Remote, chiến lược transaction/locking, migrate dữ liệu, triển khai VPS.
@@ -248,85 +248,85 @@
 
 ## TECH-102a — CI GitHub Actions Linux + Windows
 
-- **Type:** Maintenance · **Priority:** P1 · **Status:** WAITING_PO
+- **Type:** Maintenance · **Priority:** P1 · **Status:** DONE (PO, 2026-12-21)
 - **Source:** TECH-101 §6 · **Issue:** #3 · **Implementation reference:** PR #8, squash merge `371dcb7` (developer: ChatGPT; review: Claude `[REVIEW PASS]`)
 - **Scope delivered:** `ci-linux.yml` (Ubuntu 24.04, Python 3.12, non-UI tests, chỉ chạy push `main` + PR vào `main` + chạy tay); `pytest-suite.yml` Windows 3 shard khôi phục, chỉ chạy khi PR chạm UI/app/client/requirements, chạy tay, hoặc hằng đêm; `windows-prototype-release.yml` khôi phục nguyên trạng; `scripts/ci/list_non_ui_tests.py` + test.
 - **Verification evidence:** PR head `365fde0`: Linux run 50601231012 — 3.081 passed, 5 skipped, 1 deselected, 0 failed (2m41s). Windows run 50601230949 — 3 shard success (shard 2 pass ở lần chạy lại).
 - **Known follow-up:** `test_e2e_sync.py::test_two_machine_sync` bị deselect (test chết, thuộc Git sync, gỡ ở TECH-112). Theo dõi flaky `test_e0_write_recovery_audit.py::test_e1a_same_username_old_session_cannot_release_new_session` (timeout `git ls-remote` trên Windows).
-- **PO acceptance:** Chưa
+- **PO acceptance:** Đã nghiệm thu (PO, 2026-12-21: \"Accept TECH-101, TECH-102, TECH-103\")
 
 ## TECH-102b — Tách event bus khỏi Qt
 
-- **Type:** Refactor · **Priority:** P1 · **Status:** WAITING_PO
+- **Type:** Refactor · **Priority:** P1 · **Status:** DONE (PO, 2026-12-21)
 - **Source:** TECH-101 §6 · **Issue:** #4 · **Implementation reference:** PR #9, squash merge `ed821f4` (developer: ChatGPT; review: Claude `[REVIEW PASS]`)
 - **Scope delivered:** `events/dispatcher.py` (thuần Python, thread-safe) + `EventDispatcherProtocol`; `events/qt_bridge.py`; `events/event_bus.py` thành facade tương thích, không import PySide6 khi import module; services dùng `EventDispatcherProtocol`; nạp lười poller/sync trong `platform` và `platform.collaboration` để chuỗi import của services không kéo Qt.
 - **Verification evidence:** PR head `03aee9d`: Linux CI run 50619129574 success; Windows suite chạy tay run 50620303915 — 3 shard success. Test mới: import services trong subprocess khi chặn PySide6; architecture test services/repositories/models/dto/dispatcher không import PySide6.
 - **Known follow-up (nit):** gộp hai nhánh `except` trùng trong `EventBus.__init__`; `"\\n".join` trong test mới.
-- **PO acceptance:** Chưa
+- **PO acceptance:** Đã nghiệm thu (PO, 2026-12-21: \"Accept TECH-101, TECH-102, TECH-103\")
 
 ## TECH-102c — Test domain trên PostgreSQL trong CI
 
-- **Type:** QA · **Priority:** P1 · **Status:** WAITING_PO
+- **Type:** QA · **Priority:** P1 · **Status:** DONE (PO, 2026-12-21)
 - **Source:** TECH-101 §6 · **Issue:** #5 · **Implementation reference:** PR #10, squash merge `b977eb1` (developer: ChatGPT; review: Claude `[REVIEW PASS]`)
 - **Scope delivered:** plugin test tạm thời `tests/plugins/pg_redirect.py` (chuyển engine SQLite sang PostgreSQL, dọn DB tạm); `scripts/ci/list_domain_tests.py`; `tests/plugins/pg_known_unsupported.txt` (19 node id, 2 nhóm, có lý do); job CI `Linux domain tests on PostgreSQL` (postgres:16); `IncomeRepository.query_only()` hỗ trợ PostgreSQL (`SET TRANSACTION READ ONLY`); sửa dữ liệu test khóa ngoại trong `test_finance_diagnostics_phase0b.py` (không nới ràng buộc production).
 - **Verification evidence:** head `ec9daa5`: PostgreSQL 1.028 passed / 1 skipped (Windows-only) / 19 deselected; SQLite non-UI 3.086 passed; Windows 3 shard success (runs 50624496341, 50634163308, 50624496232).
 - **Follow-up:** TECH-102e thu hẹp danh sách deselect và cho plugin fail khi node id không tồn tại; TECH-105 lưu ý `SET TRANSACTION READ ONLY` phải là lệnh đầu tiên của transaction.
-- **PO acceptance:** Chưa
+- **PO acceptance:** Đã nghiệm thu (PO, 2026-12-21: \"Accept TECH-101, TECH-102, TECH-103\")
 
 ## TECH-102d — Khung `centermanager_server` + `/health`
 
-- **Type:** Feature · **Priority:** P1 · **Status:** WAITING_PO
+- **Type:** Feature · **Priority:** P1 · **Status:** DONE (PO, 2026-12-21)
 - **Source:** TECH-101 §6 · **Issue:** #6 · **Implementation reference:** PR #11, squash merge `6ce0df5` (developer: ChatGPT; review: Claude `[REVIEW PASS]`)
 - **Scope delivered:** package `src/centermanager_server/` (`create_app()`, `Settings` prefix `CM_SERVER_` với JWT secret bắt buộc ≥ 32 ký tự, engine/session PostgreSQL theo AD-07, `composition.py` khung trống); `GET /api/v1/health` (200 / 503 không lộ thông tin kết nối); `requirements-server.txt`; `tests_server/` riêng; job CI `Server tests (no Qt)`.
 - **Verification evidence:** head `cee31b8`: 3 job Linux success (server: 5 passed, môi trường không có PySide6); Windows 3 shard success.
 - **Follow-up:** loại `requirements-server.txt` khỏi path filter Windows (TECH-102e); architecture test bắt thêm dạng `from centermanager import ui|platform` (TECH-103); `database_url` → `SecretStr` (TECH-103/111); `connect_timeout` cho engine (TECH-111).
-- **PO acceptance:** Chưa
+- **PO acceptance:** Đã nghiệm thu (PO, 2026-12-21: \"Accept TECH-101, TECH-102, TECH-103\")
 
 ## TECH-102e — Alembic baseline PostgreSQL + tiền Numeric
 
-- **Type:** Refactor · **Priority:** P1 · **Status:** WAITING_PO
+- **Type:** Refactor · **Priority:** P1 · **Status:** DONE (PO, 2026-12-21)
 - **Source:** TECH-101 §6 · **Issue:** #7 (2 PR, đã đóng)
 - **Phần 1 — DONE kỹ thuật:** PR #12, squash merge `a4bbb09` (developer: ChatGPT; review: Claude, 2 vòng `[REVIEW BLOCKER]` rồi `[REVIEW PASS]`). Alembic server riêng (`alembic_server.ini`, `centermanager_server/migrations/`); baseline `tech102e_pg_base` là ảnh chụp DDL tường minh 48 bảng (không import model); test chống tái phạm + parity/upgrade/downgrade; plugin fail khi node id loại trừ bị cũ; loại trừ PostgreSQL 19 → 8; bộ lọc Windows bỏ `requirements-server.txt`.
 - **Evidence phần 1:** head `8c766f3`: PostgreSQL domain 1.039 passed / 1 skipped / 8 deselected; server 7 passed; Windows 3 shard success.
 - **Phần 2 — DONE kỹ thuật:** PR #13, squash merge `0333317` (review: 1 vòng `[REVIEW BLOCKER]` rồi `[REVIEW PASS]`). `Income.amount`/`Expense.amount` → `Numeric(14,4)`/`Decimal`; revision PostgreSQL `tech102e_numeric_money` (`alter_column … USING`); revision SQLite `1e10a047` (`batch_alter_table`); một đường tổng tiền bằng SQL cho mọi dialect, chuẩn hóa `quantize(0.0001)`; Decimal ở service/UI; audit ghi tiền dạng chuỗi.
 - **Evidence phần 2:** head `02ceaef`: Linux non-UI 3.089 passed; PostgreSQL domain 1.039 passed / 8 deselected; server 7 passed; Windows 3 shard success.
-- **PO acceptance:** Chưa
+- **PO acceptance:** Đã nghiệm thu (PO, 2026-12-21: \"Accept TECH-101, TECH-102, TECH-103\")
 
 ## TECH-103a — Bề mặt import cho server
 
-- **Type:** Refactor · **Priority:** P1 · **Status:** WAITING_PO
+- **Type:** Refactor · **Priority:** P1 · **Status:** DONE (PO, 2026-12-21)
 - **Source:** TECH-101 §6 · **Issue:** #14 · **Implementation reference:** PR #17, squash merge `43b2285` (developer: ChatGPT; review: Claude, 1 `[REVIEW BLOCKER]` rồi `[REVIEW PASS]`)
 - **Scope delivered:** `services/__init__.py` nạp lười (PEP 562); write-transaction guard cài ở cuối `services/write_transaction.py` (module desktop-only); `core/current_user.py` dùng `ContextVar`; `Settings.database_url` → `SecretStr`; `requirements-server.txt` thêm `bcrypt`, `PyJWT`; test runtime: auth services import không nạp `centermanager.platform`.
 - **Verification evidence:** head `5f7322c`: Linux 3 job success; Windows `workflow_dispatch` 3 shard success. Claude kiểm chứng: guard desktop `True`; import kiểu server 0 module platform.
 - **Bài học review:** lần đầu PR làm mất guard của desktop (cài lười qua thuộc tính package trong khi `app.py`/`main_window.py` import module con) — CI không bắt được vì thiếu test; đã thêm 2 test hồi quy.
-- **PO acceptance:** Chưa
+- **PO acceptance:** Đã nghiệm thu (PO, 2026-12-21: \"Accept TECH-101, TECH-102, TECH-103\")
 
 ## TECH-103b — Phiên đăng nhập `auth_sessions` + dịch vụ token
 
-- **Type:** Feature · **Priority:** P1 · **Status:** WAITING_PO
+- **Type:** Feature · **Priority:** P1 · **Status:** DONE (PO, 2026-12-21)
 - **Source:** TECH-101 §6 · **Issue:** #15 · **Implementation reference:** PR #18, squash merge `23ae9bc` (developer: ChatGPT; review: Claude, 1 `[REVIEW BLOCKER]` rồi `[REVIEW PASS]`)
 - **Scope delivered:** model server-only `auth_sessions` + revision `tech103b_auth_sessions`; `auth/tokens.py` (JWT HS256 15 phút, bắt buộc `sub/iat/exp/jti`); `auth/session_service.py` (`start`, `rotate` với `FOR UPDATE`, thu hồi cả family khi tái sử dụng, `revoke`, `revoke_all_for_user`); chỉ lưu SHA-256 của refresh token.
 - **Quyết định trong review:** hạn **tuyệt đối 12 giờ cho mỗi lần đăng nhập**; xoay vòng kế thừa `expires_at`, không gia hạn (làm rõ AD-06).
 - **Verification evidence:** head `c64a73f`: Linux 3 job success; test gồm `alg=none`, chỉ lưu hash, tái sử dụng → thu hồi family, rotate đồng thời đúng một thành công, user khóa/vô hiệu, hạn tuyệt đối qua nhiều lần xoay vòng, phiên quá hạn.
 - **Follow-up:** client phải gom refresh thành một luồng (single-flight) — TECH-105.
-- **PO acceptance:** Chưa
+- **PO acceptance:** Đã nghiệm thu (PO, 2026-12-21: \"Accept TECH-101, TECH-102, TECH-103\")
 
 ## TECH-103c — API đăng nhập + gắn user vào request
 
-- **Type:** Feature · **Priority:** P1 · **Status:** WAITING_PO
+- **Type:** Feature · **Priority:** P1 · **Status:** DONE (PO, 2026-12-21)
 - **Source:** TECH-101 §6 · **Issue:** #16 · **Implementation reference:** PR #23, squash merge `1f5b495` (developer: ChatGPT; review: Claude, 1 `[REVIEW BLOCKER]` rồi `[REVIEW PASS]`)
 - **Scope delivered:** `POST /api/v1/auth/login|refresh|logout|logout-all`, `GET /api/v1/auth/me`; dependency `current_user` (token → user → `CurrentUserContext`); 401 chung / 423 khóa / 429 + `Retry-After` / 426 theo semver; trả `refresh_expires_at`; không log mật khẩu/token; `composition.build_auth_services`.
 - **Quyết định trong review:** I/O đồng bộ trong `async def` phải qua `run_in_threadpool` (đo được: không có thì một truy vấn 0,5 giây chặn mọi request khác).
 - **Verification evidence:** head `6766f52`: Linux 3 job success (server 32 passed), gồm test đồng thời chứng minh `/health` không bị chặn.
 - **Follow-up:** uvicorn `--proxy-headers --forwarded-allow-ips` sau Caddy (TECH-111); trả `expires_at` trực tiếp từ `start`/`rotate` (tối ưu); client single-flight refresh (TECH-105).
-- **PO acceptance:** Chưa
+- **PO acceptance:** Đã nghiệm thu (PO, 2026-12-21: \"Accept TECH-101, TECH-102, TECH-103\")
 
 ## TECH-102 → TECH-112, QA-101 — Chương trình chuyển đổi client–server
 
 - **Status:** NEW — phạm vi chi tiết và tiêu chí nghiệm thu từng task sẽ được viết trong TECH-101 trước khi chuyển READY.
 - **Thứ tự và phụ thuộc:** xem bảng tổng hợp. Tài chính (TECH-108) đi sau cùng trong các workspace vì phụ thuộc Enrollment/Session/Attendance và rủi ro sai số cao nhất.
 - **Nguyên tắc chung:** giữ hợp đồng domain hiện có; mọi thay đổi schema qua Alembic; không chuyển workspace nào sang Remote khi bộ test domain tương ứng chưa pass trên PostgreSQL; cutover chỉ sau đối soát khớp và PO nghiệm thu UAT (QA-101).
-- **PO acceptance:** Chưa
+- **PO acceptance:** Đã nghiệm thu (PO, 2026-12-21: \"Accept TECH-101, TECH-102, TECH-103\")
 
 ## TECH-005 — Giới hạn kiến trúc đồng bộ Git
 
