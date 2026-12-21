@@ -19,7 +19,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   pytest-non-ui:
@@ -197,6 +197,17 @@ jobs:
           name: tech102e-pg-baseline-snapshot-${{ github.run_id }}
           path: /tmp/tech102e_pg_baseline_snapshot.py
           if-no-files-found: error
+
+      - name: Install immutable PostgreSQL baseline revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp /tmp/tech102e_pg_baseline_snapshot.py src/centermanager_server/migrations/versions/tech102e_pg_baseline.py
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/centermanager_server/migrations/versions/tech102e_pg_baseline.py
+          git commit -m "fix(TECH-102e): freeze PostgreSQL baseline DDL"
+          git push origin "HEAD:${GITHUB_HEAD_REF}"
 
       - name: Verify Qt is not installed
         run: |
