@@ -183,7 +183,7 @@ class ExpenseFormDialog(QDialog):
             self.category_combo.setCurrentIndex(idx)
 
             self.desc_edit.setPlainText(exp.description or "")
-            self.amount_spin.setValue(exp.amount)
+            self.amount_spin.setValue(float(exp.amount))  # Qt spin box is a presentation boundary
             self._loaded_funding = getattr(exp, "funding_source", None)
             self.status_combo.setEnabled(self._loaded_funding is None)
             try:

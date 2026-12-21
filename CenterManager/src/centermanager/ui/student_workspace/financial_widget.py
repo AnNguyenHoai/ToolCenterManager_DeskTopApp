@@ -5,6 +5,7 @@ FinancialWidget - read-only student financial summary and payment history.
 All Income writes belong to Finance Workspace.
 """
 import logging
+from decimal import Decimal
 from typing import Optional, List
 
 from PySide6.QtCore import Qt, Signal
@@ -145,7 +146,7 @@ class FinancialWidget(QWidget):
         self._update_table()
 
     def _update_summary(self) -> None:
-        total_paid = sum(i.amount for i in self._incomes)
+        total_paid = sum((i.amount for i in self._incomes), Decimal("0"))
         self.total_paid_label.setText(f"Total Paid: {total_paid:,.0f} VND")
 
     def _update_table(self) -> None:

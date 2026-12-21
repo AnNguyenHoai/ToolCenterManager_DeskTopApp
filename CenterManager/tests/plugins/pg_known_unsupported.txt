@@ -8,3 +8,4 @@ tests/test_finance_diagnostics_guarded_sqlcipher.py::test_finance_diagnostics_re
 tests/test_finance_diagnostics_guarded_sqlcipher.py::test_query_only_context_restores_connection_and_never_grants_write # SQLCipher-only; removed in TECH-112
 tests/test_finance_diagnostics_guarded_sqlcipher.py::test_query_only_context_restores_after_diagnostic_query_error # SQLCipher-only; removed in TECH-112
 tests/test_fin_expense_funding_source.py::test_migration_normalizes_legacy_rows_outside_confirmed_periods # SQLite Alembic migration regression test; must run on SQLite, not through PostgreSQL engine redirect
+tests/test_numeric_money_migration.py::test_sqlite_numeric_migration_preserves_existing_money_values # SQLite Alembic migration regression; must run on SQLite, not through PostgreSQL engine redirect

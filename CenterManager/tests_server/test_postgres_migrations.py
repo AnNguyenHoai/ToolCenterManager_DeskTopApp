@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import re
 import uuid
+from decimal import Decimal
 from pathlib import Path
 
 import psycopg
@@ -139,6 +140,54 @@ def test_postgresql_baseline_upgrade_schema_parity_and_clean_downgrade(
         engine = create_engine(test_dsn)
         try:
             _assert_schema_matches_metadata(engine)
+            with engine.begin() as connection:
+                connection.execute(
+                    text(
+                        "INSERT INTO incomes "
+                        "(amount, income_type, payment_method, payment_date) "
+                        "VALUES (875000.5, 'Other', 'CASH', DATE '2026-12-01')"
+                    )
+                )
+                connection.execute(
+                    text(
+                        "INSERT INTO expenses "
+                        "(category, description, amount, payment_method, status, payment_date) "
+                        "VALUES ('Office Supply', 'Fractional amount', 875000.5, "
+                        "'CASH', 'Completed', DATE '2026-12-01')"
+                    )
+                )
+                connection.execute(
+                    text(
+                        "INSERT INTO incomes "
+                        "(amount, income_type, payment_method, payment_date) "
+                        "VALUES (0.1, 'Other', 'CASH', DATE '2026-12-01'), "
+                        "(0.2, 'Other', 'CASH', DATE '2026-12-01')"
+                    )
+                )
+                connection.execute(
+                    text(
+                        "INSERT INTO expenses "
+                        "(category, description, amount, payment_method, status, payment_date) "
+                        "VALUES ('Office Supply', 'First', 0.1, 'CASH', 'Completed', DATE '2026-12-01'), "
+                        "('Office Supply', 'Second', 0.2, 'CASH', 'Completed', DATE '2026-12-01')"
+                    )
+                )
+                income_amount = connection.execute(
+                    text("SELECT amount FROM incomes WHERE amount = 875000.5")
+                ).scalar_one()
+                expense_amount = connection.execute(
+                    text("SELECT amount FROM expenses WHERE amount = 875000.5")
+                ).scalar_one()
+                income_total = connection.execute(
+                    text("SELECT SUM(amount) FROM incomes WHERE amount < 1")
+                ).scalar_one()
+                expense_total = connection.execute(
+                    text("SELECT SUM(amount) FROM expenses WHERE amount < 1")
+                ).scalar_one()
+                assert income_amount == Decimal("875000.5000")
+                assert expense_amount == Decimal("875000.5000")
+                assert income_total == Decimal("0.3000")
+                assert expense_total == Decimal("0.3000")
         finally:
             engine.dispose()
 

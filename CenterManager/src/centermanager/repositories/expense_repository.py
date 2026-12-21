@@ -175,8 +175,13 @@ class ExpenseRepository(BaseRepository[Expense]):
             search_text=search_text,
             finance_period_start=finance_period_start,
             realized_only=realized_only,
-        ).with_entities(func.coalesce(func.sum(Expense.amount), 0))
-        return Decimal(str(query.scalar() or 0))
+        )
+        if self._session.get_bind().dialect.name == "sqlite":
+            return sum(
+                (Decimal(str(row[0] or 0)) for row in query.with_entities(Expense.amount).yield_per(1000)),
+                Decimal("0"),
+            )
+        return Decimal(str(query.with_entities(func.coalesce(func.sum(Expense.amount), 0)).scalar() or 0))
 
     def aggregate_realized_amounts_by_payment_method(
         self,
@@ -204,6 +209,11 @@ class ExpenseRepository(BaseRepository[Expense]):
             query = query.filter(Expense.status.in_(self.REALIZED_STATUSES))
         if finance_period_start is not None:
             query = query.filter(Expense.payment_date >= finance_period_start)
+        if self._session.get_bind().dialect.name == "sqlite":
+            totals = {}
+            for method, amount in query.with_entities(Expense.payment_method, Expense.amount).yield_per(1000):
+                totals[method] = totals.get(method, Decimal("0")) + Decimal(str(amount or 0))
+            return [(method, amount) for method, amount in totals.items()]
         return query.group_by(Expense.payment_method).all()
 
     def soft_delete(self, expense: Expense) -> None:

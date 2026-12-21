@@ -479,7 +479,7 @@ class IncomeFormDialog(QDialog):
             self.type_combo.setCurrentIndex(type_index)
             self._reload_enrollments()
 
-            self.amount_spin.setValue(income.amount)
+            self.amount_spin.setValue(float(income.amount))  # Qt spin box is a presentation boundary
             try:
                 wallet = resolve_wallet(income.payment_method).value
                 method_index = self.method_combo.findData(wallet)

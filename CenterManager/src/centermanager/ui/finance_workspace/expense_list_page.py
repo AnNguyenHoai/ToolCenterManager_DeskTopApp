@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+from decimal import Decimal
 """Expense workspace with shared FinancePeriod, server paging/sort/filter and CSV export."""
 import logging
 from datetime import date
@@ -38,8 +39,8 @@ class ExpenseListPage(QWidget):
         self._notification_service = notification_service
         self._expenses = []
         self._total_rows = 0
-        self._filtered_amount = 0
-        self._realized_amount = 0
+        self._filtered_amount = Decimal("0")
+        self._realized_amount = Decimal("0")
         self._current_page = 1
         self._page_size = 20
         self._sort_by = "payment_date"
@@ -244,10 +245,10 @@ class ExpenseListPage(QWidget):
 
     def _load_page(self) -> None:
         if self._period_configured is False:
-            self._expenses = []; self._total_rows = 0; self._filtered_amount = 0; self._realized_amount = 0; self._populate_table(); return
+            self._expenses = []; self._total_rows = 0; self._filtered_amount = Decimal("0"); self._realized_amount = Decimal("0"); self._populate_table(); return
         kwargs = self._filter_kwargs()
         if kwargs["date_from"] > kwargs["date_to"]:
-            self._expenses = []; self._total_rows = 0; self._filtered_amount = 0; self._realized_amount = 0; self._populate_table(); return
+            self._expenses = []; self._total_rows = 0; self._filtered_amount = Decimal("0"); self._realized_amount = Decimal("0"); self._populate_table(); return
         items, total = self._service.list_expenses(
             **kwargs,
             finance_period_start=self._period_start,
@@ -269,7 +270,7 @@ class ExpenseListPage(QWidget):
             finance_period_start=self._period_start,
         )
         if kwargs.get("status") == "Pending":
-            self._realized_amount = 0
+            self._realized_amount = Decimal("0")
         else:
             realized_kwargs = dict(kwargs, status=None)
             self._realized_amount = self._service.sum_expenses(
@@ -291,9 +292,9 @@ class ExpenseListPage(QWidget):
         } for exp in self._expenses]
         self.data_table.set_server_data(data, self._total_rows, page=self._current_page, page_size=self._page_size)
         self.summary_bar.set_summary(self._total_rows, self._filtered_amount)
-        not_counted = max(float(self._filtered_amount or 0) - float(self._realized_amount or 0), 0.0)
+        not_counted = max((self._filtered_amount or Decimal("0")) - (self._realized_amount or Decimal("0")), Decimal("0"))
         self.cashflow_label.setText(
-            f"Đã chi – tính vào dòng tiền (khớp Dashboard): {float(self._realized_amount or 0):,.0f} VND · "
+            f"Đã chi – tính vào dòng tiền (khớp Dashboard): {(self._realized_amount or Decimal('0')):,.0f} VND · "
             f"Chưa tính vào dòng tiền (TK cá nhân chờ hoàn trả / khoản cũ cần xem lại): {not_counted:,.0f} VND"
         )
 
@@ -449,7 +450,7 @@ class ExpenseListPage(QWidget):
         dialog = ExpenseReimburseDialog(
             self._service,
             exp.id,
-            amount=float(exp.amount),
+            amount=exp.amount,
             incurred_date=getattr(exp, "incurred_date", None) or exp.payment_date,
             parent=self,
         )

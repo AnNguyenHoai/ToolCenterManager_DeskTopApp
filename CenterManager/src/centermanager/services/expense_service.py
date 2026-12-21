@@ -4,6 +4,7 @@ import logging
 import os
 import tempfile
 from datetime import date
+from decimal import Decimal, InvalidOperation
 from typing import Any, Optional, List, Tuple
 
 from centermanager.core.clock import get_clock
@@ -85,7 +86,7 @@ class ExpenseService:
         return {
             "category": expense.category,
             "description": expense.description,
-            "amount": expense.amount,
+            "amount": str(expense.amount),
             "payment_method": expense.payment_method,
             "payment_date": expense.payment_date.isoformat() if expense.payment_date else None,
             "finance_period_id": expense.finance_period_id,
@@ -132,10 +133,14 @@ class ExpenseService:
         stripped = text.strip()
         return stripped if stripped else None
 
-    def _validate_amount(self, amount: float) -> float:
-        if amount <= 0:
+    def _validate_amount(self, amount: Decimal | float | int | str) -> Decimal:
+        try:
+            normalized = Decimal(str(amount))
+        except (InvalidOperation, TypeError, ValueError) as exc:
+            raise ExpenseValidationError("Amount must be a valid number") from exc
+        if not normalized.is_finite() or normalized <= 0:
             raise ExpenseValidationError("Amount must be greater than 0")
-        return amount
+        return normalized
 
     @staticmethod
     def _submission_key(value):
@@ -256,7 +261,7 @@ class ExpenseService:
             raise ExpenseValidationError(str(exc)) from exc
 
     @require_permission("finance.expense.create")
-    def create_expense(self, category: str, description: str, amount: float, payment_method: str,
+    def create_expense(self, category: str, description: str, amount: Decimal | float, payment_method: str,
                        payment_date: date, paid_by: Optional[str] = None, status: Optional[str] = None,
                        note: Optional[str] = None, idempotency_key: Optional[str] = None) -> Expense:
         idempotency_key = self._submission_key(idempotency_key)
@@ -309,7 +314,7 @@ class ExpenseService:
             repo.refresh(expense)
             expense_id = expense.id
             self._log_timeline_best_effort(expense_id=expense_id, event_type="ExpenseCreated", title=f"Expense Created: {category}",
-                                           description=f"Amount: {amount:,.0f} VND, Method: {payment_method}", metadata={"category": category, "amount": amount})
+                                           description=f"Amount: {amount:,.0f} VND, Method: {payment_method}", metadata={"category": category, "amount": str(amount)})
             self._publish_finance_change("created", expense_id)
             return expense
 
@@ -443,7 +448,7 @@ class ExpenseService:
 
     @require_permission("finance.expense.update")
     def update_expense(self, expense_id: int, category: Optional[str] = None, description: Optional[str] = None,
-                       amount: Optional[float] = None, payment_method: Optional[str] = None,
+                       amount: Optional[Decimal | float] = None, payment_method: Optional[str] = None,
                        payment_date: Optional[date] = None, paid_by: Optional[str] = None,
                        status: Optional[str] = None, note: Optional[str] = None) -> Expense:
         with self._session_factory() as session:

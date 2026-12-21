@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+from decimal import Decimal
 """Income Workspace list: real pagination, server sorting, lifecycle and export."""
 import logging
 from datetime import date
@@ -72,7 +73,7 @@ class IncomeListPage(QWidget):
         self._current_page = 1
         self._page_size = 20
         self._total_rows = 0
-        self._filtered_amount = 0
+        self._filtered_amount = Decimal("0")
         self._sort_by = "payment_date"
         self._sort_ascending = False
 
@@ -315,7 +316,7 @@ class IncomeListPage(QWidget):
         if self._period_configured is False:
             self._incomes = []
             self._total_rows = 0
-            self._filtered_amount = 0
+            self._filtered_amount = Decimal("0")
             self._populate_table()
             return
 
@@ -323,7 +324,7 @@ class IncomeListPage(QWidget):
         if kwargs["date_from"] > kwargs["date_to"]:
             self._incomes = []
             self._total_rows = 0
-            self._filtered_amount = 0
+            self._filtered_amount = Decimal("0")
             self._populate_table()
             return
 
