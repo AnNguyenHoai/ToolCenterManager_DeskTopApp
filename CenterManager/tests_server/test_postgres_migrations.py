@@ -12,7 +12,7 @@ from psycopg import sql
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import create_engine, inspect
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.schema import UniqueConstraint
 
@@ -126,7 +126,15 @@ def test_postgresql_baseline_upgrade_schema_parity_and_clean_downgrade(
         command.downgrade(config, "base")
         engine = create_engine(test_dsn)
         try:
-            assert inspect(engine).get_table_names() == []
+            inspector = inspect(engine)
+            # Alembic intentionally retains its version bookkeeping table after
+            # downgrade; the application schema must be fully removed and the
+            # version table must contain no applied revision.
+            assert inspector.get_table_names() == ["alembic_version"]
+            with engine.connect() as connection:
+                assert connection.execute(
+                    text("SELECT version_num FROM alembic_version")
+                ).all() == []
         finally:
             engine.dispose()
     finally:
@@ -140,4 +148,3 @@ def test_postgresql_baseline_upgrade_schema_parity_and_clean_downgrade(
                     sql.Identifier(database_name)
                 )
             )
-    
