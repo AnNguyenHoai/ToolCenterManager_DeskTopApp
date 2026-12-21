@@ -34,7 +34,7 @@
 | TECH-102c | Test domain trên PostgreSQL trong CI | QA | P1 | WAITING_PO (#5, PR #10, merge `b977eb1`) | TECH-102a |
 | TECH-102d | Khung `centermanager_server` + `/health` | Feature | P1 | WAITING_PO (#6, PR #11, merge `6ce0df5`) | TECH-102b |
 | TECH-102e | Alembic baseline PostgreSQL + tiền Numeric | Refactor | P1 | WAITING_PO (#7, PR #12 `a4bbb09` + PR #13 `0333317`) | TECH-102c, TECH-102d |
-| TECH-102f | Windows suite tự chạy cho mọi PR chạm code desktop (ChatGPT không có quyền `workflow_dispatch`) | Maintenance | P1 | READY (#19) | TECH-102a |
+| TECH-102f | Windows suite tự chạy cho mọi PR chạm code desktop (ChatGPT không có quyền `workflow_dispatch`) | Maintenance | P1 | WAITING_PO (#19, PR #20, merge `acdf17e`) — Windows tự chạy với PR chạm code desktop | TECH-102a |
 | TECH-103 | Xác thực token + phân quyền capability phía server (tách 103a–c) | Refactor | P1 | READY (Issue con #14–#16) | TECH-102 |
 | TECH-103a | Services nạp lười, current user theo contextvars, `database_url` bí mật | Refactor | P1 | WAITING_PO (#14, PR #17, merge `43b2285`) | TECH-102 |
 | TECH-103b | Bảng `auth_sessions` + dịch vụ token (JWT 15 phút, refresh xoay vòng, hạn tuyệt đối 12 giờ/lần đăng nhập) | Feature | P1 | WAITING_PO (#15, PR #18, merge `23ae9bc`) | TECH-103a |
