@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Build the API app and its PostgreSQL resources from validated settings."""
     config = settings or Settings()
-    engine = create_database_engine(config.database_url)
+    engine = create_database_engine(config.database_url.get_secret_value())
     session_factory = create_session_factory(engine)
 
     @asynccontextmanager

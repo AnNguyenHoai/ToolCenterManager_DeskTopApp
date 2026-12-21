@@ -1,9 +1,11 @@
-"""Acceptance tests for the TECH-102d server skeleton."""
+"""Acceptance tests for the TECH-102d server skeleton and TECH-103a import boundary."""
 
 from __future__ import annotations
 
 import ast
 import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -15,6 +17,7 @@ from centermanager_server.settings import Settings
 
 ROOT = Path(__file__).resolve().parents[1]
 SERVER_PACKAGE = ROOT / "src" / "centermanager_server"
+SRC = ROOT / "src"
 
 
 def _settings(database_url: str) -> Settings:
@@ -75,6 +78,17 @@ def test_settings_reject_short_jwt_secret(monkeypatch: pytest.MonkeyPatch) -> No
         Settings(_env_file=None)
 
 
+def test_settings_repr_redacts_database_password() -> None:
+    password = "db-password-that-must-not-appear"
+    settings = _settings(
+        f"postgresql+psycopg://server_user:{password}@localhost:5432/center"
+    )
+
+    assert password not in repr(settings)
+    assert password not in str(settings)
+    assert settings.database_url.get_secret_value().find(password) >= 0
+
+
 def test_server_package_has_no_desktop_or_qt_imports() -> None:
     forbidden_roots = ("PySide6", "centermanager.ui", "centermanager.platform")
     violations: list[str] = []
@@ -87,6 +101,12 @@ def test_server_package_has_no_desktop_or_qt_imports() -> None:
                 imported.extend(alias.name for alias in node.names)
             elif isinstance(node, ast.ImportFrom) and node.module:
                 imported.append(node.module)
+                if node.module == "centermanager":
+                    imported.extend(
+                        f"centermanager.{alias.name}"
+                        for alias in node.names
+                        if alias.name in {"ui", "platform"}
+                    )
 
             for module in imported:
                 if any(
@@ -99,3 +119,58 @@ def test_server_package_has_no_desktop_or_qt_imports() -> None:
                     )
 
     assert not violations, "\n".join(violations)
+
+
+def test_server_service_imports_work_without_desktop_dependencies() -> None:
+    script = r'''
+import importlib.abc
+import sys
+
+blocked = ("PySide6", "sqlcipher3", "git", "reportlab", "PIL")
+
+class BlockedDependencyFinder(importlib.abc.MetaPathFinder):
+    def find_spec(self, fullname, path=None, target=None):
+        if any(fullname == root or fullname.startswith(root + ".") for root in blocked):
+            raise ModuleNotFoundError("blocked optional dependency: " + fullname)
+        return None
+
+sys.meta_path.insert(0, BlockedDependencyFinder())
+
+import centermanager_server.app
+import centermanager.services
+
+assert "centermanager.services.student_service" not in sys.modules
+assert "centermanager.services.write_transaction" not in sys.modules
+
+import centermanager.services.permission_service
+import centermanager.services.authorization_service
+import centermanager.services.audit_service
+
+assert not any(
+    name == "centermanager.platform" or name.startswith("centermanager.platform.")
+    for name in sys.modules
+), sorted(name for name in sys.modules if name.startswith("centermanager.platform"))
+
+assert not any(
+    name == root or name.startswith(root + ".")
+    for root in blocked
+    for name in sys.modules
+), sorted(name for name in sys.modules if any(
+    name == root or name.startswith(root + ".") for root in blocked
+))
+'''
+    env = os.environ.copy()
+    env["PYTHONPATH"] = str(SRC)
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        cwd=ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, (
+        "Headless server/service import failed.\n"
+        f"stdout:\n{result.stdout}\nstderr:\n{result.stderr}"
+    )

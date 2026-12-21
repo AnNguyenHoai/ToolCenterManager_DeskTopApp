@@ -1,49 +1,50 @@
-# -*- coding: utf-8 -*-
+"""Business logic services, exposed through a lazy compatibility surface.
+
+Importing this package must not eagerly load desktop/platform integrations:
+the server reuses selected service modules without installing the desktop
+write-transaction guard or importing Qt/Git/SQLCipher dependencies.
 """
-Business logic services.
-"""
-from centermanager.services.student_service import StudentService
-from centermanager.services.parent_service import ParentService
-from centermanager.services.timeline_service import TimelineService
-from centermanager.services.assessment_service import AssessmentService
-from centermanager.services.student_summary_service import StudentSummaryService
-from centermanager.services.student_analytics_service import StudentAnalyticsService
-from centermanager.services.exceptions import (
-    StudentServiceError,
-    StudentNotFoundError,
-    StudentValidationError,
-    StudentAlreadyDeletedError,
-    StudentNotDeletedError,
-)
-from .session_service import SessionService
-from .session_note_service import SessionNoteService
-from .report_service import ReportService
-from .report_policy import ReportPolicy
-from .session_report_service import SessionReportService
+from __future__ import annotations
 
-# Teacher
-from .teacher_service import TeacherService, TeacherNotFoundError, TeacherValidationError
-from .teacher_assignment_service import TeacherAssignmentService
-from .teacher_document_service import TeacherDocumentService
-from .teacher_timeline_service import TeacherTimelineService
+from importlib import import_module
 
-# Class
-from .class_service import ClassService, ClassNotFoundError, ClassValidationError, ClassFullError, StudentAlreadyEnrolledError
-from .class_timeline_service import ClassTimelineService
 
-# Finance
-from .income_service import IncomeService
-from .expense_service import ExpenseService
-from .expense_timeline_service import ExpenseTimelineService
-from .outstanding_service import OutstandingService
-from .finance_dashboard_service import FinanceDashboardService
-
-# Write transaction safety guard. Importing the package happens before
-# centermanager.services.write_transaction is requested by MainWindow, so the
-# guard is installed without changing the transaction manager implementation.
-from .write_transaction import WriteTransactionManager
-from .write_transaction_guard import install_write_transaction_guard
-install_write_transaction_guard(WriteTransactionManager)
+_EXPORT_MODULES = {
+    "StudentService": "student_service",
+    "ParentService": "parent_service",
+    "TimelineService": "timeline_service",
+    "AssessmentService": "assessment_service",
+    "StudentSummaryService": "student_summary_service",
+    "StudentAnalyticsService": "student_analytics_service",
+    "StudentServiceError": "exceptions",
+    "StudentNotFoundError": "exceptions",
+    "StudentValidationError": "exceptions",
+    "StudentAlreadyDeletedError": "exceptions",
+    "StudentNotDeletedError": "exceptions",
+    "SessionService": "session_service",
+    "SessionNoteService": "session_note_service",
+    "ReportService": "report_service",
+    "ReportPolicy": "report_policy",
+    "SessionReportService": "session_report_service",
+    "TeacherService": "teacher_service",
+    "TeacherNotFoundError": "teacher_service",
+    "TeacherValidationError": "teacher_service",
+    "TeacherAssignmentService": "teacher_assignment_service",
+    "TeacherDocumentService": "teacher_document_service",
+    "TeacherTimelineService": "teacher_timeline_service",
+    "ClassService": "class_service",
+    "ClassNotFoundError": "class_service",
+    "ClassValidationError": "class_service",
+    "ClassFullError": "class_service",
+    "StudentAlreadyEnrolledError": "class_service",
+    "ClassTimelineService": "class_timeline_service",
+    "IncomeService": "income_service",
+    "ExpenseService": "expense_service",
+    "ExpenseTimelineService": "expense_timeline_service",
+    "OutstandingService": "outstanding_service",
+    "FinanceDashboardService": "finance_dashboard_service",
+    "WriteTransactionManager": "write_transaction",
+}
 
 __all__ = [
     "StudentService",
@@ -81,3 +82,27 @@ __all__ = [
     "FinanceDashboardService",
     "WriteTransactionManager",
 ]
+
+
+def __getattr__(name: str):
+    """Resolve legacy package-level exports only when a caller requests them."""
+    module_name = _EXPORT_MODULES.get(name)
+    if module_name is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+    module = import_module(f".{module_name}", __name__)
+    value = getattr(module, name)
+
+    # The desktop transaction manager retains its existing safety wrapper.
+    # Defer installing it until the desktop-only manager is explicitly used;
+    # importing server-safe services must not import centermanager.platform.
+    if name == "WriteTransactionManager":
+        guard = import_module(".write_transaction_guard", __name__)
+        guard.install_write_transaction_guard(value)
+
+    globals()[name] = value
+    return value
+
+
+def __dir__() -> list[str]:
+    return sorted(set(globals()) | set(__all__))
