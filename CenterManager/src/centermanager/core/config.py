@@ -16,7 +16,8 @@ _DEFAULT_CONFIG: Dict[str, Any] = {
     "application": {
         "name": "CenterManager",
         "version": APPLICATION_VERSION,
-    }
+    },
+    "backend": {"mode": "local", "server_url": ""},
 }
 
 
@@ -28,6 +29,12 @@ def _with_runtime_identity(data: Dict[str, Any]) -> Dict[str, Any]:
     values from an older config.json must never override the running binary.
     """
     normalized = copy.deepcopy(data)
+    backend = normalized.get("backend")
+    if not isinstance(backend, dict):
+        backend = {}
+        normalized["backend"] = backend
+    backend.setdefault("mode", "local")
+    backend.setdefault("server_url", "")
     application = normalized.get("application")
     if not isinstance(application, dict):
         application = {}

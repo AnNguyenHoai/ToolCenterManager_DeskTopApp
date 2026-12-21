@@ -1,0 +1,19 @@
+"""HTTPS transport for the headless remote client."""
+from urllib.parse import urlsplit
+import httpx
+class RemoteHTTPError(RuntimeError):
+    def __init__(self, status_code: int, detail: str = "Remote request failed."):
+        self.status_code = status_code; super().__init__(detail)
+class HTTPTransport:
+    def __init__(self, server_url: str, client_version: str, *, timeout: float = 15.0, client: httpx.Client | None = None):
+        parsed = urlsplit(server_url)
+        if parsed.scheme not in {"https", "http"} or not parsed.netloc: raise ValueError("server_url must be an absolute HTTPS URL.")
+        if parsed.scheme != "https" and not (parsed.scheme == "http" and parsed.hostname in {"localhost", "127.0.0.1", "::1"}): raise ValueError("HTTPS is required except for localhost test servers.")
+        if parsed.username or parsed.password or parsed.query or parsed.fragment: raise ValueError("server_url must not contain credentials, query, or fragment.")
+        self.server_url = server_url.rstrip("/")
+        self._client = client or httpx.Client(base_url=self.server_url, timeout=httpx.Timeout(timeout), verify=True, headers={"X-Client-Version": client_version})
+        if client is not None: self._client.headers.setdefault("X-Client-Version", client_version)
+    def request(self, method: str, path: str, *, json: object = None, access_token: str | None = None) -> httpx.Response:
+        headers = {"Authorization": f"Bearer {access_token}"} if access_token else {}
+        return self._client.request(method, path, json=json, headers=headers)
+    def close(self): self._client.close()
