@@ -155,6 +155,21 @@ class SessionService:
         assert access_token is not None and replacement_token is not None
         return access_token, replacement_token
 
+    def get_refresh_expires_at(self, refresh: str) -> datetime:
+        """Return the persisted absolute expiry for a refresh token."""
+        if not isinstance(refresh, str) or not refresh:
+            raise InvalidToken("Invalid refresh token")
+        with self._session_factory() as db:
+            expires_at = db.scalar(
+                select(AuthSession.expires_at).where(
+                    AuthSession.refresh_token_hash == _hash_refresh_token(refresh),
+                    AuthSession.revoked_at.is_(None),
+                )
+            )
+        if expires_at is None:
+            raise InvalidToken("Invalid refresh token")
+        return expires_at
+
     def revoke(self, refresh: str) -> None:
         """Revoke one refresh session without treating logout as token reuse."""
         if not isinstance(refresh, str) or not refresh:
