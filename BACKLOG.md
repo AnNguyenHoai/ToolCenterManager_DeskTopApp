@@ -39,8 +39,17 @@
 | TECH-103a | Services nạp lười, current user theo contextvars, `database_url` bí mật | Refactor | P1 | DONE — PO accepted 2026-12-21 · (#14, PR #17, merge `43b2285`) | TECH-102 |
 | TECH-103b | Bảng `auth_sessions` + dịch vụ token (JWT 15 phút, refresh xoay vòng, hạn tuyệt đối 12 giờ/lần đăng nhập) | Feature | P1 | DONE — PO accepted 2026-12-21 · (#15, PR #18, merge `23ae9bc`) | TECH-103a |
 | TECH-103c | API `/auth/login|refresh|logout|me` + gắn user vào request + giới hạn tần suất | Feature | P1 | DONE — PO accepted 2026-12-21 · (#16, PR #23, merge `1f5b495`) | TECH-103b |
-| TECH-104 | Tool migrate SQLCipher → PostgreSQL (Float → Numeric) + báo cáo đối soát | Maintenance | P1 | NEW | TECH-102 |
-| TECH-105 | Gateway phía client (Local/Remote) + DTO thay ORM ở UI + cờ theo workspace | Refactor | P1 | NEW | TECH-103 |
+| TECH-104 | Tool migrate SQLCipher → PostgreSQL + đối soát (tách 104a–c) | Maintenance | P1 | READY (Issue con #30–#32) | TECH-102 |
+| TECH-104a | Đọc DB nguồn + báo cáo pre-flight (không ghi) | Maintenance | P1 | READY (#30) | TECH-102 |
+| TECH-104b | Nạp vào PostgreSQL rỗng, một transaction, đặt lại sequence | Maintenance | P1 | READY (#31) | TECH-104a |
+| TECH-104c | Đối soát nguồn ↔ đích bằng phép tính chuẩn | Maintenance | P1 | READY (#32) | TECH-104b |
+| TECH-105 | Gọi service qua mạng: codec, RPC, client, gỡ UI khỏi DB (tách 105a–e) | Refactor | P1 | READY (Issue con #24–#29) | TECH-103 |
+| TECH-105a | Codec `centermanager.wire` (đồ thị ORM detached, allowlist kiểu, exception) | Feature | P1 | READY (#24) | TECH-103 |
+| TECH-105b | Server RPC allowlist + `/api/v1/rpc` + manifest | Feature | P1 | READY (#25) | TECH-105a |
+| TECH-105c | Client transport, `RemoteServiceProxy`, refresh single-flight, keyring | Feature | P1 | READY (#26) | TECH-105b |
+| TECH-105d1 | Gỡ UI khỏi DB: Finance + Student | Refactor | P1 | READY (#27) | TECH-103 |
+| TECH-105d2 | Gỡ UI khỏi DB: Admin, Employee, Class, quyền, chẩn đoán | Refactor | P1 | READY (#28) | TECH-105d1 |
+| TECH-105e | Thu hồi phiên khi đổi mật khẩu/khóa/vô hiệu/đổi quyền qua server | Feature | P1 | READY (#29) | TECH-105b |
 | TECH-106 | API + chuyển workspace Học sinh, Lớp/Buổi học/Điểm danh | Feature | P1 | NEW | TECH-105 |
 | TECH-107 | API + chuyển workspace Giáo viên/Nhân sự, Quản trị | Feature | P2 | NEW | TECH-105 |
 | TECH-108 | API + chuyển workspace Tài chính (thu/chi, học phí, chốt sổ) | Feature | P1 | NEW | TECH-106 |

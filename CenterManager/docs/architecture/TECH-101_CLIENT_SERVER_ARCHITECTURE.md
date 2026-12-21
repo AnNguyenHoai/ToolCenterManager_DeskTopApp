@@ -212,6 +212,20 @@ Nguyên tắc chia (D-012): mỗi Issue một mục tiêu kiểm chứng đượ
 
 Ghi chú TECH-103 (Claude, 2026-12-21): đã kiểm chứng `PermissionService.authenticate_user` chạy đúng trên PostgreSQL không Qt/sqlcipher3, khóa tài khoản dùng `users.login_attempts/locked_until`. Thu hồi phiên khi đổi mật khẩu/vô hiệu hóa user qua RPC được đưa vào TECH-105 (khi các thao tác đó đi qua server). Container server cần `TZ=Asia/Ho_Chi_Minh` vì `locked_until`/`last_login` dùng giờ địa phương không timezone (TECH-111).
 
+| Issue con | Phạm vi | Phụ thuộc |
+|---|---|---|
+| TECH-105a (#24) | Codec `wire`: kiểu có gắn nhãn, đồ thị ORM `$id/$ref`, giải mã detached, allowlist theo tiền tố module + loại, exception | TECH-103 |
+| TECH-105b (#25) | Registry allowlist (khởi đầu nhóm Student, chỉ đọc), `/api/v1/rpc`, manifest, ánh xạ lỗi → HTTP | 105a |
+| TECH-105c (#26) | Client transport, `RemoteServiceProxy`, refresh single-flight, keyring, `backend.mode` mặc định `local` | 105b |
+| TECH-105d1 (#27) | UI Finance + Student không còn `session_factory`/tự tạo service | TECH-103 |
+| TECH-105d2 (#28) | UI Admin/Employee/Class/quyền/chẩn đoán; architecture test cả `ui/` | 105d1 |
+| TECH-105e (#29) | Thu hồi phiên sau đổi mật khẩu/khóa/vô hiệu/đổi quyền (hook trong RPC) | 105b |
+| TECH-104a (#30) | Pre-flight chỉ đọc (FK mồ côi, unique, độ chính xác tiền, revision) | TECH-102e |
+| TECH-104b (#31) | Nạp vào PostgreSQL rỗng, một transaction, sequence | 104a |
+| TECH-104c (#32) | Đối soát bằng `WalletService`/`OutstandingService`/SUM theo kỳ | 104b |
+
+Số đo dùng để tách (Claude, `main` @ `6d19752`): 10 file UI dùng `session_factory` (32 chỗ), 22 service tạo trong UI, 1 trang truy vấn ORM trực tiếp; biên service có 106 exception, 21 enum, 84 dataclass, 64 model.
+
 | Task | Phạm vi chính | Tiêu chí nghiệm thu chính | Phụ thuộc |
 |---|---|---|---|
 | TECH-103 | Auth (AD-06), `auth_sessions`, contextvars cho current user, `/me`, rate limit | Login/refresh/logout/thu hồi; khóa sau N lần sai giữ nguyên; service nhận đúng actor; test có/không quyền | TECH-102 |
