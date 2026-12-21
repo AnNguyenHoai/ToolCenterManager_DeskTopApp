@@ -15,6 +15,6 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    database_url: str = Field(min_length=1)
+    database_url: SecretStr = Field(min_length=1)
     jwt_secret: SecretStr = Field(min_length=32)
     min_client_version: str = "0.0.0"

@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 
 from alembic import context
+from pydantic import SecretStr
 from sqlalchemy import create_engine, pool
 
 from centermanager.database.base import Base
@@ -15,12 +16,12 @@ target_metadata = Base.metadata
 
 
 def _database_url() -> str:
-    url = os.environ.get("CM_SERVER_DATABASE_URL")
-    if not url:
+    raw_url = os.environ.get("CM_SERVER_DATABASE_URL")
+    if not raw_url:
         raise RuntimeError(
             "CM_SERVER_DATABASE_URL is required for PostgreSQL server migrations."
         )
-    return url
+    return SecretStr(raw_url).get_secret_value()
 
 
 def run_migrations_offline() -> None:

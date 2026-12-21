@@ -1,49 +1,45 @@
 # -*- coding: utf-8 -*-
-"""
-Current user context - thread-local storage for the currently authenticated user.
-"""
-import threading
+"""Current authenticated user context, isolated per thread and async task."""
+
+from contextvars import ContextVar
 from typing import Optional
 
 from centermanager.models.user import User
 
-# Thread-local storage for current user
-_thread_local = threading.local()
+
+_current_user: ContextVar[Optional[User]] = ContextVar(
+    "centermanager_current_user",
+    default=None,
+)
 
 
 def get_current_user() -> Optional[User]:
-    """Get the current user from thread-local storage."""
-    return getattr(_thread_local, 'current_user', None)
+    """Return the user bound to the current execution context."""
+    return _current_user.get()
 
 
 def set_current_user(user: Optional[User]) -> None:
-    """Set the current user in thread-local storage."""
-    _thread_local.current_user = user
+    """Set the user for the current thread/async execution context."""
+    _current_user.set(user)
 
 
 def clear_current_user() -> None:
-    """Clear the current user from thread-local storage."""
-    if hasattr(_thread_local, 'current_user'):
-        del _thread_local.current_user
+    """Clear the user for the current execution context."""
+    _current_user.set(None)
 
 
 class CurrentUserContext:
-    """
-    Context manager for temporarily setting the current user.
+    """Temporarily bind a user and restore the exact previous context value."""
 
-    Usage:
-        with CurrentUserContext(user):
-            # User is set for this block
-            ...
-    """
     def __init__(self, user: Optional[User]):
         self._user = user
-        self._previous_user = None
+        self._token = None
 
     def __enter__(self):
-        self._previous_user = get_current_user()
-        set_current_user(self._user)
+        self._token = _current_user.set(self._user)
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb):
-        set_current_user(self._previous_user)
+        if self._token is not None:
+            _current_user.reset(self._token)
+            self._token = None
