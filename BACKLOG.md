@@ -28,12 +28,12 @@
 | TECH-010 | Đồng bộ tài liệu nhân viên tăng dần | Improvement | P2 | NEW | BUG-006 |
 | FEAT-005 | Đồng bộ tài liệu học sinh/giáo viên giữa các máy, xem theo quyền | Feature | P2 | ANALYZED — PO xác nhận cần (D-009) | FEAT-003 |
 | TECH-101 | ADR + thiết kế chi tiết client–server (D-011) | Refactor | P1 | WAITING_PO (#2) — thiết kế APPROVED 2026-12-20 | — |
-| TECH-102 | Nền server: CI, event bus không Qt, test PostgreSQL, server skeleton, Alembic baseline (tách 102a–e, xem thiết kế §6); chọn VPS | Refactor | P1 | READY (Issue con #3–#7) | TECH-101 |
+| TECH-102 | Nền server: CI, event bus không Qt, test PostgreSQL, server skeleton, Alembic baseline (tách 102a–e, xem thiết kế §6); chọn VPS | Refactor | P1 | WAITING_PO — 102a–e đã merge; còn chọn VPS (chuyển sang TECH-111) | TECH-101 |
 | TECH-102a | CI GitHub Actions Linux + Windows | Maintenance | P1 | WAITING_PO (#3, PR #8, merge `371dcb7`) | TECH-101 |
 | TECH-102b | Tách event bus khỏi Qt | Refactor | P1 | WAITING_PO (#4, PR #9, merge `ed821f4`) | TECH-102a |
 | TECH-102c | Test domain trên PostgreSQL trong CI | QA | P1 | WAITING_PO (#5, PR #10, merge `b977eb1`) | TECH-102a |
 | TECH-102d | Khung `centermanager_server` + `/health` | Feature | P1 | WAITING_PO (#6, PR #11, merge `6ce0df5`) | TECH-102b |
-| TECH-102e | Alembic baseline PostgreSQL + tiền Numeric | Refactor | P1 | IN_PROGRESS (#7) — phần 1 merged PR #12 `a4bbb09`; phần 2 (Numeric) chưa làm | TECH-102c, TECH-102d |
+| TECH-102e | Alembic baseline PostgreSQL + tiền Numeric | Refactor | P1 | WAITING_PO (#7, PR #12 `a4bbb09` + PR #13 `0333317`) | TECH-102c, TECH-102d |
 | TECH-103 | Xác thực token + phân quyền capability phía server | Refactor | P1 | NEW | TECH-102 |
 | TECH-104 | Tool migrate SQLCipher → PostgreSQL (Float → Numeric) + báo cáo đối soát | Maintenance | P1 | NEW | TECH-102 |
 | TECH-105 | Gateway phía client (Local/Remote) + DTO thay ORM ở UI + cờ theo workspace | Refactor | P1 | NEW | TECH-103 |
@@ -280,11 +280,12 @@
 
 ## TECH-102e — Alembic baseline PostgreSQL + tiền Numeric
 
-- **Type:** Refactor · **Priority:** P1 · **Status:** IN_PROGRESS
-- **Source:** TECH-101 §6 · **Issue:** #7 (2 PR)
+- **Type:** Refactor · **Priority:** P1 · **Status:** WAITING_PO
+- **Source:** TECH-101 §6 · **Issue:** #7 (2 PR, đã đóng)
 - **Phần 1 — DONE kỹ thuật:** PR #12, squash merge `a4bbb09` (developer: ChatGPT; review: Claude, 2 vòng `[REVIEW BLOCKER]` rồi `[REVIEW PASS]`). Alembic server riêng (`alembic_server.ini`, `centermanager_server/migrations/`); baseline `tech102e_pg_base` là ảnh chụp DDL tường minh 48 bảng (không import model); test chống tái phạm + parity/upgrade/downgrade; plugin fail khi node id loại trừ bị cũ; loại trừ PostgreSQL 19 → 8; bộ lọc Windows bỏ `requirements-server.txt`.
 - **Evidence phần 1:** head `8c766f3`: PostgreSQL domain 1.039 passed / 1 skipped / 8 deselected; server 7 passed; Windows 3 shard success.
-- **Phần 2 — chưa làm:** `Income.amount`/`Expense.amount` Float → `Numeric(14,4)`; revision PostgreSQL mới (`alter_column … postgresql_using`); revision SQLite mới (`batch_alter_table`); Decimal tại biên service/repository/UI; test số lẻ.
+- **Phần 2 — DONE kỹ thuật:** PR #13, squash merge `0333317` (review: 1 vòng `[REVIEW BLOCKER]` rồi `[REVIEW PASS]`). `Income.amount`/`Expense.amount` → `Numeric(14,4)`/`Decimal`; revision PostgreSQL `tech102e_numeric_money` (`alter_column … USING`); revision SQLite `1e10a047` (`batch_alter_table`); một đường tổng tiền bằng SQL cho mọi dialect, chuẩn hóa `quantize(0.0001)`; Decimal ở service/UI; audit ghi tiền dạng chuỗi.
+- **Evidence phần 2:** head `02ceaef`: Linux non-UI 3.089 passed; PostgreSQL domain 1.039 passed / 8 deselected; server 7 passed; Windows 3 shard success.
 - **PO acceptance:** Chưa
 
 ## TECH-102 → TECH-112, QA-101 — Chương trình chuyển đổi client–server
