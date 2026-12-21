@@ -93,13 +93,6 @@ def __getattr__(name: str):
     module = import_module(f".{module_name}", __name__)
     value = getattr(module, name)
 
-    # The desktop transaction manager retains its existing safety wrapper.
-    # Defer installing it until the desktop-only manager is explicitly used;
-    # importing server-safe services must not import centermanager.platform.
-    if name == "WriteTransactionManager":
-        guard = import_module(".write_transaction_guard", __name__)
-        guard.install_write_transaction_guard(value)
-
     globals()[name] = value
     return value
 

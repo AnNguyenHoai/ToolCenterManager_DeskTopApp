@@ -1496,3 +1496,7 @@ class WriteTransactionManager:
 
         if callable(clear_lock_data):
             clear_lock_data()
+
+from .write_transaction_guard import install_write_transaction_guard  # noqa: E402
+
+install_write_transaction_guard(WriteTransactionManager)
