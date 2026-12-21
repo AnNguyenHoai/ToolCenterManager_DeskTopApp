@@ -37,7 +37,7 @@
 | TECH-102f | Windows suite tự chạy cho mọi PR chạm code desktop (ChatGPT không có quyền `workflow_dispatch`) | Maintenance | P1 | READY (#19) | TECH-102a |
 | TECH-103 | Xác thực token + phân quyền capability phía server (tách 103a–c) | Refactor | P1 | READY (Issue con #14–#16) | TECH-102 |
 | TECH-103a | Services nạp lười, current user theo contextvars, `database_url` bí mật | Refactor | P1 | WAITING_PO (#14, PR #17, merge `43b2285`) | TECH-102 |
-| TECH-103b | Bảng `auth_sessions` + dịch vụ token (JWT 15 phút, refresh xoay vòng 12 giờ) | Feature | P1 | READY (#15) | TECH-103a |
+| TECH-103b | Bảng `auth_sessions` + dịch vụ token (JWT 15 phút, refresh xoay vòng, hạn tuyệt đối 12 giờ/lần đăng nhập) | Feature | P1 | WAITING_PO (#15, PR #18, merge `23ae9bc`) | TECH-103a |
 | TECH-103c | API `/auth/login|refresh|logout|me` + gắn user vào request + giới hạn tần suất | Feature | P1 | READY (#16) | TECH-103b |
 | TECH-104 | Tool migrate SQLCipher → PostgreSQL (Float → Numeric) + báo cáo đối soát | Maintenance | P1 | NEW | TECH-102 |
 | TECH-105 | Gateway phía client (Local/Remote) + DTO thay ORM ở UI + cờ theo workspace | Refactor | P1 | NEW | TECH-103 |
@@ -299,6 +299,16 @@
 - **Scope delivered:** `services/__init__.py` nạp lười (PEP 562); write-transaction guard cài ở cuối `services/write_transaction.py` (module desktop-only); `core/current_user.py` dùng `ContextVar`; `Settings.database_url` → `SecretStr`; `requirements-server.txt` thêm `bcrypt`, `PyJWT`; test runtime: auth services import không nạp `centermanager.platform`.
 - **Verification evidence:** head `5f7322c`: Linux 3 job success; Windows `workflow_dispatch` 3 shard success. Claude kiểm chứng: guard desktop `True`; import kiểu server 0 module platform.
 - **Bài học review:** lần đầu PR làm mất guard của desktop (cài lười qua thuộc tính package trong khi `app.py`/`main_window.py` import module con) — CI không bắt được vì thiếu test; đã thêm 2 test hồi quy.
+- **PO acceptance:** Chưa
+
+## TECH-103b — Phiên đăng nhập `auth_sessions` + dịch vụ token
+
+- **Type:** Feature · **Priority:** P1 · **Status:** WAITING_PO
+- **Source:** TECH-101 §6 · **Issue:** #15 · **Implementation reference:** PR #18, squash merge `23ae9bc` (developer: ChatGPT; review: Claude, 1 `[REVIEW BLOCKER]` rồi `[REVIEW PASS]`)
+- **Scope delivered:** model server-only `auth_sessions` + revision `tech103b_auth_sessions`; `auth/tokens.py` (JWT HS256 15 phút, bắt buộc `sub/iat/exp/jti`); `auth/session_service.py` (`start`, `rotate` với `FOR UPDATE`, thu hồi cả family khi tái sử dụng, `revoke`, `revoke_all_for_user`); chỉ lưu SHA-256 của refresh token.
+- **Quyết định trong review:** hạn **tuyệt đối 12 giờ cho mỗi lần đăng nhập**; xoay vòng kế thừa `expires_at`, không gia hạn (làm rõ AD-06).
+- **Verification evidence:** head `c64a73f`: Linux 3 job success; test gồm `alg=none`, chỉ lưu hash, tái sử dụng → thu hồi family, rotate đồng thời đúng một thành công, user khóa/vô hiệu, hạn tuyệt đối qua nhiều lần xoay vòng, phiên quá hạn.
+- **Follow-up:** client phải gom refresh thành một luồng (single-flight) — TECH-105.
 - **PO acceptance:** Chưa
 
 ## TECH-102 → TECH-112, QA-101 — Chương trình chuyển đổi client–server

@@ -97,7 +97,7 @@ CenterManager/src/
 
 ### AD-06 — Xác thực và phiên làm việc
 
-- `POST /api/v1/auth/login` dùng logic hiện có (bcrypt, đếm sai, khóa tạm, buộc đổi mật khẩu). Thành công → access token ký HMAC (JWT, sống 15 phút) + refresh token ngẫu nhiên (sống 12 giờ, xoay vòng mỗi lần dùng).
+- `POST /api/v1/auth/login` dùng logic hiện có (bcrypt, đếm sai, khóa tạm, buộc đổi mật khẩu). Thành công → access token ký HMAC (JWT, sống 15 phút) + refresh token ngẫu nhiên, xoay vòng mỗi lần dùng; **hạn tuyệt đối 12 giờ tính từ lúc đăng nhập** — các lần xoay vòng kế thừa hạn đó, không gia hạn (làm rõ trong review PR #18). Client phải gom các lần refresh thành một luồng duy nhất, vì hai refresh đồng thời cùng token bị coi là tái sử dụng và thu hồi cả chuỗi phiên.
 - Refresh token lưu **dạng băm** trong bảng mới `auth_sessions` (user_id, token_hash, created_at, expires_at, revoked_at, client_version, ip) → thu hồi được (logout, khóa user, đổi mật khẩu thu hồi toàn bộ).
 - Mỗi request: dependency xác minh access token → nạp `User` (kèm role/permission) → `CurrentUserContext(user)` bao quanh lời gọi service → dọn sau request.
 - `core/current_user.py` chuyển từ `threading.local` sang `contextvars` (API giữ nguyên) để an toàn với threadpool/async.
