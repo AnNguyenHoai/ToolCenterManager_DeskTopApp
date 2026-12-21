@@ -106,7 +106,7 @@ def _redirected_create_engine(url, *args, **kwargs):
     # directly. Blank migration fixtures use a real, empty SQLite file and
     # therefore remain uninitialized for the migration under test.
     mirror_initialized_schema = (
-        identity is None or _sqlite_has_initialized_schema(identity)
+        identity is not None and _sqlite_has_initialized_schema(identity)
     )
     database_name = None if identity is None else _DATABASE_BY_SQLITE_PATH.get(identity)
     if database_name is None:
