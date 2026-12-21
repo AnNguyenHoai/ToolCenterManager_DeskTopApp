@@ -26,7 +26,7 @@ def test_expense_repository_sums_with_same_filtered_query_as_list_and_count():
     assert "def sum_filtered_amount(" in source
     assert "query = self._filtered_query(" in source
     assert ".with_entities(func.coalesce(func.sum(Expense.amount), 0))" in source
-    assert "return Decimal(str(query.scalar() or 0))" in source
+    assert "return self._money(total)" in source
 
 
 def test_income_service_exposes_filtered_sum_without_pagination_arguments():
@@ -56,7 +56,7 @@ def test_expense_service_exposes_filtered_sum_without_pagination_arguments():
 def test_income_list_summary_uses_entire_filtered_result_set():
     source = _source("ui/finance_workspace/income_list_page.py")
 
-    assert "self._filtered_amount = 0" in source
+    assert 'self._filtered_amount = Decimal("0")' in source
     assert "self.summary_bar = FilterSummaryBar(" in source
     assert 'amount_label="Tổng giá trị thu theo bộ lọc:"' in source
     assert "self._income_service.sum_incomes(" in source
@@ -67,7 +67,7 @@ def test_income_list_summary_uses_entire_filtered_result_set():
 def test_expense_list_summary_uses_entire_filtered_result_set():
     source = _source("ui/finance_workspace/expense_list_page.py")
 
-    assert "self._filtered_amount = 0" in source
+    assert 'self._filtered_amount = Decimal("0")' in source
     assert "self.summary_bar = FilterSummaryBar(" in source
     assert 'amount_label="Tổng giá trị chi theo bộ lọc:"' in source
     assert "self._service.sum_expenses(" in source

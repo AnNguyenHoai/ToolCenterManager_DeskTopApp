@@ -287,7 +287,7 @@ class IncomeRepository(BaseRepository[Income]):
             finance_period_start=finance_period_start,
             status=status,
         )
-        return self._sum_decimal_query(query, Income.amount)
+        return self._decimal(query.scalar())
 
     def list_active(self, student_id=None, class_id=None, income_type=None, payment_method=None,
                     payment_period=None, date_from=None, date_to=None, search_text=None,
@@ -349,32 +349,14 @@ class IncomeRepository(BaseRepository[Income]):
         return query.order_by(asc(Income.payment_date), asc(Income.id)).all()
 
     @staticmethod
-    def _decimal(value) -> Decimal:
-        return Decimal(str(value or 0))
-
-    def _sum_decimal_query(self, query, amount_column) -> Decimal:
-        """Sum exact per-row Decimal values on SQLite, whose SUM is floating-point.
-
-        PostgreSQL Numeric aggregation remains database-side. SQLite Numeric
-        columns are reflected through the DBAPI as floats, so summing in SQL
-        can reintroduce binary floating-point drift even though each ORM value
-        is converted back to Decimal. Iterating the complete filtered result
-        keeps the aggregate exact and does not apply a page/row limit.
-        """
-        if self._session.get_bind().dialect.name == "sqlite":
-            return sum(
-                (self._decimal(row[0]) for row in query.with_entities(amount_column).yield_per(1000)),
-                Decimal("0"),
-            )
-        return self._decimal(query.scalar())
+    def _money(value) -> Decimal:
+        """Normalize a SQL aggregate result to the Numeric(14, 4) money scale."""
+        return Decimal(str(value or 0)).quantize(Decimal("0.0001"))
 
     @staticmethod
-    def _group_decimal_rows(rows) -> list[tuple]:
-        totals = {}
-        for row in rows:
-            key = tuple(row[:-1])
-            totals[key] = totals.get(key, Decimal("0")) + IncomeRepository._decimal(row[-1])
-        return [(*key, amount) for key, amount in totals.items()]
+    def _decimal(value) -> Decimal:
+        """Normalize an individual ledger value to the canonical money scale."""
+        return IncomeRepository._money(value)
 
     def list_active_tuition_settlement_components(
         self,
@@ -513,7 +495,7 @@ class IncomeRepository(BaseRepository[Income]):
         )
         if as_of_date is not None:
             payment_query = payment_query.filter(Income.payment_date <= as_of_date)
-        paid = self._sum_decimal_query(payment_query, Income.amount)
+        paid = self._decimal(payment_query.scalar())
 
         credit_query = self._session.query(func.coalesce(func.sum(TuitionAdjustment.amount), 0)).filter(
             TuitionAdjustment.kind == TuitionAdjustment.KIND_CREDIT,
@@ -521,7 +503,7 @@ class IncomeRepository(BaseRepository[Income]):
         )
         if as_of_date is not None:
             credit_query = credit_query.filter(TuitionAdjustment.adjustment_date <= as_of_date)
-        non_cash_credit = self._sum_decimal_query(credit_query, TuitionAdjustment.amount)
+        non_cash_credit = self._decimal(credit_query.scalar())
 
         incoming_query = self._session.query(
             func.coalesce(func.sum(EnrollmentTransfer.transferred_credit), 0)
@@ -543,8 +525,8 @@ class IncomeRepository(BaseRepository[Income]):
         return (
             paid
             + non_cash_credit
-            + self._sum_decimal_query(incoming_query, EnrollmentTransfer.transferred_credit)
-            - self._sum_decimal_query(outgoing_query, EnrollmentTransfer.transferred_credit)
+            + self._decimal(incoming_query.scalar())
+            - self._decimal(outgoing_query.scalar())
         )
 
     def aggregate_active_tuition_by_student_class(self, *, finance_period_start: date, date_from: date,
@@ -562,11 +544,12 @@ class IncomeRepository(BaseRepository[Income]):
             query = query.filter(Income.student_id == student_id)
         if class_id is not None:
             query = query.filter(Income.class_id == class_id)
-        if self._session.get_bind().dialect.name == "sqlite":
-            return self._group_decimal_rows(
-                query.with_entities(Income.student_id, Income.class_id, Income.amount).all()
-            )
-        return query.group_by(Income.student_id, Income.class_id).all()
+        return [
+            (student_id, class_id, self._decimal(amount))
+            for student_id, class_id, amount in query.group_by(
+                Income.student_id, Income.class_id
+            ).all()
+        ]
 
     def aggregate_active_amounts_by_payment_method(self, *, finance_period_start: Optional[date] = None,
                                                    date_from: date, date_to: date):
@@ -578,11 +561,10 @@ class IncomeRepository(BaseRepository[Income]):
         )
         if finance_period_start is not None:
             query = query.filter(Income.finance_period_start == finance_period_start)
-        if self._session.get_bind().dialect.name == "sqlite":
-            return self._group_decimal_rows(
-                query.with_entities(Income.payment_method, Income.amount).all()
-            )
-        return query.group_by(Income.payment_method).all()
+        return [
+            (payment_method, self._decimal(amount))
+            for payment_method, amount in query.group_by(Income.payment_method).all()
+        ]
 
     def delete(self, income: Income) -> None:
         income.deleted_at = datetime.now()
