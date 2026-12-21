@@ -100,7 +100,14 @@ def _redirected_create_engine(url, *args, **kwargs):
     if not is_sqlite:
         return _ORIGINAL_CREATE_ENGINE(url, *args, **kwargs)
 
-    mirror_initialized_schema = _sqlite_has_initialized_schema(identity)
+    # In-memory SQLite databases have no file whose schema can be inspected.
+    # The redirect replaces that database before the caller can run
+    # Base.metadata.create_all(), so initialize the PostgreSQL counterpart
+    # directly. Blank migration fixtures use a real, empty SQLite file and
+    # therefore remain uninitialized for the migration under test.
+    mirror_initialized_schema = (
+        identity is None or _sqlite_has_initialized_schema(identity)
+    )
     database_name = None if identity is None else _DATABASE_BY_SQLITE_PATH.get(identity)
     if database_name is None:
         database_name = _new_database_name()
