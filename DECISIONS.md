@@ -77,3 +77,11 @@
   5. GitHub Issue/PR là kênh trao đổi duy nhất giữa hai agent.
   6. Task nhỏ: mỗi Issue một mục tiêu kiểm chứng được, mục tiêu < ~600 dòng thay đổi/PR.
 - **Hệ quả:** cập nhật vai trò trong `AI_COLLABORATION_PROTOCOL.md` (2026-12-20). CI phải có trước mọi task code (TECH-102a).
+
+## D-013 — Repo `ToolCenterManager_DeskTopApp` chuyển sang public để chạy CI
+- **Ngày:** 2026-12-21 · **Trạng thái:** ACCEPTED (PO, 2026-12-21)
+- **Bối cảnh:** Từ ~16:16 (UTC+7) 2026-12-21, mọi job GitHub Actions bị từ chối với thông báo billing ("recent account payments have failed or your spending limit needs to be increased"), chủ yếu do test Windows tiêu thụ hạn mức của repo private. Theo D-012, CI là cổng kiểm thử bắt buộc.
+- **Quyết định:** PO chuyển repo sang **public**; runner chuẩn của GitHub miễn phí cho repo public.
+- **Kiểm tra bảo mật khi public (Claude, 2026-12-21):** quét cây hiện tại và toàn bộ lịch sử (17 commit): không có token GitHub, khóa AWS, private key, API key; không có file DB/backup; `PRAGMA key` chỉ dùng biến lúc chạy. Ghi nhận: `CenterManager/docs/config.example.json` chứa email cá nhân của PO (không phải bí mật).
+- **Quy tắc kể từ nay:** không commit dữ liệu thật (học sinh, phụ huynh, tài chính), file DB, `.env`, khóa hay token; bí mật server chỉ ở VPS (AD-11). Repo dữ liệu (`Antechkid_CenterManager_DatabaseOfficial`) vẫn private.
+- **Hệ quả:** bỏ ràng buộc tiết kiệm phút Windows ở AD-14 về mặt chi phí; vẫn giữ path filter để CI nhanh.
