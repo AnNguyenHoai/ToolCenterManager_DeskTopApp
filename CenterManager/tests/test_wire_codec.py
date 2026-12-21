@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ast
+import sys
 from datetime import date, datetime, time, timezone, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -150,6 +151,85 @@ def test_rejects_non_string_dictionary_keys():
     with pytest.raises(WireEncodeError):
         encode({1: "invalid"})
 
+
+
+@pytest.mark.parametrize("value", [
+    {"$d": "5"}, {"$ordinary": 1}, {"safe": 1, "$tuple": []},
+])
+def test_plain_dict_reserved_keys_are_rejected(value):
+    with pytest.raises(WireEncodeError):
+        encode(value)
+
+
+@pytest.mark.parametrize("payload", [
+    {"$ordinary": 1}, {"safe": 1, "$tuple": []}, {"$d": "5", "extra": True},
+])
+def test_decode_rejects_unknown_or_malformed_reserved_markers(payload):
+    with pytest.raises(WireDecodeError):
+        decode(payload)
+
+
+def test_decode_accepts_exact_decimal_marker():
+    assert decode({"$d": "5"}) == Decimal("5")
+
+
+@pytest.mark.parametrize("value", [
+    Decimal("NaN"), Decimal("Infinity"), Decimal("-Infinity"),
+    Decimal("1E+999999999"), Decimal("1E-999999999"),
+])
+def test_encode_rejects_non_finite_or_oversized_decimals(value):
+    with pytest.raises(WireEncodeError):
+        encode(value)
+
+
+@pytest.mark.parametrize("raw", [
+    "NaN", "Infinity", "-Infinity", "1E+999999999", "1E-999999999",
+    "1" * 65,
+])
+def test_decode_rejects_non_finite_or_oversized_decimals(raw):
+    with pytest.raises(WireDecodeError):
+        decode({"$d": raw})
+
+
+def test_decode_type_import_is_opt_in_and_uses_sys_modules_by_default():
+    module_name = "centermanager.core.wallet"
+    previous = sys.modules.pop(module_name, None)
+    payload = {"$enum": f"{module_name}.Wallet", "v": "CASH"}
+    try:
+        before = set(sys.modules)
+        with pytest.raises(WireDecodeError, match="not loaded"):
+            decode(payload)
+        assert set(sys.modules) == before
+        restored = decode(payload, allow_import=True)
+        assert restored.value == "CASH"
+        assert module_name in sys.modules
+    finally:
+        sys.modules.pop(module_name, None)
+        if previous is not None:
+            sys.modules[module_name] = previous
+
+
+def test_decode_exception_type_import_is_opt_in_and_uses_sys_modules_by_default():
+    module_name = "centermanager.services.exceptions"
+    previous = sys.modules.pop(module_name, None)
+    payload = {
+        "type": f"{module_name}.StudentNotFoundError",
+        "message": "student missing",
+        "args": {"$tuple": ["student missing"]},
+    }
+    try:
+        before = set(sys.modules)
+        with pytest.raises(WireDecodeError, match="not loaded"):
+            decode_exception(payload)
+        assert set(sys.modules) == before
+        restored = decode_exception(payload, allow_import=True)
+        assert type(restored).__name__ == "StudentNotFoundError"
+        assert str(restored) == "student missing"
+        assert module_name in sys.modules
+    finally:
+        sys.modules.pop(module_name, None)
+        if previous is not None:
+            sys.modules[module_name] = previous
 
 def test_wire_package_has_no_forbidden_imports():
     root = Path(__file__).resolve().parents[1] / "src" / "centermanager" / "wire"

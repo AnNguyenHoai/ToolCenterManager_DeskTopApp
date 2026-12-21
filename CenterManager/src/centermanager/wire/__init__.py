@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import importlib
 import math
+import sys
 from dataclasses import fields, is_dataclass
 from datetime import date, datetime, time
 from decimal import Decimal, InvalidOperation
@@ -21,6 +22,10 @@ class WireEncodeError(ValueError):
 
 class WireDecodeError(ValueError):
     """A payload is malformed or requests a disallowed type."""
+
+
+class WireTypeNotAllowed(WireDecodeError):
+    """A requested type is outside the wire codec allowlist."""
 
 
 class RemoteServiceError(Exception):
@@ -45,18 +50,25 @@ def _type_name(cls: type) -> str:
     return f"{cls.__module__}.{cls.__qualname__}"
 
 
-def _resolve_type(name: Any) -> type:
+def _resolve_type(name: Any, *, allow_import: bool = False) -> type:
     if not isinstance(name, str) or "." not in name:
         raise WireDecodeError("Invalid wire type name.")
     module_name, _, class_name = name.rpartition(".")
     if not class_name or "." in class_name or "<locals>" in name:
         raise WireDecodeError(f"Invalid wire type name: {name!r}.")
     if not any(module_name.startswith(prefix) for prefix in _ALLOWED):
-        raise WireDecodeError(f"Wire type is not allowlisted: {name}.")
+        raise WireTypeNotAllowed(f"Wire type is not allowlisted: {name}.")
+    module = sys.modules.get(module_name)
+    if module is None:
+        if not allow_import:
+            raise WireDecodeError(f"Wire module is not loaded: {module_name}.")
+        try:
+            module = importlib.import_module(module_name)
+        except ImportError as exc:
+            raise WireDecodeError(f"Unable to resolve wire type: {name}.") from exc
     try:
-        module = importlib.import_module(module_name)
         cls = getattr(module, class_name)
-    except (ImportError, AttributeError) as exc:
+    except AttributeError as exc:
         raise WireDecodeError(f"Unable to resolve wire type: {name}.") from exc
     if not isinstance(cls, type) or cls.__module__ != module_name:
         raise WireDecodeError(f"Wire symbol is not a class: {name}.")
@@ -79,6 +91,8 @@ class _Encoder:
                 raise WireEncodeError("Non-finite float is not a JSON number.")
             return value
         if isinstance(value, Decimal):
+            if not value.is_finite() or abs(value.adjusted()) > 28:
+                raise WireEncodeError("Decimal must be finite and within the supported exponent range.")
             return {"$d": str(value)}
         if isinstance(value, datetime):
             return {"$dt": value.isoformat()}
@@ -93,6 +107,8 @@ class _Encoder:
         if isinstance(value, dict):
             if not all(isinstance(key, str) for key in value):
                 raise WireEncodeError("Wire dictionaries require string keys.")
+            if any(key.startswith("$") for key in value):
+                raise WireEncodeError("Wire dictionaries cannot use reserved '$' keys.")
             return {key: self.encode(item) for key, item in value.items()}
 
         state = sa_inspect(value, raiseerr=False)
@@ -130,7 +146,8 @@ class _Encoder:
 
 
 class _Decoder:
-    def __init__(self):
+    def __init__(self, *, allow_import: bool = False):
+        self.allow_import = allow_import
         self.orm_objects: dict[int, Any] = {}
 
     def decode(self, data: Any) -> Any:
@@ -149,8 +166,16 @@ class _Decoder:
                 raise WireDecodeError("Unknown or forward ORM reference.") from exc
         if "$d" in data and set(data) == {"$d"}:
             try:
-                return Decimal(data["$d"])
+                raw = data["$d"]
+                if not isinstance(raw, str) or len(raw) > 64:
+                    raise WireDecodeError("Invalid or oversized Decimal payload.")
+                value = Decimal(raw)
+                if not value.is_finite() or abs(value.adjusted()) > 28:
+                    raise WireDecodeError("Decimal must be finite and within the supported exponent range.")
+                return value
             except (InvalidOperation, TypeError, ValueError) as exc:
+                if isinstance(exc, WireDecodeError):
+                    raise
                 raise WireDecodeError("Invalid Decimal payload.") from exc
         for marker, parser in (
             ("$date", date.fromisoformat),
@@ -169,7 +194,7 @@ class _Decoder:
         if "$enum" in data:
             if set(data) != {"$enum", "v"}:
                 raise WireDecodeError("Malformed enum payload.")
-            cls = _resolve_type(data["$enum"])
+            cls = _resolve_type(data["$enum"], allow_import=self.allow_import)
             if not issubclass(cls, Enum):
                 raise WireDecodeError("$enum must resolve to an Enum.")
             try:
@@ -179,7 +204,7 @@ class _Decoder:
         if "$dc" in data:
             if set(data) != {"$dc", "f"} or not isinstance(data["f"], dict):
                 raise WireDecodeError("Malformed dataclass payload.")
-            cls = _resolve_type(data["$dc"])
+            cls = _resolve_type(data["$dc"], allow_import=self.allow_import)
             if not is_dataclass(cls):
                 raise WireDecodeError("$dc must resolve to a dataclass.")
             allowed = {f.name for f in fields(cls) if f.init}
@@ -191,6 +216,8 @@ class _Decoder:
                 raise WireDecodeError("Unable to construct dataclass.") from exc
         if "$orm" in data:
             return self._orm(data)
+        if any(isinstance(key, str) and key.startswith("$") for key in data):
+            raise WireDecodeError("Unknown or malformed reserved wire marker.")
         return {key: self.decode(val) for key, val in data.items()}
 
     def _orm(self, data: dict[str, Any]) -> Any:
@@ -201,7 +228,7 @@ class _Decoder:
             raise WireDecodeError("Invalid ORM identity.")
         if object_id in self.orm_objects or not isinstance(columns, dict) or not isinstance(relations, dict):
             raise WireDecodeError("Duplicate identity or invalid ORM fields.")
-        cls = _resolve_type(data["$orm"])
+        cls = _resolve_type(data["$orm"], allow_import=self.allow_import)
         if not issubclass(cls, Base):
             raise WireDecodeError("$orm must resolve to a mapped Base class.")
         try:
@@ -230,9 +257,9 @@ def encode(value: Any) -> Any:
     return _Encoder().encode(value)
 
 
-def decode(data: Any) -> Any:
-    """Decode a payload using the strict module/type allowlist."""
-    return _Decoder().decode(data)
+def decode(data: Any, *, allow_import: bool = False) -> Any:
+    """Decode a payload; importing allowlisted types is opt-in for trusted clients."""
+    return _Decoder(allow_import=allow_import).decode(data)
 
 
 def encode_exception(exc: BaseException) -> dict[str, Any]:
@@ -247,23 +274,21 @@ def encode_exception(exc: BaseException) -> dict[str, Any]:
     return result
 
 
-def decode_exception(data: Any) -> Exception:
-    """Recreate an allowlisted Exception without calling its custom __init__."""
+def decode_exception(data: Any, *, allow_import: bool = False) -> Exception:
+    """Recreate an allowlisted Exception; importing types is opt-in."""
     if not isinstance(data, dict) or not isinstance(data.get("type"), str):
         raise WireDecodeError("Malformed remote exception.")
     name, message = data["type"], data.get("message", "")
     if not isinstance(message, str):
         raise WireDecodeError("Remote exception message must be a string.")
     try:
-        cls = _resolve_type(name)
-    except WireDecodeError as exc:
-        if "not allowlisted" in str(exc) or "Unable to resolve" in str(exc):
-            return RemoteServiceError(name, message)
-        raise
+        cls = _resolve_type(name, allow_import=allow_import)
+    except WireTypeNotAllowed:
+        return RemoteServiceError(name, message)
     if not issubclass(cls, Exception):
         raise WireDecodeError("Remote exception type is not an Exception.")
     try:
-        args = decode(data["args"]) if "args" in data else (message,)
+        args = decode(data["args"], allow_import=allow_import) if "args" in data else (message,)
         if not isinstance(args, tuple):
             raise WireDecodeError("Remote exception args must be a tuple.")
         obj = cls.__new__(cls)
@@ -277,5 +302,5 @@ def decode_exception(data: Any) -> Exception:
 
 __all__ = [
     "encode", "decode", "encode_exception", "decode_exception",
-    "WireEncodeError", "WireDecodeError", "RemoteServiceError",
+    "WireEncodeError", "WireDecodeError", "WireTypeNotAllowed", "RemoteServiceError",
 ]
