@@ -89,6 +89,25 @@ def _assert_schema_matches_metadata(engine) -> None:
         assert actual_unique == expected_unique, table_name
 
 
+
+def test_postgresql_baseline_is_an_immutable_explicit_migration() -> None:
+    migration_path = (
+        ROOT
+        / "src"
+        / "centermanager_server"
+        / "migrations"
+        / "versions"
+        / "tech102e_pg_baseline.py"
+    )
+    source = migration_path.read_text(encoding="utf-8")
+    assert "metadata.create_all" not in source
+    assert "metadata.drop_all" not in source
+    assert "centermanager.models" not in source
+    assert "centermanager.database.base" not in source
+    assert "op.create_table(" in source
+    assert "op.drop_table(" in source
+
+
 def test_postgresql_baseline_upgrade_schema_parity_and_clean_downgrade(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
