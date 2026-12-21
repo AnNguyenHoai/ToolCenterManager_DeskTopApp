@@ -108,6 +108,7 @@ CenterManager/src/
 
 - `centermanager_server/db.py`: `create_engine(DATABASE_URL, pool_size=10, max_overflow=5, pool_pre_ping=True)`; không PRAGMA, không guard SQLCipher, không mutation-authority/WRITE lease.
 - Service giữ nguyên pattern `with session_factory() as session: ... commit`. Một lời gọi RPC = các transaction mà service đó tự mở, như hiện tại.
+- **Không chặn event loop:** endpoint/dependency `async def` không được gọi trực tiếp I/O đồng bộ (service, repository, SQLAlchemy). Dùng `await run_in_threadpool(...)`, hoặc khai báo endpoint là `def` thường. Dependency gắn user giữ `async def` để `ContextVar` được copy sang endpoint đồng bộ (đo trong review PR #23).
 - Isolation mặc định `READ COMMITTED`. Các thao tác cần tuần tự hóa (confirm/reopen Settlement, lưu điểm danh cả buổi, cấp mã học sinh/nhân viên) dùng `SELECT ... FOR UPDATE` hoặc `pg_advisory_xact_lock` trong repository — liệt kê cụ thể trong TECH-109.
 - `IncomeRepository.query_only()` trên PostgreSQL: `SET TRANSACTION READ ONLY` ở đầu transaction chẩn đoán.
 - Alembic PostgreSQL: **baseline mới** tạo từ model hiện tại + thay đổi D-011 (Numeric cho `incomes.amount`, `expenses.amount`). 49 migration SQLite cũ giữ lại cho client local/dev và cho tool migrate, không chạy trên PostgreSQL.

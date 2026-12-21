@@ -5,6 +5,7 @@
 ## [Unreleased]
 
 ### Changed
+- 2026-12-21 — TECH-103c: API đăng nhập/làm mới/đăng xuất/`/me` trên server; gắn đúng người dùng vào mỗi request; giới hạn tần suất đăng nhập. (Issue #16, PR #23)
 - 2026-12-21 — TECH-102f: test Windows tự chạy với mọi PR chạm code desktop; không còn bước chạy tay. (Issue #19, PR #20)
 - 2026-12-21 — TECH-103b: server có phiên đăng nhập thu hồi được (access token 15 phút, refresh xoay vòng, hạn tuyệt đối 12 giờ, phát hiện dùng lại token). (Issue #15, PR #18)
 - 2026-12-21 — TECH-103a: services nạp lười để server dùng lại logic đăng nhập mà không kéo platform/Git; user hiện tại theo contextvars; guard ghi của desktop giữ nguyên. (Issue #14, PR #17)

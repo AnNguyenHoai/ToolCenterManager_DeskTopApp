@@ -35,10 +35,10 @@
 | TECH-102d | Khung `centermanager_server` + `/health` | Feature | P1 | WAITING_PO (#6, PR #11, merge `6ce0df5`) | TECH-102b |
 | TECH-102e | Alembic baseline PostgreSQL + tiền Numeric | Refactor | P1 | WAITING_PO (#7, PR #12 `a4bbb09` + PR #13 `0333317`) | TECH-102c, TECH-102d |
 | TECH-102f | Windows suite tự chạy cho mọi PR chạm code desktop (ChatGPT không có quyền `workflow_dispatch`) | Maintenance | P1 | WAITING_PO (#19, PR #20, merge `acdf17e`) — Windows tự chạy với PR chạm code desktop | TECH-102a |
-| TECH-103 | Xác thực token + phân quyền capability phía server (tách 103a–c) | Refactor | P1 | READY (Issue con #14–#16) | TECH-102 |
+| TECH-103 | Xác thực token + phân quyền capability phía server (tách 103a–c) | Refactor | P1 | WAITING_PO — 103a–c đã merge | TECH-102 |
 | TECH-103a | Services nạp lười, current user theo contextvars, `database_url` bí mật | Refactor | P1 | WAITING_PO (#14, PR #17, merge `43b2285`) | TECH-102 |
 | TECH-103b | Bảng `auth_sessions` + dịch vụ token (JWT 15 phút, refresh xoay vòng, hạn tuyệt đối 12 giờ/lần đăng nhập) | Feature | P1 | WAITING_PO (#15, PR #18, merge `23ae9bc`) | TECH-103a |
-| TECH-103c | API `/auth/login|refresh|logout|me` + gắn user vào request + giới hạn tần suất | Feature | P1 | READY (#16) | TECH-103b |
+| TECH-103c | API `/auth/login|refresh|logout|me` + gắn user vào request + giới hạn tần suất | Feature | P1 | WAITING_PO (#16, PR #23, merge `1f5b495`) | TECH-103b |
 | TECH-104 | Tool migrate SQLCipher → PostgreSQL (Float → Numeric) + báo cáo đối soát | Maintenance | P1 | NEW | TECH-102 |
 | TECH-105 | Gateway phía client (Local/Remote) + DTO thay ORM ở UI + cờ theo workspace | Refactor | P1 | NEW | TECH-103 |
 | TECH-106 | API + chuyển workspace Học sinh, Lớp/Buổi học/Điểm danh | Feature | P1 | NEW | TECH-105 |
@@ -309,6 +309,16 @@
 - **Quyết định trong review:** hạn **tuyệt đối 12 giờ cho mỗi lần đăng nhập**; xoay vòng kế thừa `expires_at`, không gia hạn (làm rõ AD-06).
 - **Verification evidence:** head `c64a73f`: Linux 3 job success; test gồm `alg=none`, chỉ lưu hash, tái sử dụng → thu hồi family, rotate đồng thời đúng một thành công, user khóa/vô hiệu, hạn tuyệt đối qua nhiều lần xoay vòng, phiên quá hạn.
 - **Follow-up:** client phải gom refresh thành một luồng (single-flight) — TECH-105.
+- **PO acceptance:** Chưa
+
+## TECH-103c — API đăng nhập + gắn user vào request
+
+- **Type:** Feature · **Priority:** P1 · **Status:** WAITING_PO
+- **Source:** TECH-101 §6 · **Issue:** #16 · **Implementation reference:** PR #23, squash merge `1f5b495` (developer: ChatGPT; review: Claude, 1 `[REVIEW BLOCKER]` rồi `[REVIEW PASS]`)
+- **Scope delivered:** `POST /api/v1/auth/login|refresh|logout|logout-all`, `GET /api/v1/auth/me`; dependency `current_user` (token → user → `CurrentUserContext`); 401 chung / 423 khóa / 429 + `Retry-After` / 426 theo semver; trả `refresh_expires_at`; không log mật khẩu/token; `composition.build_auth_services`.
+- **Quyết định trong review:** I/O đồng bộ trong `async def` phải qua `run_in_threadpool` (đo được: không có thì một truy vấn 0,5 giây chặn mọi request khác).
+- **Verification evidence:** head `6766f52`: Linux 3 job success (server 32 passed), gồm test đồng thời chứng minh `/health` không bị chặn.
+- **Follow-up:** uvicorn `--proxy-headers --forwarded-allow-ips` sau Caddy (TECH-111); trả `expires_at` trực tiếp từ `start`/`rotate` (tối ưu); client single-flight refresh (TECH-105).
 - **PO acceptance:** Chưa
 
 ## TECH-102 → TECH-112, QA-101 — Chương trình chuyển đổi client–server
