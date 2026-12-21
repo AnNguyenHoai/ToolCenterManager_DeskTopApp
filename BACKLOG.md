@@ -45,7 +45,7 @@
 | TECH-104c | Đối soát nguồn ↔ đích bằng phép tính chuẩn | Maintenance | P1 | READY (#32) | TECH-104b |
 | TECH-105 | Gọi service qua mạng: codec, RPC, client, gỡ UI khỏi DB (tách 105a–e) | Refactor | P1 | READY (Issue con #24–#29) | TECH-103 |
 | TECH-105a | Codec `centermanager.wire` (đồ thị ORM detached, allowlist kiểu, exception) | Feature | P1 | WAITING_PO (#24, PR #33, merge `a222c57`) | TECH-103 |
-| TECH-105b | Server RPC allowlist + `/api/v1/rpc` + manifest | Feature | P1 | READY (#25) | TECH-105a |
+| TECH-105b | Server RPC allowlist + `/api/v1/rpc` + manifest | Feature | P1 | WAITING_PO (#25, PR #34, merge `2cc62bd`) | TECH-105a |
 | TECH-105c | Client transport, `RemoteServiceProxy`, refresh single-flight, keyring | Feature | P1 | READY (#26) | TECH-105b |
 | TECH-105d1 | Gỡ UI khỏi DB: Finance + Student | Refactor | P1 | READY (#27) | TECH-103 |
 | TECH-105d2 | Gỡ UI khỏi DB: Admin, Employee, Class, quyền, chẩn đoán | Refactor | P1 | READY (#28) | TECH-105d1 |
