@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
-from decimal import Decimal
 """Expense workspace with shared FinancePeriod, server paging/sort/filter and CSV export."""
+from decimal import Decimal
 import logging
 from datetime import date
 from typing import Optional

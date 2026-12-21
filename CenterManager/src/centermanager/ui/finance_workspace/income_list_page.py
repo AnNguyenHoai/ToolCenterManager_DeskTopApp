@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
-from decimal import Decimal
 """Income Workspace list: real pagination, server sorting, lifecycle and export."""
+from decimal import Decimal
 import logging
 from datetime import date
 from pathlib import Path
