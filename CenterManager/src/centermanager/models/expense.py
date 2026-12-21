@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Optional
 
-from sqlalchemy import String, Float, Date, Text, DateTime, ForeignKey, Integer
+from sqlalchemy import String, Numeric, Date, Text, DateTime, ForeignKey, Integer
 from sqlalchemy.orm import Mapped, mapped_column
 
 from centermanager.database.base import Base
@@ -30,7 +31,7 @@ class Expense(Base, TimestampMixin):
 
     category: Mapped[str] = mapped_column(String(50), nullable=False)
     description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    amount: Mapped[float] = mapped_column(Float, nullable=False)
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 4), nullable=False)
     payment_method: Mapped[str] = mapped_column(String(50), nullable=False)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="Pending")
     paid_by: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)

@@ -7,7 +7,7 @@ import io
 import logging
 from dataclasses import dataclass
 from datetime import date, datetime
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import List, Optional, Tuple
 from uuid import uuid4
 
@@ -130,10 +130,14 @@ class IncomeService:
             return None, "System"
         return getattr(user, "id", None), getattr(user, "full_name", None) or "System"
 
-    def _validate_amount(self, amount: float) -> float:
-        if amount <= 0:
+    def _validate_amount(self, amount: Decimal | float | int | str) -> Decimal:
+        try:
+            normalized = Decimal(str(amount))
+        except (InvalidOperation, TypeError, ValueError) as exc:
+            raise IncomeValidationError("Amount must be a valid number.") from exc
+        if not normalized.is_finite() or normalized <= 0:
             raise IncomeValidationError("Amount must be greater than 0.")
-        return amount
+        return normalized
 
     @staticmethod
     def _submission_key(value):
@@ -345,7 +349,7 @@ class IncomeService:
             "student_id": income.student_id,
             "class_id": income.class_id,
             "enrollment_id": income.enrollment_id,
-            "amount": income.amount,
+            "amount": str(income.amount),
             "income_type": income.income_type,
             "payment_method": income.payment_method,
             "payment_date": income.payment_date.isoformat() if income.payment_date else None,
@@ -577,7 +581,7 @@ class IncomeService:
     @require_permission("finance.income.create")
     def create_income(
         self,
-        amount: float,
+        amount: Decimal | float,
         income_type: str,
         payment_method: str,
         payment_date: date,
@@ -689,7 +693,7 @@ class IncomeService:
                         "income_id": income.id,
                         "class_id": class_id,
                         "enrollment_id": income.enrollment_id,
-                        "amount": amount,
+                        "amount": str(amount),
                         "income_type": income_type,
                         "payment_method": payment_method,
                         "payment_period": payment_period,
@@ -753,7 +757,7 @@ class IncomeService:
         student_id: int,
         class_id: int,
         enrollment_id: int,
-        amount: float,
+        amount: Decimal | float,
         payment_method: str,
         payment_date: date,
         credit_amount,
@@ -923,7 +927,7 @@ class IncomeService:
                 "income_id": event_income_id,
                 "class_id": class_id,
                 "enrollment_id": event_enrollment_id,
-                "amount": amount,
+                "amount": str(amount),
                 "non_cash_credit": str(resolved_credit),
                 "payment_method": payment_method,
                 "finance_period_id": event_finance_period_id,
@@ -1092,7 +1096,7 @@ class IncomeService:
     def update_income(
         self,
         income_id: int,
-        amount: Optional[float] = None,
+        amount: Optional[Decimal | float] = None,
         payment_method: Optional[str] = None,
         payment_date: Optional[date] = None,
         payment_period: Optional[str] = None,

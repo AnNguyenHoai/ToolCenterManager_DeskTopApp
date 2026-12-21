@@ -2,6 +2,7 @@
 """Reimburse a personal-account expense from a company wallet (FEAT-001)."""
 import logging
 from datetime import date
+from decimal import Decimal
 from typing import Optional
 
 from PySide6.QtCore import QDate
@@ -23,7 +24,7 @@ class ExpenseReimburseDialog(QDialog):
         self,
         expense_service: ExpenseService,
         expense_id: int,
-        amount: float,
+        amount: Decimal,
         incurred_date: Optional[date] = None,
         parent: Optional[QWidget] = None,
     ) -> None:

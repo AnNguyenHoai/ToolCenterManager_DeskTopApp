@@ -349,8 +349,14 @@ class IncomeRepository(BaseRepository[Income]):
         return query.order_by(asc(Income.payment_date), asc(Income.id)).all()
 
     @staticmethod
+    def _money(value) -> Decimal:
+        """Normalize a SQL aggregate result to the Numeric(14, 4) money scale."""
+        return Decimal(str(value or 0)).quantize(Decimal("0.0001"))
+
+    @staticmethod
     def _decimal(value) -> Decimal:
-        return Decimal(str(value or 0))
+        """Normalize an individual ledger value to the canonical money scale."""
+        return IncomeRepository._money(value)
 
     def list_active_tuition_settlement_components(
         self,
@@ -538,7 +544,12 @@ class IncomeRepository(BaseRepository[Income]):
             query = query.filter(Income.student_id == student_id)
         if class_id is not None:
             query = query.filter(Income.class_id == class_id)
-        return query.group_by(Income.student_id, Income.class_id).all()
+        return [
+            (student_id, class_id, self._decimal(amount))
+            for student_id, class_id, amount in query.group_by(
+                Income.student_id, Income.class_id
+            ).all()
+        ]
 
     def aggregate_active_amounts_by_payment_method(self, *, finance_period_start: Optional[date] = None,
                                                    date_from: date, date_to: date):
@@ -550,7 +561,10 @@ class IncomeRepository(BaseRepository[Income]):
         )
         if finance_period_start is not None:
             query = query.filter(Income.finance_period_start == finance_period_start)
-        return query.group_by(Income.payment_method).all()
+        return [
+            (payment_method, self._decimal(amount))
+            for payment_method, amount in query.group_by(Income.payment_method).all()
+        ]
 
     def delete(self, income: Income) -> None:
         income.deleted_at = datetime.now()

@@ -14,6 +14,12 @@ from centermanager.repositories.base import BaseRepository
 class ExpenseRepository(BaseRepository[Expense]):
     """Expense persistence with server-side filtering, sorting and paging."""
 
+    @staticmethod
+    def _money(value) -> Decimal:
+        """Normalize a SQL aggregate result to the Numeric(14, 4) money scale."""
+        return Decimal(str(value or 0)).quantize(Decimal("0.0001"))
+
+
     # ``Paid`` is retained as a legacy realized state for existing databases/tests.
     REALIZED_STATUSES = ("Completed", "Paid")
     SORT_COLUMNS = {
@@ -175,8 +181,9 @@ class ExpenseRepository(BaseRepository[Expense]):
             search_text=search_text,
             finance_period_start=finance_period_start,
             realized_only=realized_only,
-        ).with_entities(func.coalesce(func.sum(Expense.amount), 0))
-        return Decimal(str(query.scalar() or 0))
+        )
+        total = query.with_entities(func.coalesce(func.sum(Expense.amount), 0)).scalar()
+        return self._money(total)
 
     def aggregate_realized_amounts_by_payment_method(
         self,
@@ -204,7 +211,10 @@ class ExpenseRepository(BaseRepository[Expense]):
             query = query.filter(Expense.status.in_(self.REALIZED_STATUSES))
         if finance_period_start is not None:
             query = query.filter(Expense.payment_date >= finance_period_start)
-        return query.group_by(Expense.payment_method).all()
+        return [
+            (payment_method, self._money(amount))
+            for payment_method, amount in query.group_by(Expense.payment_method).all()
+        ]
 
     def soft_delete(self, expense: Expense) -> None:
         expense.deleted_at = datetime.now()

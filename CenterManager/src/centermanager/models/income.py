@@ -11,8 +11,9 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from typing import Optional, TYPE_CHECKING
+from decimal import Decimal
 
-from sqlalchemy import String, Float, Date, Text, ForeignKey, DateTime, Integer
+from sqlalchemy import String, Numeric, Date, Text, ForeignKey, DateTime, Integer
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from centermanager.database.base import Base
@@ -54,7 +55,7 @@ class Income(Base, TimestampMixin):
         index=True,
     )
 
-    amount: Mapped[float] = mapped_column(Float, nullable=False)
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 4), nullable=False)
     income_type: Mapped[str] = mapped_column(String(50), nullable=False)
     payment_method: Mapped[str] = mapped_column(String(50), nullable=False)
     payment_date: Mapped[date] = mapped_column(Date, nullable=False)
