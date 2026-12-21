@@ -35,7 +35,7 @@
 | TECH-102d | Khung `centermanager_server` + `/health` | Feature | P1 | WAITING_PO (#6, PR #11, merge `6ce0df5`) | TECH-102b |
 | TECH-102e | Alembic baseline PostgreSQL + tiền Numeric | Refactor | P1 | WAITING_PO (#7, PR #12 `a4bbb09` + PR #13 `0333317`) | TECH-102c, TECH-102d |
 | TECH-103 | Xác thực token + phân quyền capability phía server (tách 103a–c) | Refactor | P1 | READY (Issue con #14–#16) | TECH-102 |
-| TECH-103a | Services nạp lười, current user theo contextvars, `database_url` bí mật | Refactor | P1 | READY (#14) | TECH-102 |
+| TECH-103a | Services nạp lười, current user theo contextvars, `database_url` bí mật | Refactor | P1 | WAITING_PO (#14, PR #17, merge `43b2285`) | TECH-102 |
 | TECH-103b | Bảng `auth_sessions` + dịch vụ token (JWT 15 phút, refresh xoay vòng 12 giờ) | Feature | P1 | READY (#15) | TECH-103a |
 | TECH-103c | API `/auth/login|refresh|logout|me` + gắn user vào request + giới hạn tần suất | Feature | P1 | READY (#16) | TECH-103b |
 | TECH-104 | Tool migrate SQLCipher → PostgreSQL (Float → Numeric) + báo cáo đối soát | Maintenance | P1 | NEW | TECH-102 |
@@ -289,6 +289,15 @@
 - **Evidence phần 1:** head `8c766f3`: PostgreSQL domain 1.039 passed / 1 skipped / 8 deselected; server 7 passed; Windows 3 shard success.
 - **Phần 2 — DONE kỹ thuật:** PR #13, squash merge `0333317` (review: 1 vòng `[REVIEW BLOCKER]` rồi `[REVIEW PASS]`). `Income.amount`/`Expense.amount` → `Numeric(14,4)`/`Decimal`; revision PostgreSQL `tech102e_numeric_money` (`alter_column … USING`); revision SQLite `1e10a047` (`batch_alter_table`); một đường tổng tiền bằng SQL cho mọi dialect, chuẩn hóa `quantize(0.0001)`; Decimal ở service/UI; audit ghi tiền dạng chuỗi.
 - **Evidence phần 2:** head `02ceaef`: Linux non-UI 3.089 passed; PostgreSQL domain 1.039 passed / 8 deselected; server 7 passed; Windows 3 shard success.
+- **PO acceptance:** Chưa
+
+## TECH-103a — Bề mặt import cho server
+
+- **Type:** Refactor · **Priority:** P1 · **Status:** WAITING_PO
+- **Source:** TECH-101 §6 · **Issue:** #14 · **Implementation reference:** PR #17, squash merge `43b2285` (developer: ChatGPT; review: Claude, 1 `[REVIEW BLOCKER]` rồi `[REVIEW PASS]`)
+- **Scope delivered:** `services/__init__.py` nạp lười (PEP 562); write-transaction guard cài ở cuối `services/write_transaction.py` (module desktop-only); `core/current_user.py` dùng `ContextVar`; `Settings.database_url` → `SecretStr`; `requirements-server.txt` thêm `bcrypt`, `PyJWT`; test runtime: auth services import không nạp `centermanager.platform`.
+- **Verification evidence:** head `5f7322c`: Linux 3 job success; Windows `workflow_dispatch` 3 shard success. Claude kiểm chứng: guard desktop `True`; import kiểu server 0 module platform.
+- **Bài học review:** lần đầu PR làm mất guard của desktop (cài lười qua thuộc tính package trong khi `app.py`/`main_window.py` import module con) — CI không bắt được vì thiếu test; đã thêm 2 test hồi quy.
 - **PO acceptance:** Chưa
 
 ## TECH-102 → TECH-112, QA-101 — Chương trình chuyển đổi client–server

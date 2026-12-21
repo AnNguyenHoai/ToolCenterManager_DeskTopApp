@@ -5,6 +5,7 @@
 ## [Unreleased]
 
 ### Changed
+- 2026-12-21 — TECH-103a: services nạp lười để server dùng lại logic đăng nhập mà không kéo platform/Git; user hiện tại theo contextvars; guard ghi của desktop giữ nguyên. (Issue #14, PR #17)
 - 2026-12-21 — TECH-102e (phần 2): tiền thu/chi chuyển từ Float sang Numeric(14,4) trên cả SQLite và PostgreSQL; tổng tiền tính bằng SQL, chuẩn hóa 4 chữ số thập phân. (Issue #7, PR #13)
 - 2026-12-21 — TECH-102e (phần 1): Alembic baseline PostgreSQL bất biến cho server; 1.039 test nghiệp vụ chạy trên PostgreSQL. (Issue #7, PR #12)
 - 2026-12-20 — TECH-102d: thêm khung application server (FastAPI + PostgreSQL) với `GET /api/v1/health`; CI kiểm chứng server chạy không cần Qt. (Issue #6, PR #11)
