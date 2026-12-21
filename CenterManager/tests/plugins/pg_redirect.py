@@ -50,6 +50,29 @@ def _sqlite_identity(raw_url) -> tuple[bool, str | None]:
     return True, str(Path(database).expanduser().resolve())
 
 
+def _creator_sqlite_identity(kwargs) -> str | None:
+    """Recover the backing SQLite path from create_engine's creator closure.
+
+    Production test helpers use a synthetic SQLite URL plus a creator callback
+    that opens a concrete file. Looking only at the URL loses that identity,
+    causing each engine to get a fresh PostgreSQL database.
+    """
+    creator = kwargs.get("creator")
+    closure = getattr(creator, "__closure__", None)
+    if not closure:
+        return None
+    for cell in closure:
+        try:
+            value = cell.cell_contents
+        except ValueError:
+            continue
+        if isinstance(value, Path):
+            candidate = value.expanduser().resolve()
+            if candidate.is_file():
+                return str(candidate)
+    return None
+
+
 def _sqlite_has_initialized_schema(identity: str | None) -> bool:
     """Distinguish a pre-created ORM test DB from an intentionally blank migration DB.
 
@@ -99,12 +122,14 @@ def _redirected_create_engine(url, *args, **kwargs):
     is_sqlite, identity = _sqlite_identity(url)
     if not is_sqlite:
         return _ORIGINAL_CREATE_ENGINE(url, *args, **kwargs)
+    if identity is None:
+        identity = _creator_sqlite_identity(kwargs)
 
-    # In-memory SQLite databases have no file whose schema can be inspected.
-    # The redirect replaces that database before the caller can run
-    # Base.metadata.create_all(), so initialize the PostgreSQL counterpart
-    # directly. Blank migration fixtures use a real, empty SQLite file and
-    # therefore remain uninitialized for the migration under test.
+    # Genuine in-memory SQLite databases have no file whose schema can be
+    # inspected. Keep them caller-owned. File-backed databases are identified
+    # either by their URL or by the creator closure used by
+    # create_engine_for_path(), allowing the PostgreSQL database to be reused
+    # for every engine opened against the same test fixture path.
     mirror_initialized_schema = (
         identity is not None and _sqlite_has_initialized_schema(identity)
     )
