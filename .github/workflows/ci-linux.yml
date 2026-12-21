@@ -19,7 +19,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   pytest-non-ui:
@@ -186,34 +186,6 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements-server.txt
           python -m pip install pytest pytest-timeout httpx
-
-      - name: Export PostgreSQL baseline DDL snapshot (temporary review artifact)
-        env:
-          PG_BASELINE_OUTPUT: /tmp/tech102e_pg_baseline_snapshot.py
-        run: |
-          python scripts/export_pg_baseline_snapshot.py
-
-      - name: Upload PostgreSQL baseline DDL snapshot
-        uses: actions/upload-artifact@v4
-        with:
-          name: tech102e-pg-baseline-snapshot-${{ github.run_id }}
-          path: /tmp/tech102e_pg_baseline_snapshot.py
-          if-no-files-found: error
-
-      - name: Install immutable PostgreSQL baseline revision
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          cp /tmp/tech102e_pg_baseline_snapshot.py src/centermanager_server/migrations/versions/tech102e_pg_baseline.py
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if git diff --quiet -- src/centermanager_server/migrations/versions/tech102e_pg_baseline.py; then
-            echo "Generated baseline matches the committed immutable migration."
-          else
-            git add src/centermanager_server/migrations/versions/tech102e_pg_baseline.py
-            git commit -m "fix(TECH-102e): freeze PostgreSQL baseline DDL"
-            git push origin "HEAD:${GITHUB_HEAD_REF}"
-          fi
 
       - name: Verify Qt is not installed
         run: |
