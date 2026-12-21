@@ -45,17 +45,17 @@ def main() -> None:
 
     source = (
         '"""Immutable PostgreSQL baseline DDL snapshot. Generated from the '
-        'TECH-102e ORM metadata on an empty PostgreSQL 16 database."""\\n\\n'
-        "from alembic import op\\n"
-        "import sqlalchemy as sa\\n\\n"
-        'revision = "tech102e_pg_base"\\n'
-        "down_revision = None\\n"
-        "branch_labels = None\\n"
-        "depends_on = None\\n\\n"
-        "def upgrade() -> None:\\n"
+        'TECH-102e ORM metadata on an empty PostgreSQL 16 database."""\n\n'
+        "from alembic import op\n"
+        "import sqlalchemy as sa\n\n"
+        'revision = "tech102e_pg_base"\n'
+        "down_revision = None\n"
+        "branch_labels = None\n"
+        "depends_on = None\n\n"
+        "def upgrade() -> None:\n"
         + "".join("    " + line if line.strip() else line for line in upgrade.splitlines(keepends=True))
-        + "\\n"
-        "def downgrade() -> None:\\n"
+        + "\n"
+        "def downgrade() -> None:\n"
         + "".join("    " + line if line.strip() else line for line in downgrade.splitlines(keepends=True))
     )
     output.parent.mkdir(parents=True, exist_ok=True)
