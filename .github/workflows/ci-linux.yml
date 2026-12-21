@@ -207,9 +207,13 @@ jobs:
           cp /tmp/tech102e_pg_baseline_snapshot.py src/centermanager_server/migrations/versions/tech102e_pg_baseline.py
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add src/centermanager_server/migrations/versions/tech102e_pg_baseline.py
-          git commit -m "fix(TECH-102e): freeze PostgreSQL baseline DDL"
-          git push origin "HEAD:${GITHUB_HEAD_REF}"
+          if git diff --quiet -- src/centermanager_server/migrations/versions/tech102e_pg_baseline.py; then
+            echo "Generated baseline matches the committed immutable migration."
+          else
+            git add src/centermanager_server/migrations/versions/tech102e_pg_baseline.py
+            git commit -m "fix(TECH-102e): freeze PostgreSQL baseline DDL"
+            git push origin "HEAD:${GITHUB_HEAD_REF}"
+          fi
 
       - name: Verify Qt is not installed
         run: |
