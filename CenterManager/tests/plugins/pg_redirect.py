@@ -125,10 +125,15 @@ def _redirected_create_engine(url, *args, **kwargs):
         connect_args={"cursor_factory": _PragmaFilterCursor},
         **forwarded,
     )
-    # test_db_path has already created the ORM schema in its SQLite file.
-    # Reproduce that fixture contract in its isolated PostgreSQL counterpart.
-    # Do not initialize blank migration_db_path databases.
-    if mirror_initialized_schema and database_name not in _SCHEMA_BOOTSTRAPPED_DATABASES:
+    # Mirror an initialized SQLite fixture whenever it is observed, not only
+    # on the first engine creation. Some tests open the path before the fixture
+    # finishes creating its schema; the first redirect can therefore see a
+    # blank file and a later redirect must perform the bootstrap. checkfirst
+    # makes this idempotent for databases already mirrored.
+    #
+    # Blank migration fixtures (and caller-owned in-memory schemas) remain
+    # untouched because mirror_initialized_schema is false for them.
+    if mirror_initialized_schema:
         Base.metadata.create_all(engine)
         _SCHEMA_BOOTSTRAPPED_DATABASES.add(database_name)
 
