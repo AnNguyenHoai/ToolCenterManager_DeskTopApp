@@ -174,7 +174,7 @@ def test_tech_104a_migration_package_has_no_desktop_or_server_dependencies():
         / "src"
         / "centermanager_migrate"
     )
-    forbidden_roots = {"PySide6", "PyQt5", "PyQt6"}
+    forbidden_roots = {"PySide2", "PySide6", "PyQt4", "PyQt5", "PyQt6", "qtpy"}
     forbidden_modules = {
         "centermanager.ui",
         "centermanager_server",
