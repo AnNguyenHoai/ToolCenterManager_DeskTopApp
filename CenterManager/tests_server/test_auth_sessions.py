@@ -84,7 +84,7 @@ def _create_user(session_factory, *, active: bool = True) -> int:
 
 def test_access_tokens_accept_valid_and_reject_expired_bad_signature_and_none() -> None:
     settings = _settings()
-    token = issue_access_token(123, settings)
+    token = issue_access_token(123, settings, family_id="test-family")
     assert verify_access_token(token, settings) == 123
 
     now = datetime.now(timezone.utc)
