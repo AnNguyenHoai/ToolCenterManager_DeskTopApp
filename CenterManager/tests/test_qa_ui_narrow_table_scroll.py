@@ -24,7 +24,7 @@ def _assert_horizontal_scroll(table, qapp):
 
 
 def test_student_financial_tables_scroll_instead_of_compress(qapp):
-    widget = StudentFinancialWidget(None, None, None, None, None)
+    widget = StudentFinancialWidget(None, None, None, None, None, None)
     for table in (widget.detail_data_table.table, widget.payment_table.table):
         _assert_horizontal_scroll(table, qapp)
 
