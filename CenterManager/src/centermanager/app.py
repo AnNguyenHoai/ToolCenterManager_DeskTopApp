@@ -81,6 +81,7 @@ from centermanager.platform.collaboration.json_metadata_repository import JsonMe
 from centermanager.platform.version import VersionManager
 from centermanager.services.write_transaction import WriteTransactionManager, WriteTransactionState
 from centermanager.services.enrollment_service import EnrollmentService
+from centermanager.services.enrollment_transfer_service import EnrollmentTransferService
 from centermanager.services.finance_period_service import FinancePeriodService
 from centermanager.services.financial_settlement_service import FinancialSettlementService
 from centermanager.services.finance_diagnostics_service import FinanceDiagnosticsService
@@ -423,6 +424,7 @@ def main() -> int:
         tuition_adjustment_service = TuitionAdjustmentService(
             session_factory, event_bus=event_bus
         )
+        enrollment_transfer_service = EnrollmentTransferService(session_factory)
         student_overview_service = StudentOverviewService(
             session_factory, outstanding_service
         )
@@ -524,6 +526,7 @@ def main() -> int:
             attachment_service=attachment_service,
             tuition_period_movement_service=tuition_period_movement_service,
             tuition_adjustment_service=tuition_adjustment_service,
+            enrollment_transfer_service=enrollment_transfer_service,
             student_overview_service=student_overview_service,
             platform_context=platform_context,
             collaboration_manager=collaboration_manager,
