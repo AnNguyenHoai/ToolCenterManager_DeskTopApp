@@ -46,7 +46,7 @@
 | TECH-105 | Gọi service qua mạng: codec, RPC, client, gỡ UI khỏi DB (tách 105a–e) | Refactor | P1 | READY (Issue con #24–#29) | TECH-103 |
 | TECH-105a | Codec `centermanager.wire` (đồ thị ORM detached, allowlist kiểu, exception) | Feature | P1 | WAITING_PO (#24, PR #33, merge `a222c57`) | TECH-103 |
 | TECH-105b | Server RPC allowlist + `/api/v1/rpc` + manifest | Feature | P1 | WAITING_PO (#25, PR #34, merge `2cc62bd`) | TECH-105a |
-| TECH-105c | Client transport, `RemoteServiceProxy`, refresh single-flight, keyring | Feature | P1 | READY (#26) | TECH-105b |
+| TECH-105c | Client transport, `RemoteServiceProxy`, refresh single-flight, keyring | Feature | P1 | WAITING_PO (#26, PR #35, merge `d689be9`) | TECH-105b |
 | TECH-105d1 | Gỡ UI khỏi DB: Finance + Student | Refactor | P1 | READY (#27) | TECH-103 |
 | TECH-105d2 | Gỡ UI khỏi DB: Admin, Employee, Class, quyền, chẩn đoán | Refactor | P1 | READY (#28) | TECH-105d1 |
 | TECH-105e | Thu hồi phiên khi đổi mật khẩu/khóa/vô hiệu/đổi quyền qua server | Feature | P1 | READY (#29) | TECH-105b |
@@ -386,3 +386,4 @@
 ## SEC-002, SEC-003, SEC-004, BUG-001, QA-002 — CANCELLED
 
 Chi tiết lý do ở bảng "đã đóng". Bằng chứng: kiểm tra mã trên `main_repos` @ `ac9e96d` (`core/crypto.py`, `database/seed.py`, `requirements.txt`, `.github/workflows/pytest-suite.yml`) và xác nhận của PO ngày 2026-11-04.
+- **Follow-up (TECH-106, từ review PR #35):** bọc `httpx.TransportError` ở `AuthClient.request`/manifest thành `ServerUnavailable`; UI báo rõ "đăng nhập lại" khi `SessionExpired`.
