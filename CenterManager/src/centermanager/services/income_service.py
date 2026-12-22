@@ -110,6 +110,10 @@ class IncomeService:
             repository_provider=self._repository_provider,
         )
 
+    def set_event_bus(self, event_bus: EventBus) -> None:
+        """Bind the application event bus through the public service contract."""
+        self._event_bus = event_bus
+
     def _publish_finance_change(self, action: str, income_id: int) -> None:
         if self._event_bus is not None:
             self._event_bus.publish(
