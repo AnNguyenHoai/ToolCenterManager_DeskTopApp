@@ -79,7 +79,7 @@ def test_student_finance_uses_course_view_and_all_time_tuition_receipts(qapp):
     outstanding = SimpleNamespace(get_student_summary=lambda *args, **kwargs: (
         captured.append(kwargs) or None
     ))
-    widget = StudentFinancialWidget(income, None, None, permission, outstanding)
+    widget = StudentFinancialWidget(income, None, None, permission, outstanding, None)
     widget._student_id = 1
     widget._load_outstanding_summary(date(2026, 11, 1), date(2026, 11, 3))
     widget._load_incomes(None, date(2026, 11, 3))
