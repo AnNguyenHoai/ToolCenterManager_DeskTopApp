@@ -133,6 +133,16 @@ jobs:
         run: |
           pytest -p tests.plugins.pg_redirect $(python scripts/ci/list_domain_tests.py) --timeout=120 --junitxml=pytest-postgres.xml -o addopts="--tb=short"
 
+      - name: Run TECH-104b PostgreSQL migration-load acceptance tests (no redirect plugin)
+        env:
+          CM_TEST_PG_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/postgres
+        run: |
+          if [ -z "${CM_TEST_PG_ADMIN_URL:-}" ]; then
+            echo "CM_TEST_PG_ADMIN_URL is required for TECH-104b acceptance tests" >&2
+            exit 1
+          fi
+          pytest -q tests/test_tech_104b_migration_load.py --timeout=120 -o addopts="--tb=short"
+
       - name: Upload PostgreSQL pytest report
         if: always()
         uses: actions/upload-artifact@v4
