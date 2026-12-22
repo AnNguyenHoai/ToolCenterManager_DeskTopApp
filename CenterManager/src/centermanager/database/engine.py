@@ -395,17 +395,25 @@ def create_engine_for_path(
         if not allow_create and not readonly:
             lifecycle.require_available()
         if encrypted:
+            connection_options = {
+                "allow_create": allow_create,
+                "readonly": readonly,
+                "runtime_guarded": False,
+            }
+            if readonly:
+                connection_options["immutable"] = True
             return _connect_encrypted(
                 db_path,
                 encryption_key,  # type: ignore[arg-type]
-                allow_create=allow_create,
-                readonly=readonly,
-                runtime_guarded=False,
-                immutable=readonly,
+                **connection_options,
             )
-        return _connect_plain(
-            db_path, allow_create=allow_create, readonly=readonly, immutable=readonly
-        )
+        connection_options = {
+            "allow_create": allow_create,
+            "readonly": readonly,
+        }
+        if readonly:
+            connection_options["immutable"] = True
+        return _connect_plain(db_path, **connection_options)
 
     def connect_database():
         from centermanager.database.mutation_authority import is_runtime_path, _local
