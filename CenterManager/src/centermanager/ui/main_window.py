@@ -111,6 +111,13 @@ class MainWindow(QMainWindow):
         outstanding_service,
         attendance_service,
         report_service,
+        finance_period_service,
+        settlement_service,
+        diagnostics_service,
+        attachment_service,
+        tuition_period_movement_service,
+        tuition_adjustment_service,
+        student_overview_service,
         platform_context: PlatformContext,
         collaboration_manager: CollaborationManager,
         sync_service: Optional[RuntimeSyncService],
@@ -160,6 +167,13 @@ class MainWindow(QMainWindow):
         self._outstanding_service = outstanding_service
         self._attendance_service = attendance_service
         self._report_service = report_service
+        self._finance_period_service = finance_period_service
+        self._settlement_service = settlement_service
+        self._diagnostics_service = diagnostics_service
+        self._attachment_service = attachment_service
+        self._tuition_period_movement_service = tuition_period_movement_service
+        self._tuition_adjustment_service = tuition_adjustment_service
+        self._student_overview_service = student_overview_service
 
         self._platform_context = platform_context
         self._collaboration_manager = collaboration_manager
@@ -607,6 +621,9 @@ class MainWindow(QMainWindow):
             outstanding_service=self._outstanding_service,
             attendance_service=self._attendance_service,
             report_service=self._report_service,
+            finance_period_service=self._finance_period_service,
+            tuition_adjustment_service=self._tuition_adjustment_service,
+            student_overview_service=self._student_overview_service,
             platform_context=self._platform_context,
             collaboration_manager=self._collaboration_manager,
             notification_service=self._notification_service,
@@ -657,6 +674,11 @@ class MainWindow(QMainWindow):
             expense_service=self._expense_service,
             dashboard_service=self._finance_dashboard_service,
             outstanding_service=self._outstanding_service,
+            finance_period_service=self._finance_period_service,
+            settlement_service=self._settlement_service,
+            diagnostics_service=self._diagnostics_service,
+            attachment_service=self._attachment_service,
+            tuition_period_movement_service=self._tuition_period_movement_service,
             platform_context=self._platform_context,
             collaboration_manager=self._collaboration_manager,
         )
