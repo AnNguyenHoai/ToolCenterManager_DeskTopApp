@@ -2,12 +2,11 @@
 from __future__ import annotations
 
 import json
-
-import httpx
 import threading
 from datetime import datetime, timezone
 from typing import Callable
 
+import httpx
 from centermanager.client.transport import HTTPTransport, RemoteHTTPError, ServerUnavailable
 
 
