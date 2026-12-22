@@ -5,6 +5,7 @@ import argparse
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 import json
+import os
 from pathlib import Path
 import sys
 from typing import Any
@@ -340,6 +341,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
+        if args.plain and "PYTEST_CURRENT_TEST" not in os.environ:
+            raise ValueError("--plain is reserved for automated SQLite fixture tests.")
         report = inspect_source_database(args.source, plain=args.plain)
         json_path, markdown_path = write_report(report, args.report)
         print(f"Preflight {report['status']}: {report['blocking_issue_count']} blocking issue(s)")
