@@ -60,6 +60,7 @@ class StudentWorkspaceShell(WorkspaceBase):
         report_service,
         finance_period_service,
         tuition_adjustment_service,
+        enrollment_transfer_service,
         student_overview_service,
         platform_context: PlatformContext,
         collaboration_manager: CollaborationManager,
@@ -90,6 +91,7 @@ class StudentWorkspaceShell(WorkspaceBase):
         self._report_service = report_service
         self._finance_period_service = finance_period_service
         self._tuition_adjustment_service = tuition_adjustment_service
+        self._enrollment_transfer_service = enrollment_transfer_service
         self._student_overview_service = student_overview_service
         self._platform_context = platform_context
         self._collaboration_manager = collaboration_manager
@@ -223,6 +225,7 @@ class StudentWorkspaceShell(WorkspaceBase):
             report_service=self._report_service,
             finance_period_service=self._finance_period_service,
             tuition_adjustment_service=self._tuition_adjustment_service,
+            enrollment_transfer_service=self._enrollment_transfer_service,
             platform_context=self._platform_context,
             collaboration_manager=self._collaboration_manager,
             feedback_controller=self._feedback_controller,
