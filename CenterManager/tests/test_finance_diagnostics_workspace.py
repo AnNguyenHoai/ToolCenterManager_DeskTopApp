@@ -195,8 +195,8 @@ def test_finance_navigation_gates_diagnostics_route(db, qtbot, monkeypatch):
         with monkeypatch.context() as patch:
             patch.setattr(FinanceWorkspaceShell, "_refresh_page", lambda *_: None)
             shell = FinanceWorkspaceShell(
-                income_service=_FinanceShellIncomeService(), student_service=object(),
-                class_service=object(), expense_service=_FinanceShellExpenseService(),
+                income_service=_FinanceShellIncomeService(EventBus()), student_service=object(),
+                class_service=object(), expense_service=_FinanceShellExpenseService(EventBus()),
                 dashboard_service=_Dashboard(), outstanding_service=object(),
                 finance_period_service=None,
                 settlement_service=object(),
