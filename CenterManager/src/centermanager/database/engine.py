@@ -371,11 +371,15 @@ def create_engine_for_path(
     if readonly:
         if not db_path.is_file():
             raise FileNotFoundError(db_path)
-        wal_path = db_path.with_name(db_path.name + "-wal")
-        if wal_path.is_file() and wal_path.stat().st_size:
+        pending_sidecars = [
+            db_path.with_name(db_path.name + suffix)
+            for suffix in ("-wal", "-journal")
+        ]
+        if any(sidecar.is_file() and sidecar.stat().st_size for sidecar in pending_sidecars):
             raise RuntimeError(
-                "Read-only preflight requires a checkpointed source database; "
-                "a non-empty SQLite WAL is present. Close the source app and checkpoint it first."
+                "Read-only preflight requires a clean, checkpointed source database; "
+                "a non-empty SQLite WAL or rollback journal is present. "
+                "Close the source app and checkpoint it first."
             )
     else:
         db_path.parent.mkdir(parents=True, exist_ok=True)
