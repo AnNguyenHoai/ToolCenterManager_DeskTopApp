@@ -175,6 +175,6 @@ def test_ui_signal_wiring_recalculates_without_automatic_save():
     assert source.count("editor.textChanged.connect(self._update_live_projection)") == 2
     projection = source.split("def _update_live_projection(", 1)[1].split("def _notify(", 1)[0]
     assert "_projection_totals" in projection
-    assert "FinancialSettlementService._calculate(" in projection
+    assert "FinancialSettlementService.calculate(" in projection
     assert "save_draft(" not in projection
     assert "session.commit(" not in projection
