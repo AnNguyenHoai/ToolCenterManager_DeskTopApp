@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import os
+import subprocess
+import sys
 import uuid
 from datetime import date
 from decimal import Decimal
@@ -10,8 +12,6 @@ from pathlib import Path
 import psycopg
 from psycopg import sql
 import pytest
-from alembic import command
-from alembic.config import Config
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
 from sqlalchemy.engine import make_url
@@ -122,8 +122,17 @@ def _postgres_target(monkeypatch, database_name: str):
             sql.SQL("CREATE DATABASE {}").format(sql.Identifier(database_name))
         )
     monkeypatch.setenv("CM_SERVER_DATABASE_URL", target_url)
-    config = Config(str(Path(__file__).resolve().parents[1] / "alembic_server.ini"))
-    command.upgrade(config, "head")
+    config_path = Path(__file__).resolve().parents[1] / "alembic_server.ini"
+    completed = subprocess.run(
+        [sys.executable, "-m", "alembic", "-c", str(config_path), "upgrade", "head"],
+        cwd=config_path.parent,
+        env=os.environ.copy(),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if completed.returncode != 0:
+        raise RuntimeError("Isolated PostgreSQL Alembic upgrade failed.")
     return target_url, admin_dsn
 
 
