@@ -20,6 +20,7 @@ from centermanager.database.base import Base
 import centermanager.models  # noqa: F401
 import centermanager_server.auth.models  # noqa: F401
 from centermanager.models.role import Role
+from centermanager.services.permission_service import PermissionService
 from centermanager.models.user import User
 from centermanager.security.password import hash_password
 from centermanager_server.app import create_app

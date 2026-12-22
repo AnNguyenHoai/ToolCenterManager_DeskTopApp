@@ -62,6 +62,7 @@ class SessionService:
             raise ValueError("ip must be at most 45 characters")
 
         refresh_token = new_refresh_token()
+        family_id = str(uuid.uuid4())
         now = _utcnow()
         with self._session_factory() as db:
             with db.begin():
@@ -72,7 +73,7 @@ class SessionService:
                     AuthSession(
                         user_id=user_id,
                         refresh_token_hash=_hash_refresh_token(refresh_token),
-                        family_id=str(uuid.uuid4()),
+                        family_id=family_id,
                         created_at=now,
                         last_used_at=now,
                         expires_at=now + _REFRESH_LIFETIME,
@@ -80,7 +81,9 @@ class SessionService:
                         ip_address=ip,
                     )
                 )
-        return issue_access_token(user_id, self._settings), refresh_token
+        return issue_access_token(
+            user_id, self._settings, family_id=family_id
+        ), refresh_token
 
     def rotate(self, refresh: str) -> tuple[str, str]:
         """Rotate within the original family lifetime; never extend its expiry.
@@ -149,7 +152,9 @@ class SessionService:
                             )
                         )
                         access_token = issue_access_token(
-                            current.user_id, self._settings
+                            current.user_id,
+                            self._settings,
+                            family_id=current.family_id,
                         )
 
         if failure is not None:
