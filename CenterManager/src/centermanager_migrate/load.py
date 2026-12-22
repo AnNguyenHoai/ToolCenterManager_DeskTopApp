@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import sys
+import uuid
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from typing import Any
@@ -270,15 +271,23 @@ def load_source_database(
                 for table in Base.metadata.sorted_tables:
                     if table.name in SKIPPED_TABLES:
                         continue
-                    rows = [
-                        _convert_row(table, dict(row))
-                        for row in source_connection.execute(_money_select(table)).mappings()
-                    ]
-                    if table.name == SELF_REFERENTIAL_TABLE:
-                        rows = _self_reference_order(rows)
-                    if rows:
-                        target_connection.execute(table.insert(), rows)
-                    counts[table.name] = len(rows)
+                    try:
+                        rows = [
+                            _convert_row(table, dict(row))
+                            for row in source_connection.execute(_money_select(table)).mappings()
+                        ]
+                        if table.name == SELF_REFERENTIAL_TABLE:
+                            rows = _self_reference_order(rows)
+                        if rows:
+                            target_connection.execute(table.insert(), rows)
+                        counts[table.name] = len(rows)
+                    except Exception as exc:
+                        # Exception class is safe diagnostic context; never include
+                        # driver text, SQL, bound parameters, or source row values.
+                        raise MigrationLoadError(
+                            f"Migration load failed for table {table.name} "
+                            f"({type(exc).__name__}); target transaction was rolled back."
+                        ) from None
 
                 _reset_sequences(target_connection)
                 source_hash_after = _sha256(source_path)
@@ -306,6 +315,24 @@ def load_source_database(
         "attachment_files_copied": False,
         "attachment_metadata_rows_loaded": counts.get("finance_attachments", 0),
     }
+
+
+def prepare_load_report_directory(report_dir: Path) -> Path:
+    """Create and test the report destination before any target transaction."""
+    target = validate_report_directory(report_dir)
+    target.mkdir(parents=True, exist_ok=True)
+    probe = target / f".centermanager-write-test-{uuid.uuid4().hex}"
+    try:
+        with probe.open("xb") as stream:
+            stream.write(b"report directory write test")
+            stream.flush()
+            os.fsync(stream.fileno())
+    finally:
+        try:
+            probe.unlink()
+        except FileNotFoundError:
+            pass
+    return target
 
 
 def write_load_report(report: dict[str, Any], report_dir: Path) -> tuple[Path, Path]:
@@ -346,12 +373,22 @@ def load_main(argv: list[str] | None = None) -> int:
     try:
         if args.plain and "PYTEST_CURRENT_TEST" not in os.environ:
             raise MigrationLoadError("--plain is reserved for automated fixture tests.")
+        report_dir = prepare_load_report_directory(args.report)
         report = load_source_database(
             args.source,
             target_url_env=args.target_url_env,
             plain=args.plain,
         )
-        json_path, markdown_path = write_load_report(report, args.report)
+        try:
+            json_path, markdown_path = write_load_report(report, report_dir)
+        except Exception:
+            print(
+                "Migration data WAS LOADED successfully, but writing the report failed. "
+                "Do not rerun the load against this non-empty target; repair the report "
+                "destination and retain the database contents.",
+                file=sys.stderr,
+            )
+            return 3
         print(f"Migration load {report['status']}: {sum(report['table_row_counts'].values())} row(s)")
         print(f"JSON report: {json_path}")
         print(f"Markdown report: {markdown_path}")
