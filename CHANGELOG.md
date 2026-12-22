@@ -5,6 +5,7 @@
 ## [Unreleased]
 
 ### Changed
+- 2026-12-22 — TECH-105e: thu hồi phiên trong cùng transaction khi đổi/đặt lại mật khẩu, vô hiệu hóa user, đổi role; access token gắn `sid` (family) và bị chặn ngay khi family bị thu hồi; `POST /api/v1/auth/change-password`; 5 method quản trị qua RPC có `Requires`; khóa tạm do sai mật khẩu không đá phiên đang dùng. CI: server 86 passed. (Issue #29, PR #36)
 - 2026-12-22 — TECH-105c: client không phụ thuộc Qt — `HTTPTransport` (TLS bắt buộc), `AuthClient` (refresh single-flight, keyring, lỗi mạng/5xx giữ phiên), `RemoteServiceProxy` theo manifest, `RemoteServiceError` cho lớp lỗi lạ; `backend.mode=local` mặc định. CI: server 70 passed, Windows xanh. (Issue #26, PR #35)
 - 2026-12-22 — TECH-105b: endpoint RPC chỉ đọc `POST /api/v1/rpc` + manifest; bảng quyền khai báo `RPC_METHODS` (9 method, cần `student.view`), kiểm quyền trên server, manifest lọc theo quyền. CI: server 53 passed. (Issue #25, PR #34)
 - 2026-12-21 — TECH-105a: bộ mã hóa `wire` cho client ↔ server (đồ thị ORM detached, allowlist kiểu, chặn import theo yêu cầu client và tiền NaN). (Issue #24, PR #33)
