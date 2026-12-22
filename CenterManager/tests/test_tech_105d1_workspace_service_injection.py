@@ -50,9 +50,22 @@ def test_migrated_workspace_widgets_depend_on_injected_services_only():
             if isinstance(node, ast.Attribute):
                 assert node.attr != "session_factory", relative_path
 
+            if isinstance(node, ast.Attribute) and node.attr.startswith("_"):
+                owner = _dotted_name(node.value).rsplit(".", 1)[-1]
+                assert not owner.endswith("service"), (
+                    relative_path,
+                    f"private service attribute: {ast.unparse(node)}",
+                )
+
             if isinstance(node, ast.Call):
                 called = _dotted_name(node.func)
                 assert not called.rsplit(".", 1)[-1].endswith("Service"), (
                     relative_path,
                     called,
                 )
+                if called == "isinstance" and len(node.args) > 1:
+                    checked_type = _dotted_name(node.args[1])
+                    assert not checked_type.rsplit(".", 1)[-1].endswith("Service"), (
+                        relative_path,
+                        checked_type,
+                    )
