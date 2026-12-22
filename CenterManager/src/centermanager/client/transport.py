@@ -21,8 +21,7 @@ class ServerUnavailable(RemoteHTTPError):
         *,
         status_code: int | None = None,
     ):
-        self.status_code = status_code
-        super(RemoteHTTPError, self).__init__(detail)
+        super().__init__(status_code or 503, detail)
 
 
 class HTTPTransport:
