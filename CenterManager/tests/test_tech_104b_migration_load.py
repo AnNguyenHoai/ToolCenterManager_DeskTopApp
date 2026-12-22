@@ -284,7 +284,7 @@ def test_money_conversion_uses_each_column_scale_and_preserves_nullable_null():
     ("table", "column", "value", "reason"),
     [
         ("students", "student_code", "X" * 400, "STRING_TOO_LONG"),
-        ("students", "full_name", "bad\\x00name", "NUL_CHARACTER"),
+        ("students", "full_name", "bad\x00name", "NUL_CHARACTER"),
         ("students", "full_name", None, "NULL_NOT_ALLOWED"),
         ("financial_settlements", "finance_period_start", "not-a-date", "UNREADABLE_DATE"),
     ],
