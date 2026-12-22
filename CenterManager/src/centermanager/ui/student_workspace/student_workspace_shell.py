@@ -17,7 +17,6 @@ from centermanager.platform.sync.events import ReloadRequired
 from centermanager.ui.design_system.feedback import FeedbackController
 from centermanager.ui.student_workspace.student_analytics_page import StudentAnalyticsPage
 from centermanager.ui.student_workspace.student_overview_page import StudentOverviewPage
-from centermanager.services.student_overview_service import StudentOverviewService
 from centermanager.ui.student_workspace.student_dashboard_page import StudentDashboardPage
 from centermanager.ui.student_workspace.student_detail_page import StudentDetailPage
 from centermanager.ui.student_workspace.student_list_page import StudentListPage
