@@ -136,7 +136,7 @@ def _postgres_target(monkeypatch, database_name: str):
     )
     if completed.returncode != 0:
         diagnostic = re.sub(
-            r"postgresql(?:\\+\\w+)?://[^\\s'\"]+",
+            r"postgresql(?:\+\w+)?://[^\s'\"]+",
             "<redacted-database-url>",
             completed.stderr or "",
         )
