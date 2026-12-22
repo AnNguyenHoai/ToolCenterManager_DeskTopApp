@@ -99,6 +99,7 @@ CenterManager/src/
 
 - `POST /api/v1/auth/login` dùng logic hiện có (bcrypt, đếm sai, khóa tạm, buộc đổi mật khẩu). Thành công → access token ký HMAC (JWT, sống 15 phút) + refresh token ngẫu nhiên, xoay vòng mỗi lần dùng; **hạn tuyệt đối 12 giờ tính từ lúc đăng nhập** — các lần xoay vòng kế thừa hạn đó, không gia hạn (làm rõ trong review PR #18). Client phải gom các lần refresh thành một luồng duy nhất, vì hai refresh đồng thời cùng token bị coi là tái sử dụng và thu hồi cả chuỗi phiên.
 - Refresh token lưu **dạng băm** trong bảng mới `auth_sessions` (user_id, token_hash, created_at, expires_at, revoked_at, client_version, ip) → thu hồi được (logout, khóa user, đổi mật khẩu thu hồi toàn bộ).
+- Thu hồi khi có sự kiện bảo mật (quyết định TECH-105e, 2026-12-22): callback `on_security_event` của `PermissionService` chạy **trong cùng transaction** với thay đổi (đổi/đặt lại mật khẩu, vô hiệu hóa user, đổi role của user). Đổi tập quyền của role không thu hồi vì quyền đọc lại từ DB mỗi request. Khóa tự động do sai mật khẩu không thu hồi (tránh DoS). Access token mang claim `sid` (= `family_id`); `current_user` từ chối token khi family đã bị thu hồi. Đổi mật khẩu của chính mình qua `POST /api/v1/auth/change-password`.
 - Mỗi request: dependency xác minh access token → nạp `User` (kèm role/permission) → `CurrentUserContext(user)` bao quanh lời gọi service → dọn sau request.
 - `core/current_user.py` chuyển từ `threading.local` sang `contextvars` (API giữ nguyên) để an toàn với threadpool/async.
 - `GET /api/v1/auth/me` trả user + danh sách capability để UI ẩn/hiện nút (`UIPermissionHelper` dùng dữ liệu này thay vì truy vấn DB).
@@ -219,7 +220,7 @@ Ghi chú TECH-103 (Claude, 2026-12-21): đã kiểm chứng `PermissionService.a
 | TECH-105c (#26) | Client transport, `RemoteServiceProxy`, refresh single-flight, keyring, `backend.mode` mặc định `local` | 105b |
 | TECH-105d1 (#27) | UI Finance + Student không còn `session_factory`/tự tạo service | TECH-103 |
 | TECH-105d2 (#28) | UI Admin/Employee/Class/quyền/chẩn đoán; architecture test cả `ui/` | 105d1 |
-| TECH-105e (#29) | Thu hồi phiên sau đổi mật khẩu/khóa/vô hiệu/đổi quyền (hook trong RPC) | 105b |
+| TECH-105e (#29) | Thu hồi phiên sau đổi mật khẩu/vô hiệu/đổi role (callback trong transaction service, claim `sid`) | 105b |
 | TECH-104a (#30) | Pre-flight chỉ đọc (FK mồ côi, unique, độ chính xác tiền, revision) | TECH-102e |
 | TECH-104b (#31) | Nạp vào PostgreSQL rỗng, một transaction, sequence | 104a |
 | TECH-104c (#32) | Đối soát bằng `WalletService`/`OutstandingService`/SUM theo kỳ | 104b |
