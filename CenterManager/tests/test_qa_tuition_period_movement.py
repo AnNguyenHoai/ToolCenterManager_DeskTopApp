@@ -150,7 +150,7 @@ def test_dialog_csv_contains_signed_components_and_exact_enrollment(qapp):
              component(date(2026, 11, 5), -25)]},
     )
     dialog = TuitionPeriodMovementDialog(
-        svc._outstanding, NOV_START, NOV_END,
+        svc, NOV_START, NOV_END,
     )
     assert dialog.table.rowCount() == 1
     assert dialog.table.columnCount() == 8
