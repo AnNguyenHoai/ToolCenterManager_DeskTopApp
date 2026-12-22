@@ -414,3 +414,34 @@ def test_remote_client_auth_proxy_round_trip_and_domain_exception(rpc_client) ->
             proxy.get_student(99999999)
     finally:
         auth.logout()
+
+def test_role_permission_change_blocks_next_request_without_revoking_session(rpc_client) -> None:
+    client, allowed_username, _, student_id = rpc_client
+    login = client.post(
+        "/api/v1/auth/login",
+        json={
+            "username": allowed_username,
+            "password": "Correct-Horse-123!",
+            "client_version": "1.2.0",
+        },
+    )
+    assert login.status_code == 200
+    data = login.json()
+    with client.app.state.session_factory() as db:
+        user = db.query(User).filter(User.username == allowed_username).one()
+        role_id = user.role_id
+
+    client.app.state.permission_service.update_role(
+        role_id, "RPC Allowed Updated", None, set()
+    )
+    denied = _rpc(
+        client, data["access_token"], "StudentService", "get_student", student_id
+    )
+    assert denied.status_code == 403
+
+    refreshed = client.post(
+        "/api/v1/auth/refresh",
+        json={"refresh_token": data["refresh_token"]},
+    )
+    assert refreshed.status_code == 200
+

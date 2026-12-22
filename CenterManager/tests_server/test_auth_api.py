@@ -436,3 +436,37 @@ def test_update_user_without_role_change_does_not_emit_security_event(auth_clien
     service.update_user(user_ids[1], full_name="Renamed Auth User")
     assert events == []
 
+@pytest.mark.parametrize("operation", ["password_reset", "deactivate", "role_change"])
+def test_admin_security_operations_revoke_old_access_and_refresh(
+    auth_client, operation: str
+) -> None:
+    client, usernames, user_ids = auth_client
+    login = _login(client, usernames[1])
+    assert login.status_code == 200
+    data = login.json()
+    permission_service = client.app.state.permission_service
+
+    if operation == "password_reset":
+        permission_service.reset_user_password(user_ids[1], "Admin-Reset-123!")
+    elif operation == "deactivate":
+        permission_service.set_user_active(user_ids[1], False)
+    else:
+        with client.app.state.session_factory() as db:
+            with db.begin():
+                role = Role(
+                    name="auth_role_change_" + uuid.uuid4().hex[:8],
+                    display_name="Role Change",
+                )
+                db.add(role)
+                db.flush()
+                role_name = role.name
+        permission_service.update_user_role(user_ids[1], role_name)
+
+    assert client.get(
+        "/api/v1/auth/me",
+        headers={"Authorization": f"Bearer {data['access_token']}"},
+    ).status_code == 401
+    assert client.post(
+        "/api/v1/auth/refresh", json={"refresh_token": data["refresh_token"]}
+    ).status_code == 401
+
