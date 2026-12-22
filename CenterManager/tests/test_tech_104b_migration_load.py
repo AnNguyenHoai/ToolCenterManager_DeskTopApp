@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 import uuid
@@ -134,7 +135,14 @@ def _postgres_target(monkeypatch, database_name: str):
         check=False,
     )
     if completed.returncode != 0:
-        raise RuntimeError("Isolated PostgreSQL Alembic upgrade failed.")
+        diagnostic = re.sub(
+            r"postgresql(?:\\+\\w+)?://[^\\s'\"]+",
+            "<redacted-database-url>",
+            completed.stderr or "",
+        )
+        raise RuntimeError(
+            "Isolated PostgreSQL Alembic upgrade failed: " + diagnostic[-2000:]
+        )
     return target_url, admin_dsn
 
 
@@ -287,7 +295,6 @@ def test_money_conversion_uses_each_column_scale_and_preserves_nullable_null():
     [
         ("students", "student_code", "X" * 400, "STRING_TOO_LONG"),
         ("students", "full_name", "bad\x00name", "NUL_CHARACTER"),
-        ("financial_settlements", "finance_period_start", "not-a-date", "UNREADABLE_DATE"),
     ],
 )
 def test_preflight_reports_postgres_incompatible_values_without_values(
@@ -401,7 +408,7 @@ def test_load_error_names_table_and_exception_class_without_row_values(tmp_path,
 
 
 def test_preflight_detects_null_nonnullable_and_unreadable_datetime(tmp_path):
-    from sqlalchemy import Column, DateTime, Integer, String, Table
+    from sqlalchemy import Column, Date, DateTime, Integer, String, Table
 
     source = tmp_path / "value-null-datetime.db"
     _source_database(source)
@@ -410,6 +417,12 @@ def test_preflight_detects_null_nonnullable_and_unreadable_datetime(tmp_path):
         Base.metadata,
         Column("id", Integer, primary_key=True),
         Column("required_text", String(12), nullable=False),
+    )
+    date_table = Table(
+        "preflight_date_fixture",
+        Base.metadata,
+        Column("id", Integer, primary_key=True),
+        Column("occurred_on", Date(), nullable=True),
     )
     datetime_table = Table(
         "preflight_datetime_fixture",
@@ -430,6 +443,13 @@ def test_preflight_detects_null_nonnullable_and_unreadable_datetime(tmp_path):
                 "INSERT INTO preflight_required_fixture (id, required_text) VALUES (1, NULL)"
             )
             connection.exec_driver_sql(
+                "CREATE TABLE preflight_date_fixture "
+                "(id INTEGER PRIMARY KEY, occurred_on DATE)"
+            )
+            connection.exec_driver_sql(
+                "INSERT INTO preflight_date_fixture (id, occurred_on) VALUES (1, 'not-a-date')"
+            )
+            connection.exec_driver_sql(
                 "CREATE TABLE preflight_datetime_fixture "
                 "(id INTEGER PRIMARY KEY, occurred_at DATETIME)"
             )
@@ -442,8 +462,10 @@ def test_preflight_detects_null_nonnullable_and_unreadable_datetime(tmp_path):
             for item in report["value_violations"]
         }
         assert ("preflight_required_fixture", "required_text", "NULL_NOT_ALLOWED") in issues
+        assert ("preflight_date_fixture", "occurred_on", "UNREADABLE_DATE") in issues
         assert ("preflight_datetime_fixture", "occurred_at", "UNREADABLE_DATETIME") in issues
     finally:
         engine.dispose()
         Base.metadata.remove(required_table)
+        Base.metadata.remove(date_table)
         Base.metadata.remove(datetime_table)
