@@ -45,16 +45,16 @@ class FinanceWorkspaceShell(QWidget):
         expense_service,
         dashboard_service,
         outstanding_service,
+        finance_period_service,
+        settlement_service,
+        diagnostics_service,
+        attachment_service,
+        tuition_period_movement_service,
         platform_context=None,
         collaboration_manager=None,
         notification_service=None,
         event_bus: Optional[EventBus] = None,
         parent: Optional[QWidget] = None,
-        settlement_service=None,
-        finance_period_service=None,
-        diagnostics_service=None,
-        attachment_service=None,
-        tuition_period_movement_service=None,
     ) -> None:
         super().__init__(parent)
         self._income_service = income_service
