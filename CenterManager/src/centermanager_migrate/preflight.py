@@ -204,7 +204,6 @@ def _money_violations(connection) -> list[dict[str, Any]]:
         for column in table.columns:
             if not isinstance(column.type, Numeric):
                 continue
-            precision = column.type.precision
             scale = column.type.scale
             selected = [
                 table.c[key.name].label(f"pk_{index}")
