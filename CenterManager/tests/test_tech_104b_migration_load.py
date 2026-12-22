@@ -19,7 +19,6 @@ from sqlalchemy.engine import make_url
 # Keep the source fixture genuinely SQLite even in the PG redirect job; the
 # loader's source connection must read the frozen SQLite bytes, not a mirrored
 # PostgreSQL test schema.
-from tests.plugins.pg_redirect import _ORIGINAL_CREATE_ENGINE
 
 from centermanager.database.base import Base
 from centermanager.models import Class, Enrollment, FinancialSettlement, Student, TuitionAdjustment
@@ -33,7 +32,7 @@ from centermanager_migrate.load import (
 
 
 def _source_database(path: Path) -> None:
-    engine = _ORIGINAL_CREATE_ENGINE(f"sqlite:///{path}")
+    engine = create_engine(f"sqlite:///{path}")
     try:
         Base.metadata.create_all(engine)
         with engine.begin() as connection:
@@ -99,7 +98,7 @@ def _source_database(path: Path) -> None:
 def _load_from_real_sqlite(monkeypatch, source: Path):
     from centermanager.database import engine as database_engine
 
-    monkeypatch.setattr(database_engine, "create_engine", _ORIGINAL_CREATE_ENGINE)
+    monkeypatch.setattr(database_engine, "create_engine", create_engine)
     return load_source_database(
         source,
         target_url_env="CM_MIGRATE_TARGET_URL",
@@ -110,7 +109,7 @@ def _load_from_real_sqlite(monkeypatch, source: Path):
 def _postgres_target(monkeypatch, database_name: str):
     admin_raw = os.environ.get("CM_TEST_PG_ADMIN_URL")
     if not admin_raw:
-        pytest.skip("PostgreSQL service is required for TECH-104b integration tests.")
+        pytest.fail("CM_TEST_PG_ADMIN_URL is required for TECH-104b PostgreSQL integration tests.")
     admin_url = make_url(admin_raw).set(database="postgres")
     admin_dsn = admin_url.set(drivername="postgresql").render_as_string(hide_password=False)
     target_url = admin_url.set(
