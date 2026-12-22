@@ -24,7 +24,7 @@ def build_auth_services(
 
 def build_rpc_services(
     session_factory: sessionmaker,
-    permission_service: PermissionService | None = None,
+    permission_service: PermissionService,
 ) -> dict[str, object]:
     """Build canonical read-only RPC services on the server DB."""
     # Import model modules and the DTO before any wire payload is decoded. This
@@ -44,7 +44,7 @@ def build_rpc_services(
         student_service, parent_service, assessment_service, timeline_service, session_factory
     )
     return {
-        "PermissionService": permission_service or PermissionService(session_factory),
+        "PermissionService": permission_service,
         "StudentService": student_service,
         "ParentService": parent_service,
         "StudentSummaryService": summary_service,
