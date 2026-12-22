@@ -301,7 +301,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 session_service.is_family_active(user_id, family_id),
             )
         )
-        if user is None or not user.is_active or user.is_locked or not family_active:
+        if user is None or not user.is_active or not family_active:
             raise _unauthorized_exception("Invalid or expired access token.")
         with CurrentUserContext(user):
             yield user
