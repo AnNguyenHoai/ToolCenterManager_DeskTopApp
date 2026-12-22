@@ -198,8 +198,12 @@ def test_finance_navigation_gates_diagnostics_route(db, qtbot, monkeypatch):
                 income_service=_FinanceShellIncomeService(), student_service=object(),
                 class_service=object(), expense_service=_FinanceShellExpenseService(),
                 dashboard_service=_Dashboard(), outstanding_service=object(),
-                collaboration_manager=_Collaboration(EventBus()),
+                finance_period_service=None,
+                settlement_service=object(),
                 diagnostics_service=FinanceDiagnosticsService(factory),
+                attachment_service=object(),
+                tuition_period_movement_service=object(),
+                collaboration_manager=_Collaboration(EventBus()),
             )
         qtbot.addWidget(shell)
         button = next(b for b in shell.nav._buttons if b._page_id == "diagnostics")
