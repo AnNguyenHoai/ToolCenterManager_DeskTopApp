@@ -371,6 +371,6 @@ def test_permission_service_emits_only_decided_security_events(auth_client) -> N
 
     # Permission-set changes are deliberately not a session-revocation event.
     events.clear()
-    service.update_role(new_role_id, permission_names=[])
+    service.update_role(new_role_id, "Updated Role", None, set())
     assert events == []
 
