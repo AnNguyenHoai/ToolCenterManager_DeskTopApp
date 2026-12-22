@@ -225,7 +225,8 @@ def get_database_path() -> Path:
 
 def _database_uri(db_path: Path, *, allow_create: bool, readonly: bool = False) -> str:
     mode = "ro" if readonly else ("rwc" if allow_create else "rw")
-    return f"file:{quote(db_path.resolve().as_posix(), safe='/:')}?mode={mode}"
+    immutable = "&immutable=1" if readonly else ""
+    return f"file:{quote(db_path.resolve().as_posix(), safe='/:')}?mode={mode}{immutable}"
 
 
 def _connect_plain(
@@ -362,6 +363,12 @@ def create_engine_for_path(
     if readonly:
         if not db_path.is_file():
             raise FileNotFoundError(db_path)
+        wal_path = db_path.with_name(db_path.name + "-wal")
+        if wal_path.is_file() and wal_path.stat().st_size:
+            raise RuntimeError(
+                "Read-only preflight requires a checkpointed source database; "
+                "a non-empty SQLite WAL is present. Close the source app and checkpoint it first."
+            )
     else:
         db_path.parent.mkdir(parents=True, exist_ok=True)
     if encrypted and encryption_key is None:
@@ -373,7 +380,7 @@ def create_engine_for_path(
     )
 
     def open_connection():
-        if not allow_create:
+        if not allow_create and not readonly:
             lifecycle.require_available()
         if encrypted:
             return _connect_encrypted(
