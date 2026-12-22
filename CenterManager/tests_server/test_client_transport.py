@@ -7,7 +7,7 @@ import httpx
 import pytest
 from centermanager.client.auth import AuthClient, KeyringTokenStore, SessionExpired
 from centermanager.client.proxy import RemoteServiceProxy
-from centermanager.client.transport import HTTPTransport
+from centermanager.client.transport import HTTPTransport, RemoteHTTPError, ServerUnavailable
 from centermanager.wire import RemoteServiceError, WireDecodeError, decode_exception
 
 class MemoryTokenStore:
@@ -161,3 +161,87 @@ def test_backend_config_defaults_to_local():
     from centermanager.core.config import Config
     config = Config({"application": {"name": "CenterManager"}})
     assert config.get("backend.mode") == "local" and config.get("backend.server_url") == ""
+
+
+
+@pytest.mark.parametrize(
+    ("error_type", "status_code"),
+    [
+        ("INVALID_ARGUMENTS", 422),
+        ("INVALID_RPC_REQUEST", 400),
+        ("RPC_NOT_ALLOWED", 403),
+        ("PAYLOAD_TOO_LARGE", 413),
+    ],
+)
+def test_non_domain_rpc_errors_preserve_http_status(error_type, status_code):
+    def handler(request):
+        if request.url.path.endswith("/manifest"):
+            return httpx.Response(
+                200, json={"methods": ["StudentService.get_student"]}
+            )
+        return httpx.Response(
+            status_code,
+            json={"error": {"type": error_type, "message": "request rejected"}},
+        )
+
+    proxy = RemoteServiceProxy("StudentService", make_auth(handler))
+    with pytest.raises(RemoteHTTPError) as raised:
+        proxy.get_student(1)
+    assert raised.value.status_code == status_code
+    assert error_type in str(raised.value)
+
+
+@pytest.mark.parametrize("failure", ["server_error", "connect_error"])
+def test_transient_refresh_failure_preserves_session_and_can_retry(failure):
+    refresh_attempts = []
+    store = MemoryTokenStore()
+
+    def handler(request):
+        if request.url.path.endswith("/manifest"):
+            return httpx.Response(
+                200, json={"methods": ["StudentService.get_student"]}
+            )
+        if request.url.path.endswith("/auth/refresh"):
+            refresh_attempts.append(True)
+            if len(refresh_attempts) == 1:
+                if failure == "connect_error":
+                    raise httpx.ConnectError(
+                        "temporary connection failure", request=request
+                    )
+                return httpx.Response(503, json={"detail": "deploying"})
+            return httpx.Response(
+                200,
+                json={
+                    "access_token": "access-new",
+                    "refresh_token": "refresh-new",
+                    "refresh_expires_at": future_expiry(),
+                },
+            )
+        if request.headers.get("Authorization") == "Bearer access-old":
+            return httpx.Response(401, json={"detail": "expired"})
+        return httpx.Response(200, json={"result": {"student_id": 42}})
+
+    http = httpx.Client(
+        base_url="https://server.test",
+        transport=httpx.MockTransport(handler),
+    )
+    auth = AuthClient(
+        HTTPTransport("https://server.test", "1.2.3", client=http),
+        store,
+    )
+    auth._access_token = "access-old"
+    store.save("refresh-old", future_expiry())
+    proxy = RemoteServiceProxy("StudentService", auth)
+
+    with pytest.raises(ServerUnavailable):
+        proxy.get_student(42)
+
+    assert store.load() is not None
+    assert store.load()[0] == "refresh-old"
+    assert not auth.session_expired.is_set()
+    assert auth.access_token == "access-old"
+
+    assert proxy.get_student(42) == {"student_id": 42}
+    assert refresh_attempts == [True, True]
+    assert store.load()[0] == "refresh-new"
+    assert not auth.session_expired.is_set()

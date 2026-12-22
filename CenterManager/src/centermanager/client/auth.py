@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 import json
+
+import httpx
 import threading
 from datetime import datetime, timezone
 from typing import Callable
 
-from centermanager.client.transport import HTTPTransport, RemoteHTTPError
+from centermanager.client.transport import HTTPTransport, RemoteHTTPError, ServerUnavailable
 
 
 class SessionExpired(RuntimeError):
@@ -133,29 +135,64 @@ class AuthClient:
                 raise SessionExpired("Session expired; please sign in again.")
             if self._access_token != observed_token and self._access_token:
                 return
+
             try:
                 stored = self.token_store.load()
                 if stored is None:
-                    raise SessionExpired("No refresh session is available; sign in again.")
+                    raise SessionExpired(
+                        "No refresh session is available; sign in again."
+                    )
                 refresh_token, expires_at = stored
-                expiry = datetime.fromisoformat(expires_at.replace("Z", "+00:00"))
+                expiry = datetime.fromisoformat(
+                    expires_at.replace("Z", "+00:00")
+                )
                 if expiry.tzinfo is None:
                     expiry = expiry.replace(tzinfo=timezone.utc)
                 if datetime.now(timezone.utc) >= expiry.astimezone(timezone.utc):
-                    raise SessionExpired("Refresh session expired; please sign in again.")
+                    raise SessionExpired(
+                        "Refresh session expired; please sign in again."
+                    )
+            except SessionExpired:
+                self._expire_session()
+                raise
+            except (TypeError, ValueError) as exc:
+                self._expire_session()
+                raise SessionExpired(
+                    "Stored refresh session is invalid; sign in again."
+                ) from exc
+
+            try:
                 response = self.transport.request(
                     "POST",
                     "/api/v1/auth/refresh",
                     json={"refresh_token": refresh_token},
                 )
-                if response.status_code != 200:
-                    raise SessionExpired("Refresh failed; please sign in again.")
-                self._accept_tokens(response.json())
-            except Exception as exc:
+            except httpx.TransportError as exc:
+                raise ServerUnavailable() from exc
+
+            if response.status_code in {400, 401, 403}:
                 self._expire_session()
-                if isinstance(exc, SessionExpired):
-                    raise
-                raise SessionExpired("Refresh failed; please sign in again.") from exc
+                raise SessionExpired(
+                    "Refresh session is invalid or revoked; please sign in again."
+                )
+            if response.status_code >= 500:
+                raise ServerUnavailable(
+                    status_code=response.status_code
+                )
+            if response.status_code != 200:
+                raise RemoteHTTPError(
+                    response.status_code,
+                    "Remote refresh request failed.",
+                )
+
+            try:
+                payload = response.json()
+                self._accept_tokens(payload)
+            except (ValueError, TypeError, AttributeError, SessionExpired) as exc:
+                self._expire_session()
+                raise SessionExpired(
+                    "Server returned an invalid authentication session."
+                ) from exc
 
     def _accept_tokens(self, payload: dict) -> None:
         access, refresh, expires_at = (

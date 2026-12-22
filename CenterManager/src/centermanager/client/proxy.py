@@ -16,9 +16,16 @@ class RemoteServiceProxy:
         self._auth = auth
         response = auth.request("GET", "/api/v1/rpc/manifest")
         if response.status_code != 200:
-            raise RemoteHTTPError(response.status_code, "Unable to load RPC manifest.")
-        methods = response.json().get("methods")
-        if not isinstance(methods, list) or any(not isinstance(item, str) for item in methods):
+            raise RemoteHTTPError(
+                response.status_code, "Unable to load RPC manifest."
+            )
+        manifest = response.json()
+        if not isinstance(manifest, dict):
+            raise ValueError("Server returned an invalid RPC manifest.")
+        methods = manifest.get("methods")
+        if not isinstance(methods, list) or any(
+            not isinstance(item, str) for item in methods
+        ):
             raise ValueError("Server returned an invalid RPC manifest.")
         prefix = service_name + "."
         self._methods = frozenset(
@@ -51,16 +58,27 @@ class RemoteServiceProxy:
                     response.status_code, "Server returned invalid JSON."
                 ) from exc
 
+            if not isinstance(payload, dict):
+                raise RemoteHTTPError(
+                    response.status_code,
+                    "Server returned an invalid RPC response.",
+                )
+
             if response.status_code == 200:
                 if "result" not in payload:
-                    raise RemoteHTTPError(500, "Server response omitted the RPC result.")
+                    raise RemoteHTTPError(
+                        500, "Server response omitted the RPC result."
+                    )
                 return decode(payload["result"], allow_import=True)
 
             error = payload.get("error")
             if isinstance(error, dict) and isinstance(error.get("type"), str):
-                if error["type"] == "INTERNAL_ERROR":
-                    raise RemoteHTTPError(response.status_code, "Remote service failed.")
+                error_type = error["type"]
+                if "." not in error_type:
+                    raise RemoteHTTPError(response.status_code, error_type)
                 raise decode_exception(error, allow_import=True)
-            raise RemoteHTTPError(response.status_code, "Remote RPC request failed.")
+            raise RemoteHTTPError(
+                response.status_code, "Remote RPC request failed."
+            )
 
         return invoke
