@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
@@ -9,9 +10,10 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
 
 from centermanager.database.base import Base
-from centermanager.models import Class, Enrollment, Student
+from centermanager.models import Class, Enrollment, FinancialSettlement, Income, Student
 from centermanager_migrate.preflight import (
     _expected_revision,
+    _money_value_violation,
     inspect_source_database,
     main,
     write_report,
@@ -43,13 +45,56 @@ def test_clean_plain_fixture_returns_zero_and_correct_row_counts(tmp_path):
     report_dir = tmp_path / "reports"
     _source_db(source)
 
+    engine = create_engine(f"sqlite:///{source}")
+    try:
+        with Session(engine) as session:
+            student = Student(student_code="VALID-001", full_name="Valid Fixture Student")
+            klass = Class(name="Valid Fixture Class")
+            session.add_all([student, klass])
+            session.flush()
+            enrollment = Enrollment(
+                student_id=student.id,
+                class_id=klass.id,
+                status="ACTIVE",
+                agreed_course_fee=None,
+                unit_fee=None,
+                discount_value=None,
+            )
+            session.add(enrollment)
+            session.flush()
+            session.add_all([
+                Income(
+                    amount=Decimal("125.50"),
+                    income_type="Tuition",
+                    payment_method="Cash",
+                    payment_date=date(2026, 12, 1),
+                    enrollment_id=enrollment.id,
+                ),
+                FinancialSettlement(
+                    finance_period_start=date(2026, 12, 1),
+                    finance_period_end=date(2026, 12, 31),
+                    opening_cash=Decimal("100.00"),
+                    actual_closing_cash=None,
+                    actual_closing_bank=None,
+                    difference_cash=None,
+                    difference_bank=None,
+                ),
+            ])
+            session.commit()
+    finally:
+        engine.dispose()
+
     report = inspect_source_database(source, plain=True)
     json_path, markdown_path = write_report(report, report_dir)
 
     assert report["status"] == "CLEAN"
     assert report["blocking_issue_count"] == 0
-    assert report["table_row_counts"]["students"] == 0
-    assert report["table_row_counts"]["enrollments"] == 0
+    assert report["table_row_counts"]["students"] == 1
+    assert report["table_row_counts"]["classes"] == 1
+    assert report["table_row_counts"]["enrollments"] == 1
+    assert report["table_row_counts"]["incomes"] == 1
+    assert report["table_row_counts"]["financial_settlements"] == 1
+    assert _money_value_violation(None, Income.__table__.c.amount) == "NULL"
     assert json_path.is_file()
     assert markdown_path.is_file()
 
@@ -109,6 +154,11 @@ def test_blocking_issues_are_reported_without_mutating_source_or_leaking_pii(tmp
                 "(amount, income_type, payment_method, payment_date, enrollment_id) "
                 "VALUES ('123.12345', 'Tuition', 'Cash', '2026-12-01', 999999)"
             )
+            connection.exec_driver_sql(
+                "INSERT INTO financial_settlements "
+                "(finance_period_start, finance_period_end, opening_cash) "
+                "VALUES ('2026-12-01', '2026-12-31', '100.129')"
+            )
     finally:
         engine.dispose()
 
@@ -131,7 +181,17 @@ def test_blocking_issues_are_reported_without_mutating_source_or_leaking_pii(tmp
     assert any(
         item["table"] == "incomes"
         and item["column"] == "amount"
-        and item["reason"] == "SCALE_EXCEEDS_4"
+        and item["reason"] == "SCALE_EXCEEDED"
+        and item["scale"] == 4
+        for item in report["money_violations"]
+    )
+
+    assert any(
+        item["table"] == "financial_settlements"
+        and item["column"] == "opening_cash"
+        and item["id"] == 1
+        and item["reason"] == "SCALE_EXCEEDED"
+        and item["scale"] == 2
         for item in report["money_violations"]
     )
 
