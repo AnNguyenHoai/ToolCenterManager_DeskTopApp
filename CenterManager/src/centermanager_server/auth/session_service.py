@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Callable
+from typing import Callable, Sequence
 
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session, sessionmaker
@@ -191,7 +191,7 @@ class SessionService:
                     current.revoked_reason = "logout"
 
     def revoke_all_for_users_in_session(
-        self, db: Session, user_ids: list[int] | tuple[int, ...], reason: str
+        self, db: Session, user_ids: Sequence[int], reason: str
     ) -> int:
         """Revoke active sessions using the caller's transaction; never commits."""
         if not isinstance(reason, str) or not reason or len(reason) > 40:
