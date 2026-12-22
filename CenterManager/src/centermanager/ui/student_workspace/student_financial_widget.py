@@ -40,8 +40,8 @@ class StudentFinancialWidget(QWidget):
         class_service: ClassService,
         permission_service: PermissionService,
         outstanding_service: OutstandingService,
-        parent: Optional[QWidget] = None,
         finance_period_service,
+        parent: Optional[QWidget] = None,
         feedback_controller: Optional[FeedbackController] = None,
     ) -> None:
         super().__init__(parent)
