@@ -20,13 +20,11 @@ class InvalidToken(ValueError):
 _ACCESS_TOKEN_LIFETIME = timedelta(minutes=15)
 
 
-def issue_access_token(user_id: int, settings: Settings, family_id: str | None = None) -> str:
+def issue_access_token(user_id: int, settings: Settings, family_id: str) -> str:
     """Issue a 15-minute HS256 access token bound to a refresh-token family."""
     if isinstance(user_id, bool) or not isinstance(user_id, int) or user_id <= 0:
         raise ValueError("user_id must be a positive integer")
 
-    if family_id is None:
-        family_id = str(uuid.uuid4())
     if not isinstance(family_id, str) or not family_id:
         raise ValueError("family_id must be a non-empty string")
     now = datetime.now(timezone.utc)
@@ -46,31 +44,8 @@ def issue_access_token(user_id: int, settings: Settings, family_id: str | None =
 
 def verify_access_token(token: str, settings: Settings) -> int:
     """Verify an HS256 token and return its positive integer subject."""
-    if not isinstance(token, str) or not token:
-        raise InvalidToken("Invalid access token")
-
-    try:
-        claims: dict[str, Any] = jwt.decode(
-            token,
-            settings.jwt_secret.get_secret_value(),
-            algorithms=["HS256"],
-            options={"require": ["sub", "sid", "iat", "exp", "jti"]},
-        )
-        subject = claims["sub"]
-        if not isinstance(subject, str) or not subject.isdecimal():
-            raise InvalidToken("Invalid access token")
-        user_id = int(subject)
-        if (
-            user_id <= 0
-            or not isinstance(claims["jti"], str) or not claims["jti"]
-            or not isinstance(claims["sid"], str) or not claims["sid"]
-        ):
-            raise InvalidToken("Invalid access token")
-        return user_id
-    except InvalidToken:
-        raise
-    except (jwt.PyJWTError, KeyError, TypeError, ValueError, OverflowError) as exc:
-        raise InvalidToken("Invalid access token") from exc
+    user_id, _family_id = verify_access_token_session(token, settings)
+    return user_id
 
 
 def verify_access_token_session(token: str, settings: Settings) -> tuple[int, str]:
