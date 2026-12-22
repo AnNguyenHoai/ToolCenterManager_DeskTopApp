@@ -22,12 +22,13 @@ from sqlalchemy.engine import make_url
 
 from centermanager.database.base import Base
 from centermanager.models import Class, Enrollment, FinancialSettlement, Student, TuitionAdjustment
-from centermanager_migrate.preflight import _expected_revision
+from centermanager_migrate.preflight import _expected_revision, inspect_source_database
 from centermanager_migrate.load import (
     MigrationLoadError,
     _convert_row,
     _self_reference_order,
     load_source_database,
+    load_main,
 )
 
 
@@ -276,3 +277,93 @@ def test_money_conversion_uses_each_column_scale_and_preserves_nullable_null():
     }
     with pytest.raises(MigrationLoadError):
         _convert_row(table, {"amount_four": "123.45678", "amount_two": None})
+
+
+
+@pytest.mark.parametrize(
+    ("table", "column", "value", "reason"),
+    [
+        ("students", "student_code", "X" * 400, "STRING_TOO_LONG"),
+        ("students", "full_name", "bad\\x00name", "NUL_CHARACTER"),
+        ("students", "full_name", None, "NULL_NOT_ALLOWED"),
+        ("financial_settlements", "finance_period_start", "not-a-date", "UNREADABLE_DATE"),
+    ],
+)
+def test_preflight_reports_postgres_incompatible_values_without_values(
+    tmp_path, table, column, value, reason
+):
+    source = tmp_path / f"value-{reason.lower()}.db"
+    _source_database(source)
+    engine = create_engine(f"sqlite:///{source}")
+    try:
+        with engine.begin() as connection:
+            connection.execute(
+                text(f'UPDATE "{table}" SET "{column}" = :value'),
+                {"value": value},
+            )
+    finally:
+        engine.dispose()
+
+    report = inspect_source_database(source, plain=True)
+    matches = [
+        item for item in report["value_violations"]
+        if item["table"] == table and item["column"] == column
+    ]
+    assert report["status"] == "BLOCKED"
+    assert matches and matches[0]["reason"] == reason
+    assert "value" not in matches[0]
+
+
+def test_report_directory_is_prepared_before_loader_is_called(tmp_path, monkeypatch):
+    import centermanager_migrate.load as load_module
+
+    report_dir = tmp_path / "reports"
+    called = False
+
+    def should_not_load(*args, **kwargs):
+        nonlocal called
+        called = True
+        raise AssertionError("loader must not run")
+
+    monkeypatch.setattr(load_module, "load_source_database", should_not_load)
+    monkeypatch.setattr(
+        load_module,
+        "prepare_load_report_directory",
+        lambda path: (_ for _ in ()).throw(OSError("not writable")),
+    )
+    exit_code = load_main([
+        "--source", str(tmp_path / "unused.db"),
+        "--plain",
+        "--report", str(report_dir),
+    ])
+    assert exit_code == 1
+    assert not called
+
+
+def test_report_failure_after_load_returns_distinct_exit_code(tmp_path, monkeypatch, capsys):
+    import centermanager_migrate.load as load_module
+
+    monkeypatch.setattr(load_module, "load_source_database", lambda *args, **kwargs: {
+        "status": "LOADED",
+        "table_row_counts": {"students": 1},
+        "generated_at": "2026-12-22T00:00:00+00:00",
+        "source_sha256": "fixture",
+        "source_revision": "source-head",
+        "target_revision": "target-head",
+        "skipped_tables": {},
+        "attachment_metadata_rows_loaded": 0,
+    })
+    monkeypatch.setattr(
+        load_module,
+        "write_load_report",
+        lambda *args, **kwargs: (_ for _ in ()).throw(OSError("disk full")),
+    )
+    exit_code = load_main([
+        "--source", str(tmp_path / "unused.db"),
+        "--plain",
+        "--report", str(tmp_path / "reports"),
+    ])
+    output = capsys.readouterr()
+    assert exit_code == 3
+    assert "WAS LOADED" in output.err
+    assert "Migration load failed" not in output.err
