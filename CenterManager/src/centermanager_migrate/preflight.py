@@ -175,48 +175,54 @@ def _unique_violations(connection) -> list[dict[str, Any]]:
     return violations
 
 
+def _money_value_violation(raw: Any, column) -> str | None:
+    if raw is None:
+        return "NULL" if not column.nullable else None
+    try:
+        value = Decimal(str(raw))
+    except (InvalidOperation, ValueError):
+        return "NOT_DECIMAL"
+    if not value.is_finite():
+        return "NON_FINITE"
+
+    precision = column.type.precision
+    scale = column.type.scale
+    if precision is not None and scale is not None:
+        upper_bound = Decimal(10) ** (precision - scale)
+        if abs(value) >= upper_bound:
+            return "OUT_OF_RANGE"
+        quantum = Decimal(1).scaleb(-scale)
+        if value != value.quantize(quantum):
+            return "SCALE_EXCEEDED"
+    return None
+
+
 def _money_violations(connection) -> list[dict[str, Any]]:
     violations: list[dict[str, Any]] = []
-    upper_bound = Decimal("10000000000")
     for table in Base.metadata.sorted_tables:
         primary_keys = _primary_key_columns(table)
         for column in table.columns:
             if not isinstance(column.type, Numeric):
                 continue
-            if column.type.precision != 14 or column.type.scale != 4:
-                continue
+            precision = column.type.precision
+            scale = column.type.scale
             selected = [
                 table.c[key.name].label(f"pk_{index}")
                 for index, key in enumerate(primary_keys)
             ]
             # Cast to text so SQLAlchemy's Numeric result processor does not
-            # round a legacy SQLite REAL value to the declared scale before
-            # Decimal(str(value)) can inspect its original representation.
+            # round a legacy SQLite REAL value before Decimal(str(value)).
             selected.append(cast(table.c[column.name], String).label("money_value"))
             statement = select(*selected).select_from(table)
             for row in connection.execute(statement).mappings().yield_per(500):
-                raw = row["money_value"]
-                reason = None
-                if raw is None:
-                    reason = "NULL"
-                else:
-                    try:
-                        value = Decimal(str(raw))
-                    except (InvalidOperation, ValueError):
-                        reason = "NOT_DECIMAL"
-                    else:
-                        if not value.is_finite():
-                            reason = "NON_FINITE"
-                        elif abs(value) >= upper_bound:
-                            reason = "OUT_OF_RANGE"
-                        elif max(0, -value.as_tuple().exponent) > 4:
-                            reason = "SCALE_EXCEEDS_4"
+                reason = _money_value_violation(row["money_value"], column)
                 if reason is not None:
                     violations.append({
                         "table": table.name,
                         "column": column.name,
                         "id": _row_id(row, primary_keys),
                         "reason": reason,
+                        "scale": scale,
                     })
     return violations
 
