@@ -192,5 +192,7 @@ def test_tech_104a_migration_package_has_no_desktop_or_server_dependencies():
             for module in modules:
                 root = module.split(".", 1)[0]
                 assert root not in forbidden_roots, (source_path, module)
-                assert module not in forbidden_modules, (source_path, module)
-                assert not module.startswith("centermanager.ui."), (source_path, module)
+                assert not any(
+                    module == forbidden or module.startswith(forbidden + ".")
+                    for forbidden in forbidden_modules
+                ), (source_path, module)
