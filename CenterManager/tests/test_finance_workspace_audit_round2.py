@@ -243,6 +243,7 @@ def test_finance_shell_reuses_application_event_bus(qtbot):
         attachment_service=object(),
         tuition_period_movement_service=object(),
         collaboration_manager=collaboration,
+        event_bus=shared_bus,
     )
     qtbot.addWidget(shell)
 
