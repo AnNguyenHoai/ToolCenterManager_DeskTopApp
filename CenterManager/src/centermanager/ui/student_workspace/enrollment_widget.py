@@ -38,9 +38,9 @@ class EnrollmentWidget(QWidget):
         enrollment_service,
         class_service,
         collaboration_manager,
+        adjustment_service,
         parent=None,
         feedback_controller: Optional[FeedbackController] = None,
-        adjustment_service,
     ) -> None:
         super().__init__(parent)
         self._enrollment_service = enrollment_service
