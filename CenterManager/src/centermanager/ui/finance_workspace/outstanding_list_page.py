@@ -49,6 +49,7 @@ class OutstandingListPage(QWidget):
         collaboration_manager: CollaborationManager,
         notification_service: NotificationService,
         parent: Optional[QWidget] = None,
+        tuition_period_movement_service=None,
     ) -> None:
         super().__init__(parent)
         self._service = outstanding_service
@@ -57,6 +58,7 @@ class OutstandingListPage(QWidget):
         )
         self._collaboration_manager = collaboration_manager
         self._notification_service = notification_service
+        self._tuition_period_movement_service = tuition_period_movement_service
         self._items: List[OutstandingDTO] = []
         self._target_date = get_clock().today()
         self._period_start: Optional[date] = None
@@ -434,7 +436,7 @@ class OutstandingListPage(QWidget):
             return
         try:
             TuitionPeriodMovementDialog(
-                self._service,
+                self._tuition_period_movement_service,
                 self._period_start,
                 self._period_end,
                 class_id=self.class_combo.currentData(),
