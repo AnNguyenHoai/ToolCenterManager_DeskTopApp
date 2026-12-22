@@ -24,6 +24,13 @@ class ServiceEnforced:
 
 
 RPC_METHODS: Mapping[str, Mapping[str, Requires | ServiceEnforced]] = MappingProxyType({
+    "PermissionService": MappingProxyType({
+        "reset_user_password": Requires(Capability.USER_RESET_PASSWORD),
+        "set_user_active": Requires(Capability.USER_UPDATE),
+        "update_user_role": Requires(Capability.USER_UPDATE),
+        "update_user": Requires(Capability.USER_UPDATE),
+        "update_role": Requires(Capability.ROLE_MANAGE),
+    }),
     "StudentService": MappingProxyType({
         "get_student": Requires(Capability.STUDENT_VIEW),
         "get_student_by_code": Requires(Capability.STUDENT_VIEW),

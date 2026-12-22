@@ -334,7 +334,9 @@ def test_rpc_parent_and_summary_methods_return_typed_results(rpc_client) -> None
 
 def test_rpc_registry_declares_a_valid_policy_for_every_service_method(rpc_client) -> None:
     registry = rpc_client[0].app.state.rpc_registry
-    assert set(RPC_METHODS) == {"StudentService", "ParentService", "StudentSummaryService"}
+    assert set(RPC_METHODS) == {
+        "PermissionService", "StudentService", "ParentService", "StudentSummaryService"
+    }
     for service_name, policies in RPC_METHODS.items():
         service = registry._services[service_name]
         for method_name, policy in policies.items():
@@ -360,9 +362,14 @@ def test_rpc_denies_each_method_without_required_capability(
 ) -> None:
     client, _, denied_username, student_id = rpc_client
     token = _login(client, denied_username)
-    args = (student_id,) if method_name not in {
-        "list_students", "list_active_non_archived_students"
-    } else ()
+    if method_name in {"list_students", "list_active_non_archived_students"}:
+        args = ()
+    elif method_name in {"set_user_active", "update_user_role", "update_role"}:
+        args = (99999999, False if method_name == "set_user_active" else "rpc_denied")
+    elif method_name == "update_user":
+        args = (99999999,)
+    else:
+        args = (99999999,)
     response = _rpc(client, token, service_name, method_name, *args)
     assert response.status_code == 403
     error = decode_exception(response.json()["error"])

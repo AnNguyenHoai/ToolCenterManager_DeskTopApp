@@ -213,10 +213,7 @@ def test_expired_refresh_session_is_revoked_and_cannot_rotate(session_factory) -
         assert record.revoked_at is not None
 
 
-@pytest.mark.parametrize("invalid_state", ["inactive", "locked"])
-def test_inactive_or_locked_user_cannot_rotate_and_session_is_revoked(
-    session_factory, invalid_state: str
-) -> None:
+def test_inactive_user_cannot_rotate_and_session_is_revoked(session_factory) -> None:
     service = SessionService(session_factory, _settings())
     user_id = _create_user(session_factory)
     _, refresh = service.start(user_id)
@@ -225,10 +222,7 @@ def test_inactive_or_locked_user_cannot_rotate_and_session_is_revoked(
         with db.begin():
             user = db.get(User, user_id)
             assert user is not None
-            if invalid_state == "inactive":
-                user.is_active = False
-            else:
-                user.locked_until = datetime.now() + timedelta(minutes=15)
+            user.is_active = False
 
     with pytest.raises(InvalidToken):
         service.rotate(refresh)
@@ -237,9 +231,27 @@ def test_inactive_or_locked_user_cannot_rotate_and_session_is_revoked(
         record = db.scalar(select(AuthSession))
         assert record is not None
         assert record.revoked_at is not None
-        assert record.revoked_reason == (
-            "user_inactive" if invalid_state == "inactive" else "user_locked"
-        )
+        assert record.revoked_reason == "user_inactive"
+
+
+def test_temporary_login_lockout_does_not_revoke_existing_session(session_factory) -> None:
+    service = SessionService(session_factory, _settings())
+    user_id = _create_user(session_factory)
+    _, refresh = service.start(user_id)
+
+    with session_factory() as db:
+        with db.begin():
+            user = db.get(User, user_id)
+            assert user is not None
+            user.locked_until = datetime.now() + timedelta(minutes=15)
+
+    _, replacement = service.rotate(refresh)
+    assert replacement
+    with session_factory() as db:
+        records = db.scalars(select(AuthSession)).all()
+        assert len(records) == 2
+        assert records[0].revoked_reason == "rotated"
+        assert records[1].revoked_at is None
 
 
 def test_revoke_one_and_revoke_all_for_user(session_factory) -> None:

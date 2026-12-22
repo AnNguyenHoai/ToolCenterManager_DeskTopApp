@@ -122,10 +122,12 @@ class SessionService:
                     failure = "Refresh token has expired"
                 else:
                     user = db.get(User, current.user_id)
-                    invalid_reason = _user_invalid_reason(user)
-                    if invalid_reason is not None:
+                    # Temporary failed-login lockout must not revoke an
+                    # existing family: otherwise an attacker can force logout
+                    # by deliberately submitting bad passwords.
+                    if user is None or not user.is_active:
                         current.revoked_at = now
-                        current.revoked_reason = invalid_reason
+                        current.revoked_reason = "user_inactive"
                         failure = "User is not allowed to refresh this session"
                     else:
                         replacement_token = new_refresh_token()
