@@ -12,7 +12,6 @@ from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from typing import Any
 
-from alembic.config import Config
 from alembic.script import ScriptDirectory
 from sqlalchemy import Integer, String, cast, create_engine, func, inspect, select, text
 from sqlalchemy.engine import make_url
@@ -23,9 +22,7 @@ from centermanager.database.base import Base
 from centermanager.database.encryption import DatabaseKeyStore
 from centermanager.database.engine import create_engine_for_path
 from centermanager.database.mutation_authority import is_runtime_path
-from centermanager.database.migration import get_alembic_config
 from centermanager_migrate.preflight import (
-    _current_revision,
     _money_value_violation,
     inspect_source_database,
     validate_report_directory,
@@ -313,7 +310,16 @@ def load_source_database(
         "table_row_counts": counts,
         "skipped_tables": {name: skipped_rows for name in SKIPPED_TABLES},
         "attachment_files_copied": False,
-        "attachment_metadata_rows_loaded": counts.get("finance_attachments", 0),
+        "attachment_metadata_rows_loaded": sum(
+            counts.get(name, 0)
+            for name in (
+                "attachments",
+                "documents",
+                "employee_documents",
+                "teacher_documents",
+                "finance_attachments",
+            )
+        ),
     }
 
 
