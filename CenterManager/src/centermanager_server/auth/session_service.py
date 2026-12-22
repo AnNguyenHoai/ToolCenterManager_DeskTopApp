@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Callable
+from typing import Callable, Sequence
 
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session, sessionmaker
@@ -62,6 +62,7 @@ class SessionService:
             raise ValueError("ip must be at most 45 characters")
 
         refresh_token = new_refresh_token()
+        family_id = str(uuid.uuid4())
         now = _utcnow()
         with self._session_factory() as db:
             with db.begin():
@@ -72,7 +73,7 @@ class SessionService:
                     AuthSession(
                         user_id=user_id,
                         refresh_token_hash=_hash_refresh_token(refresh_token),
-                        family_id=str(uuid.uuid4()),
+                        family_id=family_id,
                         created_at=now,
                         last_used_at=now,
                         expires_at=now + _REFRESH_LIFETIME,
@@ -80,7 +81,9 @@ class SessionService:
                         ip_address=ip,
                     )
                 )
-        return issue_access_token(user_id, self._settings), refresh_token
+        return issue_access_token(
+            user_id, self._settings, family_id=family_id
+        ), refresh_token
 
     def rotate(self, refresh: str) -> tuple[str, str]:
         """Rotate within the original family lifetime; never extend its expiry.
@@ -122,10 +125,12 @@ class SessionService:
                     failure = "Refresh token has expired"
                 else:
                     user = db.get(User, current.user_id)
-                    invalid_reason = _user_invalid_reason(user)
-                    if invalid_reason is not None:
+                    # Temporary failed-login lockout must not revoke an
+                    # existing family: otherwise an attacker can force logout
+                    # by deliberately submitting bad passwords.
+                    if user is None or not user.is_active:
                         current.revoked_at = now
-                        current.revoked_reason = invalid_reason
+                        current.revoked_reason = "user_inactive"
                         failure = "User is not allowed to refresh this session"
                     else:
                         replacement_token = new_refresh_token()
@@ -147,7 +152,9 @@ class SessionService:
                             )
                         )
                         access_token = issue_access_token(
-                            current.user_id, self._settings
+                            current.user_id,
+                            self._settings,
+                            family_id=current.family_id,
                         )
 
         if failure is not None:
@@ -188,18 +195,39 @@ class SessionService:
                     current.revoked_at = now
                     current.revoked_reason = "logout"
 
-    def revoke_all_for_user(self, user_id: int, reason: str) -> int:
-        """Revoke every active refresh session for a user and return row count."""
+    def revoke_all_for_users_in_session(
+        self, db: Session, user_ids: Sequence[int], reason: str
+    ) -> int:
+        """Revoke active sessions using the caller's transaction; never commits."""
         if not isinstance(reason, str) or not reason or len(reason) > 40:
             raise ValueError("reason must contain 1 to 40 characters")
+        ids = tuple(dict.fromkeys(user_ids))
+        if not ids:
+            return 0
+        result = db.execute(
+            update(AuthSession)
+            .where(
+                AuthSession.user_id.in_(ids),
+                AuthSession.revoked_at.is_(None),
+            )
+            .values(revoked_at=_utcnow(), revoked_reason=reason)
+        )
+        return int(result.rowcount or 0)
+
+    def revoke_all_for_user(self, user_id: int, reason: str) -> int:
+        """Compatibility wrapper that owns a transaction for one user."""
         with self._session_factory() as db:
             with db.begin():
-                result = db.execute(
-                    update(AuthSession)
-                    .where(
-                        AuthSession.user_id == user_id,
-                        AuthSession.revoked_at.is_(None),
-                    )
-                    .values(revoked_at=_utcnow(), revoked_reason=reason)
-                )
-                return int(result.rowcount or 0)
+                return self.revoke_all_for_users_in_session(db, (user_id,), reason)
+
+    def is_family_active(self, user_id: int, family_id: str) -> bool:
+        """Return whether a token family still has an unrevoked refresh session."""
+        with self._session_factory() as db:
+            return db.scalar(
+                select(AuthSession.id).where(
+                    AuthSession.user_id == user_id,
+                    AuthSession.family_id == family_id,
+                    AuthSession.revoked_at.is_(None),
+                    AuthSession.expires_at > _utcnow(),
+                ).limit(1)
+            ) is not None

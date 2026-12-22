@@ -14,13 +14,18 @@ def build_auth_services(
     settings: Settings,
 ) -> tuple[PermissionService, SessionService]:
     """Build the canonical authentication services over the server DB factory."""
-    return (
-        PermissionService(session_factory),
-        SessionService(session_factory, settings),
+    session_service = SessionService(session_factory, settings)
+    permission_service = PermissionService(
+        session_factory,
+        on_security_event=session_service.revoke_all_for_users_in_session,
     )
+    return permission_service, session_service
 
 
-def build_rpc_services(session_factory: sessionmaker) -> dict[str, object]:
+def build_rpc_services(
+    session_factory: sessionmaker,
+    permission_service: PermissionService,
+) -> dict[str, object]:
     """Build canonical read-only RPC services on the server DB."""
     # Import model modules and the DTO before any wire payload is decoded. This
     # registers ORM mappings while keeping app-module import headless (TECH-103a).
@@ -39,6 +44,7 @@ def build_rpc_services(session_factory: sessionmaker) -> dict[str, object]:
         student_service, parent_service, assessment_service, timeline_service, session_factory
     )
     return {
+        "PermissionService": permission_service,
         "StudentService": student_service,
         "ParentService": parent_service,
         "StudentSummaryService": summary_service,

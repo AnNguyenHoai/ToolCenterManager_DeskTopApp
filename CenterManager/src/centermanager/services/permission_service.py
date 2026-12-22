@@ -10,7 +10,7 @@ import logging
 import secrets
 import string
 from datetime import datetime
-from typing import Optional, List, Set, Callable, Any
+from typing import Optional, List, Set, Callable, Any, Sequence
 
 from centermanager.services.recovery_change_outbox import record_for_active_write, mirror_after_successful_commit
 from centermanager.core.capabilities import Capability
@@ -51,9 +51,16 @@ class PermissionService:
         self,
         session_factory: Callable[[], Any],
         repository_provider: Optional[RepositoryProvider] = None,
+        on_security_event: Optional[Callable[[Any, Sequence[int], str], None]] = None,
     ) -> None:
         self._session_factory = session_factory
         self._repository_provider = repository_provider or create_default_repository_provider()
+        self._on_security_event = on_security_event
+
+    def _security_event(self, session: Any, user_ids: Sequence[int], reason: str) -> None:
+        """Run server session revocation in the caller's transaction."""
+        if self._on_security_event is not None and user_ids:
+            self._on_security_event(session, tuple(user_ids), reason)
 
     def _audit(self, action: str, target=None, details=None) -> None:
         """Best-effort audit; administration must not fail because audit storage fails."""
@@ -358,6 +365,7 @@ class PermissionService:
                 user.force_password_change = False
                 user.login_attempts = 0
                 user.locked_until = None
+                self._security_event(session, (user.id,), "password_changed")
                 session.commit()
             user_id = user.id
 
@@ -403,12 +411,15 @@ class PermissionService:
             if user.role is not None and user.role.name == RoleDefinitions.ADMIN and role.name != RoleDefinitions.ADMIN:
                 self._ensure_not_current_user(user_id, "remove administrator access from")
                 self._ensure_not_last_admin(session, user, "remove administrator access from")
+            role_changed = user.role_id != role.id
             user.role_id = role.id
             record_for_active_write(
                 session, module="security", action="CHANGE_ROLE",
                 entity_type="User", entity_id=user.id, entity_object=user,
                 summary_args={"user_id": user.id},
             )
+            if role_changed:
+                self._security_event(session, (user.id,), "role_changed")
             session.commit(); mirror_after_successful_commit(session); user_repo.refresh(user)
             self._audit("USER_ROLE_CHANGED", user)
             return user
@@ -444,12 +455,15 @@ class PermissionService:
             if not active:
                 self._ensure_not_current_user(user_id, "deactivate")
                 self._ensure_not_last_admin(session, user, "deactivate")
+            was_active = user.is_active
             user.is_active = active
             record_for_active_write(
                 session, module="security", action="SET_ACTIVE",
                 entity_type="User", entity_id=user.id, entity_object=user,
                 summary_args={"user_id": user.id},
             )
+            if was_active and not active:
+                self._security_event(session, (user.id,), "user_deactivated")
             session.commit(); mirror_after_successful_commit(session); user_repo.refresh(user)
             logger.info("User account status changed: user_id=%s active=%s", user_id, active)
             self._audit("USER_ACTIVATED" if active else "USER_DEACTIVATED", user)
@@ -532,6 +546,7 @@ class PermissionService:
             user.force_password_change = True
             user.login_attempts = 0
             user.locked_until = None
+            self._security_event(session, (user.id,), "password_reset")
             record_for_active_write(
                 session, module="security", action="RESET_PASSWORD",
                 entity_type="User", entity_id=user.id, entity_object=user,
@@ -557,6 +572,7 @@ class PermissionService:
                 user.email = email
             if phone is not None:
                 user.phone = phone
+            role_changed = False
             if role_name is not None:
                 role_repo = self._repository_provider.roles(session)
                 role = role_repo.get_by_name(role_name)
@@ -565,8 +581,11 @@ class PermissionService:
                 if user.role is not None and user.role.name == RoleDefinitions.ADMIN and role.name != RoleDefinitions.ADMIN:
                     self._ensure_not_current_user(user_id, "remove administrator access from")
                     self._ensure_not_last_admin(session, user, "remove administrator access from")
+                role_changed = user.role_id != role.id
                 user.role_id = role.id
 
+            if role_changed:
+                self._security_event(session, (user.id,), "role_changed")
             record_for_active_write(
                 session, module="security", action="UPDATE_USER",
                 entity_type="User", entity_id=user.id, entity_object=user,

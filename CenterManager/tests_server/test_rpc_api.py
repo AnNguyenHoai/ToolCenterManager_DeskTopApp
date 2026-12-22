@@ -8,6 +8,7 @@ import logging
 import os
 import time
 import uuid
+from datetime import datetime, timedelta, timezone
 
 import httpx
 import pytest
@@ -32,7 +33,7 @@ from centermanager_server.rpc.registry import RPC_METHODS, Requires, ServiceEnfo
 from centermanager.wire import decode, decode_exception, encode as wire_encode
 from centermanager_server.app import create_app
 from centermanager_server.settings import Settings
-from centermanager.client.auth import AuthClient
+from centermanager.client.auth import AuthClient, KeyringTokenStore, SessionExpired
 from centermanager.client.proxy import RemoteServiceProxy
 from centermanager.client.transport import HTTPTransport
 
@@ -334,7 +335,9 @@ def test_rpc_parent_and_summary_methods_return_typed_results(rpc_client) -> None
 
 def test_rpc_registry_declares_a_valid_policy_for_every_service_method(rpc_client) -> None:
     registry = rpc_client[0].app.state.rpc_registry
-    assert set(RPC_METHODS) == {"StudentService", "ParentService", "StudentSummaryService"}
+    assert set(RPC_METHODS) == {
+        "PermissionService", "StudentService", "ParentService", "StudentSummaryService"
+    }
     for service_name, policies in RPC_METHODS.items():
         service = registry._services[service_name]
         for method_name, policy in policies.items():
@@ -360,9 +363,14 @@ def test_rpc_denies_each_method_without_required_capability(
 ) -> None:
     client, _, denied_username, student_id = rpc_client
     token = _login(client, denied_username)
-    args = (student_id,) if method_name not in {
-        "list_students", "list_active_non_archived_students"
-    } else ()
+    if method_name in {"list_students", "list_active_non_archived_students"}:
+        args = ()
+    elif method_name in {"set_user_active", "update_user_role", "update_role"}:
+        args = (99999999, False if method_name == "set_user_active" else "rpc_denied")
+    elif method_name == "update_user":
+        args = (99999999,)
+    else:
+        args = (99999999,)
     response = _rpc(client, token, service_name, method_name, *args)
     assert response.status_code == 403
     error = decode_exception(response.json()["error"])
@@ -407,3 +415,113 @@ def test_remote_client_auth_proxy_round_trip_and_domain_exception(rpc_client) ->
             proxy.get_student(99999999)
     finally:
         auth.logout()
+
+def test_role_permission_change_blocks_next_request_without_revoking_session(rpc_client) -> None:
+    client, allowed_username, _, student_id = rpc_client
+    login = client.post(
+        "/api/v1/auth/login",
+        json={
+            "username": allowed_username,
+            "password": "Correct-Horse-123!",
+            "client_version": "1.2.0",
+        },
+    )
+    assert login.status_code == 200
+    data = login.json()
+    with client.app.state.session_factory() as db:
+        user = db.query(User).filter(User.username == allowed_username).one()
+        role_id = user.role_id
+
+    client.app.state.permission_service.update_role(
+        role_id, "RPC Allowed Updated", None, set()
+    )
+    denied = _rpc(
+        client, data["access_token"], "StudentService", "get_student", student_id
+    )
+    assert denied.status_code == 403
+
+    refreshed = client.post(
+        "/api/v1/auth/refresh",
+        json={"refresh_token": data["refresh_token"]},
+    )
+    assert refreshed.status_code == 200
+
+
+
+
+def test_admin_deactivation_expires_real_auth_client_and_clears_keyring(rpc_client) -> None:
+    client, allowed_username, _, student_id = rpc_client
+
+    class FakeKeyring:
+        def __init__(self):
+            self.values = {}
+            class Errors:
+                class PasswordDeleteError(Exception):
+                    pass
+            self.errors = Errors
+        def set_password(self, service, account, value):
+            self.values[(service, account)] = value
+        def get_password(self, service, account):
+            return self.values.get((service, account))
+        def delete_password(self, service, account):
+            self.values.pop((service, account), None)
+
+    backend = FakeKeyring()
+    store = KeyringTokenStore("CenterManager-test", allowed_username, backend=backend)
+    auth = AuthClient(HTTPTransport("http://localhost", "1.2.0", client=client), store)
+    auth.login(allowed_username, "Correct-Horse-123!", "1.2.0")
+    proxy = RemoteServiceProxy("StudentService", auth)
+    assert store.load() is not None
+
+    with client.app.state.session_factory() as db:
+        user = db.query(User).filter(User.username == allowed_username).one()
+        user_id = user.id
+    client.app.state.permission_service.set_user_active(user_id, False)
+
+    with pytest.raises(SessionExpired):
+        proxy.get_student(student_id)
+
+    assert auth.access_token is None
+    assert auth.session_expired.is_set()
+    assert store.load() is None
+    assert backend.values == {}
+
+
+def test_temporary_lockout_preserves_existing_rpc_and_refresh_sessions(rpc_client) -> None:
+    client, allowed_username, _, student_id = rpc_client
+    login = client.post(
+        "/api/v1/auth/login",
+        json={
+            "username": allowed_username,
+            "password": "Correct-Horse-123!",
+            "client_version": "1.2.0",
+        },
+    )
+    assert login.status_code == 200
+    data = login.json()
+
+    with client.app.state.session_factory() as db:
+        with db.begin():
+            user = db.query(User).filter(User.username == allowed_username).one()
+            user.locked_until = datetime.now(timezone.utc) + timedelta(minutes=15)
+
+    rpc_response = _rpc(
+        client, data["access_token"], "StudentService", "get_student", student_id
+    )
+    assert rpc_response.status_code == 200
+
+    refreshed = client.post(
+        "/api/v1/auth/refresh",
+        json={"refresh_token": data["refresh_token"]},
+    )
+    assert refreshed.status_code == 200
+
+    password_login = client.post(
+        "/api/v1/auth/login",
+        json={
+            "username": allowed_username,
+            "password": "Correct-Horse-123!",
+            "client_version": "1.2.0",
+        },
+    )
+    assert password_login.status_code == 423

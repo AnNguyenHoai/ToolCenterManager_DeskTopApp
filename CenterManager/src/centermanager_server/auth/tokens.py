@@ -20,14 +20,17 @@ class InvalidToken(ValueError):
 _ACCESS_TOKEN_LIFETIME = timedelta(minutes=15)
 
 
-def issue_access_token(user_id: int, settings: Settings) -> str:
-    """Issue a 15-minute HS256 access token for a positive user ID."""
+def issue_access_token(user_id: int, settings: Settings, family_id: str) -> str:
+    """Issue a 15-minute HS256 access token bound to a refresh-token family."""
     if isinstance(user_id, bool) or not isinstance(user_id, int) or user_id <= 0:
         raise ValueError("user_id must be a positive integer")
 
+    if not isinstance(family_id, str) or not family_id:
+        raise ValueError("family_id must be a non-empty string")
     now = datetime.now(timezone.utc)
     claims = {
         "sub": str(user_id),
+        "sid": family_id,
         "iat": int(now.timestamp()),
         "exp": int((now + _ACCESS_TOKEN_LIFETIME).timestamp()),
         "jti": str(uuid.uuid4()),
@@ -41,23 +44,28 @@ def issue_access_token(user_id: int, settings: Settings) -> str:
 
 def verify_access_token(token: str, settings: Settings) -> int:
     """Verify an HS256 token and return its positive integer subject."""
+    user_id, _family_id = verify_access_token_session(token, settings)
+    return user_id
+
+
+def verify_access_token_session(token: str, settings: Settings) -> tuple[int, str]:
+    """Verify an access token and return its user and session-family IDs."""
     if not isinstance(token, str) or not token:
         raise InvalidToken("Invalid access token")
-
     try:
         claims: dict[str, Any] = jwt.decode(
             token,
             settings.jwt_secret.get_secret_value(),
             algorithms=["HS256"],
-            options={"require": ["sub", "iat", "exp", "jti"]},
+            options={"require": ["sub", "sid", "iat", "exp", "jti"]},
         )
-        subject = claims["sub"]
+        subject, family_id = claims["sub"], claims["sid"]
         if not isinstance(subject, str) or not subject.isdecimal():
             raise InvalidToken("Invalid access token")
         user_id = int(subject)
-        if user_id <= 0 or not isinstance(claims["jti"], str) or not claims["jti"]:
+        if user_id <= 0 or not isinstance(family_id, str) or not family_id:
             raise InvalidToken("Invalid access token")
-        return user_id
+        return user_id, family_id
     except InvalidToken:
         raise
     except (jwt.PyJWTError, KeyError, TypeError, ValueError, OverflowError) as exc:

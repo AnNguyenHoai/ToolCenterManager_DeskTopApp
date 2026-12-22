@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from math import ceil
 from typing import AsyncIterator, Deque
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -32,7 +32,7 @@ from centermanager.wire import (
     encode_exception as wire_encode_exception,
 )
 from centermanager_server.rpc.registry import RPCRegistry, Requires
-from centermanager_server.auth.tokens import InvalidToken, verify_access_token
+from centermanager_server.auth.tokens import InvalidToken, verify_access_token_session
 from centermanager_server.composition import build_auth_services
 from centermanager_server.db import create_database_engine, create_session_factory
 from centermanager_server.settings import Settings
@@ -150,6 +150,11 @@ class LogoutRequest(BaseModel):
     refresh_token: str = Field(min_length=1, max_length=256)
 
 
+class ChangePasswordRequest(BaseModel):
+    current_password: str = Field(min_length=1, max_length=1024)
+    new_password: str = Field(min_length=1, max_length=1024)
+
+
 class LoginRateLimiter:
     """Thread-safe, process-local sliding-window login limiter for one worker."""
 
@@ -262,7 +267,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     permission_service, session_service = build_auth_services(session_factory, config)
     from centermanager_server.composition import build_rpc_services
 
-    rpc_registry = RPCRegistry(build_rpc_services(session_factory))
+    rpc_registry = RPCRegistry(build_rpc_services(session_factory, permission_service))
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
@@ -287,11 +292,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if credentials is None or credentials.scheme.lower() != "bearer":
             raise _unauthorized_exception()
         try:
-            user_id = verify_access_token(credentials.credentials, config)
+            user_id, family_id = verify_access_token_session(credentials.credentials, config)
         except InvalidToken:
             raise _unauthorized_exception("Invalid or expired access token.")
-        user = await run_in_threadpool(permission_service.get_user, user_id)
-        if user is None or not user.is_active or user.is_locked:
+        user, family_active = await run_in_threadpool(
+            lambda: (
+                permission_service.get_user(user_id),
+                session_service.is_family_active(user_id, family_id),
+            )
+        )
+        if user is None or not user.is_active or not family_active:
             raise _unauthorized_exception("Invalid or expired access token.")
         with CurrentUserContext(user):
             yield user
@@ -536,6 +546,28 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def logout(payload: LogoutRequest) -> dict:
         session_service.revoke(payload.refresh_token)
         return {"ok": True}
+
+    @app.post("/api/v1/auth/change-password", status_code=204)
+    def change_password(
+        payload: ChangePasswordRequest,
+        request: Request,
+        user: User = Depends(current_user),
+    ) -> Response:
+        ip = request.client.host if request.client is not None else "unknown"
+        retry_after = app.state.login_rate_limiter.check_and_record(ip, user.username)
+        if retry_after is not None:
+            return JSONResponse(
+                status_code=429,
+                content={"detail": "Too many authentication attempts. Please try again later."},
+                headers={"Retry-After": str(retry_after)},
+            )
+        try:
+            permission_service.change_password(
+                user.id, payload.current_password, payload.new_password
+            )
+        except AuthenticationError as exc:
+            return JSONResponse(status_code=400, content={"detail": str(exc)})
+        return Response(status_code=204)
 
     @app.post("/api/v1/auth/logout-all")
     def logout_all(user: User = Depends(current_user)) -> dict:
