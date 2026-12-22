@@ -223,9 +223,12 @@ def get_database_path() -> Path:
     return get_paths().database_dir / "center.db"
 
 
-def _database_uri(db_path: Path, *, allow_create: bool, readonly: bool = False) -> str:
+def _database_uri(
+    db_path: Path, *, allow_create: bool, readonly: bool = False, immutable: bool = False
+) -> str:
     mode = "ro" if readonly else ("rwc" if allow_create else "rw")
-    return f"file:{quote(db_path.resolve().as_posix(), safe='/:')}?mode={mode}"
+    immutable_option = "&immutable=1" if immutable else ""
+    return f"file:{quote(db_path.resolve().as_posix(), safe='/:')}?mode={mode}{immutable_option}"
 
 
 def _connect_plain(
@@ -233,9 +236,12 @@ def _connect_plain(
     *,
     allow_create: bool,
     readonly: bool = False,
+    immutable: bool = False,
 ):
     return sqlite3.connect(
-        _database_uri(db_path, allow_create=allow_create, readonly=readonly),
+        _database_uri(
+            db_path, allow_create=allow_create, readonly=readonly, immutable=immutable
+        ),
         uri=True,
         check_same_thread=False,
     )
@@ -249,13 +255,16 @@ def _connect_encrypted(
     readonly: bool = False,
     runtime_guarded: bool = False,
     owner: str = "encrypted-runtime",
+    immutable: bool = False,
 ):
     """Open SQLCipher, optionally under the process-wide runtime ownership gate."""
 
     def open_connection():
         sqlcipher = load_sqlcipher_driver()
         connection = sqlcipher.connect(
-            _database_uri(db_path, allow_create=allow_create, readonly=readonly),
+            _database_uri(
+                db_path, allow_create=allow_create, readonly=readonly, immutable=immutable
+            ),
             uri=True,
             check_same_thread=False,
         )
@@ -353,12 +362,27 @@ def create_engine_for_path(
     encryption_key: bytes | None = None,
     runtime_guarded: bool = False,
     mutation_guarded: bool = False,
+    readonly: bool = False,
 ) -> Engine:
     db_path = Path(db_path)
     from centermanager.database.mutation_authority import is_runtime_path
-    runtime_owned = runtime_guarded or is_runtime_path(db_path)
-    protect_mutations = runtime_owned or mutation_guarded
-    db_path.parent.mkdir(parents=True, exist_ok=True)
+    runtime_owned = runtime_guarded or (is_runtime_path(db_path) and not readonly)
+    protect_mutations = runtime_owned or (mutation_guarded and not readonly)
+    if readonly:
+        if not db_path.is_file():
+            raise FileNotFoundError(db_path)
+        pending_sidecars = [
+            db_path.with_name(db_path.name + suffix)
+            for suffix in ("-wal", "-journal")
+        ]
+        if any(sidecar.is_file() and sidecar.stat().st_size for sidecar in pending_sidecars):
+            raise RuntimeError(
+                "Read-only preflight requires a clean, checkpointed source database; "
+                "a non-empty SQLite WAL or rollback journal is present. "
+                "Close the source app and checkpoint it first."
+            )
+    else:
+        db_path.parent.mkdir(parents=True, exist_ok=True)
     if encrypted and encryption_key is None:
         raise ValueError("encryption_key is required for an encrypted database")
     lifecycle = _runtime_lifecycle(
@@ -368,16 +392,28 @@ def create_engine_for_path(
     )
 
     def open_connection():
-        if not allow_create:
+        if not allow_create and not readonly:
             lifecycle.require_available()
         if encrypted:
+            connection_options = {
+                "allow_create": allow_create,
+                "readonly": readonly,
+                "runtime_guarded": False,
+            }
+            if readonly:
+                connection_options["immutable"] = True
             return _connect_encrypted(
                 db_path,
                 encryption_key,  # type: ignore[arg-type]
-                allow_create=allow_create,
-                runtime_guarded=False,
+                **connection_options,
             )
-        return _connect_plain(db_path, allow_create=allow_create)
+        connection_options = {
+            "allow_create": allow_create,
+            "readonly": readonly,
+        }
+        if readonly:
+            connection_options["immutable"] = True
+        return _connect_plain(db_path, **connection_options)
 
     def connect_database():
         from centermanager.database.mutation_authority import is_runtime_path, _local
