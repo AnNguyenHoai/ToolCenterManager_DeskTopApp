@@ -333,3 +333,44 @@ def test_slow_user_lookup_does_not_block_concurrent_health_request(
             assert me_response.json()["user"]["username"] == usernames[0]
 
     asyncio.run(exercise_concurrent_requests())
+
+def test_permission_service_emits_only_decided_security_events(auth_client) -> None:
+    client, _, user_ids = auth_client
+    events = []
+    service = PermissionService(
+        client.app.state.session_factory,
+        on_security_event=lambda _session, ids, reason: events.append((tuple(ids), reason)),
+    )
+
+    with client.app.state.session_factory() as db:
+        with db.begin():
+            role = Role(
+                name="auth_revocation_role_" + uuid.uuid4().hex[:8],
+                display_name="Auth Revocation Role",
+            )
+            db.add(role)
+            db.flush()
+            new_role_name = role.name
+            new_role_id = role.id
+
+    service.change_password(
+        user_ids[0], "Correct-Horse-123!", "Changed-Correct-123!"
+    )
+    service.reset_user_password(user_ids[1], "Reset-Correct-123!")
+    service.set_user_active(user_ids[1], False)
+    service.update_user_role(user_ids[0], new_role_name)
+    service.update_user(user_ids[0], role_name="auth_test_role")
+
+    assert events == [
+        ((user_ids[0],), "password_changed"),
+        ((user_ids[1],), "password_reset"),
+        ((user_ids[1],), "user_deactivated"),
+        ((user_ids[0],), "role_changed"),
+        ((user_ids[0],), "role_changed"),
+    ]
+
+    # Permission-set changes are deliberately not a session-revocation event.
+    events.clear()
+    service.update_role(new_role_id, permission_names=[])
+    assert events == []
+

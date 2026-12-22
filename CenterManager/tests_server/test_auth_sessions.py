@@ -23,6 +23,7 @@ from centermanager_server.auth.tokens import (
     InvalidToken,
     issue_access_token,
     verify_access_token,
+    verify_access_token_session,
 )
 from centermanager_server.settings import Settings
 
@@ -292,3 +293,18 @@ def test_two_concurrent_rotations_of_same_refresh_have_one_success(session_facto
         family = db.scalars(select(AuthSession)).all()
         assert len(family) == 2
         assert all(row.revoked_reason == "reuse_detected" for row in family)
+
+def test_access_token_sid_is_bound_to_family_and_revocation_state(session_factory) -> None:
+    service = SessionService(session_factory, _settings())
+    user_id = _create_user(session_factory)
+    access_token, refresh = service.start(user_id)
+
+    token_user_id, family_id = verify_access_token_session(access_token, _settings())
+    assert token_user_id == user_id
+    assert service.is_family_active(user_id, family_id)
+
+    assert service.revoke_all_for_user(user_id, "password_changed") == 1
+    assert not service.is_family_active(user_id, family_id)
+    with pytest.raises(InvalidToken):
+        service.rotate(refresh)
+
