@@ -384,7 +384,7 @@ class FinancialSettlementPage(QWidget):
         if self._projection_totals is None:
             return
         try:
-            calculated = FinancialSettlementService._calculate(
+            calculated = FinancialSettlementService.calculate(
                 self.opening_cash.money_value() or Decimal("0"),
                 self.opening_bank.money_value() or Decimal("0"),
                 self._projection_totals,

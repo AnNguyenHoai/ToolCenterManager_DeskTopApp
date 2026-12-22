@@ -43,8 +43,8 @@ class ClassScheduleWidget(QWidget):
         attendance_service: AttendanceService,
         collaboration_manager: CollaborationManager,
         notification_service: NotificationService,
-        session_report_service: Optional[SessionReportService] = None,
-        parent: Optional[QWidget] = None
+        parent: Optional[QWidget] = None,
+        session_report_service: Optional[SessionReportService] = None
     ) -> None:
         super().__init__(parent)
         self._session_service = session_service
@@ -55,9 +55,7 @@ class ClassScheduleWidget(QWidget):
         self._attendance_service = attendance_service
         self._collaboration_manager = collaboration_manager
         self._notification_service = notification_service
-        self._session_report_service = session_report_service or SessionReportService(
-            session_service, note_service, attendance_service, class_service, highlight_service
-        )
+        self._session_report_service = session_report_service
 
         self._historical_read_only = False
         self._class_id: Optional[int] = None

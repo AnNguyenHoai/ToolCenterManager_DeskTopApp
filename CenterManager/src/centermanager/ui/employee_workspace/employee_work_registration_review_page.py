@@ -22,7 +22,6 @@ from centermanager.models.employee_work_registration_period import EmployeeWorkR
 from centermanager.models.role import RoleDefinitions
 from centermanager.services.employee_admin_management_service import (
     EmployeeAdminManagementAccessDeniedError,
-    EmployeeAdminManagementService,
     EmployeeAdminManagementValidationError,
 )
 from centermanager.ui.employee_workspace.table_layout import (
@@ -53,7 +52,7 @@ class EmployeeWorkRegistrationReviewPage(QWidget):
 
     detail_requested = Signal(object)
 
-    def __init__(self, employee_service, registration_service, parent=None):
+    def __init__(self, employee_service, registration_service, parent=None, admin_management_service=None):
         super().__init__(parent)
         self._es = employee_service
         self._rs = registration_service
@@ -63,10 +62,7 @@ class EmployeeWorkRegistrationReviewPage(QWidget):
         self._write_enabled = False
         self._period_status = EmployeeWorkRegistrationPeriod.STATUS_OPEN
         self._week_start = None
-        self._admin_service = EmployeeAdminManagementService(
-            getattr(registration_service, "_sf"),
-            repository_provider=getattr(registration_service, "_repository_provider", None),
-        )
+        self._admin_service = admin_management_service
         self._setup()
         self.refresh()
 
@@ -390,6 +386,8 @@ class EmployeeWorkRegistrationReviewPage(QWidget):
         ):
             return
         try:
+            if self._admin_service is None:
+                raise RuntimeError("Employee administration service is unavailable.")
             self._admin_service.reopen_period(self._week_start, reason=reason)
             self.refresh()
         except (

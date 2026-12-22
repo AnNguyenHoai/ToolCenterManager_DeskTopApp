@@ -9,7 +9,6 @@ from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QWidget, QMenu, QPushButton
 
 from centermanager.core.current_user import get_current_user
-from centermanager.services.permission_service import PermissionService
 from centermanager.models.user import User
 
 
@@ -18,7 +17,7 @@ class UIPermissionHelper:
     Helper for UI permission checking.
     
     Usage:
-        helper = UIPermissionHelper(session_factory)
+        helper = UIPermissionHelper(permission_service)
         
         # Hide a menu item if user doesn't have permission
         helper.control_visibility(menu_item, "finance.view")
@@ -28,9 +27,10 @@ class UIPermissionHelper:
             show_finance_tab()
     """
 
-    def __init__(self, session_factory):
-        self._session_factory = session_factory
-        self._permission_service = PermissionService(session_factory)
+    def __init__(self, permission_source):
+        if permission_source is None:
+            raise ValueError("A permission source is required.")
+        self._permission_service = permission_source
 
     def has_permission(self, permission_name: str, user: Optional[User] = None) -> bool:
         """Check if the current user has a permission."""

@@ -14,7 +14,6 @@ from centermanager.ui.class_workspace.class_detail_page import ClassDetailPage
 from centermanager.ui.class_workspace.class_dashboard_page import ClassDashboardPage
 from centermanager.ui.class_workspace.class_overview_page import ClassOverviewPage
 from centermanager.ui.class_workspace.monthly_attendance_exceptions_page import MonthlyAttendanceExceptionsPage
-from centermanager.services.monthly_attendance_exception_service import MonthlyAttendanceExceptionService
 from centermanager.events.class_events import (
     ClassCreated, ClassUpdated, ClassArchived, ClassRestored, ClassSessionChanged,
 )
@@ -41,7 +40,10 @@ class ClassWorkspaceShell(QWidget):
         collaboration_manager=None,
         notification_service=None,
         event_bus=None,
-        parent: Optional[QWidget] = None
+        parent: Optional[QWidget] = None,
+        enrollment_transfer_service=None,
+        monthly_attendance_exception_service=None,
+        session_report_service=None
     ) -> None:
         super().__init__(parent)
         self._class_service = class_service
@@ -52,6 +54,9 @@ class ClassWorkspaceShell(QWidget):
         self._highlight_service = highlight_service
         self._student_service = student_service
         self._attendance_service = attendance_service
+        self._enrollment_transfer_service = enrollment_transfer_service
+        self._monthly_attendance_exception_service = monthly_attendance_exception_service
+        self._session_report_service = session_report_service
         self._platform_context = platform_context
         self._collaboration_manager = collaboration_manager
         self._notification_service = notification_service
@@ -104,7 +109,7 @@ class ClassWorkspaceShell(QWidget):
         self.content_stack.addWidget(self.overview_page)
 
         self.monthly_attendance_page = MonthlyAttendanceExceptionsPage(
-            MonthlyAttendanceExceptionService(self._attendance_service._session_factory),
+            self._monthly_attendance_exception_service,
             self._class_service,
         )
         self.content_stack.addWidget(self.monthly_attendance_page)
@@ -132,6 +137,8 @@ class ClassWorkspaceShell(QWidget):
             attendance_service=self._attendance_service,
             collaboration_manager=self._collaboration_manager,
             notification_service=self._notification_service,
+            enrollment_transfer_service=self._enrollment_transfer_service,
+            session_report_service=self._session_report_service,
         )
         self.detail_page.back_clicked.connect(self._on_back_from_detail)
         self.detail_page.class_updated.connect(self._on_class_updated)

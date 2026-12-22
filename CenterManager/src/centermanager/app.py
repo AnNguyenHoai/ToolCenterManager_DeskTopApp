@@ -62,6 +62,7 @@ from centermanager.services.employee_document_service import EmployeeDocumentSer
 from centermanager.services.employee_schedule_service import EmployeeScheduleService
 from centermanager.services.employee_working_time_service import EmployeeWorkingTimeService
 from centermanager.services.employee_work_registration_service import EmployeeWorkRegistrationService
+from centermanager.services.employee_admin_management_service import EmployeeAdminManagementService
 from centermanager.services.teacher_assignment_service import TeacherAssignmentService
 from centermanager.services.teacher_document_service import TeacherDocumentService
 from centermanager.services.teacher_timeline_service import TeacherTimelineService
@@ -89,6 +90,9 @@ from centermanager.services.finance_attachment_service import FinanceAttachmentS
 from centermanager.services.tuition_adjustment_service import TuitionAdjustmentService
 from centermanager.services.student_overview_service import StudentOverviewService
 from centermanager.services.tuition_period_movement_service import TuitionPeriodMovementService
+from centermanager.services.tuition_detail_service import TuitionDetailService
+from centermanager.services.monthly_attendance_exception_service import MonthlyAttendanceExceptionService
+from centermanager.services.session_report_service import SessionReportService
 
 logger = logging.getLogger(__name__)
 
@@ -380,6 +384,7 @@ def main() -> int:
         employee_schedule_service = EmployeeScheduleService(session_factory)
         employee_working_time_service = EmployeeWorkingTimeService(session_factory, employee_schedule_service)
         employee_work_registration_service = EmployeeWorkRegistrationService(session_factory)
+        employee_admin_management_service = EmployeeAdminManagementService(session_factory)
 
         teacher_timeline_service = TeacherTimelineService(session_factory)
         teacher_service = TeacherService(
@@ -413,6 +418,7 @@ def main() -> int:
             event_bus=event_bus,
         )
         outstanding_service = OutstandingService(session_factory)
+        tuition_detail_service = TuitionDetailService.from_outstanding_service(outstanding_service)
         finance_dashboard_service = FinanceDashboardService(
             income_service, expense_service, outstanding_service
         )
@@ -426,7 +432,7 @@ def main() -> int:
         tuition_adjustment_service = TuitionAdjustmentService(
             session_factory, event_bus=event_bus
         )
-        enrollment_transfer_service = EnrollmentTransferService(session_factory)
+        enrollment_transfer_service = EnrollmentTransferService.from_class_service(class_service)
         student_overview_service = StudentOverviewService(
             session_factory, outstanding_service
         )
@@ -438,6 +444,10 @@ def main() -> int:
             report_policy=None,
             report_service=None,
             event_bus=event_bus,
+        )
+        monthly_attendance_exception_service = MonthlyAttendanceExceptionService(session_factory)
+        session_report_service = SessionReportService(
+            session_service, note_service, attendance_service, class_service, highlight_service
         )
 
         from centermanager.platform.business.guard import WriteGuard
@@ -511,6 +521,9 @@ def main() -> int:
             employee_schedule_service=employee_schedule_service,
             employee_working_time_service=employee_working_time_service,
             employee_work_registration_service=employee_work_registration_service,
+            employee_admin_management_service=employee_admin_management_service,
+            monthly_attendance_exception_service=monthly_attendance_exception_service,
+            session_report_service=session_report_service,
             class_service=class_service,
             enrollment_service=enrollment_service,
             class_timeline_service=class_timeline_service,
@@ -527,6 +540,7 @@ def main() -> int:
             diagnostics_service=diagnostics_service,
             attachment_service=attachment_service,
             tuition_period_movement_service=tuition_period_movement_service,
+            tuition_detail_service=tuition_detail_service,
             tuition_adjustment_service=tuition_adjustment_service,
             enrollment_transfer_service=enrollment_transfer_service,
             student_overview_service=student_overview_service,

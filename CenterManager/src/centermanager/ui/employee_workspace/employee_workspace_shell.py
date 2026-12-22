@@ -284,13 +284,14 @@ class EmployeeWorkspaceShell(QWidget):
 
     go_home = Signal()
 
-    def __init__(self, employee_service, document_service, schedule_service, working_time_service, work_registration_service, permission_service, parent=None):
+    def __init__(self, employee_service, document_service, schedule_service, working_time_service, work_registration_service, permission_service, parent=None, admin_management_service=None):
         super().__init__(parent)
         self._es = employee_service
         self._ds = document_service
         self._schedule_service = schedule_service
         self._working_time_service = working_time_service
         self._work_registration_service = work_registration_service
+        self._admin_management_service = admin_management_service
         self._ps = permission_service
         self._write_enabled = False
         self.registration_detail_page = None
@@ -377,7 +378,9 @@ class EmployeeWorkspaceShell(QWidget):
         if self.list_page is not None:
             return
         self.list_page = EmployeeListPage(
-            self._es, self._ds, self._schedule_service, self._working_time_service, self._ps, parent=self
+            self._es, self._ds, self._schedule_service, self._working_time_service, self._ps,
+            admin_management_service=self._admin_management_service,
+            parent=self
         )
         self.list_page.set_profile_opener(self.open_employee_profile)
         self.list_page.set_write_enabled(self._write_enabled)
@@ -394,7 +397,9 @@ class EmployeeWorkspaceShell(QWidget):
             return
         from centermanager.ui.employee_workspace.employee_work_registration_review_page import EmployeeWorkRegistrationReviewPage
         self.registration_review_page = EmployeeWorkRegistrationReviewPage(
-            self._es, self._work_registration_service, parent=self
+            self._es, self._work_registration_service,
+            admin_management_service=self._admin_management_service,
+            parent=self,
         )
         self.registration_review_page.detail_requested.connect(self.open_registration_detail)
         self.registration_review_page.set_write_enabled(self._write_enabled)

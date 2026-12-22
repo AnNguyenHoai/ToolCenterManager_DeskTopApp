@@ -129,6 +129,10 @@ class MainWindow(QMainWindow):
         event_bus: EventBus,
         poller: Optional[CollaborationPoller] = None,
         parent: Optional[QWidget] = None,
+        tuition_detail_service=None,
+        employee_admin_management_service=None,
+        monthly_attendance_exception_service=None,
+        session_report_service=None,
     ) -> None:
         super().__init__(parent)
 
@@ -173,6 +177,10 @@ class MainWindow(QMainWindow):
         self._diagnostics_service = diagnostics_service
         self._attachment_service = attachment_service
         self._tuition_period_movement_service = tuition_period_movement_service
+        self._tuition_detail_service = tuition_detail_service
+        self._employee_admin_management_service = employee_admin_management_service
+        self._monthly_attendance_exception_service = monthly_attendance_exception_service
+        self._session_report_service = session_report_service
         self._tuition_adjustment_service = tuition_adjustment_service
         self._enrollment_transfer_service = enrollment_transfer_service
         self._student_overview_service = student_overview_service
@@ -198,7 +206,7 @@ class MainWindow(QMainWindow):
             app.installEventFilter(self)
         self._closing_requested = False
         self._skip_auto_request_until_next_poll = False
-        self._permission_helper = UIPermissionHelper(permission_service._session_factory)
+        self._permission_helper = UIPermissionHelper(permission_service)
 
         self._current_user = get_current_user()
         self._role_name = (
@@ -660,6 +668,9 @@ class MainWindow(QMainWindow):
             highlight_service=self._highlight_service,
             student_service=self._student_service,
             attendance_service=self._attendance_service,
+            enrollment_transfer_service=self._enrollment_transfer_service,
+            monthly_attendance_exception_service=self._monthly_attendance_exception_service,
+            session_report_service=self._session_report_service,
             platform_context=self._platform_context,
             collaboration_manager=self._collaboration_manager,
             notification_service=self._notification_service,
@@ -677,6 +688,7 @@ class MainWindow(QMainWindow):
             expense_service=self._expense_service,
             dashboard_service=self._finance_dashboard_service,
             outstanding_service=self._outstanding_service,
+            tuition_detail_service=self._tuition_detail_service,
             finance_period_service=self._finance_period_service,
             settlement_service=self._settlement_service,
             diagnostics_service=self._diagnostics_service,
@@ -698,6 +710,7 @@ class MainWindow(QMainWindow):
             self._employee_working_time_service,
             self._employee_work_registration_service,
             self._permission_service,
+            admin_management_service=self._employee_admin_management_service,
         )
         self.employee_workspace.go_home.connect(self._go_home)
         self.central_stack.addWidget(self.employee_workspace)
