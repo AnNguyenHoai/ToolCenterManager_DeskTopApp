@@ -19,10 +19,7 @@ from centermanager.services.enrollment_transfer_service import (
     EnrollmentTransferError,
     EnrollmentTransferService,
 )
-from centermanager.services.tuition_adjustment_service import (
-    TuitionAdjustmentService,
-    TuitionAdjustmentValidationError,
-)
+from centermanager.services.tuition_adjustment_service import TuitionAdjustmentValidationError
 from centermanager.ui.design_system.feedback import ConfirmationDialog, FeedbackController
 from centermanager.ui.design_system.form_detail import EditStateBanner
 from centermanager.ui.design_system.foundation import Badge, Button, ButtonVariant, Card, Select
@@ -43,16 +40,12 @@ class EnrollmentWidget(QWidget):
         collaboration_manager,
         parent=None,
         feedback_controller: Optional[FeedbackController] = None,
+        adjustment_service,
     ) -> None:
         super().__init__(parent)
         self._enrollment_service = enrollment_service
         self._transfer_service = EnrollmentTransferService.from_enrollment_service(enrollment_service)
-        self._adjustment_service = TuitionAdjustmentService(
-            enrollment_service._session_factory,
-            repository_provider=enrollment_service._repository_provider,
-            audit_service=enrollment_service._audit_service,
-            event_bus=getattr(enrollment_service, "_event_bus", None),
-        )
+        self._adjustment_service = adjustment_service
         self._class_service = class_service
         self._collaboration_manager = collaboration_manager
         self._feedback = feedback_controller or FeedbackController(self)
