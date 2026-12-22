@@ -297,9 +297,9 @@ def test_preflight_reports_postgres_incompatible_values_without_values(
     engine = create_engine(f"sqlite:///{source}")
     try:
         with engine.begin() as connection:
-            connection.execute(
-                text(f'UPDATE "{table}" SET "{column}" = :value'),
-                {"value": value},
+            connection.exec_driver_sql(
+                f'UPDATE "{table}" SET "{column}" = ?',
+                (value,),
             )
     finally:
         engine.dispose()
@@ -367,3 +367,32 @@ def test_report_failure_after_load_returns_distinct_exit_code(tmp_path, monkeypa
     assert exit_code == 3
     assert "WAS LOADED" in output.err
     assert "Migration load failed" not in output.err
+
+
+
+def test_load_error_names_table_and_exception_class_without_row_values(tmp_path, monkeypatch):
+    source = tmp_path / "frozen-source-error.db"
+    _source_database(source)
+    database_name = "cm_tech104b_" + uuid.uuid4().hex[:12]
+    target_url, admin_dsn = _postgres_target(monkeypatch, database_name)
+    monkeypatch.setenv("CM_MIGRATE_TARGET_URL", target_url)
+    import centermanager_migrate.load as load_module
+
+    original_convert = load_module._convert_row
+
+    def fail_student_conversion(table, row):
+        if table.name == "students":
+            raise ValueError("SENSITIVE_ROW_VALUE")
+        return original_convert(table, row)
+
+    monkeypatch.setattr(load_module, "_convert_row", fail_student_conversion)
+    try:
+        with pytest.raises(MigrationLoadError) as error:
+            _load_from_real_sqlite(monkeypatch, source)
+        message = str(error.value)
+        assert "students" in message
+        assert "ValueError" in message
+        assert "SENSITIVE_ROW_VALUE" not in message
+        assert target_url not in message
+    finally:
+        _drop_database(admin_dsn, database_name)
