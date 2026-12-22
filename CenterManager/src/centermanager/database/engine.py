@@ -353,12 +353,17 @@ def create_engine_for_path(
     encryption_key: bytes | None = None,
     runtime_guarded: bool = False,
     mutation_guarded: bool = False,
+    readonly: bool = False,
 ) -> Engine:
     db_path = Path(db_path)
     from centermanager.database.mutation_authority import is_runtime_path
-    runtime_owned = runtime_guarded or is_runtime_path(db_path)
-    protect_mutations = runtime_owned or mutation_guarded
-    db_path.parent.mkdir(parents=True, exist_ok=True)
+    runtime_owned = runtime_guarded or (is_runtime_path(db_path) and not readonly)
+    protect_mutations = runtime_owned or (mutation_guarded and not readonly)
+    if readonly:
+        if not db_path.is_file():
+            raise FileNotFoundError(db_path)
+    else:
+        db_path.parent.mkdir(parents=True, exist_ok=True)
     if encrypted and encryption_key is None:
         raise ValueError("encryption_key is required for an encrypted database")
     lifecycle = _runtime_lifecycle(
@@ -375,9 +380,10 @@ def create_engine_for_path(
                 db_path,
                 encryption_key,  # type: ignore[arg-type]
                 allow_create=allow_create,
+                readonly=readonly,
                 runtime_guarded=False,
             )
-        return _connect_plain(db_path, allow_create=allow_create)
+        return _connect_plain(db_path, allow_create=allow_create, readonly=readonly)
 
     def connect_database():
         from centermanager.database.mutation_authority import is_runtime_path, _local
