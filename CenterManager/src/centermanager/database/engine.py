@@ -223,10 +223,12 @@ def get_database_path() -> Path:
     return get_paths().database_dir / "center.db"
 
 
-def _database_uri(db_path: Path, *, allow_create: bool, readonly: bool = False) -> str:
+def _database_uri(
+    db_path: Path, *, allow_create: bool, readonly: bool = False, immutable: bool = False
+) -> str:
     mode = "ro" if readonly else ("rwc" if allow_create else "rw")
-    immutable = "&immutable=1" if readonly else ""
-    return f"file:{quote(db_path.resolve().as_posix(), safe='/:')}?mode={mode}{immutable}"
+    immutable_option = "&immutable=1" if immutable else ""
+    return f"file:{quote(db_path.resolve().as_posix(), safe='/:')}?mode={mode}{immutable_option}"
 
 
 def _connect_plain(
@@ -234,9 +236,12 @@ def _connect_plain(
     *,
     allow_create: bool,
     readonly: bool = False,
+    immutable: bool = False,
 ):
     return sqlite3.connect(
-        _database_uri(db_path, allow_create=allow_create, readonly=readonly),
+        _database_uri(
+            db_path, allow_create=allow_create, readonly=readonly, immutable=immutable
+        ),
         uri=True,
         check_same_thread=False,
     )
@@ -250,13 +255,16 @@ def _connect_encrypted(
     readonly: bool = False,
     runtime_guarded: bool = False,
     owner: str = "encrypted-runtime",
+    immutable: bool = False,
 ):
     """Open SQLCipher, optionally under the process-wide runtime ownership gate."""
 
     def open_connection():
         sqlcipher = load_sqlcipher_driver()
         connection = sqlcipher.connect(
-            _database_uri(db_path, allow_create=allow_create, readonly=readonly),
+            _database_uri(
+                db_path, allow_create=allow_create, readonly=readonly, immutable=immutable
+            ),
             uri=True,
             check_same_thread=False,
         )
@@ -389,8 +397,11 @@ def create_engine_for_path(
                 allow_create=allow_create,
                 readonly=readonly,
                 runtime_guarded=False,
+                immutable=readonly,
             )
-        return _connect_plain(db_path, allow_create=allow_create, readonly=readonly)
+        return _connect_plain(
+            db_path, allow_create=allow_create, readonly=readonly, immutable=readonly
+        )
 
     def connect_database():
         from centermanager.database.mutation_authority import is_runtime_path, _local
