@@ -374,3 +374,65 @@ def test_permission_service_emits_only_decided_security_events(auth_client) -> N
     service.update_role(new_role_id, "Updated Role", None, set())
     assert events == []
 
+def test_self_password_change_revokes_access_and_refresh_sessions(auth_client) -> None:
+    client, usernames, _ = auth_client
+    login = _login(client, usernames[0])
+    assert login.status_code == 200
+    data = login.json()
+    headers = {"Authorization": f"Bearer {data['access_token']}"}
+
+    wrong = client.post(
+        "/api/v1/auth/change-password",
+        headers=headers,
+        json={"current_password": "wrong-password", "new_password": "New-Correct-123!"},
+    )
+    assert wrong.status_code == 400
+    assert client.get("/api/v1/auth/me", headers=headers).status_code == 200
+    assert client.post(
+        "/api/v1/auth/refresh", json={"refresh_token": data["refresh_token"]}
+    ).status_code == 200
+
+    changed = client.post(
+        "/api/v1/auth/change-password",
+        headers=headers,
+        json={
+            "current_password": "Correct-Horse-123!",
+            "new_password": "New-Correct-123!",
+        },
+    )
+    assert changed.status_code == 204
+    assert client.get("/api/v1/auth/me", headers=headers).status_code == 401
+    assert client.post(
+        "/api/v1/auth/refresh", json={"refresh_token": data["refresh_token"]}
+    ).status_code == 401
+    assert _login(client, usernames[0], "New-Correct-123!").status_code == 200
+
+
+def test_security_event_callback_failure_rolls_back_user_deactivation(auth_client) -> None:
+    client, _, user_ids = auth_client
+
+    def fail_callback(_session, _user_ids, _reason):
+        raise RuntimeError("revocation storage unavailable")
+
+    service = PermissionService(
+        client.app.state.session_factory,
+        on_security_event=fail_callback,
+    )
+    with pytest.raises(RuntimeError, match="revocation storage unavailable"):
+        service.set_user_active(user_ids[1], False)
+
+    with client.app.state.session_factory() as db:
+        user = db.get(User, user_ids[1])
+        assert user is not None and user.is_active
+
+
+def test_update_user_without_role_change_does_not_emit_security_event(auth_client) -> None:
+    client, _, user_ids = auth_client
+    events = []
+    service = PermissionService(
+        client.app.state.session_factory,
+        on_security_event=lambda _session, ids, reason: events.append((tuple(ids), reason)),
+    )
+    service.update_user(user_ids[1], full_name="Renamed Auth User")
+    assert events == []
+
