@@ -81,8 +81,6 @@ class FinanceWorkspaceShell(QWidget):
         self._diagnostics_service = diagnostics_service
         # FEAT-003/004: optional accounting vouchers (D-009).
         self._attachment_service = attachment_service
-        if self._attachment_service is not None:
-            self._attachment_service.set_event_bus(self._event_bus)
 
 
         self._setup_ui()
