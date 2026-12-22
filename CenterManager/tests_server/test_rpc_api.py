@@ -501,8 +501,9 @@ def test_temporary_lockout_preserves_existing_rpc_and_refresh_sessions(rpc_clien
     data = login.json()
 
     with client.app.state.session_factory() as db:
-        user = db.query(User).filter(User.username == allowed_username).one()
-        user.locked_until = datetime.now(timezone.utc) + timedelta(minutes=15)
+        with db.begin():
+            user = db.query(User).filter(User.username == allowed_username).one()
+            user.locked_until = datetime.now(timezone.utc) + timedelta(minutes=15)
 
     rpc_response = _rpc(
         client, data["access_token"], "StudentService", "get_student", student_id
