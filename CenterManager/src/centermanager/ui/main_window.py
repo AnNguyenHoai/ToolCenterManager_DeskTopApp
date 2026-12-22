@@ -681,6 +681,7 @@ class MainWindow(QMainWindow):
             tuition_period_movement_service=self._tuition_period_movement_service,
             platform_context=self._platform_context,
             collaboration_manager=self._collaboration_manager,
+            event_bus=self._event_bus,
         )
         self.finance_workspace.go_home.connect(self._go_home)
         self.finance_workspace.student_selected.connect(self._show_student_from_finance)
