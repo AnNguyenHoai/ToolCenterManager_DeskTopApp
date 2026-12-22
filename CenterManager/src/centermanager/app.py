@@ -81,6 +81,13 @@ from centermanager.platform.collaboration.json_metadata_repository import JsonMe
 from centermanager.platform.version import VersionManager
 from centermanager.services.write_transaction import WriteTransactionManager, WriteTransactionState
 from centermanager.services.enrollment_service import EnrollmentService
+from centermanager.services.finance_period_service import FinancePeriodService
+from centermanager.services.financial_settlement_service import FinancialSettlementService
+from centermanager.services.finance_diagnostics_service import FinanceDiagnosticsService
+from centermanager.services.finance_attachment_service import FinanceAttachmentService
+from centermanager.services.tuition_adjustment_service import TuitionAdjustmentService
+from centermanager.services.student_overview_service import StudentOverviewService
+from centermanager.services.tuition_period_movement_service import TuitionPeriodMovementService
 
 logger = logging.getLogger(__name__)
 
@@ -406,6 +413,19 @@ def main() -> int:
         finance_dashboard_service = FinanceDashboardService(
             income_service, expense_service, outstanding_service
         )
+        finance_period_service = FinancePeriodService(session_factory)
+        settlement_service = FinancialSettlementService(session_factory)
+        diagnostics_service = FinanceDiagnosticsService(session_factory)
+        attachment_service = FinanceAttachmentService(
+            session_factory, paths.attachment_dir, event_bus=event_bus
+        )
+        tuition_period_movement_service = TuitionPeriodMovementService(outstanding_service)
+        tuition_adjustment_service = TuitionAdjustmentService(
+            session_factory, event_bus=event_bus
+        )
+        student_overview_service = StudentOverviewService(
+            session_factory, outstanding_service
+        )
 
         attendance_service = AttendanceService(
             session_factory=session_factory,
@@ -498,6 +518,13 @@ def main() -> int:
             outstanding_service=outstanding_service,
             attendance_service=attendance_service,
             report_service=report_service,
+            finance_period_service=finance_period_service,
+            settlement_service=settlement_service,
+            diagnostics_service=diagnostics_service,
+            attachment_service=attachment_service,
+            tuition_period_movement_service=tuition_period_movement_service,
+            tuition_adjustment_service=tuition_adjustment_service,
+            student_overview_service=student_overview_service,
             platform_context=platform_context,
             collaboration_manager=collaboration_manager,
             sync_service=sync_service,
