@@ -59,6 +59,9 @@ class StudentWorkspaceShell(WorkspaceBase):
         outstanding_service,
         attendance_service,
         report_service,
+        finance_period_service,
+        tuition_adjustment_service,
+        student_overview_service,
         platform_context: PlatformContext,
         collaboration_manager: CollaborationManager,
         notification_service,
@@ -86,6 +89,9 @@ class StudentWorkspaceShell(WorkspaceBase):
         self._outstanding_service = outstanding_service
         self._attendance_service = attendance_service
         self._report_service = report_service
+        self._finance_period_service = finance_period_service
+        self._tuition_adjustment_service = tuition_adjustment_service
+        self._student_overview_service = student_overview_service
         self._platform_context = platform_context
         self._collaboration_manager = collaboration_manager
         self._notification_service = notification_service
@@ -216,6 +222,8 @@ class StudentWorkspaceShell(WorkspaceBase):
             outstanding_service=self._outstanding_service,
             attendance_service=self._attendance_service,
             report_service=self._report_service,
+            finance_period_service=self._finance_period_service,
+            tuition_adjustment_service=self._tuition_adjustment_service,
             platform_context=self._platform_context,
             collaboration_manager=self._collaboration_manager,
             feedback_controller=self._feedback_controller,
@@ -231,9 +239,7 @@ class StudentWorkspaceShell(WorkspaceBase):
         )
         self.content_stack.addWidget(self.analytics_page)
 
-        self.overview_page = StudentOverviewPage(
-            StudentOverviewService(self._attendance_service._session_factory, self._outstanding_service)
-        )
+        self.overview_page = StudentOverviewPage(self._student_overview_service)
         self.content_stack.addWidget(self.overview_page)
 
         body.addWidget(self.content_stack, 1)
