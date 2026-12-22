@@ -11,9 +11,6 @@ from PySide6.QtWidgets import (
     QTableWidgetItem, QVBoxLayout, QFileDialog, QMessageBox,
 )
 
-from centermanager.services.tuition_period_movement_service import (
-    TuitionPeriodMovementService,
-)
 
 
 class TuitionPeriodMovementDialog(QDialog):
@@ -23,12 +20,12 @@ class TuitionPeriodMovementDialog(QDialog):
     )
     WIDTHS = (110, 200, 180, 155, 155, 145, 155, 155)
 
-    def __init__(self, outstanding_service, period_start, period_end, *,
+    def __init__(self, movement_service, period_start, period_end, *,
                  class_id=None, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Biến động công nợ học phí theo kỳ")
         self.resize(1150, 660)
-        self.report = TuitionPeriodMovementService(outstanding_service).build(
+        self.report = movement_service.build(
             period_start=period_start, period_end=period_end, class_id=class_id,
         )
         layout = QVBoxLayout(self)
