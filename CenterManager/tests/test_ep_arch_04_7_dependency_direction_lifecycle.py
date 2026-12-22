@@ -163,3 +163,34 @@ def test_ep_arch_04_7_repositories_do_not_expose_session_factory_or_transaction_
                     if any(isinstance(d, ast.Name) and d.id == "property" for d in node.decorator_list):
                         violations.append(f"{path.name}:{node.lineno}: public session property")
     assert not violations, "Repositories must not expose or own session/transaction lifecycle APIs:\n" + "\n".join(violations)
+
+
+def test_tech_104a_migration_package_has_no_desktop_or_server_dependencies():
+    from pathlib import Path
+    import ast
+
+    package_root = (
+        Path(__file__).resolve().parents[1]
+        / "src"
+        / "centermanager_migrate"
+    )
+    forbidden_roots = {"PySide6", "PyQt5", "PyQt6"}
+    forbidden_modules = {
+        "centermanager.ui",
+        "centermanager_server",
+    }
+
+    for source_path in package_root.rglob("*.py"):
+        tree = ast.parse(source_path.read_text(encoding="utf-8"), filename=str(source_path))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                modules = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom):
+                modules = [node.module or ""]
+            else:
+                continue
+            for module in modules:
+                root = module.split(".", 1)[0]
+                assert root not in forbidden_roots, (source_path, module)
+                assert module not in forbidden_modules, (source_path, module)
+                assert not module.startswith("centermanager.ui."), (source_path, module)
