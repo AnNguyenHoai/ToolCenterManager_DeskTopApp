@@ -24,7 +24,6 @@ from centermanager.ui.workspace_header import WorkspaceHeader
 from centermanager.ui.finance_workspace.action_state import has_capability
 from centermanager.ui.finance_workspace.finance_dashboard_page import FinanceDashboardPage
 from centermanager.ui.finance_workspace.finance_diagnostics_page import FinanceDiagnosticsPage
-from centermanager.services.finance_diagnostics_service import FinanceDiagnosticsService
 from centermanager.ui.finance_workspace.income_list_page import IncomeListPage
 from centermanager.ui.finance_workspace.expense_list_page import ExpenseListPage
 from centermanager.ui.finance_workspace.outstanding_list_page import OutstandingListPage
@@ -55,6 +54,7 @@ class FinanceWorkspaceShell(QWidget):
         finance_period_service=None,
         diagnostics_service=None,
         attachment_service=None,
+        tuition_period_movement_service=None,
     ) -> None:
         super().__init__(parent)
         self._income_service = income_service
@@ -65,6 +65,7 @@ class FinanceWorkspaceShell(QWidget):
         self._outstanding_service = outstanding_service
         self._settlement_service = settlement_service
         self._diagnostics_service = diagnostics_service
+        self._tuition_period_movement_service = tuition_period_movement_service
         self._platform_context = platform_context
         self._collaboration_manager = collaboration_manager
         self._notification_service = notification_service
@@ -81,40 +82,12 @@ class FinanceWorkspaceShell(QWidget):
         self._write_enabled = False
         self._period_selector_ready = False
 
-        self._finance_period_service = finance_period_service or getattr(
-            self._dashboard_service, "_finance_period_service", None
-        )
-        if self._finance_period_service is None:
-            session_factory = getattr(self._income_service, "_session_factory", None)
-            if session_factory is not None:
-                from centermanager.services.finance_period_service import FinancePeriodService
-
-                self._finance_period_service = FinancePeriodService(session_factory)
-
-        if self._settlement_service is None:
-            session_factory = getattr(self._income_service, "_session_factory", None)
-            if session_factory is not None:
-                from centermanager.services.financial_settlement_service import FinancialSettlementService
-
-                self._settlement_service = FinancialSettlementService(session_factory)
-
-        if self._diagnostics_service is None:
-            session_factory = getattr(self._income_service, "_session_factory", None)
-            if session_factory is not None:
-                self._diagnostics_service = FinanceDiagnosticsService(session_factory)
-
+        self._finance_period_service = finance_period_service
+        self._settlement_service = settlement_service
+        self._diagnostics_service = diagnostics_service
         # FEAT-003/004: optional accounting vouchers (D-009).
         self._attachment_service = attachment_service
-        if self._attachment_service is None:
-            session_factory = getattr(self._income_service, "_session_factory", None)
-            if session_factory is not None:
-                from centermanager.core.paths import get_paths
-                from centermanager.services.finance_attachment_service import FinanceAttachmentService
-
-                self._attachment_service = FinanceAttachmentService(
-                    session_factory, get_paths().attachment_dir
-                )
-        if self._attachment_service is not None and hasattr(self._attachment_service, "set_event_bus"):
+        if self._attachment_service is not None:
             self._attachment_service.set_event_bus(self._event_bus)
 
         self._income_service._event_bus = self._event_bus
@@ -223,6 +196,7 @@ class FinanceWorkspaceShell(QWidget):
             self._outstanding_service,
             self._collaboration_manager,
             self._notification_service,
+            tuition_period_movement_service=self._tuition_period_movement_service,
         )
         self.content_stack.addWidget(self.outstanding_page)
         self.settlement_page = FinancialSettlementPage(
