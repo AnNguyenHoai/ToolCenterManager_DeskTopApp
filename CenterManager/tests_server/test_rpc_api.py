@@ -32,6 +32,9 @@ from centermanager_server.rpc.registry import RPC_METHODS, Requires, ServiceEnfo
 from centermanager.wire import decode, decode_exception, encode as wire_encode
 from centermanager_server.app import create_app
 from centermanager_server.settings import Settings
+from centermanager.client.auth import AuthClient
+from centermanager.client.proxy import RemoteServiceProxy
+from centermanager.client.transport import HTTPTransport
 
 
 @pytest.fixture
@@ -375,3 +378,32 @@ def test_rpc_manifest_filters_methods_without_required_capability(rpc_client) ->
     )
     assert response.status_code == 200
     assert response.json()["methods"] == []
+
+
+def test_remote_client_auth_proxy_round_trip_and_domain_exception(rpc_client) -> None:
+    client, allowed_username, _, student_id = rpc_client
+
+    class MemoryTokenStore:
+        def __init__(self):
+            self.value = None
+        def save(self, token, expiry):
+            self.value = (token, expiry)
+        def load(self):
+            return self.value
+        def clear(self):
+            self.value = None
+
+    transport = HTTPTransport("http://localhost", "1.2.0", client=client)
+    auth = AuthClient(transport, MemoryTokenStore())
+    auth.login(allowed_username, "Correct-Horse-123!", "1.2.0")
+    proxy = RemoteServiceProxy("StudentService", auth)
+    try:
+        student = proxy.get_student_with_relations(student_id)
+        assert student.id == student_id
+        assert sa_inspect(student).detached
+        assert [parent.name for parent in student.parents] == ["RPC Parent"]
+        assert all(sa_inspect(parent).detached for parent in student.parents)
+        with pytest.raises(StudentNotFoundError):
+            proxy.get_student(99999999)
+    finally:
+        auth.logout()

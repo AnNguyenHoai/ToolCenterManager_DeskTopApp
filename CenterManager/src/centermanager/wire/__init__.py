@@ -281,10 +281,16 @@ def decode_exception(data: Any, *, allow_import: bool = False) -> Exception:
     name, message = data["type"], data.get("message", "")
     if not isinstance(message, str):
         raise WireDecodeError("Remote exception message must be a string.")
+    if "." not in name or not name.rpartition(".")[2] or "<locals>" in name:
+        raise WireDecodeError("Invalid remote exception type name.")
     try:
         cls = _resolve_type(name, allow_import=allow_import)
     except WireTypeNotAllowed:
         return RemoteServiceError(name, message)
+    except WireDecodeError:
+        if allow_import:
+            return RemoteServiceError(name, message)
+        raise
     if not issubclass(cls, Exception):
         raise WireDecodeError("Remote exception type is not an Exception.")
     try:
