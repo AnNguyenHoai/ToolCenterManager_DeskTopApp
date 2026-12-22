@@ -12,7 +12,8 @@ def _widget_source() -> str:
 
 def test_student_financial_uses_one_canonical_finance_period_context():
     source = _widget_source()
-    assert "FinancePeriodService" in source
+    assert "finance_period_service" in source
+    assert "self._finance_period_service = finance_period_service" in source
     assert "get_active_period" in source
     assert "get_period_bounds" in source
     assert "finance_period_start=period_start" in source
