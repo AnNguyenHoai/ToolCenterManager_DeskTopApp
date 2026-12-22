@@ -402,6 +402,7 @@ def main() -> int:
             session_factory=session_factory,
             timeline_service=expense_timeline_service,
             permission_service=permission_service,
+            event_bus=event_bus,
         )
         income_service = IncomeService(
             session_factory=session_factory,
@@ -409,6 +410,7 @@ def main() -> int:
             class_service=class_service,
             timeline_service=timeline_service,
             permission_service=permission_service,
+            event_bus=event_bus,
         )
         outstanding_service = OutstandingService(session_factory)
         finance_dashboard_service = FinanceDashboardService(
