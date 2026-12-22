@@ -10,7 +10,7 @@ import sys
 from typing import Any
 
 from alembic.script import ScriptDirectory
-from sqlalchemy import and_, func, inspect, select
+from sqlalchemy import String, and_, cast, func, inspect, select
 from sqlalchemy.sql.schema import UniqueConstraint
 from sqlalchemy.sql.sqltypes import Numeric
 
@@ -185,7 +185,10 @@ def _money_violations(connection) -> list[dict[str, Any]]:
                 table.c[key.name].label(f"pk_{index}")
                 for index, key in enumerate(primary_keys)
             ]
-            selected.append(table.c[column.name].label("money_value"))
+            # Cast to text so SQLAlchemy's Numeric result processor does not
+            # round a legacy SQLite REAL value to the declared scale before
+            # Decimal(str(value)) can inspect its original representation.
+            selected.append(cast(table.c[column.name], String).label("money_value"))
             statement = select(*selected).select_from(table)
             for row in connection.execute(statement).mappings().yield_per(500):
                 raw = row["money_value"]
