@@ -287,7 +287,6 @@ def test_money_conversion_uses_each_column_scale_and_preserves_nullable_null():
     [
         ("students", "student_code", "X" * 400, "STRING_TOO_LONG"),
         ("students", "full_name", "bad\x00name", "NUL_CHARACTER"),
-        ("students", "full_name", None, "NULL_NOT_ALLOWED"),
         ("financial_settlements", "finance_period_start", "not-a-date", "UNREADABLE_DATE"),
     ],
 )
@@ -398,3 +397,53 @@ def test_load_error_names_table_and_exception_class_without_row_values(tmp_path,
         assert target_url not in message
     finally:
         _drop_database(admin_dsn, database_name)
+
+
+
+def test_preflight_detects_null_nonnullable_and_unreadable_datetime(tmp_path):
+    from sqlalchemy import Column, DateTime, Integer, String, Table
+
+    source = tmp_path / "value-null-datetime.db"
+    _source_database(source)
+    required_table = Table(
+        "preflight_required_fixture",
+        Base.metadata,
+        Column("id", Integer, primary_key=True),
+        Column("required_text", String(12), nullable=False),
+    )
+    datetime_table = Table(
+        "preflight_datetime_fixture",
+        Base.metadata,
+        Column("id", Integer, primary_key=True),
+        Column("occurred_at", DateTime(), nullable=True),
+    )
+    engine = create_engine(f"sqlite:///{source}")
+    try:
+        with engine.begin() as connection:
+            # Deliberately model legacy SQLite schemas that omitted NOT NULL,
+            # despite the current ORM contract declaring the column required.
+            connection.exec_driver_sql(
+                "CREATE TABLE preflight_required_fixture "
+                "(id INTEGER PRIMARY KEY, required_text VARCHAR(12))"
+            )
+            connection.exec_driver_sql(
+                "INSERT INTO preflight_required_fixture (id, required_text) VALUES (1, NULL)"
+            )
+            connection.exec_driver_sql(
+                "CREATE TABLE preflight_datetime_fixture "
+                "(id INTEGER PRIMARY KEY, occurred_at DATETIME)"
+            )
+            connection.exec_driver_sql(
+                "INSERT INTO preflight_datetime_fixture (id, occurred_at) VALUES (1, 'not-a-datetime')"
+            )
+        report = inspect_source_database(source, plain=True)
+        issues = {
+            (item["table"], item["column"], item["reason"])
+            for item in report["value_violations"]
+        }
+        assert ("preflight_required_fixture", "required_text", "NULL_NOT_ALLOWED") in issues
+        assert ("preflight_datetime_fixture", "occurred_at", "UNREADABLE_DATETIME") in issues
+    finally:
+        engine.dispose()
+        Base.metadata.remove(required_table)
+        Base.metadata.remove(datetime_table)
