@@ -153,7 +153,10 @@ def _unique_violations(connection) -> list[dict[str, Any]]:
                 group_conditions = [
                     column == group[column.name] for column in columns
                 ]
-                id_query = select(*primary_keys).where(and_(*group_conditions))
+                id_conditions = list(group_conditions)
+                if partial_where is not None:
+                    id_conditions.append(partial_where)
+                id_query = select(*primary_keys).where(and_(*id_conditions))
                 ids = [
                     row[0] if len(primary_keys) == 1 else {
                         column.name: row[index]
