@@ -70,13 +70,7 @@ class FinanceWorkspaceShell(QWidget):
         self._collaboration_manager = collaboration_manager
         self._notification_service = notification_service
 
-        shared_bus = (
-            event_bus
-            or getattr(collaboration_manager, "_event_bus", None)
-            or getattr(income_service, "_event_bus", None)
-            or getattr(expense_service, "_event_bus", None)
-            or EventBus()
-        )
+        shared_bus = event_bus or EventBus()
         self._event_bus = shared_bus
         self._authorized = False
         self._write_enabled = False
@@ -90,9 +84,8 @@ class FinanceWorkspaceShell(QWidget):
         if self._attachment_service is not None:
             self._attachment_service.set_event_bus(self._event_bus)
 
-        self._income_service._event_bus = self._event_bus
-        if hasattr(self._expense_service, "set_event_bus"):
-            self._expense_service.set_event_bus(self._event_bus)
+        self._income_service.set_event_bus(self._event_bus)
+        self._expense_service.set_event_bus(self._event_bus)
 
         self._setup_ui()
         self._connect_signals()
