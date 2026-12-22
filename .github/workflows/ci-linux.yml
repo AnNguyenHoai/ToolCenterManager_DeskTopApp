@@ -136,6 +136,7 @@ jobs:
       - name: Run TECH-104b PostgreSQL migration-load acceptance tests (no redirect plugin)
         env:
           CM_TEST_PG_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/postgres
+          CM_REQUIRE_PG_MIGRATION_TESTS: "1"
         run: |
           if [ -z "${CM_TEST_PG_ADMIN_URL:-}" ]; then
             echo "CM_TEST_PG_ADMIN_URL is required for TECH-104b acceptance tests" >&2
