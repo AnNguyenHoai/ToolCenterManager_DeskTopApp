@@ -255,7 +255,7 @@ def _value_violations(connection) -> list[dict[str, Any]]:
                 if raw is None and not column.nullable:
                     reason = "NULL_NOT_ALLOWED"
                 elif isinstance(raw, str) and isinstance(column.type, String):
-                    if "\\x00" in raw:
+                    if "\x00" in raw:
                         reason = "NUL_CHARACTER"
                     elif column.type.length is not None and len(raw) > column.type.length:
                         reason = "STRING_TOO_LONG"
