@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import argparse
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
 import json
 import os
@@ -13,7 +13,7 @@ from typing import Any
 from alembic.script import ScriptDirectory
 from sqlalchemy import String, and_, cast, func, inspect, select
 from sqlalchemy.sql.schema import UniqueConstraint
-from sqlalchemy.sql.sqltypes import Numeric
+from sqlalchemy.sql.sqltypes import Date, DateTime, Numeric
 
 from centermanager.core.paths import get_paths
 from centermanager.database.base import Base
@@ -226,6 +226,59 @@ def _money_violations(connection) -> list[dict[str, Any]]:
     return violations
 
 
+def _value_violations(connection) -> list[dict[str, Any]]:
+    """Detect SQLite values PostgreSQL would reject, without exposing values."""
+    violations: list[dict[str, Any]] = []
+    for table in Base.metadata.sorted_tables:
+        primary_keys = _primary_key_columns(table)
+        for column in table.columns:
+            if not (
+                isinstance(column.type, String)
+                or isinstance(column.type, (Date, DateTime))
+                or not column.nullable
+            ):
+                continue
+            selected = [
+                table.c[key.name].label(f"pk_{index}")
+                for index, key in enumerate(primary_keys)
+            ]
+            # Text conversion avoids SQLite/SQLAlchemy date processors raising
+            # before we can report the offending row safely.
+            if isinstance(column.type, (Date, DateTime)):
+                selected.append(cast(table.c[column.name], String).label("value"))
+            else:
+                selected.append(table.c[column.name].label("value"))
+            statement = select(*selected).select_from(table)
+            for row in connection.execute(statement).mappings().yield_per(500):
+                raw = row["value"]
+                reason = None
+                if raw is None and not column.nullable:
+                    reason = "NULL_NOT_ALLOWED"
+                elif isinstance(raw, str) and isinstance(column.type, String):
+                    if "\\x00" in raw:
+                        reason = "NUL_CHARACTER"
+                    elif column.type.length is not None and len(raw) > column.type.length:
+                        reason = "STRING_TOO_LONG"
+                elif raw is not None and isinstance(column.type, Date):
+                    try:
+                        date.fromisoformat(str(raw))
+                    except (TypeError, ValueError):
+                        reason = "UNREADABLE_DATE"
+                elif raw is not None and isinstance(column.type, DateTime):
+                    try:
+                        datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+                    except (TypeError, ValueError):
+                        reason = "UNREADABLE_DATETIME"
+                if reason is not None:
+                    violations.append({
+                        "table": table.name,
+                        "column": column.name,
+                        "id": _row_id(row, primary_keys),
+                        "reason": reason,
+                    })
+    return violations
+
+
 def inspect_source_database(source: Path, *, plain: bool = False) -> dict[str, Any]:
     source_path = Path(source).expanduser().resolve()
     if not source_path.is_file():
@@ -252,6 +305,7 @@ def inspect_source_database(source: Path, *, plain: bool = False) -> dict[str, A
                 "foreign_key_violations": [],
                 "unique_violations": [],
                 "money_violations": [],
+                "value_violations": [],
             }
             if current_revision != expected_revision:
                 report["revision_blocker"] = {
@@ -274,12 +328,14 @@ def inspect_source_database(source: Path, *, plain: bool = False) -> dict[str, A
                 report["foreign_key_violations"] = _foreign_key_violations(connection)
                 report["unique_violations"] = _unique_violations(connection)
                 report["money_violations"] = _money_violations(connection)
+                report["value_violations"] = _value_violations(connection)
 
             blocking = (
                 int("revision_blocker" in report)
                 + len(report["foreign_key_violations"])
                 + len(report["unique_violations"])
                 + len(report["money_violations"])
+                + len(report["value_violations"])
             )
             report["blocking_issue_count"] = blocking
             report["status"] = "CLEAN" if blocking == 0 else "BLOCKED"
@@ -320,6 +376,7 @@ def write_report(report: dict[str, Any], report_dir: Path) -> tuple[Path, Path]:
         ("foreign_key_violations", "Foreign-key violations"),
         ("unique_violations", "Unique violations"),
         ("money_violations", "Money precision/range violations"),
+        ("value_violations", "Value compatibility violations"),
     ):
         lines.extend(["", f"## {title}", ""])
         entries = report.get(key, [])
