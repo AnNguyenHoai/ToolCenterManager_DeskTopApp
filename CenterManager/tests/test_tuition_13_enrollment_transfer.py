@@ -105,7 +105,8 @@ def test_ui_requires_explicit_target_credit_and_reason():
     ).read_text(encoding="utf-8")
 
     assert 'Button("Transfer class"' in widget
-    assert "EnrollmentTransferService.from_enrollment_service" in widget
+    assert "self._transfer_service = transfer_service" in widget
+    assert "EnrollmentTransferService.from_enrollment_service" not in widget
     assert "EnrollmentTransferDialog(" in widget
     assert "self._write_enabled and open_freeze is None" in widget
 

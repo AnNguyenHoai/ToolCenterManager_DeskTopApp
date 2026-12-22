@@ -78,7 +78,7 @@ def test_attendance_uses_data_table_loading_empty_and_error_states() -> None:
 
 def test_student_finance_stays_read_only_and_permission_aware() -> None:
     text = assert_parses("student_workspace/student_financial_widget.py")
-    for expected in ("PermissionState", "DataTable", "OutstandingService", "IncomeService", "FinancePeriodService", "finance.view"):
+    for expected in ("PermissionState", "DataTable", "OutstandingService", "IncomeService", "finance_period_service", "finance.view"):
         assert expected in text
     for forbidden in ("create_income(", "update_income(", "delete_income("):
         assert forbidden not in text

@@ -75,15 +75,12 @@ class _ExpenseEditService:
 
 
 class _FinanceShellIncomeService:
-    def __init__(self):
-        self._event_bus = None
+    def __init__(self, event_bus):
+        self._event_bus = event_bus
 
 
 class _FinanceShellExpenseService:
-    def __init__(self):
-        self._event_bus = None
-
-    def set_event_bus(self, event_bus):
+    def __init__(self, event_bus):
         self._event_bus = event_bus
 
 
@@ -227,8 +224,8 @@ def test_settlement_ui_projects_draft_and_admin_only_transition_capabilities(qtb
 def test_finance_shell_reuses_application_event_bus(qtbot):
     shared_bus = EventBus()
     collaboration = _Collaboration(shared_bus)
-    income_service = _FinanceShellIncomeService()
-    expense_service = _FinanceShellExpenseService()
+    income_service = _FinanceShellIncomeService(shared_bus)
+    expense_service = _FinanceShellExpenseService(shared_bus)
 
     shell = FinanceWorkspaceShell(
         income_service=income_service,
@@ -237,7 +234,13 @@ def test_finance_shell_reuses_application_event_bus(qtbot):
         expense_service=expense_service,
         dashboard_service=_Dashboard(),
         outstanding_service=object(),
+        finance_period_service=None,
+        settlement_service=object(),
+        diagnostics_service=object(),
+        attachment_service=object(),
+        tuition_period_movement_service=object(),
         collaboration_manager=collaboration,
+        event_bus=shared_bus,
     )
     qtbot.addWidget(shell)
 

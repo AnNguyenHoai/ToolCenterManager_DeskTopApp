@@ -16,7 +16,6 @@ from PySide6.QtWidgets import QGridLayout, QHeaderView, QLabel, QStackedWidget, 
 from centermanager.dto.outstanding_dto import StudentOutstandingSummary
 from centermanager.models.income import Income
 from centermanager.services.class_service import ClassService
-from centermanager.services.finance_period_service import FinancePeriodService
 from centermanager.services.income_service import IncomeService
 from centermanager.services.outstanding_service import OutstandingService
 from centermanager.services.permission_service import PermissionService
@@ -41,8 +40,8 @@ class StudentFinancialWidget(QWidget):
         class_service: ClassService,
         permission_service: PermissionService,
         outstanding_service: OutstandingService,
+        finance_period_service,
         parent: Optional[QWidget] = None,
-        finance_period_service: Optional[FinancePeriodService] = None,
         feedback_controller: Optional[FeedbackController] = None,
     ) -> None:
         super().__init__(parent)
@@ -63,10 +62,6 @@ class StudentFinancialWidget(QWidget):
         self._summary_load_failed = False
 
         self._finance_period_service = finance_period_service
-        if self._finance_period_service is None:
-            session_factory = getattr(self._income_service, "_session_factory", None)
-            if session_factory is not None:
-                self._finance_period_service = FinancePeriodService(session_factory)
 
         self._setup_ui()
         self._show_empty()
