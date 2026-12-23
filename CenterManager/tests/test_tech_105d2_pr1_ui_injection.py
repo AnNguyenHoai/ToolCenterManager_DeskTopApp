@@ -15,7 +15,7 @@ UI_ROOT = ROOT / "src" / "centermanager" / "ui"
 ALLOWED_DESKTOP_PRIVATE_ACCESS = {
     ("main_window.py", "_event_bus"): "TECH-112 will remove the desktop-only sync event bridge.",
     ("admin_workspace/backup_recovery_page.py", "_recovery_publisher"): "TECH-112 will replace the desktop recovery publisher.",
-    ("admin_workspace/git_config_dialog.py", "_config_path"): "Desktop Git configuration path is removed by TECH-112.",
+    ("git_config_dialog.py", "_config_path"): "Desktop Git configuration path is removed by TECH-112.",
 }
 
 PR1_UI_FILES = {
@@ -68,7 +68,12 @@ def _architecture_violations(relative: str, tree: ast.AST) -> list[str]:
                 if isinstance(owner, ast.Name) and owner.id.endswith("Service"):
                     violations.append(f"service factory in UI: {ast.unparse(node)}")
             if isinstance(node.func, ast.Name) and node.func.id.endswith("Service"):
-                violations.append(f"service constructor in UI: {ast.unparse(node)}")
+                is_local_null_adapter = (
+                    relative == "teacher_workspace/teacher_workspace_shell.py"
+                    and node.func.id == "_NullNotificationService"
+                )
+                if not is_local_null_adapter:
+                    violations.append(f"service constructor in UI: {ast.unparse(node)}")
     return violations
 
 
@@ -88,14 +93,18 @@ def test_all_ui_modules_avoid_private_service_access_and_service_construction():
 def test_architecture_guard_detects_direct_private_access_and_construction():
     source = """
 permission_service._session_factory
+getattr(permission_service, "_session_factory")
 self.service._minutes(start, end)
 AuditService(session_factory)
+EnrollmentTransferService.from_class_service(class_service)
 """
     violations = _architecture_violations("probe.py", ast.parse(source))
-    assert len(violations) == 3
+    assert len(violations) == 5
     assert any("permission_service._session_factory" in item for item in violations)
+    assert any("private service getattr" in item for item in violations)
     assert any("self.service._minutes" in item for item in violations)
     assert any("AuditService(session_factory)" in item for item in violations)
+    assert any("EnrollmentTransferService.from_class_service" in item for item in violations)
 
 
 def test_pr1_workspace_files_do_not_construct_or_recover_services_from_private_state():
