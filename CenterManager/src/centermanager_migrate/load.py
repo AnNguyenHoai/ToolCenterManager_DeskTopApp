@@ -227,7 +227,7 @@ def load_source_database(
     source_hash_before = _sha256(source_path)
     preflight = inspect_source_database(source_path, plain=plain)
     if preflight["status"] != "CLEAN":
-        raise MigrationLoadError("Source preflight is blocked; no rows were loaded.")
+        raise MigrationLoadError("Source preflight is blocked; no rows were loaded. Run `python -m centermanager_migrate preflight --source <frozen-db> --report <report-dir>` to inspect the blocking details.")
     if _sha256(source_path) != source_hash_before:
         raise MigrationLoadError("Frozen source changed during preflight.")
 
@@ -379,7 +379,12 @@ def load_main(argv: list[str] | None = None) -> int:
     try:
         if args.plain and "PYTEST_CURRENT_TEST" not in os.environ:
             raise MigrationLoadError("--plain is reserved for automated fixture tests.")
-        report_dir = prepare_load_report_directory(args.report)
+        try:
+            report_dir = prepare_load_report_directory(args.report)
+        except Exception as exc:
+            raise MigrationLoadError(
+                "Report directory is invalid or not writable; nothing was loaded."
+            ) from exc
         report = load_source_database(
             args.source,
             target_url_env=args.target_url_env,
