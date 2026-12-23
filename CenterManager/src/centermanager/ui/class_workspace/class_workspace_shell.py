@@ -41,9 +41,10 @@ class ClassWorkspaceShell(QWidget):
         notification_service=None,
         event_bus=None,
         parent: Optional[QWidget] = None,
-        enrollment_transfer_service=None,
-        monthly_attendance_exception_service=None,
-        session_report_service=None
+        *,
+        enrollment_transfer_service,
+        monthly_attendance_exception_service,
+        session_report_service,
     ) -> None:
         super().__init__(parent)
         self._class_service = class_service
