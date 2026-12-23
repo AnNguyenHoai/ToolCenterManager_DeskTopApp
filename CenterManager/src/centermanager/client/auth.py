@@ -7,7 +7,26 @@ from datetime import datetime, timezone
 from typing import Callable
 
 import httpx
-from centermanager.client.transport import HTTPTransport, RemoteHTTPError, ServerUnavailable
+from centermanager.client.transport import (
+    HTTPTransport,
+    RemoteHTTPError,
+    ServerUnavailable,
+    WriteOutcomeUnknown,
+)
+
+# The connection was never established, so the server cannot have run the call.
+_NEVER_SENT = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
+# Answers of the reverse proxy when the application server gave none.
+_GATEWAY_FAILURES = frozenset({502, 503, 504})
+
+
+def error_detail(response: httpx.Response, default: str) -> str:
+    """Return the server's own message, or ``default`` when it sent none."""
+    try:
+        detail = response.json().get("detail")
+    except (ValueError, AttributeError):
+        return default
+    return detail if isinstance(detail, str) and detail else default
 
 
 class SessionExpired(RuntimeError):
@@ -78,7 +97,8 @@ class AuthClient:
         return self._access_token
 
     def login(self, username: str, password: str, client_version: str) -> dict:
-        response = self.transport.request(
+        # A login whose answer is lost changes no data, so it counts as a read.
+        response = self._send(
             "POST",
             "/api/v1/auth/login",
             json={
@@ -86,9 +106,12 @@ class AuthClient:
                 "password": password,
                 "client_version": client_version,
             },
+            writes=False,
         )
         if response.status_code != 200:
-            raise RemoteHTTPError(response.status_code, "Login failed.")
+            raise RemoteHTTPError(
+                response.status_code, error_detail(response, "Login failed.")
+            )
         payload = response.json()
         self._accept_tokens(payload)
         self.session_expired.clear()
@@ -98,20 +121,32 @@ class AuthClient:
         try:
             stored = self.token_store.load()
             if stored is not None:
-                self.transport.request(
+                self._send(
                     "POST",
                     "/api/v1/auth/logout",
                     json={"refresh_token": stored[0]},
+                    writes=False,
                 )
         finally:
             self._clear_session()
 
-    def request(self, method: str, path: str, *, json: object = None):
+    def discard_session(self) -> None:
+        """Forget the local tokens without contacting the server."""
+        self._clear_session()
+
+    def request(
+        self, method: str, path: str, *, json: object = None, writes: bool = True
+    ) -> httpx.Response:
+        """Send an authenticated call; only a 401 is answered by sending it again.
+
+        ``writes`` tells whether the call may change data. A lost answer raises
+        WriteOutcomeUnknown for a write and ServerUnavailable for a read.
+        """
         observed_token = self._access_token
         if not observed_token:
             raise SessionExpired("Please sign in to continue.")
-        response = self.transport.request(
-            method, path, json=json, access_token=observed_token
+        response = self._send(
+            method, path, json=json, access_token=observed_token, writes=writes
         )
         if response.status_code != 401:
             return response
@@ -120,13 +155,39 @@ class AuthClient:
         current_token = self._access_token
         if not current_token:
             raise SessionExpired("Session expired; please sign in again.")
-        retry = self.transport.request(
-            method, path, json=json, access_token=current_token
+        # The server rejected the first call before running it.
+        retry = self._send(
+            method, path, json=json, access_token=current_token, writes=writes
         )
         if retry.status_code == 401:
             self._expire_session()
             raise SessionExpired("Session expired; please sign in again.")
         return retry
+
+    def _send(
+        self,
+        method: str,
+        path: str,
+        *,
+        json: object,
+        writes: bool,
+        access_token: str | None = None,
+    ) -> httpx.Response:
+        try:
+            response = self.transport.request(
+                method, path, json=json, access_token=access_token
+            )
+        except _NEVER_SENT as exc:
+            raise ServerUnavailable() from exc
+        except httpx.TransportError as exc:
+            if writes:
+                raise WriteOutcomeUnknown() from exc
+            raise ServerUnavailable() from exc
+        if response.status_code in _GATEWAY_FAILURES:
+            if writes:
+                raise WriteOutcomeUnknown()
+            raise ServerUnavailable(status_code=response.status_code)
+        return response
 
     def _refresh_single_flight(self, observed_token: str) -> None:
         with self._refresh_lock:

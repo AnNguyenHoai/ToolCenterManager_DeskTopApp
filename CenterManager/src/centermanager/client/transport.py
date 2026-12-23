@@ -24,6 +24,23 @@ class ServerUnavailable(RemoteHTTPError):
         super().__init__(status_code or 503, detail)
 
 
+class WriteOutcomeUnknown(RuntimeError):
+    """A write was sent but its answer was lost, so the server may have saved it.
+
+    Deliberately not a ServerUnavailable: code that retries after an outage
+    must not send the write a second time.
+    """
+
+    def __init__(
+        self,
+        detail: str = (
+            "Connection lost while saving. The change may already be saved; "
+            "reload before trying again."
+        ),
+    ):
+        super().__init__(detail)
+
+
 class HTTPTransport:
     """Perform authenticated HTTP requests with verified TLS."""
 

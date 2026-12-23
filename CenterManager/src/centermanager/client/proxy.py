@@ -1,46 +1,79 @@
 """Manifest-gated dynamic proxy for remote services."""
 from __future__ import annotations
 
+import logging
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+
 from centermanager.client.auth import AuthClient
-from centermanager.client.transport import RemoteHTTPError
-from centermanager.wire import decode, decode_exception, encode
+from centermanager.client.transport import RemoteHTTPError, WriteOutcomeUnknown
+from centermanager.events.dispatcher import EventDispatcherProtocol
+from centermanager.events.event import Event
+from centermanager.wire import WireDecodeError, decode, decode_exception, encode
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class RpcManifest:
+    """The methods the signed-in user may call, and which of them write."""
+
+    methods: frozenset[str]
+    access: Mapping[str, str]
+
+    @classmethod
+    def load(cls, auth: AuthClient) -> RpcManifest:
+        response = auth.request("GET", "/api/v1/rpc/manifest", writes=False)
+        if response.status_code != 200:
+            raise RemoteHTTPError(
+                response.status_code, "Unable to load RPC manifest."
+            )
+        payload = response.json()
+        if not isinstance(payload, dict):
+            raise ValueError("Server returned an invalid RPC manifest.")
+        methods, access = payload.get("methods"), payload.get("access", {})
+        if (
+            not isinstance(methods, list)
+            or any(not isinstance(item, str) for item in methods)
+            or not isinstance(access, dict)
+        ):
+            raise ValueError("Server returned an invalid RPC manifest.")
+        return cls(frozenset(methods), access)
+
+    def is_write(self, name: str) -> bool:
+        """Treat a method the server did not classify as a write."""
+        return self.access.get(name) != "read"
 
 
 class RemoteServiceProxy:
     """Expose only manifest-listed methods and forward typed calls over RPC."""
 
-    def __init__(self, service_name: str, auth: AuthClient) -> None:
+    def __init__(
+        self,
+        service_name: str,
+        auth: AuthClient,
+        *,
+        manifest: Callable[[], RpcManifest] | None = None,
+        event_dispatcher: EventDispatcherProtocol | None = None,
+    ) -> None:
+        """Use the manifest shared by a RemoteBackend, or load one when alone."""
         if not isinstance(service_name, str) or not service_name:
             raise ValueError("service_name is required.")
         self._service_name = service_name
         self._auth = auth
-        response = auth.request("GET", "/api/v1/rpc/manifest")
-        if response.status_code != 200:
-            raise RemoteHTTPError(
-                response.status_code, "Unable to load RPC manifest."
-            )
-        manifest = response.json()
-        if not isinstance(manifest, dict):
-            raise ValueError("Server returned an invalid RPC manifest.")
-        methods = manifest.get("methods")
-        if not isinstance(methods, list) or any(
-            not isinstance(item, str) for item in methods
-        ):
-            raise ValueError("Server returned an invalid RPC manifest.")
-        prefix = service_name + "."
-        self._methods = frozenset(
-            item[len(prefix):]
-            for item in methods
-            if item.startswith(prefix) and item[len(prefix):]
-        )
+        self._event_dispatcher = event_dispatcher
+        if manifest is None:
+            own_manifest = RpcManifest.load(auth)
+            manifest = lambda: own_manifest  # noqa: E731
+        self._manifest = manifest
 
     def __getattr__(self, method_name: str):
-        if method_name.startswith("_") or method_name not in self._methods:
-            raise AttributeError(
-                f"{self._service_name}.{method_name} is not available remotely."
-            )
+        name = f"{self.__dict__.get('_service_name')}.{method_name}"
+        if method_name.startswith("_") or name not in self._manifest().methods:
+            raise AttributeError(f"{name} is not available remotely.")
 
         def invoke(*args, **kwargs):
+            writes = self._manifest().is_write(name)
             response = self._auth.request(
                 "POST",
                 "/api/v1/rpc",
@@ -50,35 +83,65 @@ class RemoteServiceProxy:
                     "args": encode(tuple(args)),
                     "kwargs": encode(kwargs),
                 },
+                writes=writes,
             )
+            if response.status_code != 200:
+                raise _remote_error(response)
             try:
-                payload = response.json()
-            except ValueError as exc:
-                raise RemoteHTTPError(
-                    response.status_code, "Server returned invalid JSON."
-                ) from exc
-
-            if not isinstance(payload, dict):
-                raise RemoteHTTPError(
-                    response.status_code,
-                    "Server returned an invalid RPC response.",
-                )
-
-            if response.status_code == 200:
+                payload = _json_object(response)
                 if "result" not in payload:
                     raise RemoteHTTPError(
                         500, "Server response omitted the RPC result."
                     )
-                return decode(payload["result"], allow_import=True)
-
-            error = payload.get("error")
-            if isinstance(error, dict) and isinstance(error.get("type"), str):
-                error_type = error["type"]
-                if "." not in error_type:
-                    raise RemoteHTTPError(response.status_code, error_type)
-                raise decode_exception(error, allow_import=True)
-            raise RemoteHTTPError(
-                response.status_code, "Remote RPC request failed."
-            )
+                result = decode(payload["result"], allow_import=True)
+            except (RemoteHTTPError, WireDecodeError) as exc:
+                if writes:
+                    # Success status: the change is saved, only its answer is not readable.
+                    raise WriteOutcomeUnknown() from exc
+                raise
+            self._replay(payload.get("events"), name)
+            return result
 
         return invoke
+
+    def _replay(self, events: object, name: str) -> None:
+        """Publish the server's events here; the data is saved, so never raise."""
+        if self._event_dispatcher is None or not isinstance(events, list):
+            return
+        for encoded in events:
+            try:
+                event = decode(encoded, allow_import=True)
+                if not isinstance(event, Event):
+                    raise WireDecodeError("Not a domain event.")
+                self._event_dispatcher.publish(event)
+            except Exception as exc:
+                # The event carries personal data, so only its type is logged.
+                event_type = encoded.get("$dc") if isinstance(encoded, dict) else None
+                logger.warning(
+                    "Dropped an event of %s: type=%s error=%s",
+                    name, event_type, type(exc).__name__,
+                )
+
+
+def _json_object(response) -> dict:
+    try:
+        payload = response.json()
+    except ValueError as exc:
+        raise RemoteHTTPError(
+            response.status_code, "Server returned invalid JSON."
+        ) from exc
+    if not isinstance(payload, dict):
+        raise RemoteHTTPError(
+            response.status_code, "Server returned an invalid RPC response."
+        )
+    return payload
+
+
+def _remote_error(response) -> Exception:
+    error = _json_object(response).get("error")
+    if isinstance(error, dict) and isinstance(error.get("type"), str):
+        error_type = error["type"]
+        if "." not in error_type:
+            return RemoteHTTPError(response.status_code, error_type)
+        return decode_exception(error, allow_import=True)
+    return RemoteHTTPError(response.status_code, "Remote RPC request failed.")
