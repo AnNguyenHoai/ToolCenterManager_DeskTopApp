@@ -5,6 +5,8 @@
 ## [Unreleased]
 
 ### Changed
+- 2026-12-23 — BUG-011: khóa khi cấp mã học sinh và số buổi học trên PostgreSQL, nhiều người thêm cùng lúc không còn lỗi 500; SQLite không đổi. (Issue #59, PR #62)
+- 2026-12-23 — BUG-010, BUG-012: nút "Enroll in class" mở ngay khi chọn lớp; ở chế độ server, form lưu không thành công vì mất kết nối/hết phiên/lỗi server hiện một dòng ngay trong form và giữ nội dung đã nhập. (Issue #58, #60, PR #61)
 - 2026-12-23 — TECH-106f: kiểm thử toàn tuyến với server thật trong CI, bộ chạy thử cho PO bằng Docker và dữ liệu giả (`CenterManager/docs/TRIAL_SERVER_MODE_VI.md`), chỉ một thông báo khi mất kết nối ở chế độ server; sửa đóng gói EXE thiếu module nên không mở được. (Issue #47, PR #57)
 - 2026-12-23 — TECH-106d: `backend.mode=remote` cho app đăng nhập qua server và dùng màn hình Học sinh, Lớp; không Git/SQLCipher/lease, bỏ Start/Finish Editing, nút theo quyền của server, khóa workspace chưa hỗ trợ, xử lý chung khi mất mạng/hết phiên. Mặc định vẫn `local`. (Issue #45, PR #56)
 - 2026-12-23 — BUG-009: server không bao giờ gửi mã băm mật khẩu hay mã băm token về client; cột nhạy cảm đánh dấu `info=CREDENTIAL` trên model và bị `wire.encode` bỏ qua, có test quét mọi method RPC. (Issue #54, PR #55)
