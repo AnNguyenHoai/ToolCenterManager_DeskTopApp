@@ -26,6 +26,14 @@ class StudentRepository(BaseRepository[Student]):
         return self._session.query(Student).filter(Student.deleted_at.is_(None)).order_by(Student.student_code).all()
     def list_active_non_archived(self) -> List[Student]:
         return self._session.query(Student).filter(Student.deleted_at.is_(None), Student.status != "ARCHIVED").order_by(Student.student_code).all()
+    def list_identities(self, *, include_archived: bool) -> List[Tuple[int, str, str, str]]:
+        """Return id, code, name and status only, never contact or birth data."""
+        query = self._session.query(
+            Student.id, Student.student_code, Student.full_name, Student.status
+        ).filter(Student.deleted_at.is_(None))
+        if not include_archived:
+            query = query.filter(Student.status != "ARCHIVED")
+        return [tuple(row) for row in query.order_by(Student.student_code)]
     def list_all_including_deleted(self) -> List[Student]:
         return self._session.query(Student).all()
     def lock_student_codes(self) -> None:

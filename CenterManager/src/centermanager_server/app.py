@@ -130,6 +130,15 @@ def _rpc_error_status(exc: Exception) -> int | None:
         EnrollmentReconciliationError,
         EnrollmentReconciliationValidationError,
     )
+    from centermanager.services.expense_service import (
+        ExpenseNotFoundError,
+        ExpenseValidationError,
+    )
+    from centermanager.services.income_service import (
+        IncomeNotFoundError,
+        IncomeServiceError,
+        IncomeValidationError,
+    )
     from centermanager.services.session_note_service import (
         SessionNoteNotFoundError,
         SessionNoteServiceError,
@@ -145,6 +154,7 @@ def _rpc_error_status(exc: Exception) -> int | None:
         TuitionAdjustmentError,
         TuitionAdjustmentValidationError,
     )
+    from centermanager.services.tuition_detail_service import TuitionDetailNotFoundError
 
     if isinstance(exc, PermissionDeniedError):
         return 403
@@ -158,6 +168,9 @@ def _rpc_error_status(exc: Exception) -> int | None:
             SessionNotFoundError,
             EnrollmentNotFoundError,
             SessionNoteNotFoundError,
+            IncomeNotFoundError,
+            ExpenseNotFoundError,
+            TuitionDetailNotFoundError,
         ),
     ):
         return 404
@@ -174,6 +187,8 @@ def _rpc_error_status(exc: Exception) -> int | None:
             EnrollmentReconciliationValidationError,
             SessionNoteValidationError,
             TuitionAdjustmentValidationError,
+            IncomeValidationError,
+            ExpenseValidationError,
             ValueError,
             TypeError,
         ),
@@ -193,6 +208,7 @@ def _rpc_error_status(exc: Exception) -> int | None:
             SessionNoteServiceError,
             TuitionAdjustmentError,
             TuitionAccrualError,
+            IncomeServiceError,
         ),
     ):
         return 409

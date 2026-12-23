@@ -3,7 +3,7 @@
 Class repository - data access for Class entity.
 """
 from datetime import date
-from typing import List, Optional
+from typing import List, Optional, Tuple
 import re
 
 from sqlalchemy.orm import Session, joinedload, selectinload, with_loader_criteria
@@ -24,6 +24,13 @@ class ClassRepository(BaseRepository[Class]):
 
     def list_active(self) -> List[Class]:
         return self._session.query(Class).options(joinedload(Class.teachers), joinedload(Class.enrollments)).filter(Class.deleted_at.is_(None)).order_by(Class.name).all()
+
+    def list_active_identities(self) -> List[Tuple[int, str, Optional[str], str]]:
+        """Return id, name, course and status of the classes in ``list_active``."""
+        query = self._session.query(
+            Class.id, Class.name, Class.course, Class.status
+        ).filter(Class.deleted_at.is_(None))
+        return [tuple(row) for row in query.order_by(Class.name)]
 
     def list_active_with_students(self) -> List[Class]:
         """Return operational ACTIVE classes with only active, unreconciled enrollments."""

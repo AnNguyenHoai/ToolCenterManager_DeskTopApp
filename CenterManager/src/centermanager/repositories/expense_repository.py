@@ -137,7 +137,7 @@ class ExpenseRepository(BaseRepository[Expense]):
         )
         column = self.SORT_COLUMNS.get(sort_by, Expense.payment_date)
         ordering = asc(column) if ascending else desc(column)
-        query = query.order_by(ordering, desc(Expense.created_at))
+        query = query.order_by(ordering, desc(Expense.created_at), desc(Expense.id))
         return query.offset(max(0, offset)).limit(max(1, limit)).all()
 
     def count_active(
