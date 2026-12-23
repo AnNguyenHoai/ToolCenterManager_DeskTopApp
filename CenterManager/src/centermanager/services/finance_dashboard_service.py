@@ -7,6 +7,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Dict, List, Any, Optional, Tuple
 
+from centermanager.core.clock import get_clock
 from centermanager.services.income_service import IncomeService
 from centermanager.services.expense_service import ExpenseService
 from centermanager.models.income import Income
@@ -43,7 +44,7 @@ class FinanceDashboardService:
         self._finance_period_service = finance_period_service
 
     def _get_today_date(self) -> date:
-        return date.today()
+        return get_clock().today()
 
     def _get_first_day_of_month(self) -> date:
         today = self._get_today_date()

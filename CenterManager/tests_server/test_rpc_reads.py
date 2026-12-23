@@ -8,6 +8,7 @@ import uuid
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from types import SimpleNamespace
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi.testclient import TestClient
@@ -83,7 +84,8 @@ from centermanager_server.rpc.registry import RPC_METHODS, Requires, ServiceEnfo
 from centermanager_server.settings import Settings
 
 PASSWORD = "Correct-Horse-123!"
-TODAY = date.today()
+# The server runs on the center's date, whatever the zone of the test computer.
+TODAY = datetime.now(ZoneInfo("Asia/Ho_Chi_Minh")).date()
 # More rows than any default limit in the allowlist (10, 20 or 5).
 BULK_STUDENTS = 25
 MISSING_ID = 99999999

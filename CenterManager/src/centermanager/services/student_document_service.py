@@ -8,6 +8,7 @@ from typing import List, Optional
 
 from sqlalchemy.orm import sessionmaker
 
+from centermanager.core.clock import get_clock
 from centermanager.services.recovery_change_outbox import record_for_active_write, mirror_after_successful_commit
 from centermanager.models.document import Document
 from centermanager.models.timeline_event import TimelineEventType
@@ -48,8 +49,7 @@ class StudentDocumentService:
         student_folder = attachment_root / student_code
         student_folder.mkdir(parents=True, exist_ok=True)
 
-        from datetime import datetime
-        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        timestamp = get_clock().now().strftime("%Y%m%d_%H%M%S")
         safe_name = f"{timestamp}_{file_name}"
         dest_path = student_folder / safe_name
 

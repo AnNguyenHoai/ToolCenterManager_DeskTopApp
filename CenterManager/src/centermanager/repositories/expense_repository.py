@@ -1,11 +1,12 @@
 # -*- coding: utf-8 -*-
-from datetime import date, datetime
+from datetime import date
 from decimal import Decimal
 from typing import List, Optional
 
 from sqlalchemy import asc, desc, func, or_
 from sqlalchemy.orm import Session
 
+from centermanager.core.clock import get_clock
 from centermanager.core.wallet import WalletMappingError, wallet_aliases
 from centermanager.models.expense import Expense
 from centermanager.repositories.base import BaseRepository
@@ -217,4 +218,4 @@ class ExpenseRepository(BaseRepository[Expense]):
         ]
 
     def soft_delete(self, expense: Expense) -> None:
-        expense.deleted_at = datetime.now()
+        expense.deleted_at = get_clock().now()

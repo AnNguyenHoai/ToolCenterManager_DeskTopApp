@@ -6,7 +6,7 @@ import csv
 import io
 import logging
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date
 from decimal import Decimal, InvalidOperation
 from typing import List, Optional, Tuple
 from uuid import uuid4
@@ -1215,7 +1215,7 @@ class IncomeService:
             before = self._audit_snapshot(income)
             _, actor_name = self._actor()
             income.status = Income.STATUS_VOIDED
-            income.voided_at = datetime.now()
+            income.voided_at = get_clock().now()
             income.voided_by = actor_name
             income.void_reason = reason
             after = self._audit_snapshot(income)
@@ -1245,7 +1245,7 @@ class IncomeService:
             self._ensure_payment_time_credit_not_orphaned(session, income)
             before = self._audit_snapshot(income)
             student_id = income.student_id
-            income.deleted_at = datetime.now()
+            income.deleted_at = get_clock().now()
             after = self._audit_snapshot(income)
             self._record_audit(session, income, "DELETE", old_values=before, new_values=after)
             session.commit()

@@ -5,10 +5,11 @@ StudentSummaryService - builds summary DTO for a student.
 The service composes other application services for domain data and uses the
 RepositoryProvider only for the document read that is still local to this DTO.
 """
-from datetime import datetime, timezone
+from datetime import timezone
 
 from sqlalchemy.orm import sessionmaker
 
+from centermanager.core.clock import get_clock
 from centermanager.dto.student_summary_dto import StudentSummaryDTO
 from centermanager.services.student_service import StudentService
 from centermanager.services.parent_service import ParentService
@@ -48,7 +49,7 @@ class StudentSummaryService:
         dto.learning_status = student.status or ""
 
         if student.date_of_birth:
-            today = datetime.now().date()
+            today = get_clock().today()
             age = today.year - student.date_of_birth.year
             if (today.month, today.day) < (student.date_of_birth.month, student.date_of_birth.day):
                 age -= 1
@@ -80,8 +81,8 @@ class StudentSummaryService:
             dt = latest_event.created_at
             if dt.tzinfo is None:
                 dt = dt.replace(tzinfo=timezone.utc)
-            dt_local = dt.astimezone()
-            now = datetime.now().astimezone()
+            dt_local = get_clock().to_local(dt)
+            now = get_clock().now()
             if dt_local.date() == now.date():
                 time_str = f"Today {dt_local.strftime('%H:%M')}"
             elif (now - dt_local).days == 1:
