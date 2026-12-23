@@ -157,9 +157,12 @@ self.ps._session_factory
 parent.session_factory()
 _sf = object()
 def use_provider(_repository_provider): pass
+def use_session_factory(session_factory): pass
 getattr(any_receiver, "_sf")
 getattr(any_receiver, "session_factory")
 import sqlalchemy
+import centermanager.database
+import centermanager.repositories
 from sqlalchemy.orm import Session
 from centermanager.database.session import get_session
 from centermanager.repositories import EmployeeRepository
