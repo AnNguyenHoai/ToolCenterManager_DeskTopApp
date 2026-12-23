@@ -521,3 +521,79 @@ def test_unreadable_event_is_logged_and_dropped(caplog) -> None:
     assert [item.student_name for item in seen] == ["one", "two"]
     assert caplog.text.count("Dropped an event of StudentService.update_student") == 3
     assert "PRIVATE-NAME" not in caplog.text
+
+
+# --- What the desktop window builds on ----------------------------------------
+
+
+class _Observer:
+    def __init__(self) -> None:
+        self.seen: list[object] = []
+        self.sending = True
+
+    def may_send(self) -> bool:
+        return self.sending
+
+    def call_succeeded(self) -> None:
+        self.seen.append("ok")
+
+    def call_failed(self, error: Exception) -> None:
+        self.seen.append(type(error))
+
+
+def test_can_call_follows_the_manifest_of_the_signed_in_user(server) -> None:
+    backend = server.backend()
+    assert not backend.can_call("StudentService.get_student")
+    backend.login(server.add_user("teacher").username, PASSWORD)
+    assert backend.can_call("StudentService.update_student")
+    assert not backend.can_call("StudentService.delete_student")
+    assert not backend.can_call("StudentService.no_such_method")
+    assert backend.has_capability("student.update")
+    assert not backend.has_capability("student.delete")
+    backend.logout()
+    assert not backend.can_call("StudentService.update_student")
+
+
+def test_observer_hears_every_outcome_once(server) -> None:
+    observer = _Observer()
+    backend = server.backend(observer=observer)
+    students = backend.service("StudentService")
+    with pytest.raises(SessionExpired):
+        students.get_student
+    backend.login(server.add_user("admin").username, PASSWORD)
+    students.list_students()
+    transport = backend.auth.transport
+    transport.lose_answer_of = {RPC: httpx.ReadTimeout("lost")}
+    with pytest.raises(ServerUnavailable):
+        students.list_students()
+    with pytest.raises(WriteOutcomeUnknown):
+        students.create_student(full_name="Somebody")
+    assert observer.seen == [SessionExpired, "ok", ServerUnavailable, WriteOutcomeUnknown]
+
+
+def test_refused_call_is_not_sent_and_not_an_unknown_outcome(server) -> None:
+    observer = _Observer()
+    backend = server.backend(observer=observer)
+    backend.login(server.add_user("admin").username, PASSWORD)
+    students = backend.service("StudentService")
+    backend.auth.transport.paths.clear()
+    observer.sending = False
+    with pytest.raises(ServerUnavailable):
+        students.list_students()
+    with pytest.raises(ServerUnavailable):
+        students.create_student(full_name="Somebody")
+    assert backend.auth.transport.paths == []
+    assert observer.seen == [ServerUnavailable, ServerUnavailable]
+
+    observer.sending = True
+    students.list_students()
+    assert backend.auth.transport.paths == [RPC]
+
+
+@pytest.mark.parametrize("total, connect", [(15.0, 5.0), (2.0, 2.0)])
+def test_connecting_gives_up_before_reading_does(total, connect) -> None:
+    transport = HTTPTransport("https://server.test", "1.2.0", timeout=total)
+    try:
+        assert transport._client.timeout == httpx.Timeout(total, connect=connect)
+    finally:
+        transport.close()

@@ -17,6 +17,7 @@ from centermanager.services.assessment_service import AssessmentService
 from centermanager.ui.assessment.rating_widget import RatingWidget
 from centermanager.ui.assessment.assessment_dialog import AssessmentDialog
 from centermanager.ui.assessment.assessment_detail import AssessmentDetailDialog
+from centermanager.ui.edit_access import restrict
 
 logger = logging.getLogger(__name__)
 
@@ -235,4 +236,5 @@ class AssessmentSection(QWidget):
     def set_write_enabled(self, enabled: bool) -> None:
         """Enable/disable write actions (Add button)."""
         self.add_btn.setEnabled(enabled)
+        restrict(self.add_btn, "AssessmentService.create_assessment")
         # Các nút Edit/Delete nằm trong dialog, không cần xử lý ở đây.

@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 from centermanager.models.report import Report
 from centermanager.services.report_service import ReportService
 from centermanager.ui.design_system.tokens import COLORS, SPACING
+from centermanager.ui.edit_access import UNSUPPORTED_TEXT, server_mode
 
 
 class ReportListWidget(QWidget):
@@ -52,7 +53,9 @@ class ReportListWidget(QWidget):
 
     def _show_empty(self):
         self.list_widget.clear()
-        empty_item = QListWidgetItem("Chưa có báo cáo nào.")
+        empty_item = QListWidgetItem(
+            UNSUPPORTED_TEXT if server_mode() else "Chưa có báo cáo nào."
+        )
         empty_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
         empty_item.setFlags(Qt.ItemFlag.NoItemFlags)
         self.list_widget.addItem(empty_item)
@@ -62,7 +65,7 @@ class ReportListWidget(QWidget):
         self._load_reports()
 
     def _load_reports(self):
-        if self._student_id is None:
+        if self._student_id is None or server_mode():
             self._show_empty()
             return
         try:

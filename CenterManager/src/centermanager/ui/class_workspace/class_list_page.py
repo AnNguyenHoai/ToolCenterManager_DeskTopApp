@@ -24,6 +24,8 @@ from centermanager.ui.class_workspace.class_form_dialog import ClassFormDialog
 from centermanager.ui.class_workspace.class_detail_page import ClassDetailPage
 from centermanager.platform.collaboration import CollaborationManager
 from centermanager.platform.notification import NotificationService
+from centermanager.ui.edit_access import restrict
+from centermanager.ui.save_errors import save_error_text
 
 
 logger = logging.getLogger(__name__)
@@ -284,7 +286,9 @@ class ClassListPage(QWidget):
                 self.refresh()
             except Exception as e:
                 logger.exception("Bulk archive failed")
-                QMessageBox.critical(self, "Error", "Failed to archive classes.")
+                QMessageBox.critical(
+                    self, "Error", save_error_text(e, "Failed to archive classes.")
+                )
 
     def _on_row_double_clicked(self, row: int) -> None:
         if row >= len(self._filtered):
@@ -304,16 +308,23 @@ class ClassListPage(QWidget):
 
         if class_obj.deleted_at is None:
             edit_action = QAction("Edit Class", self)
+            restrict(edit_action, "ClassService.update_class")
             edit_action.triggered.connect(lambda: self._edit_class(class_obj.id))
             menu.addAction(edit_action)
 
         menu.addSeparator()
         if class_obj.deleted_at is not None:
             restore_action = QAction("Restore Class", self)
+            restrict(restore_action, "ClassService.restore_class")
             restore_action.triggered.connect(lambda: self._restore_class(class_obj.id))
             menu.addAction(restore_action)
         else:
             archive_action = QAction("Archive Class", self)
+            restrict(
+                archive_action,
+                "ClassService.preview_archive_class",
+                "ClassService.archive_class",
+            )
             archive_action.triggered.connect(lambda: self._archive_class(class_obj.id))
             menu.addAction(archive_action)
 
@@ -392,7 +403,9 @@ class ClassListPage(QWidget):
                 self.refresh()
             except Exception as e:
                 logger.exception("Archive failed")
-                QMessageBox.critical(self, "Error", "Failed to archive class.")
+                QMessageBox.critical(
+                    self, "Error", save_error_text(e, "Failed to archive class.")
+                )
 
     def _restore_class(self, class_id: int) -> None:
         if not self._collaboration_manager.ensure_write():
@@ -410,9 +423,11 @@ class ClassListPage(QWidget):
             try:
                 self._class_service.restore_class(class_id)
                 self.refresh()
-            except Exception:
+            except Exception as exc:
                 logger.exception("Restore failed")
-                QMessageBox.critical(self, "Error", "Failed to restore class.")
+                QMessageBox.critical(
+                    self, "Error", save_error_text(exc, "Failed to restore class.")
+                )
 
     def show_add_dialog(self) -> None:
         if not self._collaboration_manager.ensure_write():
@@ -424,4 +439,10 @@ class ClassListPage(QWidget):
 
     def set_write_enabled(self, enabled: bool) -> None:
         self.add_btn.setEnabled(enabled)
+        restrict(self.add_btn, "ClassService.create_class")
         self.bulk_archive_btn.setEnabled(enabled)
+        restrict(
+            self.bulk_archive_btn,
+            "ClassService.preview_archive_class",
+            "ClassService.archive_class",
+        )

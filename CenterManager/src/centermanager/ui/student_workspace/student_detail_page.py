@@ -51,6 +51,7 @@ from centermanager.ui.student_workspace.student_financial_widget import StudentF
 from centermanager.ui.students.student_form_dialog import StudentFormDialog
 from centermanager.ui.summary import SummaryWidget
 from centermanager.ui.timeline import TimelineWidget
+from centermanager.ui.edit_access import can, restrict
 
 logger = logging.getLogger(__name__)
 
@@ -397,13 +398,14 @@ class StudentDetailPage(QWidget):
     def _load_parents(self, parents) -> None:
         self._clear_parents()
         self._parent_mutation_buttons = []
+        can_add = self._write_enabled and can("ParentService.create_parent")
         if not parents:
             empty = EmptyState(
                 icon="P",
                 title="No parent information",
                 description="Add a parent or guardian when contact information is available.",
-                action_text="Add parent" if self._write_enabled else None,
-                action_callback=self._on_add_parent if self._write_enabled else None,
+                action_text="Add parent" if can_add else None,
+                action_callback=self._on_add_parent if can_add else None,
                 parent=self.parents_container,
             )
             self.parents_layout.addWidget(empty)
@@ -415,11 +417,14 @@ class StudentDetailPage(QWidget):
             card.delete_clicked.connect(self._on_delete_parent)
             if hasattr(card, "set_write_enabled"):
                 card.set_write_enabled(self._write_enabled)
+            restrict(card.edit_btn, "ParentService.update_parent")
+            restrict(card.delete_btn, "ParentService.delete_parent")
             self.parents_layout.addWidget(card)
 
         add_btn = Button("Add parent", variant=ButtonVariant.SECONDARY, parent=self.parents_container)
         add_btn.clicked.connect(self._on_add_parent)
         add_btn.setEnabled(self._write_enabled)
+        restrict(add_btn, "ParentService.create_parent")
         self._parent_mutation_buttons.append(add_btn)
         self.parents_layout.addWidget(add_btn)
 
@@ -590,3 +595,4 @@ class StudentDetailPage(QWidget):
                 widget.set_write_enabled(enabled)
         for button in self._parent_mutation_buttons:
             button.setEnabled(enabled)
+            restrict(button, "ParentService.create_parent")

@@ -39,6 +39,7 @@ from centermanager.ui.design_system.tokens import (
     STATES,
     TYPOGRAPHY,
 )
+from centermanager.ui.save_errors import save_error_text
 
 logger = logging.getLogger(__name__)
 
@@ -312,10 +313,13 @@ class StudentFormDialog(QDialog):
             logger.exception("Unexpected error saving student")
             self._feedback.save_failed(
                 self._save_operation_id,
+                error=exc,
                 message="The student could not be saved. Check the form and try again.",
                 key="student-save",
             )
-            self._show_status("The student could not be saved. Please try again.", "danger")
+            self._show_status(
+                save_error_text(exc, "The student could not be saved. Please try again."), "danger"
+            )
         finally:
             if self.result() != QDialog.DialogCode.Accepted:
                 self.save_btn.setEnabled(True)

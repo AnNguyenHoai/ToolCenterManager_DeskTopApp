@@ -31,6 +31,8 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 5. Open domain session and present user login; check credentials and enforce permitted navigation. Initial application mode is READ.
 6. After independently authenticating Git MAIN and SQLCipher/schema, allow login even if a prior force-close left an OPEN/UNVERIFIED journal or a Recovery log fails. On a review-startup, use **read-only Alembic schema verification** to avoid migrating a historical OPEN journal. Neither Reviewed nor Skip is required for Start Editing. Notify the user after login without giving historical records any WRITE authority.
 
+**Client-server mode (COL-016):** steps 2–4 and 6 do not run. The user signs in to the configured server and the window opens on its data. If the session expires, the same user signs in again and stays on the same screen. A lost connection or a server error shows a banner with “Thử lại”; an outdated app is asked to update.
+
 **Success:** opened authorized READ using authenticated MAIN, no unaccepted writes promoted. **Exceptions:** offline network may permit explicitly verified cached READ, never WRITE; invalid key/schema/remote identity blocks unsafe acceptance; unverified old files must not be deleted; long paths/locks/WAL need verified protection. **Never** force database branch to the name `main_coursefee`. **Code:** `app.py`, `platform/bootstrap/`, `platform/sync/startup_sync.py`, `database/`, `ui/login_dialog.py` (verify exact path).
 
 ### WF-02 — READ, Start Editing and WRITE arbitration
@@ -42,6 +44,8 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 3. If another owner holds WRITE, queue/wait using remote lock/heartbeat/arbitration; show status; no domain business write yet.
 4. After grant and revalidation, start durable edit session/recovery journal; UI projects WRITE state and relevant controls.
 5. For each save, service validates user's capability and domain-state rule; repository writes transactionally; durable audit/change evidence is recorded.
+
+**Client-server mode (COL-016):** Start and Finish Editing (WF-02, WF-03) and Recovery (WF-04) do not exist. A button is enabled only if the server offers its operation to the signed-in user, and a save is stored at once. If the answer to a save is lost, the app says “Chưa chắc đã lưu” and offers to reload; it never repeats the save by itself.
 
 **Success:** exactly one verified writer; READ users remain readers. **Exceptions:** stale/offline lock or unknown remote state never grants WRITE on a guess; role permission is independent of ownership; lock loss triggers safe state/recovery handling. **Code:** `services/write_transaction.py`, `platform/collaboration/`, `database/mutation_authority.py`.
 
@@ -113,6 +117,8 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 2. Check capability and filter total/stable pagination; if result changes during multi-page fetch, fail and ask to retry rather than quietly truncate.
 3. Write Excel/CSV only with authorized student fields; export from READ does not acquire WRITE.
 4. Do not confuse `StudentRepository.list_active()` (historically only “not deleted”) with strict `Student.status == ACTIVE`.
+
+**Client-server mode (COL-016):** import and export are locked for now.
 
 **Code:** `ui/student_workspace/student_list_page.py`, `ui/students/student_import_dialog.py`, `services/student_import_service.py`, `student_export_service.py`, `student_service.py`.
 

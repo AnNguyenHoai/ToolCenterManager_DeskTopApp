@@ -5,7 +5,7 @@ from itertools import count
 
 from centermanager.client.auth import AuthClient, SessionExpired
 from centermanager.client.permissions import RemotePermissionService
-from centermanager.client.proxy import RemoteServiceProxy, RpcManifest
+from centermanager.client.proxy import CallObserver, RemoteServiceProxy, RpcManifest
 from centermanager.client.transport import RemoteHTTPError
 from centermanager.core.current_user import set_current_user
 from centermanager.events.dispatcher import EventDispatcherProtocol
@@ -33,10 +33,12 @@ class RemoteBackend:
         client_version: str,
         *,
         event_dispatcher: EventDispatcherProtocol | None = None,
+        observer: CallObserver | None = None,
     ) -> None:
         self.auth = auth
         self._client_version = client_version
         self._event_dispatcher = event_dispatcher
+        self._observer = observer
         self._user: User | None = None
         self._manifest: RpcManifest | None = None
         self.permission_service = RemotePermissionService(self)
@@ -53,7 +55,15 @@ class RemoteBackend:
             self.auth,
             manifest=self._current_manifest,
             event_dispatcher=self._event_dispatcher,
+            observer=self._observer,
         )
+
+    def can_call(self, name: str) -> bool:
+        """Whether the server offers ``Service.method`` to the signed-in user."""
+        return self._manifest is not None and name in self._manifest.methods
+
+    def has_capability(self, capability: str) -> bool:
+        return self.permission_service.has_permission(capability, self._user)
 
     def login(self, username: str, password: str) -> User:
         """Sign in, then load the user and the manifest once.

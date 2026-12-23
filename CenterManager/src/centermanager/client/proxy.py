@@ -4,14 +4,30 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from typing import Protocol
 
-from centermanager.client.auth import AuthClient
-from centermanager.client.transport import RemoteHTTPError, WriteOutcomeUnknown
+from centermanager.client.auth import AuthClient, SessionExpired
+from centermanager.client.transport import (
+    RemoteHTTPError,
+    ServerUnavailable,
+    WriteOutcomeUnknown,
+)
 from centermanager.events.dispatcher import EventDispatcherProtocol
 from centermanager.events.event import Event
 from centermanager.wire import WireDecodeError, decode, decode_exception, encode
 
 logger = logging.getLogger(__name__)
+
+
+class CallObserver(Protocol):
+    """Told about the outcome of every service call, in one place."""
+
+    def may_send(self) -> bool:
+        """False while a call would only wait for the same outage again."""
+        ...
+
+    def call_succeeded(self) -> None: ...
+    def call_failed(self, error: Exception) -> None: ...
 
 
 @dataclass(frozen=True)
@@ -55,6 +71,7 @@ class RemoteServiceProxy:
         *,
         manifest: Callable[[], RpcManifest] | None = None,
         event_dispatcher: EventDispatcherProtocol | None = None,
+        observer: CallObserver | None = None,
     ) -> None:
         """Use the manifest shared by a RemoteBackend, or load one when alone."""
         if not isinstance(service_name, str) or not service_name:
@@ -62,6 +79,7 @@ class RemoteServiceProxy:
         self._service_name = service_name
         self._auth = auth
         self._event_dispatcher = event_dispatcher
+        self._observer = observer
         if manifest is None:
             own_manifest = RpcManifest.load(auth)
             manifest = lambda: own_manifest  # noqa: E731
@@ -69,10 +87,30 @@ class RemoteServiceProxy:
 
     def __getattr__(self, method_name: str):
         name = f"{self.__dict__.get('_service_name')}.{method_name}"
-        if method_name.startswith("_") or name not in self._manifest().methods:
+        if method_name.startswith("_"):
+            raise AttributeError(f"{name} is not available remotely.")
+        try:
+            methods = self._manifest().methods
+        except SessionExpired as exc:
+            self._report(exc)
+            raise
+        if name not in methods:
             raise AttributeError(f"{name} is not available remotely.")
 
         def invoke(*args, **kwargs):
+            try:
+                result, events = call(args, kwargs)
+            except Exception as exc:
+                self._report(exc)
+                raise
+            self._report(None)
+            self._replay(events, name)
+            return result
+
+        def call(args: tuple, kwargs: dict) -> tuple[object, object]:
+            if self._observer is not None and not self._observer.may_send():
+                # Not sent, so also a write is certainly not saved.
+                raise ServerUnavailable()
             writes = self._manifest().is_write(name)
             response = self._auth.request(
                 "POST",
@@ -99,10 +137,17 @@ class RemoteServiceProxy:
                     # Success status: the change is saved, only its answer is not readable.
                     raise WriteOutcomeUnknown() from exc
                 raise
-            self._replay(payload.get("events"), name)
-            return result
+            return result, payload.get("events")
 
         return invoke
+
+    def _report(self, error: Exception | None) -> None:
+        if self._observer is None:
+            return
+        if error is None:
+            self._observer.call_succeeded()
+        else:
+            self._observer.call_failed(error)
 
     def _replay(self, events: object, name: str) -> None:
         """Publish the server's events here; the data is saved, so never raise."""

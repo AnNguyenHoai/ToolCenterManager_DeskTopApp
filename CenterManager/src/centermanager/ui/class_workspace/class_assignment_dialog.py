@@ -15,6 +15,7 @@ from centermanager.platform.collaboration import CollaborationManager
 from centermanager.platform.notification import NotificationService
 from centermanager.core.current_user import get_current_user
 from centermanager.models.role import RoleDefinitions
+from centermanager.ui.edit_access import can, server_mode
 
 
 class ClassAssignmentDialog(QDialog):
@@ -81,6 +82,8 @@ class ClassAssignmentDialog(QDialog):
         layout.addWidget(done_btn)
 
     def _can_manage_assignments(self) -> bool:
+        if server_mode():
+            return can("ClassService.assign_teacher", "ClassService.remove_teacher")
         user = get_current_user()
         role_name = getattr(getattr(user, "role", None), "name", None) if user else None
         return role_name in {RoleDefinitions.ADMIN, RoleDefinitions.MANAGER}

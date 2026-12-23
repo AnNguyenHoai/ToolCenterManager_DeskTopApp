@@ -29,6 +29,7 @@ from .tokens import (
     STATES,
     TYPOGRAPHY,
 )
+from centermanager.ui.edit_access import server_mode
 
 
 class FormField(QWidget):
@@ -335,6 +336,8 @@ class EditStateBanner(QFrame):
         root.addWidget(self.message_label, 1)
         self._state = "readonly"
         self.set_state(state)
+        # The banner explains Start/Finish Editing, which server mode does not have.
+        self.setHidden(server_mode())
 
     @property
     def state(self) -> str:

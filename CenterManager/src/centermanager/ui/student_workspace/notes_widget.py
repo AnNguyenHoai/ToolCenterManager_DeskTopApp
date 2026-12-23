@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
 from centermanager.models.note import Note, NoteType
 from centermanager.services.student_note_service import StudentNoteService
 from centermanager.ui.design_system.tokens import COLORS, TYPOGRAPHY, SPACING, BORDER_RADIUS
+from centermanager.ui.edit_access import restrict
 
 
 class NoteDetailDialog(QDialog):
@@ -243,6 +244,8 @@ class NotesWidget(QWidget):
 
         for note in self._notes:
             card = NoteCard(note)
+            restrict(card.edit_btn, "StudentNoteService.update_note")
+            restrict(card.delete_btn, "StudentNoteService.delete_note")
             self.container_layout.addWidget(card)
         self.container_layout.addStretch()
 
@@ -287,6 +290,7 @@ class NotesWidget(QWidget):
 
     def set_write_enabled(self, enabled: bool) -> None:
         self.add_btn.setEnabled(enabled)
+        restrict(self.add_btn, "StudentNoteService.create_note")
 
 
 class NoteDialog(QDialog):

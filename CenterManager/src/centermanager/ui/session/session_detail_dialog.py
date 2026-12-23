@@ -26,6 +26,8 @@ from centermanager.ui.session.session_attendance_widget import SessionAttendance
 from centermanager.core.clock import get_clock
 from centermanager.ui.design_system.tokens import COLORS
 from centermanager.ui.design_system.components import SecondaryButton
+from centermanager.ui.edit_access import can, restrict
+from centermanager.ui.save_errors import save_error_text
 
 logger = logging.getLogger(__name__)
 
@@ -137,6 +139,7 @@ class SessionDetailDialog(QDialog):
 
         self.edit_btn = QPushButton("Edit Session")
         self.edit_btn.clicked.connect(self._on_edit_session)
+        restrict(self.edit_btn, "SessionService.update_session")
         footer.addWidget(self.edit_btn)
 
         self.close_btn = QPushButton("Close")
@@ -152,6 +155,7 @@ class SessionDetailDialog(QDialog):
         """Archive history is inspectable, never editable from session detail."""
         self._historical_read_only = enabled
         self.edit_btn.setEnabled(not enabled)
+        restrict(self.edit_btn, "SessionService.update_session")
         # These composite widgets contain note/highlight and Attendance write
         # controls. Disabling them leaves their loaded historical content visible
         # while preventing UI-origin mutations and accidental Save actions.
@@ -441,8 +445,10 @@ class SessionDetailDialog(QDialog):
             not self._historical_read_only
             and self.attendance_widget.isEnabled()
             and self.attendance_widget._can_write()
+            and can("SessionService.complete_scheduled_session")
         )
         self.complete_session_btn.setEnabled(can_write)
+        restrict(self.complete_session_btn, "SessionService.complete_scheduled_session")
         self.completion_description.setText(
             "Buổi học đã tới ngày dự kiến nhưng vẫn Scheduled. "
             "Session chưa phát sinh học phí. Xác nhận khi đã dạy xong."
@@ -521,7 +527,9 @@ class SessionDetailDialog(QDialog):
             logger.exception("Explicit completion from Session Detail failed")
             QMessageBox.warning(
                 self, "Chưa hoàn tất Session",
-                "Không thay đổi Attendance hoặc học phí.\\n" + str(exc),
+                save_error_text(
+                    exc, "Không thay đổi Attendance hoặc học phí.\\n" + str(exc)
+                ),
             )
             self.refresh_completion_controls()
             return
@@ -585,7 +593,11 @@ class SessionDetailDialog(QDialog):
         self.session_updated.emit()
         # Attendance is persisted independently: a save does not make a
         # Scheduled session billable. Ask separately, only under live WRITE.
-        if not self.attendance_widget.isEnabled() or not self.attendance_widget._can_write():
+        if (
+            not self.attendance_widget.isEnabled()
+            or not self.attendance_widget._can_write()
+            or not can("SessionService.complete_scheduled_session")
+        ):
             return
         try:
             current = self._session_service.get_session(self._session_id)
@@ -621,8 +633,11 @@ class SessionDetailDialog(QDialog):
             logger.exception("Explicit session completion failed")
             QMessageBox.warning(
                 self, "Chưa hoàn tất buổi học",
-                "Điểm danh đã được lưu. Session chưa được xác nhận Completed.\\n"
-                f"Chi tiết: {exc}",
+                save_error_text(
+                    exc,
+                    "Điểm danh đã được lưu. Session chưa được xác nhận Completed.\\n"
+                    f"Chi tiết: {exc}",
+                ),
             )
             return
         self._update_header()

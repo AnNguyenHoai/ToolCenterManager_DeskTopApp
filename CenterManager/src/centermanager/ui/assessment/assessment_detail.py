@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
 
 from centermanager.services.assessment_service import AssessmentService
 from centermanager.ui.assessment.rating_widget import RatingWidget
+from centermanager.ui.edit_access import restrict
 
 logger = logging.getLogger(__name__)
 
@@ -80,6 +81,8 @@ class AssessmentDetailDialog(QDialog):
         self.edit_btn.clicked.connect(self._on_edit)
         self.delete_btn.clicked.connect(self._on_delete)
         self.close_btn.clicked.connect(self.accept)
+        restrict(self.edit_btn, "AssessmentService.update_assessment")
+        restrict(self.delete_btn, "AssessmentService.delete_assessment")
 
     def _load_data(self) -> None:
         try:

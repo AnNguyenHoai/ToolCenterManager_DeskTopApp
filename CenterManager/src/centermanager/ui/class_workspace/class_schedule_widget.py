@@ -26,6 +26,7 @@ from centermanager.services.session_report_service import SessionReportService
 from centermanager.ui.session.session_detail_dialog import SessionDetailDialog
 from centermanager.platform.collaboration import CollaborationManager
 from centermanager.platform.notification import NotificationService
+from centermanager.ui.edit_access import can, lock_local_only
 
 logger = logging.getLogger(__name__)
 
@@ -106,6 +107,9 @@ class ClassScheduleWidget(QWidget):
     def _load_sessions(self) -> None:
         if self._class_id is None:
             self._show_empty()
+            return
+        if not can("SessionService.get_sessions_for_class"):
+            self._show_empty("Tài khoản của bạn không có quyền xem buổi học")
             return
 
         try:
@@ -205,6 +209,7 @@ class ClassScheduleWidget(QWidget):
 
             export_btn = QPushButton("Export PDF")
             export_btn.setFixedWidth(95)
+            lock_local_only(export_btn)
             export_btn.clicked.connect(lambda checked=False, sid=sess.id: self._export_session_pdf(sid))
             action_layout.addWidget(export_btn)
 
@@ -212,10 +217,10 @@ class ClassScheduleWidget(QWidget):
 
         self.table.setVisible(True)
 
-    def _show_empty(self) -> None:
+    def _show_empty(self, message: str = "No sessions scheduled") -> None:
         self.warning_label.hide()
         self.table.setRowCount(1)
-        self.table.setItem(0, 0, QTableWidgetItem("No sessions scheduled"))
+        self.table.setItem(0, 0, QTableWidgetItem(message))
         self.table.setItem(0, 1, QTableWidgetItem(""))
         self.table.setItem(0, 2, QTableWidgetItem(""))
         self.table.setItem(0, 3, QTableWidgetItem(""))

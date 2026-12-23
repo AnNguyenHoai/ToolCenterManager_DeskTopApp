@@ -32,6 +32,7 @@ from .tokens import (
     STATES,
     TYPOGRAPHY,
 )
+from centermanager.ui.save_errors import save_error_text
 
 
 class FeedbackTone(str, Enum):
@@ -159,6 +160,7 @@ class FeedbackController(QObject):
         self,
         operation_id: str = "save",
         *,
+        error: Optional[BaseException] = None,
         message: str = "We couldn't save your changes. Please try again.",
         retry_action_id: str = "",
         key: str = "save",
@@ -170,7 +172,7 @@ class FeedbackController(QObject):
         if retry_action_id:
             kwargs = {"action_label": "Try again", "action_id": retry_action_id}
         return self.error(
-            message,
+            save_error_text(error, message),
             title="Save failed",
             key=key,
             **kwargs,
@@ -204,17 +206,17 @@ class FeedbackController(QObject):
     ) -> FeedbackRequest:
         """Project a user-readable error without leaking technical exception text.
 
-        ``error`` is intentionally not rendered. The owning flow remains
+        ``error`` is not rendered; it only corrects a message that would claim
+        nothing was saved when the outcome is unknown. The owning flow remains
         responsible for logging/telemetry and may provide a safe translated
         ``message`` for known domain failures.
         """
 
-        _ = error
         kwargs = {}
         if retry_action_id:
             kwargs = {"action_label": "Try again", "action_id": retry_action_id}
         return self.error(
-            message,
+            save_error_text(error, message),
             title="Something went wrong",
             key=key,
             **kwargs,

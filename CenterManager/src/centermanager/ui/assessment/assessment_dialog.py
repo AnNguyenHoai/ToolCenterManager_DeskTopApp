@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 from centermanager.models.assessment import AssessmentType
 from centermanager.services.assessment_service import AssessmentService, AssessmentValidationError
 from centermanager.ui.assessment.rating_widget import RatingWidget
+from centermanager.ui.save_errors import save_error_text
 
 logger = logging.getLogger(__name__)
 
@@ -163,4 +164,6 @@ class AssessmentDialog(QDialog):
             QMessageBox.warning(self, "Validation Error", str(e))
         except Exception as e:
             logger.exception("Error saving assessment")
-            QMessageBox.critical(self, "Error", "An unexpected error occurred.")
+            QMessageBox.critical(
+                self, "Error", save_error_text(e, "An unexpected error occurred.")
+            )

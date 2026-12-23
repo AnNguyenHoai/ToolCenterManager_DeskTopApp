@@ -16,6 +16,7 @@ from centermanager.models.document import Document
 from centermanager.services.student_document_service import StudentDocumentService
 from centermanager.core.paths import get_paths
 from centermanager.ui.design_system.tokens import COLORS, TYPOGRAPHY, SPACING, BORDER_RADIUS
+from centermanager.ui.edit_access import UNSUPPORTED_TEXT, lock_local_only, server_mode
 
 
 class DocumentCard(QFrame):
@@ -75,6 +76,9 @@ class DocumentCard(QFrame):
             parent._delete_document(self._doc.id)
 
     def mouseDoubleClickEvent(self, event) -> None:
+        if server_mode():
+            QMessageBox.information(self, "Documents", UNSUPPORTED_TEXT)
+            return
         from centermanager.core.paths import get_paths
         file_path = get_paths().attachment_dir / self._doc.file_path
         if file_path.exists():
@@ -154,6 +158,7 @@ class DocumentsWidget(QWidget):
 
         for doc in self._documents:
             card = DocumentCard(doc)
+            lock_local_only(card.delete_btn)
             self.container_layout.addWidget(card)
         self.container_layout.addStretch()
 
@@ -206,8 +211,10 @@ class DocumentsWidget(QWidget):
     def set_write_enabled(self, enabled: bool) -> None:
         self._write_enabled = enabled
         self.upload_btn.setEnabled(enabled)
+        lock_local_only(self.upload_btn)
         for card in self.container.findChildren(DocumentCard):
             card.delete_btn.setEnabled(enabled)
+            lock_local_only(card.delete_btn)
 
 
 class UploadDocumentDialog(QDialog):

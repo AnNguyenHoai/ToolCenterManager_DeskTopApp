@@ -16,6 +16,7 @@ from centermanager.ui.shared import (
 )
 from centermanager.ui.design_system.tokens import COLORS, SPACING
 from centermanager.ui.design_system.components import PrimaryButton, SecondaryButton
+from centermanager.ui.edit_access import lock_local_only, restrict
 
 logger = logging.getLogger(__name__)
 
@@ -161,6 +162,9 @@ class StudentDashboardPage(QWidget):
         export_btn.setFixedHeight(38)
         export_btn.clicked.connect(self.export_students_clicked.emit)
 
+        self.add_btn, self.import_btn, self.export_btn = add_btn, import_btn, export_btn
+        self.set_write_enabled(True)
+
         actions_layout.addWidget(add_btn)
         actions_layout.addWidget(import_btn)
         actions_layout.addWidget(export_btn)
@@ -170,6 +174,13 @@ class StudentDashboardPage(QWidget):
         container_layout.addStretch()
         scroll.setWidget(container)
         layout.addWidget(scroll)
+
+    def set_write_enabled(self, _enabled: bool) -> None:
+        """Without edit mode these buttons stay enabled and explain what is missing."""
+        self.add_btn.setEnabled(True)
+        restrict(self.add_btn, "StudentService.create_student")
+        lock_local_only(self.import_btn)
+        lock_local_only(self.export_btn)
 
     def refresh(self) -> None:
         try:

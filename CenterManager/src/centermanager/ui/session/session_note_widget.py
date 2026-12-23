@@ -15,6 +15,8 @@ from PySide6.QtWidgets import (
 
 from centermanager.models.session_note import TeachingProgress, ClassAtmosphere, SessionNote
 from centermanager.services.session_note_service import SessionNoteService, SessionNoteValidationError
+from centermanager.ui.edit_access import can, restrict
+from centermanager.ui.save_errors import save_error_text
 
 logger = logging.getLogger(__name__)
 
@@ -153,6 +155,10 @@ class SessionNoteWidget(QWidget):
         self.homework_edit.textChanged.connect(self._mark_dirty)
 
         self.stacked.setCurrentIndex(0)
+        restrict(self.create_btn, "SessionNoteService.create_note")
+        restrict(self.delete_btn, "SessionNoteService.delete_note")
+        # A disabled form still shows the note and can never become dirty.
+        form_widget.setEnabled(can("SessionNoteService.update_note"))
 
     def _load_note(self) -> None:
         """Load existing note if any, never overwriting an unsaved draft."""
@@ -285,12 +291,14 @@ class SessionNoteWidget(QWidget):
             self._show_form(edit_mode=True)
             self.note_saved.emit()
             return True
-        except Exception:
+        except Exception as exc:
             # No permission, lost WRITE authority, validation or SQL failure:
             # do not discard pending edits or claim save succeeded.
             logger.exception("Teaching Note could not be saved")
             self._dirty = True
-            self._set_save_status("Not saved — check WRITE, then Save & Close again")
+            self._set_save_status(
+                save_error_text(exc, "Not saved — check WRITE, then Save & Close again")
+            )
             if interactive:
                 QMessageBox.warning(
                     self, "Teaching Note not saved",
@@ -322,7 +330,9 @@ class SessionNoteWidget(QWidget):
                 self.note_deleted.emit()
             except Exception as e:
                 logger.exception("Error deleting note")
-                QMessageBox.critical(self, "Error", "Could not delete teaching note.")
+                QMessageBox.critical(
+                    self, "Error", save_error_text(e, "Could not delete teaching note.")
+                )
 
     def set_session(self, session_id: int) -> bool:
         """Do not silently discard pending changes during session navigation."""

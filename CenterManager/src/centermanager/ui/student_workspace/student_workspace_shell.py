@@ -326,6 +326,14 @@ class StudentWorkspaceShell(WorkspaceBase):
             self.header.set_context("Student Workspace", "Analytics")
             self.analytics_page.refresh()
 
+    def reload_current_page(self) -> None:
+        """Read the visible page again without leaving it."""
+        page = self.content_stack.currentWidget()
+        if page is self.detail_page:
+            self.refresh_current_student()
+        else:
+            page.refresh()
+
     def _on_mode_changed(self, event: ModeChanged) -> None:
         mode = event.mode if isinstance(event.mode, str) else event.mode.value
         is_write = mode == "WRITE"

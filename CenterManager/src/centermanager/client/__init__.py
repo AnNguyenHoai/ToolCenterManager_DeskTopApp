@@ -1,8 +1,9 @@
 """Headless remote client primitives for CenterManager."""
 from centermanager.client.auth import AuthClient, KeyringTokenStore, SessionExpired
 from centermanager.client.backend import RemoteBackend
+from centermanager.client.collaboration import RemoteCollaborationAdapter
 from centermanager.client.permissions import RemotePermissionService
-from centermanager.client.proxy import RemoteServiceProxy, RpcManifest
+from centermanager.client.proxy import CallObserver, RemoteServiceProxy, RpcManifest
 from centermanager.client.transport import (
     HTTPTransport,
     RemoteHTTPError,
@@ -11,7 +12,8 @@ from centermanager.client.transport import (
 )
 
 __all__ = [
-    "AuthClient", "HTTPTransport", "KeyringTokenStore", "RemoteBackend",
+    "AuthClient", "CallObserver", "HTTPTransport", "KeyringTokenStore", "RemoteBackend",
+    "RemoteCollaborationAdapter",
     "RemoteHTTPError", "RemotePermissionService", "RemoteServiceProxy", "RpcManifest",
     "ServerUnavailable", "SessionExpired", "WriteOutcomeUnknown",
 ]

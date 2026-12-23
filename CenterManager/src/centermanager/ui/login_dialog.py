@@ -131,10 +131,15 @@ class LoginDialog(QDialog):
                 self.login_successful.emit(user)
                 self.accept()
         except AuthenticationError as exc:
-            self._show_error(str(exc))
+            self._show_error(self._login_error_text(exc))
         except Exception as exc:
             logger.exception("Login error for user %s: %s", username, exc)
-            self._show_error(f"Login error: {exc}")
+            self._show_error(self._login_error_text(exc))
+
+    def _login_error_text(self, exc: Exception) -> str:
+        if isinstance(exc, AuthenticationError):
+            return str(exc)
+        return f"Login error: {exc}"
 
     def _show_error(self, message: str) -> None:
         self.error_label.setText(message)

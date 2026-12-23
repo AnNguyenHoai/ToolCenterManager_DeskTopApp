@@ -36,6 +36,7 @@ from centermanager.ui.students.student_import_dialog import StudentImportDialog
 from centermanager.platform.collaboration import CollaborationManager
 from centermanager.platform.context import PlatformContext
 from centermanager.ui.workspace_base import WorkspaceBase
+from centermanager.ui.edit_access import lock_local_only, restrict
 
 logger = logging.getLogger(__name__)
 
@@ -199,16 +200,24 @@ class StudentListPage(WorkspaceBase):
             get_current_user(),
             Capability.STUDENT_EXPORT,
         )
-        self.add_btn.setEnabled(can_write)
-        self.import_btn.setEnabled(can_write)
-        self.bulk_delete_btn.setEnabled(can_write)
-        self.export_btn.setEnabled(can_export)
-        self.bulk_export_btn.setEnabled(can_export)
+        self._apply_write_state(can_write)
         self.export_btn.setToolTip(
             "Export student records"
             if can_export
             else "You do not have permission to export student records."
         )
+        self.export_btn.setEnabled(can_export)
+        lock_local_only(self.export_btn)
+        self.bulk_export_btn.setEnabled(can_export)
+        lock_local_only(self.bulk_export_btn)
+
+    def _apply_write_state(self, enabled: bool) -> None:
+        self.add_btn.setEnabled(enabled)
+        restrict(self.add_btn, "StudentService.create_student")
+        self.bulk_delete_btn.setEnabled(enabled)
+        restrict(self.bulk_delete_btn, "StudentService.delete_student")
+        self.import_btn.setEnabled(enabled)
+        lock_local_only(self.import_btn)
 
     def initialize(self) -> None:
         pass
@@ -529,6 +538,7 @@ class StudentListPage(WorkspaceBase):
         can_write = self._write_enabled or self.can_write()
         edit_action = QAction("Edit student", self)
         edit_action.setEnabled(can_write)
+        restrict(edit_action, "StudentService.update_student")
         edit_action.triggered.connect(lambda: self._edit_student(student.id))
         menu.addAction(edit_action)
         menu.addSeparator()
@@ -536,17 +546,20 @@ class StudentListPage(WorkspaceBase):
         if student.status == "ARCHIVED":
             activate_action = QAction("Activate student", self)
             activate_action.setEnabled(can_write)
+            restrict(activate_action, "StudentService.activate_student")
             activate_action.triggered.connect(lambda: self._activate_student(student.id))
             menu.addAction(activate_action)
         else:
             archive_action = QAction("Archive student", self)
             archive_action.setEnabled(can_write)
+            restrict(archive_action, "StudentService.archive_student")
             archive_action.triggered.connect(lambda: self._archive_student(student.id))
             menu.addAction(archive_action)
 
         menu.addSeparator()
         delete_action = QAction("Delete student", self)
         delete_action.setEnabled(can_write)
+        restrict(delete_action, "StudentService.delete_student")
         delete_action.triggered.connect(lambda: self._delete_student(student.id))
         menu.addAction(delete_action)
         menu.exec(pos)
@@ -715,7 +728,5 @@ class StudentListPage(WorkspaceBase):
     def set_write_enabled(self, enabled: bool) -> None:
         self._write_enabled = bool(enabled)
         self.edit_state_banner.set_state("editing" if enabled else "readonly")
-        self.add_btn.setEnabled(enabled)
-        self.import_btn.setEnabled(enabled)
-        self.bulk_delete_btn.setEnabled(enabled)
+        self._apply_write_state(enabled)
         # Export/filter/refresh/search remain available in read-only mode.
