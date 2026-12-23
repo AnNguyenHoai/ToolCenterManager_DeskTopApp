@@ -313,6 +313,38 @@ def _user_payload(user: User) -> dict:
     }
 
 
+def _signed_in_user_payload(user: User) -> dict:
+    """What the desktop needs to rebuild its current user; never credentials."""
+    role = user.role
+    return {
+        "user": {
+            **_user_payload(user),
+            "email": user.email,
+            "phone": user.phone,
+            "is_active": user.is_active,
+            "role_id": user.role_id,
+            "force_password_change": user.force_password_change,
+            "last_login": wire_encode(user.last_login),
+        },
+        "role": None if role is None else {
+            "id": role.id,
+            "name": role.name,
+            "display_name": role.display_name,
+            "description": role.description,
+            "is_system": role.is_system,
+            "permissions": [
+                {
+                    "id": permission.id,
+                    "name": permission.name,
+                    "description": permission.description,
+                    "category": permission.category,
+                }
+                for permission in sorted(role.permissions, key=lambda item: item.name)
+            ],
+        },
+    }
+
+
 def _utc_iso(value: datetime) -> str:
     if value.tzinfo is None:
         value = value.replace(tzinfo=timezone.utc)
@@ -675,7 +707,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if context_user is None or context_user.id != user.id:
             raise RuntimeError("Current-user context was not bound for this request.")
         return {
-            "user": _user_payload(user),
+            **_signed_in_user_payload(user),
             "permissions": sorted(permission_service.get_user_permissions(user)),
         }
 
