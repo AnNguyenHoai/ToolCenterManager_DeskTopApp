@@ -139,6 +139,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 4. Teacher/session roster reflects eligibility range; tuition accrual is tied to billable completed sessions within that Enrollment range.
 5. On freeze/resume, validate service policy and record explicit exemption/interval; on withdrawal, record effective boundary; on completion, close appropriate lifecycle.
 6. On rejoin, restore only when service explicitly permits or create separate historical contract. Never identify all payments by Student+Class only.
+7. Class transfer in client-server mode (STU-013): a user without `finance.view` does not see the balance, so the service moves the whole available prepaid credit (if any); only a user with `finance.view` may choose the amount.
 
 **Exceptions:** overlapping ranges, withdrawn/canceled class, archived Student, fee ambiguity, unapproved discount, insufficient capacity. Review retained debt/prepayment before withdraw/rejoin; do not auto-net unrelated enrollments. **Code:** `services/enrollment_service.py`, `class_service.py`, `models/enrollment.py`.
 
@@ -150,6 +151,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 2. Confirm with user; lifecycle service records archive and adjusts active roster/enrollment status according to implemented policy, preserving immutable history and amounts.
 3. Class no longer accepts normal new teaching/session mutations; related old debt remains available in Outstanding and historical Income.
 4. Restore explicitly after validating class lifecycle, not by recreating or deleting financial history.
+5. In client-server mode the archive preview and the archive itself need both `class.delete` and `finance.view`; restore needs only `class.delete` (D-016).
 
 **Exceptions:** unresolved debt, missing finance snapshot, changed preview between confirmation and commit, concurrent editor. Never silently forgive or transfer debt during archive. **Code:** `services/class_service.py::preview_archive_class/archive_class/restore_class`.
 

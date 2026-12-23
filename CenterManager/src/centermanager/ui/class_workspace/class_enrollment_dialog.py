@@ -261,6 +261,9 @@ class ClassEnrollmentDialog(QDialog):
                 if candidate.blockers
                 else ""
             )
+            # None means the server withheld the amount from this user.
+            total = candidate.tuition_income_total
+            total_text = "—" if total is None else f"{total:,.0f}"
             box = QMessageBox(self)
             box.setWindowTitle("Review legacy Enrollment")
             box.setIcon(QMessageBox.Icon.Warning)
@@ -273,7 +276,7 @@ class ClassEnrollmentDialog(QDialog):
                 f"(effective S{candidate.duplicate_effective_range[0]}–"
                 f"S{candidate.duplicate_effective_range[1]})\n"
                 f"Tuition Income rows to re-attribute: {candidate.tuition_income_count}\n"
-                f"Active tuition amount: {candidate.tuition_income_total:,.0f}"
+                f"Active tuition amount: {total_text}"
                 f"{blocker_text}\n\n"
                 "Choose Reconcile only if the historical row came from an accidental "
                 "remove/add. Choose Keep separate if it is a genuine historical contract."

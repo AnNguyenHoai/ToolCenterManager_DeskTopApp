@@ -99,6 +99,11 @@ class CommitFinder:
             if not isinstance(node, ast.Call):
                 continue
             if isinstance(node.func, ast.Attribute):
+                if _is_super_call(node.func.value):
+                    inherited = _inherited(function, owner, node.func.attr)
+                    if inherited is not None and self._function_commits(inherited, owner):
+                        return True
+                    continue
                 if node.func.attr in {"commit", "begin"}:
                     return True
                 receiver = self._resolve(node.func.value, names)
@@ -125,6 +130,28 @@ class CommitFinder:
             called = self._resolve(node.func, names)
             return called if isinstance(called, type) else None
         return None
+
+
+def _is_super_call(node: ast.expr) -> bool:
+    return (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name) and node.func.id == "super"
+    )
+
+
+def _inherited(function, owner: object, name: str):
+    """What ``super().name`` means inside ``function``, a method of ``owner``."""
+    mro = (owner if isinstance(owner, type) else type(owner)).__mro__
+    defining = next(
+        index for index, cls in enumerate(mro)
+        if any(inspect.unwrap(getattr(value, "__func__", value)) is function
+               for value in vars(cls).values() if callable(getattr(value, "__func__", value)))
+    )
+    for cls in mro[defining + 1:]:
+        if name in vars(cls):
+            inherited = getattr(vars(cls)[name], "__func__", vars(cls)[name])
+            return inherited if inspect.isfunction(inherited) else None
+    return None
 
 
 def _missing() -> None:
@@ -223,6 +250,23 @@ class _Facade:
 
     def read(self) -> None:
         self._leaf.read()
+
+
+class _Override(_Facade):
+    """Reaches the commit through an inherited method it overrides."""
+
+    def through_helper(self) -> None:
+        super().through_helper()
+
+    def read(self) -> None:
+        super().read()
+
+
+def test_commit_finder_follows_overridden_methods(monkeypatch) -> None:
+    monkeypatch.setitem(globals(), "_is_application_object", lambda value: value is not None)
+    service = _Override(_Leaf(None))
+    assert CommitFinder().commits(service, "through_helper")
+    assert not CommitFinder().commits(service, "read")
 
 
 @pytest.mark.parametrize("policy", [

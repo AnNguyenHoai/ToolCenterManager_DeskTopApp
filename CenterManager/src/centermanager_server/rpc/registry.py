@@ -17,6 +17,14 @@ class Requires:
     writes: bool = False
     # (parameter, capability) pairs also required when the caller passes the parameter.
     when_given: tuple[tuple[str, Capability], ...] = ()
+    # Capabilities required in addition to ``capability``.
+    also: tuple[Capability, ...] = ()
+    # (parameter, values) pairs: any other supplied value is an invalid argument.
+    allowed_values: tuple[tuple[str, tuple[object, ...]], ...] = ()
+
+    @property
+    def capabilities(self) -> tuple[Capability, ...]:
+        return (self.capability, *self.also)
 
 
 @dataclass(frozen=True)
@@ -40,6 +48,9 @@ def _writes(capability: Capability, *methods: str) -> dict[str, Requires]:
     """
     return {method: Requires(capability, writes=True) for method in methods}
 
+
+# ClassService stores any status text; archiving has its own method and permission.
+_CLASS_STATUS = (("status", ("ACTIVE", "INACTIVE")),)
 
 # Deliberately absent (TECH-106a): methods taking file paths, import/export and
 # reports; pure helpers the client runs locally (FinancePeriodService.
@@ -149,7 +160,9 @@ RPC_METHODS: Mapping[str, Mapping[str, Requires | ServiceEnforced]] = MappingPro
         Capability.STUDENT_VIEW,
         "get_documents_for_student",
     )),
-    # Debt is withheld from callers without finance.view; see rpc/adapters.py.
+    # Callers without finance.view get None instead of money amounts (D-016) from
+    # StudentOverviewService, TimelineService, ClassService and
+    # EnrollmentTransferService; see rpc/adapters.py.
     "StudentOverviewService": MappingProxyType(_reads(
         Capability.STUDENT_VIEW,
         "list_rows",
@@ -174,11 +187,21 @@ RPC_METHODS: Mapping[str, Mapping[str, Requires | ServiceEnforced]] = MappingPro
             "get_latest_restorable_enrollment",
             "find_legacy_enrollment_duplicates",
             "preview_enrollment_pricing",
-            "preview_archive_class",
         ),
-        **_writes(Capability.CLASS_CREATE, "create_class"),
-        **_writes(Capability.CLASS_UPDATE, "update_class"),
-        **_writes(Capability.CLASS_DELETE, "archive_class", "restore_class"),
+        "create_class": Requires(
+            Capability.CLASS_CREATE, writes=True, allowed_values=_CLASS_STATUS
+        ),
+        "update_class": Requires(
+            Capability.CLASS_UPDATE, writes=True, allowed_values=_CLASS_STATUS
+        ),
+        # Archiving settles tuition, so its figures and its result are finance data.
+        "preview_archive_class": Requires(
+            Capability.CLASS_DELETE, also=(Capability.FINANCE_VIEW,)
+        ),
+        "archive_class": Requires(
+            Capability.CLASS_DELETE, writes=True, also=(Capability.FINANCE_VIEW,)
+        ),
+        **_writes(Capability.CLASS_DELETE, "restore_class"),
         **_writes(
             Capability.CLASS_TEACHER_ASSIGNMENT_MANAGE,
             "assign_teacher",
@@ -342,8 +365,9 @@ class RPCRegistry:
                 policy = self.policy_for(service_name, method_name)
                 if self.resolve(service_name, method_name) is None:
                     continue
-                if isinstance(policy, Requires) and not permission_service.has_permission(
-                    policy.capability.value, user
+                if isinstance(policy, Requires) and not all(
+                    permission_service.has_permission(capability.value, user)
+                    for capability in policy.capabilities
                 ):
                     continue
                 methods.append(f"{service_name}.{method_name}")

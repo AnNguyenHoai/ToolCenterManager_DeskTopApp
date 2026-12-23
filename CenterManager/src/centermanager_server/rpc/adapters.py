@@ -2,16 +2,54 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+from typing import TypeVar
+
+from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.orm import sessionmaker
 
 from centermanager.core.capabilities import Capability
+from centermanager.models.enrollment_transfer import EnrollmentTransfer
+from centermanager.models.timeline_event import TimelineEvent, TimelineEventType
+from centermanager.services.class_service import ClassService
+from centermanager.services.class_timeline_service import ClassTimelineService
+from centermanager.services.enrollment_transfer_service import EnrollmentTransferService
 from centermanager.services.home_dashboard_service import (
     HomeDashboardService,
     WorkspaceSummary,
 )
 from centermanager.services.outstanding_service import OutstandingService
-from centermanager.services.permission_service import PermissionService
+from centermanager.services.permission_service import PermissionDeniedError, PermissionService
 from centermanager.services.student_overview_service import StudentOverviewService
+from centermanager.services.timeline_service import TimelineService
+
+# Their description and metadata quote payment amounts.
+_MONEY_EVENTS = frozenset({
+    TimelineEventType.INCOME_CREATED.value,
+    TimelineEventType.INCOME_UPDATED.value,
+    TimelineEventType.INCOME_DELETED.value,
+    TimelineEventType.TUITION_COLLECTED.value,
+})
+_Row = TypeVar("_Row")
+
+
+def _can_view_finance(permission_service: PermissionService) -> bool:
+    return permission_service.has_permission(Capability.FINANCE_VIEW.value)
+
+
+def _withhold(row: _Row, *columns: str) -> _Row:
+    """Copy a mapped row with ``columns`` set to None, which means "withheld".
+
+    The original may still belong to a session, where a change could be saved.
+    The copy carries no relationships.
+    """
+    state = sa_inspect(row)
+    values = {
+        prop.key: state.dict[prop.key]
+        for prop in state.mapper.column_attrs
+        if prop.key in state.dict
+    }
+    return type(row)(**{**values, **dict.fromkeys(columns)})
 
 
 class PerRequestHomeDashboardService:
@@ -43,10 +81,105 @@ class DebtScopedStudentOverviewService(StudentOverviewService):
 
     def list_rows(self, **filters):
         rows = super().list_rows(**filters)
-        if self._permission_service.has_permission(Capability.FINANCE_VIEW.value):
+        if _can_view_finance(self._permission_service):
             return rows
         # None means "withheld"; zero would read as "owes nothing".
         return [{**row, "debt": None} for row in rows]
 
 
-__all__ = ["DebtScopedStudentOverviewService", "PerRequestHomeDashboardService"]
+class FinanceScopedTimelineService(TimelineService):
+    """Student timeline whose payment details are visible only with finance.view."""
+
+    def __init__(
+        self, session_factory: sessionmaker, permission_service: PermissionService
+    ) -> None:
+        super().__init__(session_factory)
+        self._permission_service = permission_service
+
+    def get_student_timeline(
+        self, student_id: int, limit: int | None = None
+    ) -> list[TimelineEvent]:
+        events = super().get_student_timeline(student_id, limit)
+        if _can_view_finance(self._permission_service):
+            return events
+        return [
+            _withhold(event, "description", "metadata_json")
+            if event.event_type in _MONEY_EVENTS else event
+            for event in events
+        ]
+
+
+class FinanceScopedClassService(ClassService):
+    """Class service whose tuition totals are visible only with finance.view."""
+
+    def __init__(
+        self,
+        session_factory: sessionmaker,
+        permission_service: PermissionService,
+        *,
+        timeline_service: ClassTimelineService,
+        event_bus,
+    ) -> None:
+        super().__init__(session_factory, timeline_service=timeline_service, event_bus=event_bus)
+        self._permission_service = permission_service
+
+    def find_legacy_enrollment_duplicates(self, class_id: int):
+        candidates = super().find_legacy_enrollment_duplicates(class_id)
+        if _can_view_finance(self._permission_service):
+            return candidates
+        return [replace(candidate, tuition_income_total=None) for candidate in candidates]
+
+
+class FinanceScopedEnrollmentTransferService(EnrollmentTransferService):
+    """Transfers without finance.view move the whole credit and never show it."""
+
+    def __init__(
+        self, session_factory: sessionmaker, permission_service: PermissionService
+    ) -> None:
+        super().__init__(session_factory)
+        self._permission_service = permission_service
+
+    def preview(self, source_enrollment_id: int, target_class_id: int) -> dict:
+        result = super().preview(source_enrollment_id, target_class_id)
+        if _can_view_finance(self._permission_service):
+            return result
+        return {**result, "source_balance": None, "available_prepaid_credit": None}
+
+    def transfer(
+        self,
+        source_enrollment_id: int,
+        target_class_id: int,
+        *,
+        transferred_credit=0,
+        transfer_all_credit: bool = False,
+        reason: str,
+        actor=None,
+        idempotency_key: str | None = None,
+    ) -> EnrollmentTransfer:
+        can_view_finance = _can_view_finance(self._permission_service)
+        # A chosen amount would reveal the balance through the error that caps it.
+        if not can_view_finance and (transfer_all_credit is not True or transferred_credit != 0):
+            raise PermissionDeniedError(
+                "Capability 'finance.view' is required to choose the transferred credit."
+            )
+        result = super().transfer(
+            source_enrollment_id,
+            target_class_id,
+            transferred_credit=transferred_credit,
+            transfer_all_credit=transfer_all_credit,
+            reason=reason,
+            actor=actor,
+            idempotency_key=idempotency_key,
+        )
+        if can_view_finance:
+            return result
+        return _withhold(result, "transferred_credit", "source_balance_before")
+
+
+__all__ = [
+    "DebtScopedStudentOverviewService",
+    "FinanceScopedClassService",
+    "FinanceScopedEnrollmentTransferService",
+    "FinanceScopedTimelineService",
+    "PerRequestHomeDashboardService",
+]

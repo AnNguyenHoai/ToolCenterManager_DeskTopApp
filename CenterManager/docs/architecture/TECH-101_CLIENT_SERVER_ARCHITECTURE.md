@@ -235,6 +235,7 @@ Số đo dùng để tách (Claude, `main` @ `6d19752`): 10 file UI dùng `sessi
 | TECH-106c (#44) | `RemoteBackend` (manifest một lần), user/quyền tại chỗ, `WriteOutcomeUnknown` | 106b |
 | TECH-106d (#45) | `remote_app.py`: không Git/SQLCipher/lease; bỏ bước Start/Finish Editing; khóa workspace chưa hỗ trợ | 106c |
 | TECH-106e (#46) | Đọc theo lô, bỏ gọi trùng | 106a |
+| TECH-106g (#50) | Ẩn số tiền với user không có `finance.view` (D-016) ở `rpc/adapters.py`; `None` nghĩa là bị ẩn, không phải 0 | 106b |
 | TECH-106f (#47) | E2E uvicorn + PostgreSQL + Qt, hai client, sự cố, bản chạy thử | 106d, 106e |
 
 Số đo dùng để tách (Claude, `main` @ `f80f856`, UI thật qua codec, 30 học sinh/10 lớp/24 buổi): mọi màn hình Học sinh và Lớp mở được, không lỗi codec hay `DetachedInstanceError`; số lần gọi: mở workspace Lớp 46, mở 1 lớp 52, mở 1 học sinh 18. 31 method ghi của nhóm này không tự kiểm quyền, nên policy RPC là lớp chặn duy nhất.

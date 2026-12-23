@@ -193,7 +193,7 @@ WRITE_CASES = {
         (i.withdrawn_enrollment,), {"reason": "By mistake"}
     ),
     "EnrollmentTransferService.transfer": lambda i: (
-        (i.enrollment, i.target_class), {"transferred_credit": Decimal("0"), "reason": "Level"}
+        (i.enrollment, i.target_class), {"transfer_all_credit": True, "reason": "Level"}
     ),
     "SessionService.create_session": lambda i: (
         (i.class_, "Lesson new", TODAY), {"start_time": time(18), "end_time": time(19, 30)}
@@ -538,6 +538,21 @@ def test_an_edit_cannot_archive_or_reactivate_without_that_permission(env, statu
     assert env.result("manager", name, student, status=status).status == status
 
 
+@pytest.mark.parametrize("status", ["ARCHIVED", "active", "", None, 1])
+def test_class_status_accepts_only_the_values_of_the_form(env, status) -> None:
+    for name, args in (
+        ("ClassService.create_class", ("CLS-NEW",)),
+        ("ClassService.update_class", (env.ids.class_,)),
+    ):
+        response = env.rpc("admin", name, *args, status=status)
+        assert response.status_code == 422, response.text
+        assert response.json()["error"] == {"type": "INVALID_ARGUMENTS"}
+    assert env.remote.fingerprint() == env.remote.seeded
+    for status in ("INACTIVE", "ACTIVE"):
+        changed = env.result("admin", "ClassService.update_class", env.ids.class_, status=status)
+        assert changed.status == status
+
+
 def test_client_cannot_choose_the_actor(env) -> None:
     """An actor built by the client would pass the admin-only checks in the service."""
     with env.remote.factory() as db:
@@ -567,6 +582,8 @@ def test_write_over_http_equals_direct_service_call(env, name: str) -> None:
     # A non-admin wherever possible: its name must reach timeline and audit.
     actor = next(role for role in ("teacher", "finance", "manager", "admin")
                  if role in ALLOWED_ROLES[name])
+    if name == "EnrollmentTransferService.transfer":
+        actor = "manager"  # the amounts are withheld without finance.view
 
     expected = env.direct(actor, name, *args, **kwargs)
     expected_events = [_without_clock(event) for event in env.local_events]
