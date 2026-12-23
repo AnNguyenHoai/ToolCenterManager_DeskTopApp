@@ -55,7 +55,8 @@ class FinanceWorkspaceShell(QWidget):
         notification_service=None,
         event_bus: Optional[EventBus] = None,
         parent: Optional[QWidget] = None,
-        tuition_detail_service=None,
+        *,
+        tuition_detail_service,
     ) -> None:
         super().__init__(parent)
         self._income_service = income_service
