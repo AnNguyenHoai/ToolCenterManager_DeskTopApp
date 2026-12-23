@@ -64,3 +64,17 @@ def test_new_ui_integrated_and_read_only():
     assert 'db.commit(' not in service
     assert 'db.query(' not in service
     assert 'set_server_data(' in page
+
+
+def test_page_renders_debt_withheld_by_the_server(qtbot):
+    from centermanager.ui.student_workspace.student_overview_page import StudentOverviewPage
+
+    row = StudentOverviewService.compose([student(1)], [], [debt(1, 170000)])[0]
+    page = StudentOverviewPage(SimpleNamespace(list_rows=lambda **_: [row]))
+    qtbot.addWidget(page)
+    page.refresh()
+    assert "170,000 VND công nợ" in page.summary.text()
+
+    row["debt"] = None
+    page.refresh()
+    assert page.summary.text() == "1 học sinh · 0 lượt chưa nhập"
