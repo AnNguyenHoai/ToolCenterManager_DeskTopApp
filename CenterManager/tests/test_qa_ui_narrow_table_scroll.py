@@ -35,5 +35,5 @@ def test_monthly_attendance_nine_columns_scroll_in_narrow_view(qapp):
 
 
 def test_outstanding_seven_columns_scroll_in_narrow_view(qapp):
-    page = OutstandingListPage(None, None, None)
+    page = OutstandingListPage(None, None, None, tuition_detail_service=object(), tuition_period_movement_service=object())
     _assert_horizontal_scroll(page.data_table.table, qapp)

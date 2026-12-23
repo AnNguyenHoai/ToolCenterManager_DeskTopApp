@@ -49,13 +49,13 @@ class OutstandingListPage(QWidget):
         collaboration_manager: CollaborationManager,
         notification_service: NotificationService,
         parent: Optional[QWidget] = None,
-        tuition_period_movement_service=None,
+        *,
+        tuition_detail_service: TuitionDetailService,
+        tuition_period_movement_service,
     ) -> None:
         super().__init__(parent)
         self._service = outstanding_service
-        self._detail_service = TuitionDetailService.from_outstanding_service(
-            outstanding_service
-        )
+        self._detail_service = tuition_detail_service
         self._collaboration_manager = collaboration_manager
         self._notification_service = notification_service
         self._tuition_period_movement_service = tuition_period_movement_service

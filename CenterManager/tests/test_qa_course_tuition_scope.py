@@ -152,7 +152,7 @@ def test_finance_dashboard_reports_course_debt_without_accounting_period():
 
 def test_outstanding_workspace_defaults_to_all_course_balances(qapp):
     from centermanager.ui.finance_workspace.outstanding_list_page import OutstandingListPage
-    page = OutstandingListPage(None, None, None)
+    page = OutstandingListPage(None, None, None, tuition_detail_service=object(), tuition_period_movement_service=object())
     assert page._view() == OutstandingService.VIEW_COURSE_BALANCES
     modes = [page.view_combo.itemData(index) for index in range(page.view_combo.count())]
     assert modes == [

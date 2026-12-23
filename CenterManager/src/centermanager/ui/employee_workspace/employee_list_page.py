@@ -14,7 +14,6 @@ from centermanager.models.employee import Employee
 from centermanager.services.employee_service import EmployeeAccessDeniedError, EmployeeServiceError
 from centermanager.services.employee_admin_management_service import (
     EmployeeAdminManagementAccessDeniedError,
-    EmployeeAdminManagementService,
     EmployeeAdminManagementValidationError,
 )
 from centermanager.models.role import RoleDefinitions
@@ -421,14 +420,14 @@ class EmployeeProfileDialog(QDialog):
 
 
 class EmployeeListPage(QWidget):
-    def __init__(self, service, document_service, schedule_service, working_time_service, permission_service, parent=None):
+    def __init__(self, service, document_service, schedule_service, working_time_service, permission_service, parent=None, admin_management_service=None):
         super().__init__(parent)
         self.s = service
         self.ds = document_service
         self.ss = schedule_service
         self.wts = working_time_service
         self.ps = permission_service
-        self._admin_service = EmployeeAdminManagementService(getattr(permission_service, "_session_factory"))
+        self._admin_service = admin_management_service
         self._selected_employee_id = None
         # Global WRITE mode is OFF until MainWindow grants it.
         self.write_enabled = False

@@ -55,6 +55,7 @@ class FinanceWorkspaceShell(QWidget):
         notification_service=None,
         event_bus: Optional[EventBus] = None,
         parent: Optional[QWidget] = None,
+        tuition_detail_service=None,
     ) -> None:
         super().__init__(parent)
         self._income_service = income_service
@@ -63,6 +64,7 @@ class FinanceWorkspaceShell(QWidget):
         self._expense_service = expense_service
         self._dashboard_service = dashboard_service
         self._outstanding_service = outstanding_service
+        self._tuition_detail_service = tuition_detail_service
         self._settlement_service = settlement_service
         self._diagnostics_service = diagnostics_service
         self._tuition_period_movement_service = tuition_period_movement_service
@@ -185,6 +187,7 @@ class FinanceWorkspaceShell(QWidget):
             self._outstanding_service,
             self._collaboration_manager,
             self._notification_service,
+            tuition_detail_service=self._tuition_detail_service,
             tuition_period_movement_service=self._tuition_period_movement_service,
         )
         self.content_stack.addWidget(self.outstanding_page)

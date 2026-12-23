@@ -23,7 +23,6 @@ from centermanager.services.session_note_service import SessionNoteService
 from centermanager.services.student_highlight_service import StudentHighlightService
 from centermanager.services.student_service import StudentService
 from centermanager.services.attendance_service import AttendanceService
-from centermanager.services.enrollment_transfer_service import EnrollmentTransferService
 from centermanager.ui.design_system import SectionHeader, PrimaryButton, SecondaryButton
 from centermanager.ui.design_system.foundation import ButtonVariant, Toolbar
 from centermanager.ui.shared import EntityHeader
@@ -57,11 +56,14 @@ class ClassDetailPage(QWidget):
         attendance_service: AttendanceService,
         collaboration_manager: CollaborationManager,
         notification_service: NotificationService,
-        parent: Optional[QWidget] = None
+        parent: Optional[QWidget] = None,
+        enrollment_transfer_service=None,
+        session_report_service=None
     ) -> None:
         super().__init__(parent)
         self._class_service = class_service
-        self._transfer_service = EnrollmentTransferService.from_class_service(class_service)
+        self._transfer_service = enrollment_transfer_service
+        self._session_report_service = session_report_service
         self._assignment_service = assignment_service
         self._timeline_service = timeline_service
         self._session_service = session_service
@@ -179,6 +181,7 @@ class ClassDetailPage(QWidget):
             self._attendance_service,
             self._collaboration_manager,
             self._notification_service,
+            session_report_service=self._session_report_service,
         )
         # ==========================================
 

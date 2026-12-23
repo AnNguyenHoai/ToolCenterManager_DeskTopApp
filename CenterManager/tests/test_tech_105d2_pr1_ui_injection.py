@@ -1,0 +1,103 @@
+"""TECH-105d2 PR 1: UI service injection and private-boundary regression guards."""
+from __future__ import annotations
+
+import ast
+from pathlib import Path
+
+from centermanager.services.financial_settlement_service import FinancialSettlementService
+
+
+ROOT = Path(__file__).resolve().parents[1]
+UI_ROOT = ROOT / "src" / "centermanager" / "ui"
+
+# Narrow desktop-only exceptions documented by the issue. These are not
+# exemptions for whole files and must not be expanded without a reason.
+ALLOWED_DESKTOP_PRIVATE_ACCESS = {
+    ("main_window.py", "_event_bus"): "TECH-112 will remove the desktop-only sync event bridge.",
+    ("backup_recovery_page.py", "_recovery_publisher"): "TECH-112 will replace the desktop recovery publisher.",
+    ("git_config_dialog.py", "_config_path"): "Desktop Git configuration path is removed by TECH-112.",
+    ("main_window.py", "DatabaseKeyStore"): "Desktop runtime encryption key bootstrap is outside RPC scope.",
+    ("admin_workspace_shell.py", "_session_factory"): "Admin workspace service construction is intentionally deferred to TECH-105d2 PR 2 after PR 1 merges.",
+}
+
+PR1_UI_FILES = {
+    "class_workspace/class_detail_page.py",
+    "class_workspace/class_workspace_shell.py",
+    "class_workspace/class_schedule_widget.py",
+    "employee_workspace/employee_list_page.py",
+    "employee_workspace/employee_work_registration_review_page.py",
+    "employee_workspace/employee_workspace_shell.py",
+    "finance_workspace/finance_workspace_shell.py",
+    "finance_workspace/outstanding_list_page.py",
+    "finance_workspace/financial_settlement_page.py",
+    "permission_helpers.py",
+    "main_window.py",
+}
+
+
+def _service_receiver(node: ast.AST) -> bool:
+    if isinstance(node, ast.Name):
+        value = node.id.lower()
+        return value.endswith("service") or value.endswith("_service")
+    if isinstance(node, ast.Attribute):
+        value = node.attr.lower()
+        return value.endswith("service") or value.endswith("_service")
+    return False
+
+
+def test_all_ui_modules_avoid_private_service_getattr_and_service_factories():
+    violations = []
+    for path in sorted(UI_ROOT.rglob("*.py")):
+        if path.name == "__init__.py":
+            continue
+        relative = path.relative_to(UI_ROOT).as_posix()
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=relative)
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            if (
+                isinstance(node.func, ast.Name)
+                and node.func.id == "getattr"
+                and len(node.args) >= 2
+                and _service_receiver(node.args[0])
+                and isinstance(node.args[1], ast.Constant)
+                and isinstance(node.args[1].value, str)
+                and node.args[1].value.startswith("_")
+            ):
+                private_name = node.args[1].value
+                allowlist_key = (Path(relative).name, private_name)
+                if allowlist_key not in ALLOWED_DESKTOP_PRIVATE_ACCESS:
+                    violations.append((relative, f"private service getattr: {ast.unparse(node)}"))
+            if isinstance(node.func, ast.Attribute) and node.func.attr.startswith("from_"):
+                owner = node.func.value
+                if isinstance(owner, ast.Name) and owner.id.endswith("Service"):
+                    violations.append((relative, f"service factory in UI: {ast.unparse(node)}"))
+    assert not violations, "\n".join(f"{path}: {issue}" for path, issue in violations)
+
+
+def test_pr1_workspace_files_do_not_construct_or_recover_services_from_private_state():
+    for relative in PR1_UI_FILES:
+        source = (UI_ROOT / relative).read_text(encoding="utf-8")
+        tree = ast.parse(source, filename=relative)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+                assert not node.func.id.endswith("Service"), (
+                    relative,
+                    f"UI constructs service {node.func.id}",
+                )
+
+
+def test_settlement_calculation_is_public_and_keeps_existing_contract():
+    totals = {
+        "income_cash": 50,
+        "income_bank": 10,
+        "expense_cash": 5,
+        "expense_bank": 2,
+    }
+    result = FinancialSettlementService.calculate(100, 200, totals, 160, 208)
+    assert result == {
+        "expected_closing_cash": 145,
+        "expected_closing_bank": 208,
+        "difference_cash": 15,
+        "difference_bank": 0,
+    }

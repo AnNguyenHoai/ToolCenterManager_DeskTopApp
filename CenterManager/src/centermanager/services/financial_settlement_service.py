@@ -125,7 +125,7 @@ class FinancialSettlementService:
         }
 
     @staticmethod
-    def _calculate(
+    def calculate(
         opening_cash: Decimal,
         opening_bank: Decimal,
         totals: dict[str, Decimal],
@@ -140,6 +140,19 @@ class FinancialSettlementService:
             "difference_cash": None if actual_cash is None else actual_cash - expected_cash,
             "difference_bank": None if actual_bank is None else actual_bank - expected_bank,
         }
+
+    @staticmethod
+    def _calculate(
+        opening_cash: Decimal,
+        opening_bank: Decimal,
+        totals: dict[str, Decimal],
+        actual_cash: Optional[Decimal],
+        actual_bank: Optional[Decimal],
+    ) -> dict[str, Optional[Decimal]]:
+        """Backward-compatible private alias for legacy service consumers."""
+        return FinancialSettlementService.calculate(
+            opening_cash, opening_bank, totals, actual_cash, actual_bank
+        )
 
     @staticmethod
     def _row_payload(row: FinancialSettlement) -> dict[str, Any]:
