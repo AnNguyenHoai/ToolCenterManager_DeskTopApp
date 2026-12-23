@@ -44,7 +44,11 @@ def test_filter_by_status_and_selection(qtbot):
         _registration(EmployeeWorkRegistration.STATUS_ACCEPTED, 3),
     ])
 
-    page = EmployeeWorkRegistrationReviewPage(employee_service, registration_service)
+    page = EmployeeWorkRegistrationReviewPage(
+        employee_service,
+        registration_service,
+        admin_management_service=Mock(),
+    )
     qtbot.addWidget(page)
 
     assert page.table.rowCount() == 3
@@ -60,7 +64,11 @@ def test_filter_rebuild_preserves_selection_when_row_remains(qtbot):
         _registration(EmployeeWorkRegistration.STATUS_SUBMITTED, 2, registration_id=202),
     ])
 
-    page = EmployeeWorkRegistrationReviewPage(employee_service, registration_service)
+    page = EmployeeWorkRegistrationReviewPage(
+        employee_service,
+        registration_service,
+        admin_management_service=Mock(),
+    )
     qtbot.addWidget(page)
     page.table.selectRow(1)
 
@@ -78,7 +86,11 @@ def test_filter_rebuild_clears_selection_when_selected_row_is_removed(qtbot):
         _registration(EmployeeWorkRegistration.STATUS_SUBMITTED, 2, registration_id=202),
     ])
 
-    page = EmployeeWorkRegistrationReviewPage(employee_service, registration_service)
+    page = EmployeeWorkRegistrationReviewPage(
+        employee_service,
+        registration_service,
+        admin_management_service=Mock(),
+    )
     qtbot.addWidget(page)
     page.table.selectRow(0)
 
@@ -96,7 +108,11 @@ def test_filter_rebuild_does_not_reenter_action_update(qtbot):
         _registration(EmployeeWorkRegistration.STATUS_SUBMITTED, 2),
     ])
 
-    page = EmployeeWorkRegistrationReviewPage(employee_service, registration_service)
+    page = EmployeeWorkRegistrationReviewPage(
+        employee_service,
+        registration_service,
+        admin_management_service=Mock(),
+    )
     qtbot.addWidget(page)
 
     with patch.object(page, "_update_actions", wraps=page._update_actions) as update_actions:
@@ -118,7 +134,11 @@ def test_accept_selected_calls_service_and_refreshes(qtbot):
         [_registration(EmployeeWorkRegistration.STATUS_ACCEPTED)],
     ]
 
-    page = EmployeeWorkRegistrationReviewPage(employee_service, registration_service)
+    page = EmployeeWorkRegistrationReviewPage(
+        employee_service,
+        registration_service,
+        admin_management_service=Mock(),
+    )
     qtbot.addWidget(page)
     page.set_write_enabled(True)
     page.table.selectRow(0)
@@ -137,7 +157,11 @@ def test_reopen_selected_calls_service(qtbot):
     accepted = _registration(EmployeeWorkRegistration.STATUS_ACCEPTED)
     registration_service = _registration_service([accepted])
 
-    page = EmployeeWorkRegistrationReviewPage(employee_service, registration_service)
+    page = EmployeeWorkRegistrationReviewPage(
+        employee_service,
+        registration_service,
+        admin_management_service=Mock(),
+    )
     qtbot.addWidget(page)
     page.set_write_enabled(True)
     page.table.selectRow(0)
@@ -157,7 +181,11 @@ def test_actions_disabled_without_write(qtbot):
         _registration(EmployeeWorkRegistration.STATUS_SUBMITTED)
     ])
 
-    page = EmployeeWorkRegistrationReviewPage(employee_service, registration_service)
+    page = EmployeeWorkRegistrationReviewPage(
+        employee_service,
+        registration_service,
+        admin_management_service=Mock(),
+    )
     qtbot.addWidget(page)
     page.table.selectRow(0)
     page.set_write_enabled(False)
