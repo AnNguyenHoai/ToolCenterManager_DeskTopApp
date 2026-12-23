@@ -123,10 +123,12 @@ class StudentService:
                     supplied = str(student_code).strip().upper()
                     if not re.fullmatch(r"HS[0-9]+", supplied):
                         raise StudentValidationError("Student code must use HS followed by digits.")
+                    repo.lock_student_codes()
                     if repo.get_by_code_including_deleted(supplied) is not None:
                         raise StudentValidationError(f"Student code {supplied} already exists.")
                     assigned_code = supplied
                 else:
+                    repo.lock_student_codes()
                     assigned_code = self._generate_student_code(repo)
                 student = Student(
                     student_code=assigned_code,

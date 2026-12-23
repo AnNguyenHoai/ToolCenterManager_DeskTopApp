@@ -54,15 +54,11 @@ def test_each_change_belongs_to_the_user_who_made_it(server, database, tmp_path)
         for user in USERS:
             ready(user)
         for _round in range(ROUNDS):
-            # One after the other: two students added at the same instant get the
-            # same code until TECH-109 adds the lock of AD-07.
-            for user in USERS:
-                go(user)
-                ready(user)
-            for user in USERS:
-                go(user)
-            for user in USERS:
-                ready(user)
+            for _step in ("add a student", "work with the student"):
+                for user in USERS:
+                    go(user)
+                for user in USERS:
+                    ready(user)
         for user in USERS:
             go(user)
         results = {}

@@ -4,6 +4,7 @@ from typing import Collection, List, Optional
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import desc, asc
 from centermanager.models.session import Session
+from centermanager.repositories.allocation_lock import AllocationLock, lock_allocation
 from centermanager.repositories.base import BaseRepository
 
 
@@ -33,6 +34,10 @@ class SessionRepository(BaseRepository[Session]):
 
     def get_by_id(self, session_id: int) -> Optional[Session]:
         return self._session.get(Session, session_id)
+
+    def lock_session_numbers(self, class_id: int) -> None:
+        """Hold the right to number sessions of this class until this transaction ends."""
+        lock_allocation(self._session, AllocationLock.SESSION_NUMBER, class_id)
 
     def get_latest_session_number(self, class_id: int) -> Optional[int]:
         result = self._session.query(Session.session_number).filter(Session.class_id == class_id).order_by(desc(Session.session_number)).first()
