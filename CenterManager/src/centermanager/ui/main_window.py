@@ -133,6 +133,12 @@ class MainWindow(QMainWindow):
         employee_admin_management_service=None,
         monthly_attendance_exception_service=None,
         session_report_service=None,
+        *,
+        audit_service,
+        system_operations_service,
+        admin_data_reset_service,
+        backup_operations_service,
+        configuration_service,
     ) -> None:
         super().__init__(parent)
 
@@ -181,6 +187,11 @@ class MainWindow(QMainWindow):
         self._employee_admin_management_service = employee_admin_management_service
         self._monthly_attendance_exception_service = monthly_attendance_exception_service
         self._session_report_service = session_report_service
+        self._audit_service = audit_service
+        self._system_operations_service = system_operations_service
+        self._admin_data_reset_service = admin_data_reset_service
+        self._backup_operations_service = backup_operations_service
+        self._configuration_service = configuration_service
         self._tuition_adjustment_service = tuition_adjustment_service
         self._enrollment_transfer_service = enrollment_transfer_service
         self._student_overview_service = student_overview_service
@@ -723,6 +734,11 @@ class MainWindow(QMainWindow):
             collaboration_manager=self._collaboration_manager,
             notification_service=self._notification_service,
             runtime_sync_service=self._sync_service,
+            audit_service=self._audit_service,
+            system_operations_service=self._system_operations_service,
+            admin_data_reset_service=self._admin_data_reset_service,
+            backup_operations_service=self._backup_operations_service,
+            configuration_service=self._configuration_service,
         )
         self.admin_workspace.go_home.connect(self._go_home)
         self.central_stack.addWidget(self.admin_workspace)
