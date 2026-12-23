@@ -93,6 +93,12 @@ from centermanager.services.tuition_period_movement_service import TuitionPeriod
 from centermanager.services.tuition_detail_service import TuitionDetailService
 from centermanager.services.monthly_attendance_exception_service import MonthlyAttendanceExceptionService
 from centermanager.services.session_report_service import SessionReportService
+from centermanager.services.audit_service import AuditService
+from centermanager.services.admin_data_reset import AdminDataResetService
+from centermanager.services.system_operations_service import SystemOperationsService
+from centermanager.services.backup_operations_service import BackupOperationsService
+from centermanager.services.configuration_service import ConfigurationService
+from centermanager.platform.backup.recovery_publisher import AuthoritativeRecoveryPublisher
 
 logger = logging.getLogger(__name__)
 
@@ -337,6 +343,31 @@ def main() -> int:
         logger.info("[STARTUP] CollaborationPoller started")
         sync_service.start()
 
+        # Admin workspace dependencies are composed once at the application
+        # boundary. Keep the same collaboration, audit and recovery wiring that
+        # previously lived in AdminWorkspaceShell.
+        audit_service = AuditService(session_factory)
+        system_operations_service = SystemOperationsService(
+            collaboration_manager, git_config_service
+        )
+        admin_data_reset_service = AdminDataResetService(
+            session_factory,
+            collaboration_manager=collaboration_manager,
+            audit_service=audit_service,
+        )
+        recovery_publisher = (
+            AuthoritativeRecoveryPublisher(sync_service)
+            if sync_service is not None
+            else None
+        )
+        backup_operations_service = BackupOperationsService(
+            audit_service=audit_service,
+            collaboration_manager=collaboration_manager,
+            recovery_publisher=recovery_publisher,
+            runtime_sync_service=sync_service,
+        )
+        configuration_service = ConfigurationService()
+
         module_registry = BusinessModuleRegistry()
 
         timeline_service = TimelineService(session_factory)
@@ -522,6 +553,11 @@ def main() -> int:
             employee_working_time_service=employee_working_time_service,
             employee_work_registration_service=employee_work_registration_service,
             employee_admin_management_service=employee_admin_management_service,
+            audit_service=audit_service,
+            system_operations_service=system_operations_service,
+            admin_data_reset_service=admin_data_reset_service,
+            backup_operations_service=backup_operations_service,
+            configuration_service=configuration_service,
             monthly_attendance_exception_service=monthly_attendance_exception_service,
             session_report_service=session_report_service,
             class_service=class_service,
