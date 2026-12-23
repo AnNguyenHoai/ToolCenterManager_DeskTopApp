@@ -57,8 +57,9 @@ class ClassDetailPage(QWidget):
         collaboration_manager: CollaborationManager,
         notification_service: NotificationService,
         parent: Optional[QWidget] = None,
-        enrollment_transfer_service=None,
-        session_report_service=None
+        *,
+        enrollment_transfer_service,
+        session_report_service,
     ) -> None:
         super().__init__(parent)
         self._class_service = class_service

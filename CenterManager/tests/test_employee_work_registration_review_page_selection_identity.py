@@ -39,7 +39,11 @@ def _page(registrations):
         week_start=WEEK_START,
     )
     registration_service.list_all.return_value = registrations
-    return EmployeeWorkRegistrationReviewPage(employee_service, registration_service)
+    return EmployeeWorkRegistrationReviewPage(
+        employee_service,
+        registration_service,
+        admin_management_service=Mock(),
+    )
 
 
 def test_same_employee_different_registration_ids_have_distinct_selection_identity(qtbot):

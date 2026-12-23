@@ -36,9 +36,11 @@ def test_gui_terminates_stale_process_instead_of_hot_reloading_or_finishing_edit
 
 def test_gui_binds_existing_runtime_sync_service_for_authoritative_publish():
     page = _text(PAGE)
+    app = _text(ROOT / "src" / "centermanager" / "app.py")
     shell = _text(SHELL)
 
     assert "AuthoritativeRecoveryPublisher(runtime_sync)" in page
     assert 'runtime_sync = getattr(root, "_sync_service", None)' in page
-    assert "AuthoritativeRecoveryPublisher(self._runtime_sync_service)" in shell
-    assert "recovery_publisher=recovery_publisher" in shell
+    assert "AuthoritativeRecoveryPublisher(sync_service)" in app
+    assert "recovery_publisher=recovery_publisher" in app
+    assert "recovery_publisher=recovery_publisher" not in shell

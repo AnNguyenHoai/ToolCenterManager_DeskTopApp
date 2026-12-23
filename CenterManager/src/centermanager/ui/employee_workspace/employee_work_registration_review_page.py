@@ -52,7 +52,7 @@ class EmployeeWorkRegistrationReviewPage(QWidget):
 
     detail_requested = Signal(object)
 
-    def __init__(self, employee_service, registration_service, parent=None, admin_management_service=None):
+    def __init__(self, employee_service, registration_service, parent=None, *, admin_management_service):
         super().__init__(parent)
         self._es = employee_service
         self._rs = registration_service
@@ -386,8 +386,6 @@ class EmployeeWorkRegistrationReviewPage(QWidget):
         ):
             return
         try:
-            if self._admin_service is None:
-                raise RuntimeError("Employee administration service is unavailable.")
             self._admin_service.reopen_period(self._week_start, reason=reason)
             self.refresh()
         except (

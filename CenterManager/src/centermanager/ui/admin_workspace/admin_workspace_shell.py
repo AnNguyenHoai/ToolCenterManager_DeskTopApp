@@ -12,17 +12,11 @@ from centermanager.ui.admin_workspace.role_list_page import RoleListPage
 from centermanager.ui.admin_workspace.settings_page import SettingsPage
 from centermanager.ui.admin_workspace.git_settings_page import GitSettingsPage
 from centermanager.ui.admin_workspace.audit_log_page import AuditLogPage
-from centermanager.services.audit_service import AuditService
-from centermanager.services.admin_data_reset import AdminDataResetService
 from centermanager.ui.diagnostics_page import DiagnosticsPage
-from centermanager.platform.notification import NotificationService
-from centermanager.platform.backup.recovery_publisher import AuthoritativeRecoveryPublisher
 from centermanager.models.permission import PermissionDefinitions
 from centermanager.core.current_user import get_current_user
-from centermanager.services.system_operations_service import SystemOperationsService
 from centermanager.ui.admin_workspace.system_operations_page import SystemOperationsPage
 from centermanager.ui.admin_workspace.backup_recovery_page import BackupRecoveryPage
-from centermanager.services.backup_operations_service import BackupOperationsService
 
 
 class AdminWorkspaceShell(QWidget):
@@ -32,10 +26,16 @@ class AdminWorkspaceShell(QWidget):
     def __init__(
         self,
         permission_service,
+        *,
+        audit_service,
+        system_operations_service,
+        admin_data_reset_service,
+        backup_operations_service,
+        configuration_service,
+        notification_service,
         git_config_service=None,
         platform_context=None,
         collaboration_manager=None,
-        notification_service=None,
         runtime_sync_service=None,
         parent: Optional[QWidget] = None,
     ) -> None:
@@ -44,11 +44,13 @@ class AdminWorkspaceShell(QWidget):
         self._git_config_service = git_config_service
         self._platform_context = platform_context
         self._collaboration_manager = collaboration_manager
-        self._runtime_sync_service = self._resolve_runtime_sync_service(
-            runtime_sync_service,
-            collaboration_manager,
-        )
-        self._notification_service = notification_service or NotificationService()
+        self._runtime_sync_service = runtime_sync_service
+        self._notification_service = notification_service
+        self.audit_service = audit_service
+        self.system_operations_service = system_operations_service
+        self.admin_data_reset_service = admin_data_reset_service
+        self.backup_operations_service = backup_operations_service
+        self.configuration_service = configuration_service
         self._page_permissions = {
             "users": PermissionDefinitions.USER_VIEW,
             "roles": PermissionDefinitions.ROLE_MANAGE,
@@ -63,29 +65,6 @@ class AdminWorkspaceShell(QWidget):
         self._setup_ui()
         self._connect_signals()
         self.navigate_to("users")
-
-    @staticmethod
-    def _resolve_runtime_sync_service(runtime_sync_service, collaboration_manager):
-        """Resolve the production RuntimeSyncService used by recovery.
-
-        MainWindow historically omitted the runtime_sync_service argument when
-        constructing AdminWorkspaceShell. The collaboration manager already owns
-        the write-handoff callback bound to that exact RuntimeSyncService instance,
-        so use its bound-method owner as a compatibility bridge. This keeps SEC06
-        recovery wired to the live service and allows it to stop/drain the worker
-        before touching center.db. An explicitly supplied service always wins.
-        """
-        if runtime_sync_service is not None:
-            return runtime_sync_service
-        if collaboration_manager is None:
-            return None
-        guard = getattr(collaboration_manager, "_write_handoff_guard", None)
-        candidate = getattr(guard, "__self__", None)
-        if candidate is None:
-            return None
-        if candidate.__class__.__name__ != "RuntimeSyncService":
-            return None
-        return candidate
 
     def _setup_ui(self) -> None:
         layout = QVBoxLayout(self)
@@ -131,25 +110,16 @@ class AdminWorkspaceShell(QWidget):
         )
         self.content_stack.addWidget(self.roles_page)
 
-        session_factory = getattr(self._permission_service, "_session_factory")
-        self.audit_service = AuditService(session_factory)
         self.audit_page = AuditLogPage(self.audit_service, self._notification_service)
         self.content_stack.addWidget(self.audit_page)
 
         self.settings_page = SettingsPage(
             self._collaboration_manager,
             self._notification_service,
+            self.configuration_service,
         )
         self.content_stack.addWidget(self.settings_page)
 
-        self.system_operations_service = SystemOperationsService(
-            self._collaboration_manager, self._git_config_service
-        )
-        self.admin_data_reset_service = AdminDataResetService(
-            session_factory,
-            collaboration_manager=self._collaboration_manager,
-            audit_service=self.audit_service,
-        )
         self.system_operations_page = SystemOperationsPage(
             self.system_operations_service,
             data_reset_service=self.admin_data_reset_service,
@@ -157,17 +127,6 @@ class AdminWorkspaceShell(QWidget):
         )
         self.content_stack.addWidget(self.system_operations_page)
 
-        recovery_publisher = (
-            AuthoritativeRecoveryPublisher(self._runtime_sync_service)
-            if self._runtime_sync_service is not None
-            else None
-        )
-        self.backup_operations_service = BackupOperationsService(
-            audit_service=self.audit_service,
-            collaboration_manager=self._collaboration_manager,
-            recovery_publisher=recovery_publisher,
-            runtime_sync_service=self._runtime_sync_service,
-        )
         self.backup_page = BackupRecoveryPage(
             self.backup_operations_service,
             self._permission_service,

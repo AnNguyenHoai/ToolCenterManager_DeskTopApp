@@ -420,7 +420,7 @@ class EmployeeProfileDialog(QDialog):
 
 
 class EmployeeListPage(QWidget):
-    def __init__(self, service, document_service, schedule_service, working_time_service, permission_service, parent=None, admin_management_service=None):
+    def __init__(self, service, document_service, schedule_service, working_time_service, permission_service, parent=None, *, admin_management_service):
         super().__init__(parent)
         self.s = service
         self.ds = document_service

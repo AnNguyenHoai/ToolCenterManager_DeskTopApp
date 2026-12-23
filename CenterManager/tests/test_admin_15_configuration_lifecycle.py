@@ -9,6 +9,10 @@ def test_configuration_validation_rules():
     s=read("services/configuration_service.py")
     for token in ("ZoneInfo","academic_year","currency","lock_timeout","heartbeat_interval"):
         assert token in s
-def test_settings_page_uses_configuration_service():
+def test_settings_page_uses_injected_configuration_service():
     s=read("ui/admin_workspace/settings_page.py")
-    assert "ConfigurationService" in s
+    assert "configuration_service" in s
+    assert "self._configuration_service = configuration_service" in s
+    assert "self._configuration_service.load()" in s
+    assert "self._configuration_service.save(" in s
+    assert "ConfigurationService(" not in s

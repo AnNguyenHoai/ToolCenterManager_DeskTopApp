@@ -1,43 +1,20 @@
 # -*- coding: utf-8 -*-
-"""Regression coverage for SEC06 production RuntimeSyncService wiring."""
+"""Regression coverage for application-owned RuntimeSyncService wiring."""
 
-from centermanager.ui.admin_workspace.admin_workspace_shell import AdminWorkspaceShell
+from pathlib import Path
 
-
-def _runtime_sync_candidate():
-    RuntimeSyncService = type("RuntimeSyncService", (), {"handoff": lambda self: True})
-    return RuntimeSyncService()
+ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_explicit_runtime_sync_service_wins():
-    explicit = object()
-    collaboration = type("Collaboration", (), {})()
-    collaboration._write_handoff_guard = _runtime_sync_candidate().handoff
+def test_application_composes_authoritative_recovery_publisher_from_live_sync_service():
+    source = (ROOT / "src" / "centermanager" / "app.py").read_text(encoding="utf-8")
+    shell = (
+        ROOT / "src" / "centermanager" / "ui" / "admin_workspace"
+        / "admin_workspace_shell.py"
+    ).read_text(encoding="utf-8")
 
-    resolved = AdminWorkspaceShell._resolve_runtime_sync_service(explicit, collaboration)
-
-    assert resolved is explicit
-
-
-def test_recovers_live_runtime_sync_service_from_write_handoff_guard():
-    runtime_sync = _runtime_sync_candidate()
-    collaboration = type("Collaboration", (), {})()
-    collaboration._write_handoff_guard = runtime_sync.handoff
-
-    resolved = AdminWorkspaceShell._resolve_runtime_sync_service(None, collaboration)
-
-    assert resolved is runtime_sync
-
-
-def test_does_not_accept_unrelated_bound_guard_owner():
-    class OtherService:
-        def handoff(self):
-            return True
-
-    other = OtherService()
-    collaboration = type("Collaboration", (), {})()
-    collaboration._write_handoff_guard = other.handoff
-
-    resolved = AdminWorkspaceShell._resolve_runtime_sync_service(None, collaboration)
-
-    assert resolved is None
+    assert "AuthoritativeRecoveryPublisher(sync_service)" in source
+    assert "recovery_publisher=recovery_publisher" in source
+    assert "runtime_sync_service=sync_service" in source
+    assert "AuthoritativeRecoveryPublisher(" not in shell
+    assert "_resolve_runtime_sync_service" not in shell

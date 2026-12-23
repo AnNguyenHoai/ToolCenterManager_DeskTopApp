@@ -12,21 +12,26 @@ from centermanager.services.employee_admin_management_service import (
     EmployeeAdminManagementService,
     EmployeeAdminManagementValidationError,
 )
-from centermanager.services.employee_service import EmployeeService
-from centermanager.services.employee_work_registration_service import EmployeeWorkRegistrationService
 from centermanager.core.current_user import get_current_user
 
 
 class AdminEmployeeWorkDataPage(QWidget):
     """Admin-only UI for employee deletion and registration-period overrides."""
 
-    def __init__(self, session_factory, notification_service=None, parent=None):
+    def __init__(
+        self,
+        *,
+        employee_service,
+        employee_work_registration_service,
+        employee_admin_management_service,
+        notification_service,
+        parent=None,
+    ):
         super().__init__(parent)
-        self._session_factory = session_factory
         self._notification_service = notification_service
-        self._employee_service = EmployeeService(session_factory)
-        self._registration_service = EmployeeWorkRegistrationService(session_factory)
-        self._admin_service = EmployeeAdminManagementService(session_factory)
+        self._employee_service = employee_service
+        self._registration_service = employee_work_registration_service
+        self._admin_service = employee_admin_management_service
         self._write_enabled = True
         self._employees = []
         self._registrations = []

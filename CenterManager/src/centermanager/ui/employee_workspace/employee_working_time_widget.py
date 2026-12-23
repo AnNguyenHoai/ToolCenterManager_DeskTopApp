@@ -176,7 +176,7 @@ class EmployeeWorkingTimeWidget(QWidget):
             for entry in rows:
                 row = self.table.rowCount()
                 self.table.insertRow(row)
-                minutes = self.service._minutes(entry.start_time, entry.end_time)
+                minutes = self.service.minutes(entry.start_time, entry.end_time)
                 values = [
                     entry.work_date.strftime("%d/%m/%Y"),
                     entry.start_time.strftime("%H:%M"),
