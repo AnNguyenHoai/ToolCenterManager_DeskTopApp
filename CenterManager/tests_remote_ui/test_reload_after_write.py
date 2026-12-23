@@ -19,7 +19,13 @@ from staff_cases import SERVICE_ENFORCED_WRITES
 from test_rpc_writes import SILENT_WRITES
 
 # No screen offers these, so there is nothing to reload.
-WITHOUT_SCREEN = {"StudentService.restore_student", "StudentHighlightService.update_highlight"}
+WITHOUT_SCREEN = {
+    "StudentService.restore_student", "StudentHighlightService.update_highlight",
+    # The Finance workspace opens in server mode with TECH-108c.
+    "FinancialSettlementService.save_draft", "FinancialSettlementService.confirm",
+    "FinancialSettlementService.reopen", "FinancePeriodService.configure",
+    "FinancePeriodService.deactivate",
+}
 # The employee screens do not work on the server before TECH-107c.
 LOCAL_ONLY_SCREENS = SERVICE_ENFORCED_WRITES
 TESTED = {

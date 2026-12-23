@@ -32,6 +32,10 @@ class TuitionAdjustmentValidationError(TuitionAdjustmentError):
     pass
 
 
+class RefundExceedsAvailableError(TuitionAdjustmentValidationError):
+    """The message quotes the available amount, which is finance data (D-016)."""
+
+
 def _money(value) -> Decimal:
     return Decimal(str(value or 0)).quantize(_MONEY_QUANTUM, rounding=ROUND_HALF_UP)
 
@@ -182,6 +186,7 @@ class TuitionAdjustmentService:
         try:
             with self._session_factory() as session:
                 adjustments = self._repository_provider.tuition_adjustments(session)
+                self._repository_provider.finance_periods(session).lock_ledger([effective_date])
                 enrollment, origin = adjustments.acquire_command_lock(enrollment_id, origin_income_id)
                 existing = self._return_existing_or_conflict(adjustments, key, **command)
                 if existing is not None:
@@ -204,11 +209,11 @@ class TuitionAdjustmentService:
                     already_refunded = _money(adjustments.sum_refunds_for_origin(origin_income_id))
                     remaining = max(_money(origin.amount) - already_refunded, Decimal("0.00"))
                     if value > remaining:
-                        raise TuitionAdjustmentValidationError(f"Refund amount {value} exceeds origin remaining refundable {remaining}.")
+                        raise RefundExceedsAvailableError(f"Refund amount {value} exceeds origin remaining refundable {remaining}.")
                 settled = _money(incomes.sum_active_tuition_for_enrollment(enrollment_id, as_of_date=effective_date))
                 refundable = max(settled, Decimal("0.00"))
                 if value > refundable:
-                    raise TuitionAdjustmentValidationError(f"Refund amount {value} exceeds refundable tuition {refundable}.")
+                    raise RefundExceedsAvailableError(f"Refund amount {value} exceeds refundable tuition {refundable}.")
                 if prepaid_only:
                     from centermanager.services.tuition_accrual_service import TuitionAccrualService, TuitionAccrualUnresolvedError
                     sessions = self._repository_provider.sessions(session).get_by_class(enrollment.class_id)
@@ -218,7 +223,7 @@ class TuitionAdjustmentService:
                         raise TuitionAdjustmentValidationError("Enrollment tuition accrual is unresolved.") from exc
                     prepaid = max(_money(settled - Decimal(accrual.net_accrued)), Decimal("0.00"))
                     if value > prepaid:
-                        raise TuitionAdjustmentValidationError(f"Prepaid refund {value} exceeds available prepaid credit {prepaid}.")
+                        raise RefundExceedsAvailableError(f"Prepaid refund {value} exceeds available prepaid credit {prepaid}.")
                 accounting_config, accounting_period_start = self._ensure_date_mutable(session, effective_date)
                 actor = get_current_user()
                 income = Income(student_id=enrollment.student_id, class_id=enrollment.class_id, enrollment_id=enrollment.id,
@@ -272,6 +277,7 @@ class TuitionAdjustmentService:
         try:
             with self._session_factory() as session:
                 adjustments = self._repository_provider.tuition_adjustments(session)
+                self._repository_provider.finance_periods(session).lock_ledger([effective_date])
                 enrollment, _ = adjustments.acquire_command_lock(enrollment_id)
                 existing = self._return_existing_or_conflict(adjustments, key, **command)
                 if existing is not None:

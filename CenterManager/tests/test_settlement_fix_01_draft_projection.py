@@ -44,7 +44,12 @@ class DelayedIdentityRepository:
 
 
 def make_service(session, repository):
+    class Periods:
+        def lock_ledger(self, dates, *, exclusive=False):
+            pass
     class Provider:
+        def finance_periods(self, _session):
+            return Periods()
         def financial_settlements(self, _session):
             return repository
     class Audit:

@@ -4,6 +4,7 @@ from __future__ import annotations
 import importlib
 import math
 import sys
+from collections.abc import Mapping, Set
 from dataclasses import fields, is_dataclass
 from datetime import date, datetime, time
 from decimal import Decimal, InvalidOperation
@@ -80,7 +81,8 @@ def _resolve_type(name: Any, *, allow_import: bool = False) -> type:
 
 
 class _Encoder:
-    def __init__(self):
+    def __init__(self, limited: Mapping[type, Set[str]] | None = None):
+        self.limited = limited or {}
         self.orm_ids: dict[int, int] = {}
         self.next_id = 1
 
@@ -141,6 +143,9 @@ class _Encoder:
         if not issubclass(mapper.class_, Base):
             raise WireEncodeError("Only CenterManager Base-mapped models are supported.")
         loaded = state.dict
+        allowed = self.limited.get(mapper.class_)
+        if allowed is not None:
+            loaded = {key: value for key, value in loaded.items() if key in allowed}
         columns = {
             prop.key: self.encode(loaded[prop.key])
             for prop in mapper.column_attrs
@@ -272,9 +277,13 @@ class _Decoder:
             raise WireDecodeError(f"Unable to create detached ORM object {data['$orm']}.") from exc
 
 
-def encode(value: Any) -> Any:
-    """Encode supported values as JSON-compatible primitives and tagged objects."""
-    return _Encoder().encode(value)
+def encode(value: Any, *, limited: Mapping[type, Set[str]] | None = None) -> Any:
+    """Encode supported values as JSON-compatible primitives and tagged objects.
+
+    ``limited`` names, for a mapped class, the only attributes to send at any
+    depth. The others reach the client as not loaded, never as empty.
+    """
+    return _Encoder(limited).encode(value)
 
 
 def decode(data: Any, *, allow_import: bool = False) -> Any:

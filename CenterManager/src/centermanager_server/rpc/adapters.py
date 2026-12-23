@@ -12,6 +12,7 @@ from centermanager.core.capabilities import Capability
 from centermanager.models.employee_document import EmployeeDocument
 from centermanager.models.enrollment_transfer import EnrollmentTransfer
 from centermanager.models.timeline_event import TimelineEvent, TimelineEventType
+from centermanager.models.tuition_adjustment import TuitionAdjustment
 from centermanager.repositories.provider import SqlAlchemyRepositoryProvider
 from centermanager.services.class_service import ClassService
 from centermanager.services.class_timeline_service import ClassTimelineService
@@ -25,6 +26,11 @@ from centermanager.services.outstanding_service import OutstandingService
 from centermanager.services.permission_service import PermissionDeniedError, PermissionService
 from centermanager.services.student_overview_service import StudentOverviewService
 from centermanager.services.timeline_service import TimelineService
+from centermanager.services.tuition_adjustment_service import (
+    RefundExceedsAvailableError,
+    TuitionAdjustmentService,
+    TuitionAdjustmentValidationError,
+)
 
 # Their description and metadata quote payment amounts.
 _MONEY_EVENTS = frozenset({
@@ -199,11 +205,32 @@ class ProfileScopedEmployeeDocumentService:
             )
 
 
+class FinanceScopedTuitionAdjustmentService(TuitionAdjustmentService):
+    """Refunds whose errors quote the available amount only with finance.view."""
+
+    def __init__(
+        self, session_factory: sessionmaker, permission_service: PermissionService, *, event_bus
+    ) -> None:
+        super().__init__(session_factory, event_bus=event_bus)
+        self._permission_service = permission_service
+
+    def refund(self, *args, **kwargs) -> TuitionAdjustment:
+        try:
+            return super().refund(*args, **kwargs)
+        except RefundExceedsAvailableError:
+            if _can_view_finance(self._permission_service):
+                raise
+            raise TuitionAdjustmentValidationError(
+                "Refund amount exceeds the refundable tuition."
+            ) from None
+
+
 __all__ = [
     "DebtScopedStudentOverviewService",
     "FinanceScopedClassService",
     "FinanceScopedEnrollmentTransferService",
     "FinanceScopedTimelineService",
+    "FinanceScopedTuitionAdjustmentService",
     "PerRequestHomeDashboardService",
     "ProfileScopedEmployeeDocumentService",
 ]

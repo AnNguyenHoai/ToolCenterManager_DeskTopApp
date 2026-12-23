@@ -40,6 +40,7 @@ from centermanager_server.rpc.arguments import (
     is_argument_error,
 )
 from centermanager_server.rpc.events import collect_events
+from centermanager_server.rpc.privacy import limited_attributes
 from centermanager_server.rpc.registry import RPCRegistry, Requires
 from centermanager_server.auth.tokens import InvalidToken, verify_access_token_session
 from centermanager_server.composition import build_auth_services
@@ -567,11 +568,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                             if parameter in supplied:
                                 permission_service.require_permission(capability.value)
                         check_allowed_values(supplied, policy.allowed_values)
+                    limited = limited_attributes(policy, permission_service)
                     with collect_events() as published:
-                        return method(*args, **kwargs), published
+                        return method(*args, **kwargs), published, limited
 
             try:
-                value, published = await run_in_threadpool(invoke_service)
+                value, published, limited = await run_in_threadpool(invoke_service)
             except Exception as exc:
                 if is_argument_error(exc):
                     # The database message can quote the value, so it is not sent.
@@ -598,22 +600,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 )
 
             try:
-                encoded = wire_encode(value)
+                encoded = wire_encode(value, limited=limited)
             except Exception:
                 logger.exception(
                     "RPC result encoding failed user_id=%s method=%s request_id=%s",
                     user.id, service_method, request_id,
                 )
-                outcome = "internal_error"
+                outcome = "result_not_encoded"
+                # A write is committed by now, so the client must not hear that it failed.
+                error_type = "WRITE_RESULT_LOST" if policy.writes else "INTERNAL_ERROR"
                 return JSONResponse(
                     status_code=500,
-                    content={"error": {"type": "INTERNAL_ERROR"}, "request_id": request_id},
+                    content={"error": {"type": error_type}, "request_id": request_id},
                 )
 
             events = []
             for event in published:
                 try:
-                    events.append(wire_encode(event))
+                    events.append(wire_encode(event, limited=limited))
                 except Exception:
                     # The write is committed: a lost refresh signal must not
                     # make the client believe that it failed.

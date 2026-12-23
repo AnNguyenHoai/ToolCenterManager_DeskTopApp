@@ -260,6 +260,9 @@ class EnrollmentTransferService:
 
         try:
             with self._session_factory() as session:
+                self._repository_provider.finance_periods(session).lock_ledger(
+                    [get_clock().today()]
+                )
                 enrollments = self._repository_provider.enrollments(session)
                 transfer_repo = self._repository_provider.enrollment_transfers(session)
                 source, target_class = transfer_repo.acquire_command_lock(

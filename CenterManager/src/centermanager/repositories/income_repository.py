@@ -17,6 +17,7 @@ from centermanager.models.enrollment import Enrollment
 from centermanager.models.income import Income
 from centermanager.models.student import Student
 from centermanager.models.tuition_adjustment import TuitionAdjustment
+from centermanager.repositories.allocation_lock import has_advisory_locks, lock_submission
 from centermanager.repositories.base import BaseRepository
 
 
@@ -178,6 +179,17 @@ class IncomeRepository(BaseRepository[Income]):
             joinedload(Income.class_),
             joinedload(Income.enrollment),
         )
+
+    def lock_submission(self, key: str) -> None:
+        """Wait for a parallel copy of the same Save command to finish."""
+        lock_submission(self._session, key)
+
+    def lock_current(self, income: Income) -> None:
+        """Lock the row and read it again, as another user may have changed it."""
+        if not has_advisory_locks(self._session):
+            return
+        self._session.execute(select(Income.id).where(Income.id == income.id).with_for_update())
+        self._session.refresh(income)
 
     def get_by_idempotency_key(self, key: str) -> Optional[Income]:
         """Fetch a durable Save command from the authoritative ledger."""

@@ -1,12 +1,17 @@
 from __future__ import annotations
 
 from datetime import date
-from typing import Optional, List
+from typing import Iterable, Optional, List
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from centermanager.models.finance_period import FinancePeriod
+from centermanager.models.finance_period import FinancePeriod, FinancePeriodDefinition
+from centermanager.repositories.allocation_lock import (
+    AllocationLock,
+    has_advisory_locks,
+    lock_allocation,
+)
 
 
 class FinancePeriodRepository:
@@ -14,6 +19,44 @@ class FinancePeriodRepository:
 
     def __init__(self, session: Session):
         self._session = session
+
+    def lock_configurations(self) -> None:
+        """Keep every ledger write and settlement out while the setup changes."""
+        lock_allocation(self._session, AllocationLock.FINANCE_PERIOD_SETUP)
+
+    def lock_ledger(
+        self,
+        dates: Iterable[date],
+        *,
+        period_starts: Iterable[date] = (),
+        exclusive: bool = False,
+    ) -> None:
+        """Hold the periods of ``dates`` open, or closed to others, until commit.
+
+        A ledger write shares its periods with other writes; a settlement takes
+        its period for itself, so its totals hold every saved row and no later
+        one. Call it first in the transaction: a row lock taken earlier could
+        be awaited by a write that this lock waits for. Several periods are
+        taken by date, so two writes never wait for each other.
+
+        A date without exactly one configuration has no period to lock; the
+        caller's own check reports it.
+        """
+        if not has_advisory_locks(self._session):
+            return
+        lock_allocation(self._session, AllocationLock.FINANCE_PERIOD_SETUP, shared=True)
+        starts = set(period_starts)
+        for day in dates:
+            covering = self.list_covering(day)
+            if len(covering) == 1:
+                starts.add(
+                    FinancePeriodDefinition.resolved_for_configuration(covering[0], day).period_start
+                )
+        for start in sorted(starts):
+            lock_allocation(
+                self._session, AllocationLock.FINANCE_PERIOD, start.toordinal(),
+                shared=not exclusive,
+            )
 
     def add(self, period: FinancePeriod) -> FinancePeriod:
         self._session.add(period)

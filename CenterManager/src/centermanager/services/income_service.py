@@ -336,6 +336,31 @@ class IncomeService:
         )
         return config, resolved.period_start
 
+    def _lock_ledger(self, session, dates, period_starts=()) -> None:
+        """Keep these periods from being closed until this transaction ends."""
+        self._repository_provider.finance_periods(session).lock_ledger(
+            dates, period_starts=period_starts
+        )
+
+    def _lock_for_change(
+        self, session, repo, income: Optional[Income], new_date: Optional[date] = None
+    ) -> None:
+        """Lock the periods the change touches, then the row as it is now."""
+        if income is None:
+            return
+        posted = (income.payment_date, income.finance_period_start)
+        self._lock_ledger(
+            session,
+            {income.payment_date, new_date} - {None},
+            period_starts={income.finance_period_start} - {None},
+        )
+        repo.lock_current(income)
+        if (income.payment_date, income.finance_period_start) != posted:
+            # Its new period is not locked; the user has not seen the change either.
+            raise IncomeValidationError(
+                "Another user has just moved this income to another date. Reload and try again."
+            )
+
     def _ensure_period_start_mutable(self, session, period_start: date) -> None:
         try:
             FinanceLedgerGuard.ensure_period_start_mutable(
@@ -661,6 +686,7 @@ class IncomeService:
             # the original receipt itself already covers its month.
             income_lookup = self._repository_provider.incomes(session)
             if idempotency_key is not None:
+                income_lookup.lock_submission(idempotency_key)
                 previous = income_lookup.get_by_idempotency_key(idempotency_key)
                 if previous is not None:
                     if not self._same_receipt(
@@ -694,6 +720,7 @@ class IncomeService:
                 )
 
             repo = self._repository_provider.incomes(session)
+            self._lock_ledger(session, [payment_date])
             finance_period, finance_period_start = self._resolve_finance_period(session, payment_date)
             self._ensure_period_start_mutable(session, finance_period_start)
             income = Income(
@@ -843,6 +870,7 @@ class IncomeService:
             income_lookup = self._repository_provider.incomes(session)
             adjustment_lookup = self._repository_provider.tuition_adjustments(session)
             if idempotency_key is not None:
+                income_lookup.lock_submission(idempotency_key)
                 previous = income_lookup.get_by_idempotency_key(idempotency_key)
                 if previous is not None:
                     linked_credit = adjustment_lookup.get_by_idempotency_key(
@@ -868,6 +896,7 @@ class IncomeService:
                 class_id=int(class_id),
                 enrollment_id=int(enrollment_id),
             )
+            self._lock_ledger(session, [payment_date])
             finance_period, finance_period_start = self._resolve_finance_period(
                 session,
                 payment_date,
@@ -1145,6 +1174,7 @@ class IncomeService:
         with self._session_factory() as session:
             repo = self._repository_provider.incomes(session)
             income = repo.get_by_id_including_deleted(income_id)
+            self._lock_for_change(session, repo, income, payment_date)
             if income is None or income.deleted_at is not None:
                 raise IncomeNotFoundError(f"Income with id {income_id} not found or deleted.")
             if income.status != Income.STATUS_ACTIVE:
@@ -1245,6 +1275,7 @@ class IncomeService:
         with self._session_factory() as session:
             repo = self._repository_provider.incomes(session)
             income = repo.get_by_id_including_deleted(income_id)
+            self._lock_for_change(session, repo, income)
             if income is None or income.deleted_at is not None:
                 raise IncomeNotFoundError(f"Income with id {income_id} not found or deleted.")
             if income.status != Income.STATUS_ACTIVE:
@@ -1278,6 +1309,7 @@ class IncomeService:
         with self._session_factory() as session:
             repo = self._repository_provider.incomes(session)
             income = repo.get_by_id_including_deleted(income_id)
+            self._lock_for_change(session, repo, income)
             if income is None or income.deleted_at is not None:
                 raise IncomeNotFoundError(f"Income with id {income_id} not found or already deleted.")
             self._ensure_income_period_mutable(session, income)

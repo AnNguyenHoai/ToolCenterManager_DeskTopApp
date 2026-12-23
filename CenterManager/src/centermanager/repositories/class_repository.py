@@ -13,11 +13,16 @@ from centermanager.models.class_ import Class
 from centermanager.models.class_fee_history import ClassFeeHistory
 from centermanager.models.enrollment import Enrollment
 from centermanager.repositories.base import BaseRepository
+from centermanager.repositories.finance_period_repository import FinancePeriodRepository
 
 
 class ClassRepository(BaseRepository[Class]):
     def __init__(self, session: Session) -> None:
         super().__init__(session, Class)
+
+    def lock_ledger(self, day: date) -> None:
+        """Keep the books of ``day`` from being closed while tuition contracts change."""
+        FinancePeriodRepository(self._session).lock_ledger([day])
 
     def get_by_name(self, name: str) -> Optional[Class]:
         return self._session.query(Class).filter(Class.name == name).first()

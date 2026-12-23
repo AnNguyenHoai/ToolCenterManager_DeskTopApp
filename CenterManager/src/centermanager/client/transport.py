@@ -45,6 +45,11 @@ class WriteOutcomeUnknown(RuntimeError):
         super().__init__(detail)
 
 
+# Error type of a 500 answer to a write that was saved but whose result could
+# not be sent. Any other 500 means that the service itself failed.
+WRITE_RESULT_LOST = "WRITE_RESULT_LOST"
+
+
 class HTTPTransport:
     """Perform authenticated HTTP requests with verified TLS."""
 

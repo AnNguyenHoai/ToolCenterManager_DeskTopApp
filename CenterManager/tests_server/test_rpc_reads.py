@@ -776,20 +776,23 @@ def test_read_needs_all_of_its_capabilities(env, name: str) -> None:
     "SessionService.delete_session",
     "StudentService.set_profile_image",
     "StudentDocumentService.delete_document",
-    "IncomeService.create_income",
-    "ExpenseService.create_expense",
     "ExpenseService.export_expenses_csv",
     "OutstandingService.export_outstanding_csv",
     "FinanceDiagnosticsService.export_findings_csv",
-    "FinancePeriodService.configure",
-    "FinancialSettlementService.save_draft",
-    "FinancialSettlementService.confirm",
-    "FinancialSettlementService.reopen",
+    "IncomeService.reconcile_tuition_enrollment",
 ])
 def test_local_export_file_and_unopened_write_methods_stay_outside_the_allowlist(env, name: str) -> None:
     response = env.rpc("all_reads", name)
     assert response.status_code == 403
     assert response.json()["error"] == {"type": "RPC_NOT_ALLOWED"}
+
+
+def test_seeing_a_settlement_is_not_enough_to_save_its_draft(env) -> None:
+    """The policy lets it through; the service asks for the create or update capability."""
+    response = env.rpc("only_get_preview", "FinancialSettlementService.save_draft",
+                       target_date=env.ids.lesson_day)
+    assert response.status_code == 403, response.text
+    assert isinstance(decode_exception(response.json()["error"]), PermissionDeniedError)
 
 
 # --- Financial figures by capability ------------------------------------------

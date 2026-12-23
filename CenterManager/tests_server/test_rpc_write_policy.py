@@ -31,6 +31,8 @@ NOT_REMOTE = {
     # Compatibility aliases no screen calls
     "ClassService.remove_student",
     "AttendanceService.create_or_update_attendance",
+    # No screen calls it
+    "IncomeService.reconcile_tuition_enrollment",
     # Internal: written by the other services
     "TimelineService.log_event",
     "TimelineService.delete_event",
@@ -60,10 +62,6 @@ NOT_REMOTE = {
     "EmployeeWorkingTimeService.approve",
     "EmployeeWorkingTimeService.lock_month",
     "EmployeeWorkRegistrationService.set_submission_deadline",
-}
-# Finance writes belong to TECH-108; only their absence from RPC_METHODS matters.
-FINANCE_SERVICES = {
-    "IncomeService", "ExpenseService", "FinancePeriodService", "FinancialSettlementService",
 }
 
 
@@ -237,7 +235,6 @@ def test_every_committing_service_method_is_declared_or_knowingly_left_out(servi
     committing = {
         f"{service_name}.{name}"
         for service_name, service in services.items()
-        if service_name not in FINANCE_SERVICES
         for name, _ in inspect.getmembers(type(service), callable)
         if not name.startswith("_") and finder.commits(service, name)
     }
