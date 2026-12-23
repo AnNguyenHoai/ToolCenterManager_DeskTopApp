@@ -124,3 +124,48 @@ def test_settlement_calculation_is_public_and_keeps_existing_contract():
         "difference_cash": 15,
         "difference_bank": 0,
     }
+
+
+def test_admin_workspace_services_are_composed_and_required_at_bootstrap():
+    app_source = (ROOT / "src" / "centermanager" / "app.py").read_text(encoding="utf-8")
+    shell_source = (
+        UI_ROOT / "admin_workspace" / "admin_workspace_shell.py"
+    ).read_text(encoding="utf-8")
+    settings_source = (
+        UI_ROOT / "admin_workspace" / "settings_page.py"
+    ).read_text(encoding="utf-8")
+    employee_page_source = (
+        UI_ROOT / "admin_workspace" / "admin_employee_work_data_page.py"
+    ).read_text(encoding="utf-8")
+
+    for dependency in (
+        "audit_service",
+        "system_operations_service",
+        "admin_data_reset_service",
+        "backup_operations_service",
+        "configuration_service",
+    ):
+        assert f"{dependency}={dependency}" in app_source
+        assert dependency in shell_source
+
+    assert "getattr(self._permission_service" not in shell_source
+    assert "AuditService(" not in shell_source
+    assert "SystemOperationsService(" not in shell_source
+    assert "AdminDataResetService(" not in shell_source
+    assert "BackupOperationsService(" not in shell_source
+    assert "ConfigurationService(" not in settings_source
+    assert "EmployeeService(" not in employee_page_source
+    assert "EmployeeWorkRegistrationService(" not in employee_page_source
+    assert "EmployeeAdminManagementService(" not in employee_page_source
+    assert "session_factory" not in employee_page_source
+
+
+def test_working_time_minutes_is_a_public_static_helper():
+    from centermanager.services.employee_working_time_service import (
+        EmployeeWorkingTimeService,
+    )
+
+    assert EmployeeWorkingTimeService.minutes(
+        __import__("datetime").time(9, 0),
+        __import__("datetime").time(10, 30),
+    ) == 90
