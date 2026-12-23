@@ -241,6 +241,19 @@ Số đo dùng để tách (Claude, `main` @ `6d19752`): 10 file UI dùng `sessi
 
 Số đo dùng để tách (Claude, `main` @ `f80f856`, UI thật qua codec, 30 học sinh/10 lớp/24 buổi): mọi màn hình Học sinh và Lớp mở được, không lỗi codec hay `DetachedInstanceError`; số lần gọi: mở workspace Lớp 46, mở 1 lớp 52, mở 1 học sinh 18. 31 method ghi của nhóm này không tự kiểm quyền, nên policy RPC là lớp chặn duy nhất.
 
+**Tách TECH-108 và TECH-107** (khảo sát 2026-12-23 trên `7931c0e`)
+
+| Task con | Phạm vi | Phụ thuộc |
+|---|---|---|
+| TECH-108a (#63) | Đọc Tài chính, parity số liệu, giờ trung tâm `CM_SERVER_TIMEZONE` | TECH-106 |
+| TECH-108b (#64) | Ghi Tài chính, khóa theo kỳ, idempotency | 108a |
+| TECH-108c (#65) | Workspace Tài chính ở remote, CSV, E2E | 108b |
+| TECH-107a (#66) | Giáo viên, Nhân sự; `user` là tham số do server giữ | TECH-106, BUG-011 |
+| TECH-107b (#67) | Tài khoản, vai trò, audit, cài đặt chung trên server | 107a |
+| TECH-107c (#68) | Workspace Giáo viên, Nhân sự, Quản trị ở remote | 107b, 108c |
+
+Ở chế độ server không có Git Config, Backup & Recovery cũ, System Operations, Diagnostics và đặt lại dữ liệu; sao lưu thuộc TECH-111.
+
 | Task | Phạm vi chính | Tiêu chí nghiệm thu chính | Phụ thuộc |
 |---|---|---|---|
 | TECH-103 | Auth (AD-06), `auth_sessions`, contextvars cho current user, `/me`, rate limit | Login/refresh/logout/thu hồi; khóa sau N lần sai giữ nguyên; service nhận đúng actor; test có/không quyền | TECH-102 |

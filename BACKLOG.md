@@ -12,9 +12,10 @@
 | BUG-007 | Không xóa được buổi học: `SessionService.delete_session` đòi quyền `lesson.delete` không có trong danh mục → `ValueError` với mọi user, kể cả admin (đã tái hiện; màn hình chứa nút hiện không được dùng) | Bug | P3 | NEW | — |
 | BUG-008 | Bộ lọc nâng cao học sinh "đã ghi danh" luôn ra 0 kết quả: `StudentRepository.filter_students` so `"active"` trong khi dữ liệu là `"ACTIVE"` (đã tái hiện; bộ lọc thường không bị) | Bug | P2 | DONE — PO accepted 2026-12-23 · (PR #53, merge `bb48120`) | — |
 | BUG-009 | Server gửi kèm mã băm mật khẩu về máy admin khi sửa/đổi vai trò/khóa tài khoản (`update_user`, `update_user_role`, `set_user_active`; đã tái hiện, có từ PR #51). Phải xong trước TECH-106f và mọi lần chạy thử | Bug | P1 | DONE — PO accepted 2026-12-23 · (#54, PR #55, merge `3479e40`) | — |
-| BUG-010 | Hồ sơ học sinh: nút "Enroll in class" không mở sau khi chọn lớp (lỗi có từ trước; tạm ghi danh từ trang lớp) | Bug | P2 | READY (#58) — chung một PR với BUG-012 | — |
-| BUG-011 | Nhiều người thêm học sinh cùng lúc bị lỗi 500 vì cấp mã không khóa (đo: 14/40 lần lỗi, không lưu mã trùng); kiểm luôn số buổi học và mã lớp. Phải xong trước khi dùng thật | Bug | P1 | READY (#59) | — |
-| BUG-012 | Form không báo gì khi lưu lúc mất mạng; thanh báo bị form che. Sửa lại quy tắc "một thông báo" của COL-016 | Bug | P2 | READY (#60) — chung một PR với BUG-010 | — |
+| BUG-010 | Hồ sơ học sinh: nút "Enroll in class" không mở sau khi chọn lớp (lỗi có từ trước; tạm ghi danh từ trang lớp) | Bug | P2 | IN_REVIEW (#58, PR #61) — REVIEW PASS, chờ PO cho merge | — |
+| BUG-011 | Nhiều người thêm học sinh cùng lúc bị lỗi 500 vì cấp mã không khóa (đo: 14/40 lần lỗi, không lưu mã trùng); kiểm luôn số buổi học và mã lớp. Phải xong trước khi dùng thật | Bug | P1 | IN_REVIEW (#59, PR #62) — REVIEW PASS, chờ PO cho merge | — |
+| BUG-012 | Form không báo gì khi lưu lúc mất mạng; thanh báo bị form che. Sửa lại quy tắc "một thông báo" của COL-016 | Bug | P2 | READY (#60) — PR riêng | — |
+| BUG-013 | Nhãn mã lớp `CLSnnn` trong dòng thời gian lặp lại (lớp không có mã được lưu); đề xuất bỏ nhãn này. Không ảnh hưởng dữ liệu | Bug | P3 | NEW | — |
 | TECH-002 | Đưa dữ liệu runtime giả ra khỏi Git | Maintenance | P2 | WAITING_PO (#558, PR #559) | — |
 | TECH-008 | Dọn snapshot mồ côi trong `runtime/snapshots/` | Bug | P2 | WAITING_PO (#560, PR #561) | — |
 | TECH-003 | Làm sạch & cập nhật hệ thống tài liệu | Maintenance | P2 | WAITING_PO (#562, PR #563) | — |
@@ -64,8 +65,14 @@
 | TECH-106e | Gom lời gọi khi mở Lớp/Học sinh (đo: 46–52 lần gọi) | Improvement | P1 | DONE — PO accepted 2026-12-23 · (#46, PR #53, merge `bb48120`) | TECH-106a |
 | TECH-106g | Ẩn số tiền đã thu/công nợ/số dư với user không có `finance.view` (D-016) | Feature | P2 | DONE — PO accepted 2026-12-23 · (#50, PR #53, merge `bb48120`) | TECH-106b |
 | TECH-106f | Kiểm thử đầu-cuối remote + bản chạy thử cho PO | QA | P1 | DONE — PO accepted 2026-12-23 sau khi tự chạy thử trên Windows · (#47, PR #57, merge `8821e36`) | TECH-106d, TECH-106e, BUG-009 |
-| TECH-107 | API + chuyển workspace Giáo viên/Nhân sự, Quản trị | Feature | P2 | NEW | TECH-105 |
-| TECH-108 | API + chuyển workspace Tài chính (thu/chi, học phí, chốt sổ) | Feature | P1 | NEW | TECH-106 |
+| TECH-107 | API + chuyển workspace Giáo viên/Nhân sự, Quản trị | Feature | P2 | ANALYZED — tách 107a–c (#66–#68), đang mở: 107a (#66) | TECH-105 |
+| TECH-107a | Server: Giáo viên, Nhân sự; chặn client tự khai `user` | Feature | P2 | READY (#66) — song song với 108a | TECH-106, BUG-011 |
+| TECH-107b | Server: tài khoản, vai trò, nhật ký, cài đặt chung | Feature | P2 | ANALYZED (#67) | TECH-107a |
+| TECH-107c | Mở workspace Giáo viên, Nhân sự, Quản trị ở chế độ server | Feature | P2 | ANALYZED (#68) | TECH-107b, TECH-108c |
+| TECH-108 | API + chuyển workspace Tài chính (thu/chi, học phí, chốt sổ) | Feature | P1 | ANALYZED — tách 108a–c (#63–#65), đang mở: 108a (#63) | TECH-106 |
+| TECH-108a | Server: dữ liệu đọc Tài chính + giờ trung tâm (container UTC làm sai "hôm nay" từ 0:00–7:00) | Feature | P1 | READY (#63) | TECH-106 |
+| TECH-108b | Server: ghi thu/chi/học phí/chốt sổ, khóa theo kỳ, không ghi trùng khi mất phản hồi | Feature | P1 | ANALYZED (#64) | TECH-108a |
+| TECH-108c | Mở workspace Tài chính ở chế độ server, xuất CSV, kiểm thử toàn tuyến | Feature | P1 | ANALYZED (#65) | TECH-108b, BUG-012 |
 | TECH-109 | Optimistic locking + thông báo thay đổi qua WebSocket | Feature | P1 | NEW | TECH-106 |
 | TECH-110 | File đính kèm lưu trên server | Feature | P2 | NEW | TECH-106 |
 | TECH-111 | Backup PostgreSQL + WAL archiving ra ngoài VPS, diễn tập khôi phục | Maintenance | P1 | NEW | TECH-102 |
@@ -400,7 +407,6 @@
 
 Chi tiết lý do ở bảng "đã đóng". Bằng chứng: kiểm tra mã trên `main_repos` @ `ac9e96d` (`core/crypto.py`, `database/seed.py`, `requirements.txt`, `.github/workflows/pytest-suite.yml`) và xác nhận của PO ngày 2026-11-04.
 - **Follow-up (TECH-111, từ review PR #57):** `windows-prototype-release.yml` còn trỏ `main_repos`, phải sửa trước khi phát hành EXE từ `main`.
-- **Follow-up (TECH-107, từ BUG-011):** khóa khi cấp mã giáo viên/nhân viên (AD-07).
 - **Follow-up (TECH-111, từ review PR #56):** kiểm app trên máy Windows thật với server HTTPS thật (chưa kiểm được trong TECH-106d).
 - **Follow-up (TECH-108, từ review PR #53):** `TuitionAdjustmentService.refund` báo lỗi kèm số tiền hoàn được cho role tùy chỉnh có `finance.income.create` nhưng không có `finance.view`; role mặc định không bị.
 - **Follow-up (TECH-106, từ review PR #35):** bọc `httpx.TransportError` ở `AuthClient.request`/manifest thành `ServerUnavailable`; UI báo rõ "đăng nhập lại" khi `SessionExpired`.
