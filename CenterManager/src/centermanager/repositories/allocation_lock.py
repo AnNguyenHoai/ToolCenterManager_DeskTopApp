@@ -1,6 +1,7 @@
-"""Serialize "highest number + 1" allocation between server transactions (AD-07)."""
+"""Serialize allocation and period closing between server transactions (AD-07)."""
 from __future__ import annotations
 
+import zlib
 from enum import IntEnum
 
 from sqlalchemy import Integer, cast, func, select
@@ -12,17 +13,39 @@ class AllocationLock(IntEnum):
 
     STUDENT_CODE = 1101
     SESSION_NUMBER = 1102
+    # The finance locks are taken in this order, and before any row lock.
+    # Owner: the submission key of the form, so its second copy finds the first.
+    FINANCE_SUBMISSION = 1201
+    # The period configurations, which decide the period a date belongs to.
+    FINANCE_PERIOD_SETUP = 1202
+    # Owner: the first day of the period, as an ordinal.
+    FINANCE_PERIOD = 1203
 
 
-def lock_allocation(session: Session, kind: AllocationLock, owner_id: int = 0) -> None:
-    """Wait for other transactions allocating the same numbers, until commit or rollback.
+def has_advisory_locks(session: Session) -> bool:
+    """False on SQLite, which has a single writer (the WRITE lease) and needs no lock."""
+    return session.get_bind().dialect.name == "postgresql"
+
+
+def lock_allocation(
+    session: Session, kind: AllocationLock, owner_id: int = 0, *, shared: bool = False
+) -> None:
+    """Wait for other transactions holding the same lock, until commit or rollback.
 
     Call it before reading the highest number, in the transaction that saves the
     new row: under READ COMMITTED the read then sees every number already taken.
-    SQLite has a single writer (the WRITE lease) and needs no lock.
+    Holders of a ``shared`` lock wait only for an exclusive one, and it for them.
     """
-    if session.get_bind().dialect.name != "postgresql":
+    if not has_advisory_locks(session):
         return
-    session.execute(select(func.pg_advisory_xact_lock(
-        cast(int(kind), Integer), cast(owner_id, Integer)
-    )))
+    lock = func.pg_advisory_xact_lock_shared if shared else func.pg_advisory_xact_lock
+    session.execute(select(lock(cast(int(kind), Integer), cast(owner_id, Integer))))
+
+
+def lock_submission(session: Session, key: str) -> None:
+    """Wait for another transaction saving the same form submission.
+
+    Two different keys may share a number; they then only wait for each other.
+    """
+    number = zlib.crc32(key.encode("utf-8")) - 2**31
+    lock_allocation(session, AllocationLock.FINANCE_SUBMISSION, number)

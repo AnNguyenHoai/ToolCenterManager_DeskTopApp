@@ -608,6 +608,7 @@ class ClassService:
     def archive_class(self, class_id: int, *, expected_finance_impact: Optional[dict] = None) -> None:
         with self._session_factory() as session:
             repo = self._repository_provider.classes(session)
+            repo.lock_ledger(get_clock().today())
             class_obj = repo.get_by_id(class_id)
             if class_obj is None:
                 raise ClassNotFoundError(f"Class {class_id} not found.")

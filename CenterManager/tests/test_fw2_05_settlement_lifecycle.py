@@ -39,6 +39,9 @@ class _FinancePeriods:
         self.error = error
         self.seen = None
 
+    def lock_ledger(self, dates, *, exclusive=False):
+        assert exclusive, "a settlement must have its period for itself"
+
     def get_unique_effective(self, target):
         self.seen = target
         if self.error is not None:
@@ -93,7 +96,7 @@ class _ExpenseAggregate:
 
 class _Provider:
     def __init__(self, *, periods=None, settlements=None, incomes=None, expenses=None):
-        self.periods = periods
+        self.periods = periods or _FinancePeriods()
         self.settlements = settlements
         self.incomes_repo = incomes
         self.expenses_repo = expenses

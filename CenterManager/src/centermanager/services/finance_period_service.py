@@ -140,6 +140,7 @@ class FinancePeriodService:
 
         with self._session_factory() as session:
             repo = self._repository_provider.finance_periods(session)
+            repo.lock_configurations()
             if repo.exists_effective_from(effective_from):
                 raise ValueError("A finance period configuration already exists for this effective date.")
 
@@ -184,6 +185,7 @@ class FinancePeriodService:
 
         with self._session_factory() as session:
             repo = self._repository_provider.finance_periods(session)
+            repo.lock_configurations()
             period = repo.get_by_id(period_id)
             if period is None:
                 raise ValueError(f"Finance period {period_id} not found.")

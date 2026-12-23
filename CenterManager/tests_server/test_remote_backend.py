@@ -5,7 +5,8 @@ from __future__ import annotations
 import logging
 import os
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
 
 import httpx
 import pytest
@@ -30,6 +31,8 @@ from centermanager.database.base import Base
 from centermanager.database.seed import seed_roles_and_permissions
 from centermanager.events.dispatcher import EventDispatcher
 from centermanager.events.student_events import StudentUpdated
+from centermanager.models.finance_period import FinancePeriod
+from centermanager.models.income import Income
 from centermanager.models.role import Role
 from centermanager.models.student import Student
 from centermanager.models.user import User
@@ -40,7 +43,7 @@ from centermanager.services.permission_service import (
     PermissionDeniedError,
     PermissionService,
 )
-from centermanager.wire import encode
+from centermanager.wire import WireEncodeError, encode
 from centermanager_server.app import create_app
 from centermanager_server.db import create_session_factory
 from centermanager_server.rpc.registry import RPC_METHODS
@@ -362,6 +365,63 @@ def test_saved_write_with_lost_answer_is_unknown_and_not_repeated(server) -> Non
     assert students.get_student(student_id).full_name == "After"
     students.update_student(student_id, full_name="Again")
     assert [(event.student_id, event.student_name) for event in seen] == [(student_id, "Again")]
+
+
+@pytest.fixture
+def unencodable(monkeypatch):
+    """Names of the classes whose results the server cannot encode."""
+    names: set[str] = set()
+
+    def encode_result(value, **kwargs):
+        if type(value).__name__ in names:
+            raise WireEncodeError("forced")
+        return encode(value, **kwargs)
+
+    monkeypatch.setattr("centermanager_server.app.wire_encode", encode_result)
+    return names
+
+
+def test_a_saved_write_whose_result_cannot_be_sent_is_unknown(server, unencodable) -> None:
+    with server.factory.begin() as db:
+        db.add(FinancePeriod(duration_months=1, status="ACTIVE", effective_from=date(2026, 1, 1)))
+    backend = server.backend()
+    backend.login(server.add_user("finance").username, PASSWORD)
+    incomes = backend.service("IncomeService")
+    entered = (Decimal("1000.50"), "Other", "CASH", date(2026, 2, 3))
+
+    def saved() -> list[int]:
+        with server.factory() as db:
+            return db.scalars(select(Income.id)).all()
+
+    unencodable.add("Income")
+    with pytest.raises(WriteOutcomeUnknown):
+        incomes.create_income(*entered, idempotency_key="lost-1")
+    (income_id,) = saved()
+
+    # A read saved nothing, so it stays a plain server error.
+    with pytest.raises(RemoteHTTPError) as failure:
+        incomes.get_income(income_id)
+    assert (failure.value.status_code, str(failure.value)) == (500, "INTERNAL_ERROR")
+
+    unencodable.clear()
+    assert incomes.create_income(*entered, idempotency_key="lost-1").id == income_id
+    assert saved() == [income_id]
+
+
+def test_a_write_that_failed_in_the_service_is_not_unknown(server, monkeypatch) -> None:
+    service = server.client.app.state.rpc_registry._services["IncomeService"]
+
+    def fail(*_args, **_kwargs):
+        raise RuntimeError("nothing was saved")
+
+    monkeypatch.setattr(service, "create_income", fail)
+    backend = server.backend()
+    backend.login(server.add_user("finance").username, PASSWORD)
+    with pytest.raises(RemoteHTTPError) as failure:
+        backend.service("IncomeService").create_income(
+            Decimal("1"), "Other", "CASH", date(2026, 2, 3)
+        )
+    assert failure.value.status_code == 500
 
 
 # --- Scripted server --------------------------------------------------------

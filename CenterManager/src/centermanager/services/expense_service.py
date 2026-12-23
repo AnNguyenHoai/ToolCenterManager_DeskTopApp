@@ -252,6 +252,25 @@ class ExpenseService:
             )
         return period.id if period is not None else None
 
+    def _lock_ledger(self, session, dates) -> None:
+        """Keep the periods of these dates from being closed until this transaction ends."""
+        self._repository_provider.finance_periods(session).lock_ledger(dates)
+
+    def _lock_for_change(
+        self, session, repo, expense: Optional[Expense], new_date: Optional[date] = None
+    ) -> None:
+        """Lock the periods the change touches, then the row as it is now."""
+        if expense is None:
+            return
+        posted = expense.payment_date
+        self._lock_ledger(session, {posted, new_date} - {None})
+        repo.lock_current(expense)
+        if expense.payment_date != posted:
+            # Its new period is not locked; the user has not seen the change either.
+            raise ExpenseValidationError(
+                "Another user has just moved this expense to another date. Reload and try again."
+            )
+
     def _ensure_date_mutable(self, session, payment_date: date) -> None:
         try:
             FinanceLedgerGuard.ensure_date_mutable(
@@ -279,6 +298,7 @@ class ExpenseService:
         with self._session_factory() as session:
             repo = self._repository_provider.expenses(session)
             if idempotency_key is not None:
+                repo.lock_submission(idempotency_key)
                 previous = repo.get_by_idempotency_key(idempotency_key)
                 if previous is not None:
                     if not self._same_expense(
@@ -291,6 +311,7 @@ class ExpenseService:
                             "Expense submission key was already used with different details"
                         )
                     return previous
+            self._lock_ledger(session, [payment_date])
             period_id = self._resolve_posting_period_id(session, payment_date, status)
             if status == "Completed":
                 self._ensure_date_mutable(session, payment_date)
@@ -454,6 +475,7 @@ class ExpenseService:
         with self._session_factory() as session:
             repo = self._repository_provider.expenses(session)
             expense = repo.get_by_id_including_deleted(expense_id)
+            self._lock_for_change(session, repo, expense, payment_date)
             if not expense or expense.deleted_at is not None:
                 raise ExpenseNotFoundError(f"Expense {expense_id} not found or deleted")
 
@@ -531,6 +553,7 @@ class ExpenseService:
         with self._session_factory() as session:
             repo = self._repository_provider.expenses(session)
             expense = repo.get_by_id_including_deleted(expense_id)
+            self._lock_for_change(session, repo, expense, reimbursement_date)
             if not expense or expense.deleted_at is not None:
                 raise ExpenseNotFoundError(f"Expense {expense_id} not found or deleted")
             if expense.funding_source != Expense.FUNDING_PERSONAL or expense.status != "Pending":
@@ -570,6 +593,7 @@ class ExpenseService:
         with self._session_factory() as session:
             repo = self._repository_provider.expenses(session)
             expense = repo.get_by_id_including_deleted(expense_id)
+            self._lock_for_change(session, repo, expense)
             if not expense or expense.deleted_at is not None:
                 raise ExpenseNotFoundError(f"Expense {expense_id} not found or already deleted")
             if expense.status == "Completed":

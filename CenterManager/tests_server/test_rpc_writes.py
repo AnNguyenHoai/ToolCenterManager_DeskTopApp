@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import threading
 import uuid
 from datetime import date, datetime, time, timedelta
@@ -25,6 +26,8 @@ from centermanager.events.student_events import StudentUpdated
 from centermanager.models.audit_log import AuditLog
 from centermanager.models.enrollment import Enrollment
 from centermanager.models.enrollment_freeze import EnrollmentFreeze
+from centermanager.models.expense import Expense
+from centermanager.models.finance_period import FinancePeriod
 from centermanager.models.parent import Parent
 from centermanager.models.role import Role
 from centermanager.models.session import Session
@@ -58,26 +61,39 @@ from centermanager.services.exceptions import (
     StudentNotFoundError,
     StudentValidationError,
 )
+from centermanager.services.expense_service import ExpenseNotFoundError, ExpenseValidationError
+from centermanager.services.income_service import IncomeNotFoundError, IncomeValidationError
 from centermanager.services.permission_service import PermissionDeniedError, PermissionService
 from centermanager.services.session_note_service import (
     SessionNoteNotFoundError,
     SessionNoteValidationError,
 )
 from centermanager.services.session_service import SessionValidationError
-from centermanager.services.tuition_adjustment_service import TuitionAdjustmentValidationError
+from centermanager.services.tuition_adjustment_service import RefundExceedsAvailableError
 from centermanager.wire import decode, decode_exception, encode
 from centermanager_server.app import create_app
 from centermanager_server.db import create_session_factory
 from centermanager_server.rpc.registry import RPC_METHODS
 from centermanager_server.settings import Settings
-from test_rpc_reads import MISSING_ID, PASSWORD, TODAY, _desktop_services, _Env, _seed
+from test_rpc_reads import (
+    CLOSED_MONTH,
+    MISSING_ID,
+    PASSWORD,
+    TODAY,
+    _desktop_services,
+    _Env,
+    _seed,
+)
 
 ROLES = ("admin", "manager", "teacher", "reception", "finance")
 STUDENT_STAFF = {"admin", "manager", "teacher", "reception"}
 TEACHING_STAFF = {"admin", "manager", "teacher"}
 MANAGEMENT = {"admin", "manager"}
+FINANCE_STAFF = {"admin", "manager", "finance"}
 
-# The approved table (Issue #43, D-015) as role names, kept apart from the
+NEXT_YEAR = date(TODAY.year + 1, 1, 1)
+
+# The approved table (Issues #43 and #64, D-015) as role names, kept apart from the
 # registry: changing a policy or a seeded role must fail here.
 ALLOWED_ROLES = {
     "StudentService.create_student": STUDENT_STAFF,
@@ -126,8 +142,24 @@ ALLOWED_ROLES = {
     "StudentHighlightService.delete_highlight": TEACHING_STAFF,
     "AttendanceService.save_session_attendance": TEACHING_STAFF,
     "AttendanceService.batch_update_attendance": TEACHING_STAFF,
-    "TuitionAdjustmentService.refund": {"admin", "manager", "finance"},
-    "TuitionAdjustmentService.credit_adjustment": {"admin", "manager", "finance"},
+    "TuitionAdjustmentService.refund": FINANCE_STAFF,
+    "TuitionAdjustmentService.credit_adjustment": FINANCE_STAFF,
+    "IncomeService.create_income": FINANCE_STAFF,
+    "IncomeService.create_tuition_credit_only": FINANCE_STAFF,
+    "IncomeService.create_tuition_payment_with_credit": FINANCE_STAFF,
+    "IncomeService.update_income": FINANCE_STAFF,
+    "IncomeService.void_income": FINANCE_STAFF,
+    "IncomeService.delete_income": FINANCE_STAFF,
+    "ExpenseService.create_expense": FINANCE_STAFF,
+    "ExpenseService.update_expense": FINANCE_STAFF,
+    "ExpenseService.reimburse_expense": FINANCE_STAFF,
+    "ExpenseService.delete_expense": FINANCE_STAFF,
+    "FinancialSettlementService.save_draft": FINANCE_STAFF,
+    # Closing the books and changing their periods stay with the administrator.
+    "FinancialSettlementService.confirm": {"admin"},
+    "FinancialSettlementService.reopen": {"admin"},
+    "FinancePeriodService.configure": {"admin"},
+    "FinancePeriodService.deactivate": {"admin"},
     # Opened by TECH-105e.
     "PermissionService.reset_user_password": {"admin"},
     "PermissionService.set_user_active": {"admin"},
@@ -229,6 +261,51 @@ WRITE_CASES = {
         (i.enrollment, Decimal("2000"), TODAY),
         {"reason": "Makeup", "idempotency_key": "credit-1"},
     ),
+    "IncomeService.create_income": lambda i: (
+        (Decimal("250000.50"), "Tuition", "CASH", TODAY),
+        {"student_id": i.student, "class_id": i.class_, "enrollment_id": i.enrollment,
+         "note": "First part", "idempotency_key": "income-1"},
+    ),
+    "IncomeService.create_tuition_credit_only": lambda i: (
+        (),
+        {"student_id": i.student, "class_id": i.class_, "enrollment_id": i.enrollment,
+         "credit_amount": Decimal("3000"), "credit_reason": "Makeup",
+         "adjustment_date": TODAY, "idempotency_key": "credit-only-1"},
+    ),
+    "IncomeService.create_tuition_payment_with_credit": lambda i: (
+        (),
+        {"student_id": i.student, "class_id": i.class_, "enrollment_id": i.enrollment,
+         "amount": Decimal("200000"), "payment_method": "BANK", "payment_date": TODAY,
+         "credit_amount": Decimal("4000"), "credit_reason": "Discount",
+         "idempotency_key": "income-2"},
+    ),
+    "IncomeService.update_income": lambda i: (
+        (i.income,), {"amount": Decimal("654321.25"), "payment_date": TODAY}
+    ),
+    "IncomeService.void_income": lambda i: ((i.income, "Entered twice"), {}),
+    "IncomeService.delete_income": lambda i: ((i.income,), {}),
+    "ExpenseService.create_expense": lambda i: (
+        ("Office Rent", "December rent", Decimal("1500000.50"), "BANK", TODAY),
+        {"idempotency_key": "expense-1"},
+    ),
+    "ExpenseService.update_expense": lambda i: (
+        (i.expense,), {"amount": Decimal("2400000"), "payment_date": TODAY}
+    ),
+    "ExpenseService.reimburse_expense": lambda i: ((i.advance, "CASH", TODAY), {}),
+    "ExpenseService.delete_expense": lambda i: ((i.expense,), {}),
+    "FinancialSettlementService.save_draft": lambda i: (
+        (), {"target_date": i.lesson_day, "opening_cash": Decimal("1000")}
+    ),
+    "FinancialSettlementService.confirm": lambda i: (
+        (),
+        {"target_date": i.lesson_day, "actual_closing_cash": Decimal("0"),
+         "actual_closing_bank": Decimal("0"), "comment": "Counted"},
+    ),
+    "FinancialSettlementService.reopen": lambda i: (
+        (), {"target_date": CLOSED_MONTH, "reason": "Late invoice"}
+    ),
+    "FinancePeriodService.configure": lambda i: ((3, NEXT_YEAR), {}),
+    "FinancePeriodService.deactivate": lambda i: ((i.period, TODAY), {}),
     "PermissionService.reset_user_password": lambda i: ((i.target_user,), {}),
     "PermissionService.set_user_active": lambda i: ((i.target_user, False), {}),
     "PermissionService.update_user_role": lambda i: ((i.target_user, "teacher"), {}),
@@ -252,6 +329,11 @@ SILENT_WRITES = {
     "StudentHighlightService.update_highlight",
     "StudentHighlightService.delete_highlight",
     "EnrollmentTransferService.transfer",
+    "FinancialSettlementService.save_draft",
+    "FinancialSettlementService.confirm",
+    "FinancialSettlementService.reopen",
+    "FinancePeriodService.configure",
+    "FinancePeriodService.deactivate",
 }
 
 
@@ -292,7 +374,12 @@ def _seed_writes(factory):
             unit_fee=Decimal("100000"), planned_sessions=8,
             enrolled_from_session=1, enrolled_until_session=8,
         )
-        db.add_all([due, frozen])
+        advance = Expense(
+            category="Equipment", description="Bought by a teacher", amount=Decimal("60000.20"),
+            payment_method="PERSONAL", funding_source=Expense.FUNDING_PERSONAL, status="Pending",
+            payment_date=ids.lesson_day, paid_by="Teacher Main",
+        )
+        db.add_all([due, frozen, advance])
         db.flush()
         db.add(EnrollmentFreeze(enrollment_id=frozen.id, start_session=2, reason="Travel"))
 
@@ -314,12 +401,23 @@ def _seed_writes(factory):
         ids.teacher = db.scalars(select(Teacher.id)).one()
         ids.target_user = db.scalars(select(User.id).where(User.username == "target")).one()
         ids.custom_role = custom.id
+        ids.advance = advance.id
+        ids.period = db.scalars(select(FinancePeriod.id)).one()
     return ids
 
 
 # Logins differ between the two databases, and the seeder inserts role
 # permissions in set order; no write compared here touches these tables.
 _UNCOMPARED_TABLES = {"auth_sessions", "users", "role_permissions"}
+
+
+def _without_times(value):
+    """Audit values quote the moment of a void, a deletion or a closing."""
+    if isinstance(value, dict):
+        return {key: _without_times(item) for key, item in value.items()}
+    if isinstance(value, str):
+        return re.sub(r"\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(\.\d+)?", "<clock>", value)
+    return value
 
 
 class _Database:
@@ -395,7 +493,7 @@ class _Database:
                     (
                         {
                             column.name: (value is not None)
-                            if isinstance(column.type, DateTime) else value
+                            if isinstance(column.type, DateTime) else _without_times(value)
                             for column, value in zip(columns, row)
                         }
                         for row in connection.execute(select(*columns))
@@ -580,10 +678,11 @@ PARITY_WRITES = sorted(name for name in WRITE_CASES if not name.startswith("Perm
 def test_write_over_http_equals_direct_service_call(env, name: str) -> None:
     args, kwargs = env.write_case(name)
     # A non-admin wherever possible: its name must reach timeline and audit.
-    actor = next(role for role in ("teacher", "finance", "manager", "admin")
+    actor = next(role for role in ("teacher", "manager", "admin")
                  if role in ALLOWED_ROLES[name])
     if name == "EnrollmentTransferService.transfer":
         actor = "manager"  # the amounts are withheld without finance.view
+    # A finance user receives less of the student: see test_rpc_student_privacy.py.
 
     expected = env.direct(actor, name, *args, **kwargs)
     expected_events = [_without_clock(event) for event in env.local_events]
@@ -750,7 +849,21 @@ DOMAIN_ERRORS = [
     ("TuitionAdjustmentService.refund",
      lambda i: ((i.enrollment, Decimal("999999999"), "CASH", TODAY),
                 {"reason": "Too much", "idempotency_key": "refund-2"}),
-     422, TuitionAdjustmentValidationError),
+     422, RefundExceedsAvailableError),
+    ("IncomeService.create_income",
+     lambda i: ((Decimal("1000"), "Other", "CASH", CLOSED_MONTH), {}),
+     422, IncomeValidationError),
+    ("IncomeService.update_income", lambda i: ((MISSING_ID,), {"note": "x"}),
+     404, IncomeNotFoundError),
+    ("ExpenseService.create_expense",
+     lambda i: (("Office Rent", "Rent", Decimal("1000"), "CASH", CLOSED_MONTH), {}),
+     422, ExpenseValidationError),
+    ("ExpenseService.delete_expense", lambda i: ((MISSING_ID,), {}), 404, ExpenseNotFoundError),
+    ("FinancialSettlementService.save_draft", lambda i: ((), {"target_date": CLOSED_MONTH}),
+     422, ValueError),
+    ("FinancialSettlementService.reopen",
+     lambda i: ((), {"target_date": i.lesson_day, "reason": "Not closed"}), 422, ValueError),
+    ("FinancePeriodService.configure", lambda i: ((1, date(2020, 1, 1)), {}), 422, ValueError),
 ]
 
 

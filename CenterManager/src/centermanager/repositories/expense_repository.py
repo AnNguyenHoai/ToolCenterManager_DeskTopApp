@@ -3,12 +3,13 @@ from datetime import date
 from decimal import Decimal
 from typing import List, Optional
 
-from sqlalchemy import asc, desc, func, or_
+from sqlalchemy import asc, desc, func, or_, select
 from sqlalchemy.orm import Session
 
 from centermanager.core.clock import get_clock
 from centermanager.core.wallet import WalletMappingError, wallet_aliases
 from centermanager.models.expense import Expense
+from centermanager.repositories.allocation_lock import has_advisory_locks, lock_submission
 from centermanager.repositories.base import BaseRepository
 
 
@@ -44,6 +45,17 @@ class ExpenseRepository(BaseRepository[Expense]):
     def flush(self) -> None:
         """Materialize pending Expense identity inside the caller transaction."""
         self._session.flush()
+
+    def lock_submission(self, key: str) -> None:
+        """Wait for a parallel copy of the same Save command to finish."""
+        lock_submission(self._session, key)
+
+    def lock_current(self, expense: Expense) -> None:
+        """Lock the row and read it again, as another user may have changed it."""
+        if not has_advisory_locks(self._session):
+            return
+        self._session.execute(select(Expense.id).where(Expense.id == expense.id).with_for_update())
+        self._session.refresh(expense)
 
     def get_by_idempotency_key(self, key: str) -> Optional[Expense]:
         """Fetch a durable Save command from the authoritative ledger."""

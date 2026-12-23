@@ -8,6 +8,7 @@ from typing import Protocol
 
 from centermanager.client.auth import AuthClient, SessionExpired
 from centermanager.client.transport import (
+    WRITE_RESULT_LOST,
     RemoteHTTPError,
     ServerUnavailable,
     WriteOutcomeUnknown,
@@ -186,6 +187,8 @@ def _remote_error(response) -> Exception:
     error = _json_object(response).get("error")
     if isinstance(error, dict) and isinstance(error.get("type"), str):
         error_type = error["type"]
+        if error_type == WRITE_RESULT_LOST:
+            return WriteOutcomeUnknown()
         if "." not in error_type:
             return RemoteHTTPError(response.status_code, error_type)
         return decode_exception(error, allow_import=True)
