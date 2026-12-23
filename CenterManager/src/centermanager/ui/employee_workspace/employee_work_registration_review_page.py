@@ -386,8 +386,6 @@ class EmployeeWorkRegistrationReviewPage(QWidget):
         ):
             return
         try:
-            if self._admin_service is None:
-                raise RuntimeError("Employee administration service is unavailable.")
             self._admin_service.reopen_period(self._week_start, reason=reason)
             self.refresh()
         except (
