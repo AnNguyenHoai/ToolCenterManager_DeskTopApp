@@ -21,7 +21,8 @@ def test_admin_access_helper_handles_uninitialized_collaboration():
 
 def test_admin_shell_uses_one_notification_service():
     source = read("ui/admin_workspace/admin_workspace_shell.py")
-    assert "notification_service or NotificationService()" in source
+    assert "notification_service or NotificationService()" not in source
+    assert "self._notification_service = notification_service" in source
     assert source.count("self._notification_service") >= 4
 
 def test_admin_shell_has_page_permission_boundaries():
