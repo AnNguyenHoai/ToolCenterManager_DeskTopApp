@@ -67,7 +67,7 @@
 - **Tài liệu:** Đề xuất kiến trúc và lộ trình: Claude Doc "Đề xuất chuyển CenterManager sang mô hình Client–Server" (2026-12-20). Task: TECH-101 → TECH-112, QA-101.
 
 ## D-012 — Phân vai AI trong chương trình client–server
-- **Ngày:** 2026-12-20 · **Trạng thái:** ACCEPTED (PO, 2026-12-20)
+- **Ngày:** 2026-12-20 · **Trạng thái:** ACCEPTED (PO, 2026-12-20) — vai Developer thay bằng D-014 (2026-12-23)
 - **Bối cảnh:** `CenterManager/docs/AI_COLLABORATION_PROTOCOL.md` trước đây đặt ChatGPT ở vai Product/Architecture và Codex ở vai developer. PO muốn Claude lập kế hoạch và review, ChatGPT làm developer chính để tiết kiệm token.
 - **Quyết định:**
   1. **PO (con người):** quyết định phạm vi, ưu tiên, chi phí; nghiệm thu DONE; kích hoạt từng agent ("Continue Issue #N", "Review PR #N").
@@ -85,3 +85,13 @@
 - **Kiểm tra bảo mật khi public (Claude, 2026-12-21):** quét cây hiện tại và toàn bộ lịch sử (17 commit): không có token GitHub, khóa AWS, private key, API key; không có file DB/backup; `PRAGMA key` chỉ dùng biến lúc chạy. Ghi nhận: `CenterManager/docs/config.example.json` chứa email cá nhân của PO (không phải bí mật).
 - **Quy tắc kể từ nay:** không commit dữ liệu thật (học sinh, phụ huynh, tài chính), file DB, `.env`, khóa hay token; bí mật server chỉ ở VPS (AD-11). Repo dữ liệu (`Antechkid_CenterManager_DatabaseOfficial`) vẫn private.
 - **Hệ quả:** bỏ ràng buộc tiết kiệm phút Windows ở AD-14 về mặt chi phí; vẫn giữ path filter để CI nhanh.
+
+## D-014 — Developer chuyển từ ChatGPT sang Claude Code
+- **Ngày:** 2026-12-23 · **Trạng thái:** ACCEPTED (PO, 2026-12-23)
+- **Quyết định:**
+  1. **Claude Code** (chạy trên máy PO, trong bản clone riêng cho dev) thay ChatGPT làm Developer, bắt đầu từ TECH-104c (#32). ChatGPT kết thúc ở PR #28.
+  2. Reviewer vẫn là phiên Claude trong Project `WebApp_Product_Development_Manager`. Developer và Reviewer là hai phiên tách biệt, chỉ trao đổi qua GitHub; Developer không tự review hay merge.
+  3. Các mục khác của D-012 giữ nguyên: PO nghiệm thu, CI là cổng bắt buộc, task nhỏ, merge theo lệnh PO.
+  4. Cấu hình nằm trong repo: `CLAUDE.md`, `.claude/settings.json`, `.claude/skills/start-issue`, `.claude/skills/fix-review`.
+- **Đánh đổi:** cả code và review dùng hạn mức Claude (lý do tiết kiệm token ở D-012 không còn). Đổi lại, Developer chạy được test cục bộ và tự đọc spec trên GitHub. Hai vai cùng một dòng model nên dễ có chung điểm mù; Reviewer phải kiểm bằng cách chạy lại code, không chỉ đọc.
+- **Giới hạn:** luật chặn lệnh trong `.claude/settings.json` chỉ giảm nhầm lẫn, không phải ranh giới bảo mật; `main` hiện chưa bật branch protection.

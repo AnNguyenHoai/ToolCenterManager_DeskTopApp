@@ -39,16 +39,16 @@
 | TECH-103a | Services nạp lười, current user theo contextvars, `database_url` bí mật | Refactor | P1 | DONE — PO accepted 2026-12-21 · (#14, PR #17, merge `43b2285`) | TECH-102 |
 | TECH-103b | Bảng `auth_sessions` + dịch vụ token (JWT 15 phút, refresh xoay vòng, hạn tuyệt đối 12 giờ/lần đăng nhập) | Feature | P1 | DONE — PO accepted 2026-12-21 · (#15, PR #18, merge `23ae9bc`) | TECH-103a |
 | TECH-103c | API `/auth/login|refresh|logout|me` + gắn user vào request + giới hạn tần suất | Feature | P1 | DONE — PO accepted 2026-12-21 · (#16, PR #23, merge `1f5b495`) | TECH-103b |
-| TECH-104 | Tool migrate SQLCipher → PostgreSQL + đối soát (tách 104a–c) | Maintenance | P1 | IN_PROGRESS — 104a/b DONE; 104c tạm giữ tới khi 105d2 (#28) xong | TECH-102 |
+| TECH-104 | Tool migrate SQLCipher → PostgreSQL + đối soát (tách 104a–c) | Maintenance | P1 | IN_PROGRESS — 104a/b DONE; 104c READY (#32) | TECH-102 |
 | TECH-104a | Đọc DB nguồn + báo cáo pre-flight (không ghi) | Maintenance | P1 | DONE — PO accepted 2026-12-22 · (#30, PR #38 `c2439bb` + PR #39 `7789234`) | TECH-102 |
 | TECH-104b | Nạp vào PostgreSQL rỗng, một transaction, đặt lại sequence | Maintenance | P1 | DONE — PO accepted 2026-12-23 · (#31, PR #40, merge `edc305a`) | TECH-104a |
-| TECH-104c | Đối soát nguồn ↔ đích bằng phép tính chuẩn | Maintenance | P1 | READY (#32) — tạm giữ theo PO 2026-12-23: mở sau khi 105d2 PR 2 (#28) review xong | TECH-104b |
+| TECH-104c | Đối soát nguồn ↔ đích bằng phép tính chuẩn | Maintenance | P1 | READY (#32) — mở 2026-12-23, Developer: Claude Code (D-014) | TECH-104b |
 | TECH-105 | Gọi service qua mạng: codec, RPC, client, gỡ UI khỏi DB (tách 105a–e) | Refactor | P1 | IN_PROGRESS — 105a/b/c/d1/e DONE; còn 105d2 PR 2 (#28) | TECH-103 |
 | TECH-105a | Codec `centermanager.wire` (đồ thị ORM detached, allowlist kiểu, exception) | Feature | P1 | DONE — PO accepted 2026-12-22 · (#24, PR #33, merge `a222c57`) | TECH-103 |
 | TECH-105b | Server RPC allowlist + `/api/v1/rpc` + manifest | Feature | P1 | DONE — PO accepted 2026-12-22 · (#25, PR #34, merge `2cc62bd`) | TECH-105a |
 | TECH-105c | Client transport, `RemoteServiceProxy`, refresh single-flight, keyring | Feature | P1 | DONE — PO accepted 2026-12-22 · (#26, PR #35, merge `d689be9`) | TECH-105b |
 | TECH-105d1 | Gỡ UI khỏi DB: Finance + Student | Refactor | P1 | DONE — PO accepted 2026-12-22 · (#27, PR #37, merge `d529a2b`) | TECH-103 |
-| TECH-105d2 | Gỡ UI khỏi DB: Admin, Employee, Class, quyền, chẩn đoán | Refactor | P1 | IN_PROGRESS (#28) — PR 1 merged (PR #41 `6e6aeba`: Class/Employee/Finance); còn PR 2 (Admin + siết architecture test) | TECH-105d1 |
+| TECH-105d2 | Gỡ UI khỏi DB: Admin, Employee, Class, quyền, chẩn đoán | Refactor | P1 | IN_REVIEW (#28) — PR 1 merged (PR #41 `6e6aeba`); PR 2 (PR #28) `[REVIEW PASS]` @ `2a5d58f`, chờ PO cho merge | TECH-105d1 |
 | TECH-105e | Thu hồi phiên khi đổi mật khẩu/vô hiệu/đổi role qua server (callback trong transaction, claim `sid`) | Feature | P1 | DONE — PO accepted 2026-12-22 · (#29, PR #36, merge `adb6bf4`) | TECH-105b |
 | TECH-106 | API + chuyển workspace Học sinh, Lớp/Buổi học/Điểm danh | Feature | P1 | NEW | TECH-105 |
 | TECH-107 | API + chuyển workspace Giáo viên/Nhân sự, Quản trị | Feature | P2 | NEW | TECH-105 |

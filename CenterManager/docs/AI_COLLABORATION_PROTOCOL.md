@@ -1,15 +1,15 @@
 # ChatGPT ↔ Codex Collaboration Protocol
 
 Status: ACTIVE
-Updated: 2026-12-20
+Updated: 2026-12-23
 
-> **Vai trò hiện hành (D-012, PO 2026-12-20):**
-> - Vai **Product/Architecture** (trước đây "ChatGPT") nay do **Claude** đảm nhận, cùng PO.
-> - Vai **Developer** (trước đây "Codex") nay do **ChatGPT** đảm nhận.
-> - Các prefix `[CODEX BLOCKER]`, `[CODEX READY]`, `[CODEX RESPONSE]`, `[CODEX STATUS]`, `[CODEX CI AUDIT]` giữ nguyên tên và do Developer (ChatGPT) dùng; `[ARCHITECTURE DECISION]`, `[SPEC UPDATE]`, `[REVIEW BLOCKER]`, `[REVIEW NOTE]`, `[REVIEW PASS]` do Claude dùng.
+> **Vai trò hiện hành (D-012, cập nhật bởi D-014, PO 2026-12-23):**
+> - Vai **Product/Architecture/Review** (trong văn bản cũ là "ChatGPT") do **Claude (Reviewer)** đảm nhận, cùng PO.
+> - Vai **Developer** (trong văn bản cũ là "Codex") do **Claude Code** đảm nhận. ChatGPT làm Developer tới hết PR #28.
+> - Các prefix `[CODEX BLOCKER]`, `[CODEX READY]`, `[CODEX RESPONSE]`, `[CODEX STATUS]`, `[CODEX CI AUDIT]` giữ nguyên tên và do Developer dùng; `[ARCHITECTURE DECISION]`, `[SPEC UPDATE]`, `[REVIEW BLOCKER]`, `[REVIEW NOTE]`, `[REVIEW PASS]` do Reviewer dùng.
 > - GitHub Actions là cổng kiểm thử bắt buộc: PR chỉ được review khi CI xanh.
-> - Developer không cần (và không thể) chạy `workflow_dispatch`: Windows tự chạy khi PR chạm code desktop. Shard lỗi chập chờn → dùng 'Re-run failed jobs', ghi link run trong PR.
-> Khi đọc phần dưới: "ChatGPT" = Claude (Architecture/Review), "Codex" = ChatGPT (Developer).
+> - Developer không cần chạy `workflow_dispatch`: Windows tự chạy khi PR chạm code desktop. Shard lỗi chập chờn → dùng 'Re-run failed jobs', ghi link run trong PR.
+> - PO kích hoạt Developer bằng `/start-issue <số>` và `/fix-review <số PR>`; hướng dẫn riêng ở `CLAUDE.md`.
 
 This document defines the shared communication channel between Product/Architecture (human + ChatGPT) and Developer/Reviewer agents (Codex).
 
