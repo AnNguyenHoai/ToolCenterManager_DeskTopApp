@@ -5,6 +5,7 @@
 ## [Unreleased]
 
 ### Changed
+- 2026-12-23 — TECH-106b: server nhận 47 method ghi của Học sinh, Lớp, Buổi học, Điểm danh qua RPC, kiểm quyền từng method (D-015), trả event kèm response, từ chối `actor` do client gửi; sửa `EnrollmentTransferService.transfer` lỗi trên PostgreSQL. (Issue #43, PR #51)
 - 2026-12-23 — TECH-106a: server phục vụ các method đọc của Học sinh, Lớp, Buổi học, Điểm danh qua RPC, có test parity và bảng quyền; ẩn công nợ ở Student Overview và tính lại trang Home theo từng user. (Issue #42, PR #49)
 - 2026-12-23 — TECH-104c: `python -m centermanager_migrate reconcile` đối soát nguồn và PostgreSQL (số liệu tài chính, công nợ, nội dung từng dòng), tự chạy cuối `load`. (Issue #32, PR #48)
 - 2026-12-23 — TECH-105d2 (phần 2/2): service của màn hình Admin dựng ở `app.py`, là tham số bắt buộc; architecture test cấm `ui/` dùng session/repository/SQLAlchemy hoặc tự tạo service. (Issue #28, PR #28)
