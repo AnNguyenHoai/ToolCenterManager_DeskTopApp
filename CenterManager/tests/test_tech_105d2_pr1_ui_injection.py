@@ -43,14 +43,50 @@ def _service_receiver(node: ast.AST) -> bool:
     return False
 
 
+FORBIDDEN_UI_IDENTIFIERS = {
+    "session_factory",
+    "_session_factory",
+    "_sf",
+    "_repository_provider",
+}
+FORBIDDEN_UI_IMPORT_PREFIXES = (
+    "sqlalchemy",
+    "centermanager.database",
+    "centermanager.repositories",
+)
+
+
 def _architecture_violations(relative: str, tree: ast.AST) -> list[str]:
     violations = []
     for node in ast.walk(tree):
+        identifier = None
+        if isinstance(node, ast.Name):
+            identifier = node.id
+        elif isinstance(node, ast.arg):
+            identifier = node.arg
+        elif isinstance(node, ast.Attribute):
+            identifier = node.attr
+        elif isinstance(node, ast.keyword):
+            identifier = node.arg
+
+        if identifier in FORBIDDEN_UI_IDENTIFIERS:
+            violations.append(f"forbidden UI identifier: {identifier}")
+
         if isinstance(node, ast.Attribute) and _service_receiver(node.value):
-            if node.attr.startswith("_") or node.attr in {"session_factory"}:
+            if node.attr.startswith("_") and node.attr not in FORBIDDEN_UI_IDENTIFIERS:
                 if (relative, node.attr) not in ALLOWED_DESKTOP_PRIVATE_ACCESS:
                     violations.append(f"private service attribute: {ast.unparse(node)}")
+
         if isinstance(node, ast.Call):
+            if (
+                isinstance(node.func, ast.Name)
+                and node.func.id == "getattr"
+                and len(node.args) >= 2
+                and isinstance(node.args[1], ast.Constant)
+                and isinstance(node.args[1].value, str)
+                and node.args[1].value in FORBIDDEN_UI_IDENTIFIERS
+            ):
+                violations.append(f"forbidden UI getattr name: {ast.unparse(node)}")
             if (
                 isinstance(node.func, ast.Name)
                 and node.func.id == "getattr"
@@ -59,6 +95,7 @@ def _architecture_violations(relative: str, tree: ast.AST) -> list[str]:
                 and isinstance(node.args[1], ast.Constant)
                 and isinstance(node.args[1].value, str)
                 and node.args[1].value.startswith("_")
+                and node.args[1].value not in FORBIDDEN_UI_IDENTIFIERS
             ):
                 private_name = node.args[1].value
                 if (relative, private_name) not in ALLOWED_DESKTOP_PRIVATE_ACCESS:
@@ -74,8 +111,31 @@ def _architecture_violations(relative: str, tree: ast.AST) -> list[str]:
                 )
                 if not is_local_null_adapter:
                     violations.append(f"service constructor in UI: {ast.unparse(node)}")
-    return violations
 
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if any(
+                    alias.name == prefix or alias.name.startswith(prefix + ".")
+                    for prefix in FORBIDDEN_UI_IMPORT_PREFIXES
+                ):
+                    violations.append(f"forbidden UI import: {alias.name}")
+
+        if isinstance(node, ast.ImportFrom):
+            module = node.module or ""
+            if any(
+                module == prefix or module.startswith(prefix + ".")
+                for prefix in FORBIDDEN_UI_IMPORT_PREFIXES
+            ):
+                allowed_database_key_store = (
+                    relative == "main_window.py"
+                    and module == "centermanager.database.encryption"
+                    and len(node.names) == 1
+                    and node.names[0].name == "DatabaseKeyStore"
+                    and node.names[0].asname is None
+                )
+                if not allowed_database_key_store:
+                    violations.append(f"forbidden UI import: from {module} import ...")
+    return violations
 
 def test_all_ui_modules_avoid_private_service_access_and_service_construction():
     violations = []
@@ -87,25 +147,46 @@ def test_all_ui_modules_avoid_private_service_access_and_service_construction():
         violations.extend(
             (relative, issue) for issue in _architecture_violations(relative, tree)
         )
-    assert not violations, "\\n".join(f"{path}: {issue}" for path, issue in violations)
+    assert not violations, "\n".join(f"{path}: {issue}" for path, issue in violations)
 
 
-def test_architecture_guard_detects_direct_private_access_and_construction():
+def test_architecture_guard_detects_private_access_names_imports_and_construction():
     source = """
 permission_service._session_factory
-getattr(permission_service, "_session_factory")
-self.service._minutes(start, end)
+self.ps._session_factory
+parent.session_factory()
+_sf = object()
+def use_provider(_repository_provider): pass
+getattr(any_receiver, "_sf")
+getattr(any_receiver, "session_factory")
+import sqlalchemy
+from sqlalchemy.orm import Session
+from centermanager.database.session import get_session
+from centermanager.repositories import EmployeeRepository
 AuditService(session_factory)
 EnrollmentTransferService.from_class_service(class_service)
 """
     violations = _architecture_violations("probe.py", ast.parse(source))
-    assert len(violations) == 5
-    assert any("permission_service._session_factory" in item for item in violations)
-    assert any("private service getattr" in item for item in violations)
-    assert any("self.service._minutes" in item for item in violations)
+    assert any("self.ps._session_factory" in item for item in violations)
+    assert any("parent.session_factory" in item for item in violations)
+    assert any("forbidden UI identifier: _sf" in item for item in violations)
+    assert any("forbidden UI identifier: _repository_provider" in item for item in violations)
+    assert any("forbidden UI getattr name" in item for item in violations)
+    assert any("forbidden UI import: sqlalchemy" in item for item in violations)
+    assert any("forbidden UI import: from sqlalchemy.orm" in item for item in violations)
+    assert any("forbidden UI import: from centermanager.database.session" in item for item in violations)
+    assert any("forbidden UI import: from centermanager.repositories" in item for item in violations)
     assert any("AuditService(session_factory)" in item for item in violations)
     assert any("EnrollmentTransferService.from_class_service" in item for item in violations)
 
+    allowed = ast.parse(
+        "from centermanager.database.encryption import DatabaseKeyStore"
+    )
+    assert not _architecture_violations("main_window.py", allowed)
+    assert any(
+        "forbidden UI import" in item
+        for item in _architecture_violations("other.py", allowed)
+    )
 
 def test_pr1_workspace_files_do_not_construct_or_recover_services_from_private_state():
     for relative in PR1_UI_FILES:
