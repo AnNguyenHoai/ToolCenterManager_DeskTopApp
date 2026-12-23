@@ -44,7 +44,8 @@ class ClassScheduleWidget(QWidget):
         collaboration_manager: CollaborationManager,
         notification_service: NotificationService,
         parent: Optional[QWidget] = None,
-        session_report_service: Optional[SessionReportService] = None
+        *,
+        session_report_service: Optional[SessionReportService],
     ) -> None:
         super().__init__(parent)
         self._session_service = session_service
