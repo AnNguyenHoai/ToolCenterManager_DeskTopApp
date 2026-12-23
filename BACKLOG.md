@@ -11,7 +11,7 @@
 |---|---|---|---|---|---|
 | BUG-007 | Không xóa được buổi học: `SessionService.delete_session` đòi quyền `lesson.delete` không có trong danh mục → `ValueError` với mọi user, kể cả admin (đã tái hiện; màn hình chứa nút hiện không được dùng) | Bug | P3 | NEW | — |
 | BUG-008 | Bộ lọc nâng cao học sinh "đã ghi danh" luôn ra 0 kết quả: `StudentRepository.filter_students` so `"active"` trong khi dữ liệu là `"ACTIVE"` (đã tái hiện; bộ lọc thường không bị) | Bug | P2 | DONE — PO accepted 2026-12-23 · (PR #53, merge `bb48120`) | — |
-| BUG-009 | Server gửi kèm mã băm mật khẩu về máy admin khi sửa/đổi vai trò/khóa tài khoản (`update_user`, `update_user_role`, `set_user_active`; đã tái hiện, có từ PR #51). Phải xong trước TECH-106f và mọi lần chạy thử | Bug | P1 | READY (#54) — song song với #45 | — |
+| BUG-009 | Server gửi kèm mã băm mật khẩu về máy admin khi sửa/đổi vai trò/khóa tài khoản (`update_user`, `update_user_role`, `set_user_active`; đã tái hiện, có từ PR #51). Phải xong trước TECH-106f và mọi lần chạy thử | Bug | P1 | DONE — PO accepted 2026-12-23 · (#54, PR #55, merge `3479e40`) | — |
 | TECH-002 | Đưa dữ liệu runtime giả ra khỏi Git | Maintenance | P2 | WAITING_PO (#558, PR #559) | — |
 | TECH-008 | Dọn snapshot mồ côi trong `runtime/snapshots/` | Bug | P2 | WAITING_PO (#560, PR #561) | — |
 | TECH-003 | Làm sạch & cập nhật hệ thống tài liệu | Maintenance | P2 | WAITING_PO (#562, PR #563) | — |
@@ -53,7 +53,7 @@
 | TECH-105d1 | Gỡ UI khỏi DB: Finance + Student | Refactor | P1 | DONE — PO accepted 2026-12-22 · (#27, PR #37, merge `d529a2b`) | TECH-103 |
 | TECH-105d2 | Gỡ UI khỏi DB: Admin, Employee, Class, quyền, chẩn đoán | Refactor | P1 | DONE — PO accepted 2026-12-23 · (#28, PR #41 `6e6aeba` + PR #28 `a01ce1c`) | TECH-105d1 |
 | TECH-105e | Thu hồi phiên khi đổi mật khẩu/vô hiệu/đổi role qua server (callback trong transaction, claim `sid`) | Feature | P1 | DONE — PO accepted 2026-12-22 · (#29, PR #36, merge `adb6bf4`) | TECH-105b |
-| TECH-106 | API + chuyển workspace Học sinh, Lớp/Buổi học/Điểm danh (tách 106a–g) | Feature | P1 | IN_PROGRESS — 106a/b/c/e/g DONE; đang mở: 106d (#45) và BUG-009 (#54); sau đó 106f (#47) | TECH-105 |
+| TECH-106 | API + chuyển workspace Học sinh, Lớp/Buổi học/Điểm danh (tách 106a–g) | Feature | P1 | IN_PROGRESS — 106a/b/c/e/g DONE; đang mở: 106d (#45); sau đó 106f (#47) | TECH-105 |
 | TECH-106a | Server: dữ liệu đọc + test parity | Feature | P1 | DONE — PO accepted 2026-12-23 · (#42, PR #49, merge `cd0162a`) | TECH-105 |
 | TECH-106b | Server: thao tác ghi, bảng quyền, event trả về client | Feature | P1 | DONE — PO accepted 2026-12-23 · (#43, PR #51, merge `9f372ee`) | TECH-106a |
 | TECH-106c | Client: phiên remote, quyền tại chỗ, phân loại lỗi mạng | Feature | P1 | DONE — PO accepted 2026-12-23 · (#44, PR #52, merge `eb3b44c`) | TECH-106b |
