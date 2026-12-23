@@ -1,4 +1,4 @@
-"""Minimal server composition for authentication services (TECH-103c)."""
+"""Server composition of the authentication and RPC services."""
 
 from __future__ import annotations
 
@@ -26,11 +26,12 @@ def build_rpc_services(
     session_factory: sessionmaker,
     permission_service: PermissionService,
 ) -> dict[str, object]:
-    """Build canonical read-only RPC services on the server DB."""
+    """Build the canonical RPC services on the server DB."""
     # Import model modules and the DTO before any wire payload is decoded. This
     # registers ORM mappings while keeping app-module import headless (TECH-103a).
     import centermanager.models  # noqa: F401
-    from centermanager.events.dispatcher import EventDispatcher
+    from centermanager.events.handlers import HighlightTimelineHandler
+    from centermanager.events.highlight_events import StudentHighlightCreated
     from centermanager.services.assessment_service import AssessmentService
     from centermanager.services.attendance_service import AttendanceService
     from centermanager.services.class_service import ClassService
@@ -60,8 +61,9 @@ def build_rpc_services(
         DebtScopedStudentOverviewService,
         PerRequestHomeDashboardService,
     )
+    from centermanager_server.rpc.events import RequestEventDispatcher
 
-    event_bus = EventDispatcher()
+    event_bus = RequestEventDispatcher()
     timeline_service = TimelineService(session_factory)
     student_service = StudentService(
         session_factory, timeline_service=timeline_service, event_bus=event_bus
@@ -76,6 +78,9 @@ def build_rpc_services(
         student_service, parent_service, assessment_service, timeline_service, session_factory
     )
     session_service = SessionService(session_factory, event_bus=event_bus)
+    event_bus.register(
+        StudentHighlightCreated, HighlightTimelineHandler(timeline_service, session_service)
+    )
     class_timeline_service = ClassTimelineService(session_factory)
     class_service = ClassService(
         session_factory, timeline_service=class_timeline_service, event_bus=event_bus

@@ -46,6 +46,10 @@ _ALLOWED = (
 )
 
 
+# Services raise these directly for invalid input; callers catch them by class.
+_BUILTIN_EXCEPTIONS = {"builtins.ValueError": ValueError, "builtins.TypeError": TypeError}
+
+
 def _type_name(cls: type) -> str:
     return f"{cls.__module__}.{cls.__qualname__}"
 
@@ -105,8 +109,13 @@ class _Encoder:
         if isinstance(value, tuple):
             return {"$tuple": [self.encode(item) for item in value]}
         if isinstance(value, dict):
+            if any(type(key) is int for key in value):
+                # JSON would turn integer keys (e.g. student ids) into strings.
+                if not all(type(key) in (int, str) for key in value):
+                    raise WireEncodeError("Wire dictionaries require string or integer keys.")
+                return {"$map": [[key, self.encode(item)] for key, item in value.items()]}
             if not all(isinstance(key, str) for key in value):
-                raise WireEncodeError("Wire dictionaries require string keys.")
+                raise WireEncodeError("Wire dictionaries require string or integer keys.")
             if any(key.startswith("$") for key in value):
                 raise WireEncodeError("Wire dictionaries cannot use reserved '$' keys.")
             return {key: self.encode(item) for key, item in value.items()}
@@ -191,6 +200,17 @@ class _Decoder:
             if not isinstance(data["$tuple"], list):
                 raise WireDecodeError("Invalid tuple payload.")
             return tuple(self.decode(item) for item in data["$tuple"])
+        if "$map" in data and set(data) == {"$map"}:
+            pairs = data["$map"]
+            if not isinstance(pairs, list) or not all(
+                isinstance(pair, list) and len(pair) == 2 and type(pair[0]) in (int, str)
+                for pair in pairs
+            ):
+                raise WireDecodeError("Invalid map payload.")
+            result = {key: self.decode(item) for key, item in pairs}
+            if len(result) != len(pairs):
+                raise WireDecodeError("Duplicate map key.")
+            return result
         if "$enum" in data:
             if set(data) != {"$enum", "v"}:
                 raise WireDecodeError("Malformed enum payload.")
@@ -284,7 +304,7 @@ def decode_exception(data: Any, *, allow_import: bool = False) -> Exception:
     if "." not in name or not name.rpartition(".")[2] or "<locals>" in name:
         raise WireDecodeError("Invalid remote exception type name.")
     try:
-        cls = _resolve_type(name, allow_import=allow_import)
+        cls = _BUILTIN_EXCEPTIONS.get(name) or _resolve_type(name, allow_import=allow_import)
     except WireTypeNotAllowed:
         return RemoteServiceError(name, message)
     except WireDecodeError:

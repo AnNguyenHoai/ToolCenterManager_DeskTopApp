@@ -1,4 +1,4 @@
-"""Read-only RPC registry and declarative authorization policies."""
+"""RPC registry and declarative authorization policies."""
 
 from __future__ import annotations
 
@@ -14,6 +14,9 @@ class Requires:
     """Capability checked by the RPC endpoint before service invocation."""
 
     capability: Capability
+    writes: bool = False
+    # (parameter, capability) pairs also required when the caller passes the parameter.
+    when_given: tuple[tuple[str, Capability], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -21,6 +24,7 @@ class ServiceEnforced:
     """The canonical service enforces authorization internally."""
 
     note: str
+    writes: bool = False
 
 
 def _reads(capability: Capability, *methods: str) -> dict[str, Requires]:
@@ -28,49 +32,97 @@ def _reads(capability: Capability, *methods: str) -> dict[str, Requires]:
     return {method: Requires(capability) for method in methods}
 
 
+def _writes(capability: Capability, *methods: str) -> dict[str, Requires]:
+    """Declare write methods that share one capability.
+
+    Most of these services do not check permissions themselves, so this policy
+    is the only authorization a remote write gets.
+    """
+    return {method: Requires(capability, writes=True) for method in methods}
+
+
 # Deliberately absent (TECH-106a): methods taking file paths, import/export and
 # reports; pure helpers the client runs locally (FinancePeriodService.
 # get_period_bounds, MonthlyAttendanceExceptionService.to_csv); and
 # StudentService.get_student_including_deleted, which no screen calls.
+# Deliberately absent (TECH-106b): SessionService.delete_session (BUG-007),
+# StudentService.set_profile_image and document upload/delete (TECH-110), and
+# two compatibility aliases no screen calls: ClassService.remove_student and
+# AttendanceService.create_or_update_attendance.
 RPC_METHODS: Mapping[str, Mapping[str, Requires | ServiceEnforced]] = MappingProxyType({
     "PermissionService": MappingProxyType({
-        "reset_user_password": Requires(Capability.USER_RESET_PASSWORD),
-        "set_user_active": Requires(Capability.USER_UPDATE),
-        "update_user_role": Requires(Capability.USER_UPDATE),
-        "update_user": Requires(Capability.USER_UPDATE),
-        "update_role": Requires(Capability.ROLE_MANAGE),
+        **_writes(Capability.USER_RESET_PASSWORD, "reset_user_password"),
+        **_writes(
+            Capability.USER_UPDATE, "set_user_active", "update_user_role", "update_user"
+        ),
+        **_writes(Capability.ROLE_MANAGE, "update_role"),
     }),
-    "StudentService": MappingProxyType(_reads(
-        Capability.STUDENT_VIEW,
-        "get_student",
-        "get_student_by_code",
-        "list_students",
-        "list_active_non_archived_students",
-        "search_students",
-        "search_students_page",
-        "get_student_with_relations",
-    )),
-    "ParentService": MappingProxyType(_reads(
-        Capability.STUDENT_VIEW,
-        "get_parents_for_student",
-    )),
+    "StudentService": MappingProxyType({
+        **_reads(
+            Capability.STUDENT_VIEW,
+            "get_student",
+            "get_student_by_code",
+            "list_students",
+            "list_active_non_archived_students",
+            "search_students",
+            "search_students_page",
+            "get_student_with_relations",
+        ),
+        **_writes(Capability.STUDENT_CREATE, "create_student"),
+        # Changing the status through an edit would archive or reactivate (D-015).
+        "update_student": Requires(
+            Capability.STUDENT_UPDATE,
+            writes=True,
+            when_given=(("status", Capability.STUDENT_ARCHIVE),),
+        ),
+        **_writes(
+            Capability.STUDENT_ARCHIVE,
+            "archive_student",
+            "activate_student",
+            "restore_student",
+        ),
+        **_writes(Capability.STUDENT_DELETE, "delete_student"),
+    }),
+    "ParentService": MappingProxyType({
+        **_reads(
+            Capability.STUDENT_VIEW,
+            "get_parents_for_student",
+        ),
+        **_writes(
+            Capability.STUDENT_UPDATE,
+            "create_parent",
+            "update_parent",
+            "delete_parent",
+        ),
+    }),
     "StudentSummaryService": MappingProxyType(_reads(
         Capability.STUDENT_VIEW,
         "get_summary",
     )),
-    "AssessmentService": MappingProxyType(_reads(
-        Capability.STUDENT_VIEW,
-        "get_assessment",
-        "get_assessments_for_student",
-        "get_latest_assessment",
-        "get_all_assessments_with_student",
-        "get_assessments_for_student_with_student",
-    )),
-    "StudentNoteService": MappingProxyType(_reads(
-        Capability.STUDENT_VIEW,
-        "get_notes_for_student",
-        "get_note_by_id",
-    )),
+    "AssessmentService": MappingProxyType({
+        **_reads(
+            Capability.STUDENT_VIEW,
+            "get_assessment",
+            "get_assessments_for_student",
+            "get_latest_assessment",
+            "get_all_assessments_with_student",
+            "get_assessments_for_student_with_student",
+        ),
+        **_writes(
+            Capability.STUDENT_UPDATE,
+            "create_assessment",
+            "update_assessment",
+            "delete_assessment",
+        ),
+    }),
+    "StudentNoteService": MappingProxyType({
+        **_reads(
+            Capability.STUDENT_VIEW,
+            "get_notes_for_student",
+            "get_note_by_id",
+        ),
+        **_writes(Capability.STUDENT_UPDATE, "create_note", "update_note", "delete_note"),
+    }),
     "TimelineService": MappingProxyType(_reads(
         Capability.STUDENT_VIEW,
         "get_student_timeline",
@@ -102,27 +154,46 @@ RPC_METHODS: Mapping[str, Mapping[str, Requires | ServiceEnforced]] = MappingPro
         Capability.STUDENT_VIEW,
         "list_rows",
     )),
-    "ClassService": MappingProxyType(_reads(
-        Capability.CLASS_VIEW,
-        "get_class",
-        "get_class_with_details",
-        "get_archived_class_with_details",
-        "get_historical_enrolled_students",
-        "get_enrolled_students",
-        "get_assigned_teachers",
-        "list_classes",
-        "list_archived_classes",
-        "get_active_class_overview",
-        "search_classes",
-        "list_active_teachers",
-        "list_active_students",
-        "get_active_enrollment",
-        "get_student_enrollments",
-        "get_latest_restorable_enrollment",
-        "find_legacy_enrollment_duplicates",
-        "preview_enrollment_pricing",
-        "preview_archive_class",
-    )),
+    "ClassService": MappingProxyType({
+        **_reads(
+            Capability.CLASS_VIEW,
+            "get_class",
+            "get_class_with_details",
+            "get_archived_class_with_details",
+            "get_historical_enrolled_students",
+            "get_enrolled_students",
+            "get_assigned_teachers",
+            "list_classes",
+            "list_archived_classes",
+            "get_active_class_overview",
+            "search_classes",
+            "list_active_teachers",
+            "list_active_students",
+            "get_active_enrollment",
+            "get_student_enrollments",
+            "get_latest_restorable_enrollment",
+            "find_legacy_enrollment_duplicates",
+            "preview_enrollment_pricing",
+            "preview_archive_class",
+        ),
+        **_writes(Capability.CLASS_CREATE, "create_class"),
+        **_writes(Capability.CLASS_UPDATE, "update_class"),
+        **_writes(Capability.CLASS_DELETE, "archive_class", "restore_class"),
+        **_writes(
+            Capability.CLASS_TEACHER_ASSIGNMENT_MANAGE,
+            "assign_teacher",
+            "remove_teacher",
+        ),
+        # Duplicate handling also needs tuition.enrollment.override (service check).
+        **_writes(
+            Capability.STUDENT_UPDATE,
+            "enroll_student",
+            "withdraw_student",
+            "restore_student",
+            "reconcile_legacy_enrollment_duplicate",
+            "mark_legacy_enrollment_legitimate",
+        ),
+    }),
     "ClassTimelineService": MappingProxyType(_reads(
         Capability.CLASS_VIEW,
         "get_class_timeline",
@@ -140,35 +211,74 @@ RPC_METHODS: Mapping[str, Mapping[str, Requires | ServiceEnforced]] = MappingPro
             "get_latest_restorable",
             "list_freezes",
         ),
+        **_writes(
+            Capability.STUDENT_UPDATE,
+            "enroll",
+            "withdraw",
+            "complete",
+            "freeze",
+            "resume",
+            "restore",
+        ),
     }),
-    "EnrollmentTransferService": MappingProxyType(_reads(
-        Capability.STUDENT_VIEW,
-        "preview",
-    )),
-    "SessionService": MappingProxyType(_reads(
-        Capability.LESSON_VIEW,
-        "get_session",
-        "get_sessions_for_class",
-    )),
-    "SessionNoteService": MappingProxyType(_reads(
-        Capability.LESSON_VIEW,
-        "get_note",
-    )),
-    "StudentHighlightService": MappingProxyType(_reads(
-        Capability.LESSON_VIEW,
-        "get_highlights_for_session",
-        "get_highlights_for_student",
-    )),
-    "AttendanceService": MappingProxyType(_reads(
-        Capability.ATTENDANCE_VIEW,
-        "get_roster_for_session",
-        "can_edit_session_attendance",
-        "get_attendance_for_session",
-        "get_attendance_for_student",
-        "get_summary_for_session",
-        "get_session_attendance_overview",
-        "get_attendance_rate_for_student",
-    )),
+    "EnrollmentTransferService": MappingProxyType({
+        **_reads(
+            Capability.STUDENT_VIEW,
+            "preview",
+        ),
+        **_writes(Capability.STUDENT_UPDATE, "transfer"),
+    }),
+    "SessionService": MappingProxyType({
+        **_reads(
+            Capability.LESSON_VIEW,
+            "get_session",
+            "get_sessions_for_class",
+        ),
+        **_writes(Capability.LESSON_CREATE, "create_session"),
+        **_writes(
+            Capability.LESSON_UPDATE,
+            "complete_scheduled_session",
+            "update_session",
+        ),
+        **_writes(Capability.LESSON_CANCEL, "cancel_session"),
+    }),
+    "SessionNoteService": MappingProxyType({
+        **_reads(
+            Capability.LESSON_VIEW,
+            "get_note",
+        ),
+        **_writes(Capability.LESSON_UPDATE, "create_note", "update_note", "delete_note"),
+    }),
+    "StudentHighlightService": MappingProxyType({
+        **_reads(
+            Capability.LESSON_VIEW,
+            "get_highlights_for_session",
+            "get_highlights_for_student",
+        ),
+        **_writes(
+            Capability.LESSON_UPDATE,
+            "create_highlight",
+            "update_highlight",
+            "delete_highlight",
+        ),
+    }),
+    "AttendanceService": MappingProxyType({
+        **_reads(
+            Capability.ATTENDANCE_VIEW,
+            "get_roster_for_session",
+            "can_edit_session_attendance",
+            "get_attendance_for_session",
+            "get_attendance_for_student",
+            "get_summary_for_session",
+            "get_session_attendance_overview",
+            "get_attendance_rate_for_student",
+        ),
+        **_writes(
+            Capability.ATTENDANCE_CREATE,
+            "save_session_attendance",
+            "batch_update_attendance",
+        ),
+    }),
     "MonthlyAttendanceExceptionService": MappingProxyType(_reads(
         Capability.ATTENDANCE_VIEW,
         "list_rows",
@@ -185,10 +295,13 @@ RPC_METHODS: Mapping[str, Mapping[str, Requires | ServiceEnforced]] = MappingPro
         Capability.FINANCE_VIEW,
         "get_active_period",
     )),
-    "TuitionAdjustmentService": MappingProxyType(_reads(
-        Capability.FINANCE_VIEW,
-        "preview",
-    )),
+    "TuitionAdjustmentService": MappingProxyType({
+        **_reads(
+            Capability.FINANCE_VIEW,
+            "preview",
+        ),
+        **_writes(Capability.FINANCE_INCOME_CREATE, "refund", "credit_adjustment"),
+    }),
     "HomeDashboardService": MappingProxyType({
         "get_workspace_summaries": ServiceEnforced(
             "Each workspace card is added only when the current user holds that "
@@ -213,6 +326,10 @@ class RPCRegistry:
         service = self._services.get(service_name)
         method = getattr(service, method_name, None)
         return method if callable(method) else None
+
+    def is_write(self, service_name: str, method_name: str) -> bool:
+        policy = self.policy_for(service_name, method_name)
+        return policy is not None and policy.writes
 
     def manifest(self, user: object, permission_service: object) -> tuple[str, ...]:
         methods = []

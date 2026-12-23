@@ -72,6 +72,7 @@ CenterManager/src/
 | `Decimal` | `{"$d": "123.4500"}` (chuỗi, không qua float) |
 | `date` / `datetime` / `time` | `{"$date": "2026-12-20"}` / `{"$dt": "...+07:00"}` / `{"$time": "08:30:00"}` |
 | `Enum` | `{"$enum": "module.Class", "v": "ACTIVE"}` (chỉ enum trong allowlist kiểu) |
+| `dict` có khóa số nguyên (vd. mã học sinh) | `{"$map": [[12, {...}], ...]}` (TECH-106b) |
 | `dataclass` DTO / event | `{"$dc": "module.Class", "f": {...}}` |
 | ORM model | `{"$orm": "Student", "f": {cột đã nạp}, "r": {quan hệ đã nạp}}` |
 | `bytes` | không cho qua RPC — dùng endpoint file (AD-09) |

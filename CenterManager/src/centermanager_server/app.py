@@ -31,6 +31,12 @@ from centermanager.wire import (
     encode as wire_encode,
     encode_exception as wire_encode_exception,
 )
+from centermanager_server.rpc.arguments import (
+    bind_arguments,
+    check_arguments,
+    is_argument_error,
+)
+from centermanager_server.rpc.events import collect_events
 from centermanager_server.rpc.registry import RPCRegistry, Requires
 from centermanager_server.auth.tokens import InvalidToken, verify_access_token_session
 from centermanager_server.composition import build_auth_services
@@ -117,6 +123,15 @@ def _rpc_error_status(exc: Exception) -> int | None:
         EnrollmentTransferError,
         EnrollmentTransferValidationError,
     )
+    from centermanager.services.enrollment_reconciliation_service import (
+        EnrollmentReconciliationError,
+        EnrollmentReconciliationValidationError,
+    )
+    from centermanager.services.session_note_service import (
+        SessionNoteNotFoundError,
+        SessionNoteServiceError,
+        SessionNoteValidationError,
+    )
     from centermanager.services.session_service import (
         SessionNotFoundError,
         SessionServiceError,
@@ -139,6 +154,7 @@ def _rpc_error_status(exc: Exception) -> int | None:
             ClassNotFoundError,
             SessionNotFoundError,
             EnrollmentNotFoundError,
+            SessionNoteNotFoundError,
         ),
     ):
         return 404
@@ -152,6 +168,8 @@ def _rpc_error_status(exc: Exception) -> int | None:
             SessionValidationError,
             EnrollmentValidationError,
             EnrollmentTransferValidationError,
+            EnrollmentReconciliationValidationError,
+            SessionNoteValidationError,
             TuitionAdjustmentValidationError,
             ValueError,
             TypeError,
@@ -168,6 +186,8 @@ def _rpc_error_status(exc: Exception) -> int | None:
             SessionServiceError,
             EnrollmentError,
             EnrollmentTransferError,
+            EnrollmentReconciliationError,
+            SessionNoteServiceError,
             TuitionAdjustmentError,
             TuitionAccrualError,
         ),
@@ -349,7 +369,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/api/v1/rpc/manifest")
     def rpc_manifest(user: User = Depends(current_user)) -> dict:
-        return {"methods": list(rpc_registry.manifest(user, permission_service))}
+        methods = list(rpc_registry.manifest(user, permission_service))
+        return {
+            "methods": methods,
+            # Lets the client avoid resending a write whose outcome is unknown.
+            "access": {
+                name: "write" if rpc_registry.is_write(*name.split(".")) else "read"
+                for name in methods
+            },
+        }
 
     @app.post("/api/v1/rpc")
     async def rpc(request: Request, user: User = Depends(current_user)) -> JSONResponse:
@@ -433,11 +461,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 with CurrentUserContext(user):
                     if isinstance(policy, Requires):
                         permission_service.require_permission(policy.capability.value)
-                    return method(*args, **kwargs)
+                    supplied = bind_arguments(method, args, kwargs)
+                    check_arguments(supplied)
+                    if isinstance(policy, Requires):
+                        for parameter, capability in policy.when_given:
+                            if parameter in supplied:
+                                permission_service.require_permission(capability.value)
+                    with collect_events() as published:
+                        return method(*args, **kwargs), published
 
             try:
-                value = await run_in_threadpool(invoke_service)
+                value, published = await run_in_threadpool(invoke_service)
             except Exception as exc:
+                if is_argument_error(exc):
+                    # The database message can quote the value, so it is not sent.
+                    outcome = "invalid_arguments"
+                    return JSONResponse(
+                        status_code=422,
+                        content={"error": {"type": "INVALID_ARGUMENTS"}, "request_id": request_id},
+                    )
                 status_code = _rpc_error_status(exc)
                 if status_code is None:
                     logger.exception(
@@ -468,10 +510,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     content={"error": {"type": "INTERNAL_ERROR"}, "request_id": request_id},
                 )
 
+            events = []
+            for event in published:
+                try:
+                    events.append(wire_encode(event))
+                except Exception:
+                    # The write is committed: a lost refresh signal must not
+                    # make the client believe that it failed.
+                    logger.exception(
+                        "RPC event encoding failed event=%s method=%s request_id=%s",
+                        type(event).__name__, service_method, request_id,
+                    )
+
             outcome = "success"
             return JSONResponse(
                 status_code=200,
-                content={"result": encoded, "request_id": request_id},
+                content={"result": encoded, "events": events, "request_id": request_id},
             )
         finally:
             elapsed_ms = (time.perf_counter() - started) * 1000

@@ -1,0 +1,860 @@
+"""TECH-106b: remote writes, their permissions, their events and their errors."""
+
+from __future__ import annotations
+
+import logging
+import os
+import threading
+import uuid
+from datetime import date, datetime, time, timedelta
+from decimal import Decimal
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import DateTime, create_engine, select, text
+from sqlalchemy.engine import make_url
+from sqlalchemy.exc import OperationalError
+
+import centermanager.models  # noqa: F401
+from centermanager.core.current_user import CurrentUserContext
+from centermanager.database.base import Base
+from centermanager.database.seed import seed_roles_and_permissions
+from centermanager.events.handlers import HighlightTimelineHandler
+from centermanager.events.highlight_events import StudentHighlightCreated
+from centermanager.events.student_events import StudentUpdated
+from centermanager.models.audit_log import AuditLog
+from centermanager.models.enrollment import Enrollment
+from centermanager.models.enrollment_freeze import EnrollmentFreeze
+from centermanager.models.parent import Parent
+from centermanager.models.role import Role
+from centermanager.models.session import Session
+from centermanager.models.student import Student
+from centermanager.models.student_highlight import StudentHighlight
+from centermanager.models.teacher import Teacher
+from centermanager.models.timeline_event import TimelineEvent
+from centermanager.models.user import User
+from centermanager.security.password import hash_password
+from centermanager.services.class_service import (
+    ClassAlreadyDeletedError,
+    ClassArchivedError,
+    ClassFullError,
+    ClassNotDeletedError,
+    ClassNotFoundError,
+    ClassValidationError,
+    StudentAlreadyEnrolledError,
+)
+from centermanager.services.enrollment_reconciliation_service import (
+    EnrollmentReconciliationValidationError,
+)
+from centermanager.services.enrollment_service import (
+    EnrollmentAlreadyActiveError,
+    EnrollmentValidationError,
+    InvalidEnrollmentTransitionError,
+)
+from centermanager.services.enrollment_transfer_service import EnrollmentTransferValidationError
+from centermanager.services.exceptions import (
+    StudentAlreadyDeletedError,
+    StudentNotDeletedError,
+    StudentNotFoundError,
+    StudentValidationError,
+)
+from centermanager.services.permission_service import PermissionDeniedError, PermissionService
+from centermanager.services.session_note_service import (
+    SessionNoteNotFoundError,
+    SessionNoteValidationError,
+)
+from centermanager.services.session_service import SessionValidationError
+from centermanager.services.tuition_adjustment_service import TuitionAdjustmentValidationError
+from centermanager.wire import decode, decode_exception, encode
+from centermanager_server.app import create_app
+from centermanager_server.db import create_session_factory
+from centermanager_server.rpc.registry import RPC_METHODS
+from centermanager_server.settings import Settings
+from test_rpc_reads import MISSING_ID, PASSWORD, TODAY, _desktop_services, _Env, _seed
+
+ROLES = ("admin", "manager", "teacher", "reception", "finance")
+STUDENT_STAFF = {"admin", "manager", "teacher", "reception"}
+TEACHING_STAFF = {"admin", "manager", "teacher"}
+MANAGEMENT = {"admin", "manager"}
+
+# The approved table (Issue #43, D-015) as role names, kept apart from the
+# registry: changing a policy or a seeded role must fail here.
+ALLOWED_ROLES = {
+    "StudentService.create_student": STUDENT_STAFF,
+    "StudentService.update_student": STUDENT_STAFF,
+    "StudentService.archive_student": MANAGEMENT,
+    "StudentService.activate_student": MANAGEMENT,
+    "StudentService.restore_student": MANAGEMENT,
+    "StudentService.delete_student": MANAGEMENT,
+    "ParentService.create_parent": STUDENT_STAFF,
+    "ParentService.update_parent": STUDENT_STAFF,
+    "ParentService.delete_parent": STUDENT_STAFF,
+    "AssessmentService.create_assessment": STUDENT_STAFF,
+    "AssessmentService.update_assessment": STUDENT_STAFF,
+    "AssessmentService.delete_assessment": STUDENT_STAFF,
+    "StudentNoteService.create_note": STUDENT_STAFF,
+    "StudentNoteService.update_note": STUDENT_STAFF,
+    "StudentNoteService.delete_note": STUDENT_STAFF,
+    "ClassService.create_class": TEACHING_STAFF,
+    "ClassService.update_class": TEACHING_STAFF,
+    "ClassService.archive_class": MANAGEMENT,
+    "ClassService.restore_class": MANAGEMENT,
+    "ClassService.assign_teacher": MANAGEMENT,
+    "ClassService.remove_teacher": MANAGEMENT,
+    "ClassService.enroll_student": STUDENT_STAFF,
+    "ClassService.withdraw_student": STUDENT_STAFF,
+    "ClassService.restore_student": STUDENT_STAFF,
+    # The service itself requires the admin-only tuition.enrollment.override.
+    "ClassService.reconcile_legacy_enrollment_duplicate": {"admin"},
+    "ClassService.mark_legacy_enrollment_legitimate": {"admin"},
+    "EnrollmentService.enroll": STUDENT_STAFF,
+    "EnrollmentService.withdraw": STUDENT_STAFF,
+    "EnrollmentService.complete": STUDENT_STAFF,
+    "EnrollmentService.freeze": STUDENT_STAFF,
+    "EnrollmentService.resume": STUDENT_STAFF,
+    "EnrollmentService.restore": STUDENT_STAFF,
+    "EnrollmentTransferService.transfer": STUDENT_STAFF,
+    "SessionService.create_session": TEACHING_STAFF,
+    "SessionService.complete_scheduled_session": TEACHING_STAFF,
+    "SessionService.update_session": TEACHING_STAFF,
+    "SessionService.cancel_session": TEACHING_STAFF,
+    "SessionNoteService.create_note": TEACHING_STAFF,
+    "SessionNoteService.update_note": TEACHING_STAFF,
+    "SessionNoteService.delete_note": TEACHING_STAFF,
+    "StudentHighlightService.create_highlight": TEACHING_STAFF,
+    "StudentHighlightService.update_highlight": TEACHING_STAFF,
+    "StudentHighlightService.delete_highlight": TEACHING_STAFF,
+    "AttendanceService.save_session_attendance": TEACHING_STAFF,
+    "AttendanceService.batch_update_attendance": TEACHING_STAFF,
+    "TuitionAdjustmentService.refund": {"admin", "manager", "finance"},
+    "TuitionAdjustmentService.credit_adjustment": {"admin", "manager", "finance"},
+    # Opened by TECH-105e.
+    "PermissionService.reset_user_password": {"admin"},
+    "PermissionService.set_user_active": {"admin"},
+    "PermissionService.update_user_role": {"admin"},
+    "PermissionService.update_user": {"admin"},
+    "PermissionService.update_role": MANAGEMENT,
+}
+
+# name -> (ids -> (args, kwargs)): one valid call on the seeded data.
+WRITE_CASES = {
+    "StudentService.create_student": lambda i: (
+        (), {"full_name": "New Student", "date_of_birth": date(2015, 2, 3), "status": "ACTIVE"}
+    ),
+    "StudentService.update_student": lambda i: (
+        (), {"student_id": i.student, "full_name": "Renamed", "preferred_name": None}
+    ),
+    "StudentService.archive_student": lambda i: ((i.student,), {}),
+    "StudentService.activate_student": lambda i: ((i.archived_student,), {}),
+    "StudentService.restore_student": lambda i: ((i.deleted_student,), {}),
+    "StudentService.delete_student": lambda i: ((i.student,), {}),
+    "ParentService.create_parent": lambda i: (
+        (i.student, "Parent New"), {"relationship": "Father", "phone": "0911111111"}
+    ),
+    "ParentService.update_parent": lambda i: ((i.parent,), {"phone": "0922222222"}),
+    "ParentService.delete_parent": lambda i: ((i.parent,), {}),
+    "AssessmentService.create_assessment": lambda i: (
+        (i.student, TODAY, "Monthly", "Logic", "Typing", "Loops"), {"overall_score": 5}
+    ),
+    "AssessmentService.update_assessment": lambda i: ((i.assessment,), {"overall_score": 2}),
+    "AssessmentService.delete_assessment": lambda i: ((i.assessment,), {}),
+    "StudentNoteService.create_note": lambda i: ((i.student, "General", "New note"), {}),
+    "StudentNoteService.update_note": lambda i: ((i.note,), {"content": "Edited"}),
+    "StudentNoteService.delete_note": lambda i: ((i.note,), {}),
+    "ClassService.create_class": lambda i: (
+        ("CLS-NEW",),
+        {"course": "Python", "start_date": TODAY, "course_fee": 900000, "duration_months": 3,
+         "planned_sessions": 12, "sessions_per_week": 1},
+    ),
+    "ClassService.update_class": lambda i: ((), {"class_id": i.class_, "course_fee": 1200000}),
+    "ClassService.archive_class": lambda i: ((i.class_,), {}),
+    "ClassService.restore_class": lambda i: ((i.archived_class,), {}),
+    "ClassService.assign_teacher": lambda i: ((i.target_class, i.teacher), {}),
+    "ClassService.remove_teacher": lambda i: ((i.class_, i.teacher), {}),
+    "ClassService.enroll_student": lambda i: (
+        (i.target_class, i.student), {"enrolled_from_session": 2}
+    ),
+    "ClassService.withdraw_student": lambda i: ((i.class_, i.student), {"reason": "Moved"}),
+    "ClassService.restore_student": lambda i: (
+        (i.class_, i.withdrawn, i.withdrawn_enrollment), {"reason": "By mistake"}
+    ),
+    "ClassService.reconcile_legacy_enrollment_duplicate": lambda i: (
+        (i.class_, i.duplicate_enrollment, i.canonical_enrollment), {"reason": "Duplicate"}
+    ),
+    "ClassService.mark_legacy_enrollment_legitimate": lambda i: (
+        (i.class_, i.duplicate_enrollment), {"reason": "Two contracts"}
+    ),
+    "EnrollmentService.enroll": lambda i: ((i.student, i.target_class), {}),
+    "EnrollmentService.withdraw": lambda i: ((i.enrollment,), {"reason": "Moved"}),
+    "EnrollmentService.complete": lambda i: ((i.enrollment,), {}),
+    "EnrollmentService.freeze": lambda i: ((i.enrollment, 8, "Holiday"), {}),
+    "EnrollmentService.resume": lambda i: ((i.frozen_enrollment, 4, "Back"), {}),
+    "EnrollmentService.restore": lambda i: (
+        (i.withdrawn_enrollment,), {"reason": "By mistake"}
+    ),
+    "EnrollmentTransferService.transfer": lambda i: (
+        (i.enrollment, i.target_class), {"transferred_credit": Decimal("0"), "reason": "Level"}
+    ),
+    "SessionService.create_session": lambda i: (
+        (i.class_, "Lesson new", TODAY), {"start_time": time(18), "end_time": time(19, 30)}
+    ),
+    "SessionService.complete_scheduled_session": lambda i: ((i.due_session,), {}),
+    "SessionService.update_session": lambda i: ((i.due_session,), {"title": "Renamed lesson"}),
+    "SessionService.cancel_session": lambda i: ((i.due_session,), {}),
+    "SessionNoteService.create_note": lambda i: (
+        (i.second_session, "COMPLETED", "GOOD"), {"homework": "Exercise 2"}
+    ),
+    "SessionNoteService.update_note": lambda i: ((i.session,), {"homework": "Exercise 3"}),
+    "SessionNoteService.delete_note": lambda i: ((i.session,), {}),
+    "StudentHighlightService.create_highlight": lambda i: (
+        (i.session, i.student, "POSITIVE", "Helped a friend"), {"description": "Twice"}
+    ),
+    "StudentHighlightService.update_highlight": lambda i: ((i.highlight,), {"title": "Edited"}),
+    "StudentHighlightService.delete_highlight": lambda i: ((i.highlight,), {}),
+    "AttendanceService.save_session_attendance": lambda i: (
+        (),
+        {"session_id": i.second_session, "attendance_rows": {
+            student: {"status": "Late", "arrival_time": "18:10", "teacher_note": None}
+            for student in i.second_roster
+        }},
+    ),
+    "AttendanceService.batch_update_attendance": lambda i: (
+        (i.second_session, {i.student: "Present"}), {}
+    ),
+    "TuitionAdjustmentService.refund": lambda i: (
+        (i.enrollment, Decimal("1000.50"), "CASH", TODAY),
+        {"reason": "Overpaid", "idempotency_key": "refund-1", "origin_income_id": i.income},
+    ),
+    "TuitionAdjustmentService.credit_adjustment": lambda i: (
+        (i.enrollment, Decimal("2000"), TODAY),
+        {"reason": "Makeup", "idempotency_key": "credit-1"},
+    ),
+    "PermissionService.reset_user_password": lambda i: ((i.target_user,), {}),
+    "PermissionService.set_user_active": lambda i: ((i.target_user, False), {}),
+    "PermissionService.update_user_role": lambda i: ((i.target_user, "teacher"), {}),
+    "PermissionService.update_user": lambda i: ((i.target_user,), {"full_name": "Renamed"}),
+    "PermissionService.update_role": lambda i: (
+        (i.custom_role, "Custom renamed", None, ["student.view"]), {}
+    ),
+}
+
+# Writes that publish nothing in the services; the desktop app behaves the same.
+SILENT_WRITES = {
+    "ClassService.mark_legacy_enrollment_legitimate",
+    "StudentService.create_student",
+    "StudentService.restore_student",
+    "StudentNoteService.create_note",
+    "StudentNoteService.update_note",
+    "StudentNoteService.delete_note",
+    "SessionNoteService.create_note",
+    "SessionNoteService.update_note",
+    "SessionNoteService.delete_note",
+    "StudentHighlightService.update_highlight",
+    "StudentHighlightService.delete_highlight",
+    "EnrollmentTransferService.transfer",
+}
+
+
+def _seed_writes(factory):
+    """The read fixture plus one user per seeded role and the rows writes need."""
+    with factory() as db:
+        seed_roles_and_permissions(db)
+    # The read fixture brings its own permissions, so reuse the seeded ones.
+    ids = _seed(factory, existing_permissions=True)
+    password_hash = hash_password(PASSWORD)
+    with factory.begin() as db:
+        custom = Role(name="custom", display_name="Custom")
+        db.add(custom)
+        db.flush()
+        # The seeder's own admin user must change its password first.
+        db.query(User).filter(User.username == "admin").delete()
+        roles = dict(db.execute(select(Role.name, Role.id)).all())
+        for username, role in [*((name, name) for name in ROLES), ("target", "reception")]:
+            db.add(User(
+                username=username, password_hash=password_hash, full_name=f"User {username}",
+                role_id=roles[role], is_active=True, force_password_change=False,
+                login_attempts=0,
+            ))
+        students = {row.student_code: row for row in db.scalars(select(Student))}
+        students["HS-BULK-02"].deleted_at = datetime(2026, 1, 1)
+        lessons = {
+            row.session_number: row.id
+            for row in db.scalars(select(Session).where(Session.class_id == ids.class_))
+        }
+        due = Session(
+            class_id=ids.class_, session_number=5, title="Due lesson",
+            scheduled_date=TODAY - timedelta(days=1), status="Scheduled",
+        )
+        frozen = Enrollment(
+            student_id=students["HS-BULK-01"].id, class_id=ids.target_class,
+            class_name="CLS002", course_name="Scratch", status="ACTIVE",
+            start_date=ids.lesson_day, agreed_course_fee=Decimal("800000"),
+            unit_fee=Decimal("100000"), planned_sessions=8,
+            enrolled_from_session=1, enrolled_until_session=8,
+        )
+        db.add_all([due, frozen])
+        db.flush()
+        db.add(EnrollmentFreeze(enrollment_id=frozen.id, start_session=2, reason="Travel"))
+
+        def enrollment(code: str, status: str) -> int:
+            return db.scalars(select(Enrollment.id).where(
+                Enrollment.student_id == students[code].id, Enrollment.status == status,
+                Enrollment.class_id == ids.class_,
+            )).one()
+
+        ids.archived_student = students["HS-DONE"].id
+        ids.deleted_student = students["HS-BULK-02"].id
+        ids.withdrawn_enrollment = enrollment("HS-WD", "WITHDRAWN")
+        ids.duplicate_enrollment = enrollment("HS-DUP", "WITHDRAWN")
+        ids.canonical_enrollment = enrollment("HS-DUP", "ACTIVE")
+        ids.frozen_enrollment = frozen.id
+        ids.due_session, ids.second_session = due.id, lessons[2]
+        ids.parent = db.scalars(select(Parent.id).where(Parent.name == "Parent Main")).one()
+        ids.highlight = db.scalars(select(StudentHighlight.id)).one()
+        ids.teacher = db.scalars(select(Teacher.id)).one()
+        ids.target_user = db.scalars(select(User.id).where(User.username == "target")).one()
+        ids.custom_role = custom.id
+    return ids
+
+
+# Logins differ between the two databases, and the seeder inserts role
+# permissions in set order; no write compared here touches these tables.
+_UNCOMPARED_TABLES = {"auth_sessions", "users", "role_permissions"}
+
+
+class _Database:
+    """One schema whose seeded state can be compared and restored."""
+
+    def __init__(self, admin_engine, configured_url: str) -> None:
+        self._admin = admin_engine
+        self.schema = "cm_rpc_writes_" + uuid.uuid4().hex[:12]
+        self._backup = self.schema + "_seed"
+        with admin_engine.begin() as connection:
+            connection.execute(text(f'CREATE SCHEMA "{self.schema}"'))
+            connection.execute(text(f'CREATE SCHEMA "{self._backup}"'))
+        self.url = make_url(configured_url).update_query_dict(
+            {"options": f"-csearch_path={self.schema}"}
+        ).render_as_string(hide_password=False)
+        self.engine = create_engine(self.url)
+        Base.metadata.create_all(self.engine)
+        self.factory = create_session_factory(self.engine)
+        self.ids = _seed_writes(self.factory)
+        self._tables = [table.name for table in Base.metadata.sorted_tables]
+
+    def snapshot(self) -> None:
+        with self.engine.begin() as connection:
+            for name in self._tables:
+                connection.execute(text(
+                    f'CREATE TABLE "{self._backup}"."{name}" AS TABLE "{self.schema}"."{name}"'
+                ))
+            self._sequences = [
+                (row.sequencename, row.last_value) for row in connection.execute(text(
+                    "SELECT sequencename, last_value FROM pg_sequences WHERE schemaname = :s"
+                ), {"s": self.schema})
+            ]
+        self.seeded = self.fingerprint()
+
+    def restore(self) -> None:
+        """Return to the seeded rows and ids unless nothing changed."""
+        if self.fingerprint() == self.seeded:
+            return
+        with self.engine.begin() as connection:
+            names = ", ".join(f'"{name}"' for name in self._tables)
+            connection.execute(text(f"TRUNCATE {names} RESTART IDENTITY CASCADE"))
+            connection.execute(text("SET LOCAL session_replication_role = replica"))
+            for name in self._tables:
+                connection.execute(text(
+                    f'INSERT INTO "{name}" SELECT * FROM "{self._backup}"."{name}"'
+                ))
+            for name, value in self._sequences:
+                if value is not None:
+                    connection.execute(
+                        text("SELECT setval(CAST(:name AS regclass), :value)"),
+                        {"name": f'"{self.schema}"."{name}"', "value": value},
+                    )
+
+    def fingerprint(self) -> tuple:
+        """A digest of every row of every business table."""
+        query = " UNION ALL ".join(
+            f"SELECT '{name}', count(*), md5(string_agg(t::text, '|' ORDER BY t::text)) "
+            f'FROM "{name}" t'
+            for name in self._tables
+        )
+        with self.engine.connect() as connection:
+            return tuple(sorted(tuple(row) for row in connection.execute(text(query))))
+
+    def rows(self) -> dict[str, list]:
+        """Every row, with clock readings reduced to whether they are set."""
+        content = {}
+        with self.engine.connect() as connection:
+            for table in Base.metadata.sorted_tables:
+                if table.name in _UNCOMPARED_TABLES:
+                    continue
+                columns = list(table.columns)
+                content[table.name] = sorted(
+                    (
+                        {
+                            column.name: (value is not None)
+                            if isinstance(column.type, DateTime) else value
+                            for column, value in zip(columns, row)
+                        }
+                        for row in connection.execute(select(*columns))
+                    ),
+                    key=repr,
+                )
+        return content
+
+    def drop(self) -> None:
+        self.engine.dispose()
+        with self._admin.begin() as connection:
+            connection.execute(text(f'DROP SCHEMA "{self.schema}" CASCADE'))
+            connection.execute(text(f'DROP SCHEMA "{self._backup}" CASCADE'))
+
+
+class _WriteEnv(_Env):
+    def __init__(self, client: TestClient, remote: _Database, local: _Database) -> None:
+        super().__init__(client, remote.factory, remote.ids)
+        self.remote = remote
+        self.local = local
+        self.desktop = _desktop_services(local.factory)
+        bus = self.desktop["StudentService"]._event_bus
+        # app.py registers this handler next to the services.
+        bus.register(StudentHighlightCreated, HighlightTimelineHandler(
+            self.desktop["TimelineService"], self.desktop["SessionService"]
+        ))
+        self.local_events: list = []
+        publish = bus.publish
+
+        def recording_publish(event) -> None:
+            self.local_events.append(event)
+            publish(event)
+
+        bus.publish = recording_publish
+
+    def write_case(self, name: str):
+        return WRITE_CASES[name](self.ids)
+
+    def direct(self, username: str, name: str, *args, **kwargs):
+        service, method = name.split(".")
+        permissions = PermissionService(self.local.factory)
+        user = permissions.get_user(permissions.get_user_by_username(username).id)
+        self.local_events.clear()
+        with CurrentUserContext(user):
+            return getattr(self.desktop[service], method)(*args, **kwargs)
+
+
+@pytest.fixture(scope="module")
+def write_env():
+    configured_url = os.environ.get("CM_SERVER_TEST_DATABASE_URL")
+    if not configured_url:
+        pytest.fail("CM_SERVER_TEST_DATABASE_URL is required for RPC write tests.")
+    admin_engine = create_engine(configured_url)
+    databases: list[_Database] = []
+    try:
+        for _ in range(2):
+            databases.append(_Database(admin_engine, configured_url))
+        remote, local = databases
+        assert vars(remote.ids) == vars(local.ids)
+        app = create_app(Settings(
+            _env_file=None, database_url=remote.url,
+            jwt_secret="test-only-secret-with-at-least-32-characters",
+            min_client_version="1.2.0",
+        ))
+        with TestClient(app) as client:
+            env = _WriteEnv(client, remote, local)
+            roster = env.result("admin", "AttendanceService.get_roster_for_session",
+                                remote.ids.second_session)
+            env.ids.second_roster = [student.id for student in roster]
+            # Logging in updates the user row, so log in before the snapshot.
+            for role in ROLES:
+                env.token(role)
+            for database in databases:
+                database.snapshot()
+            yield env
+    finally:
+        for database in databases:
+            database.drop()
+        admin_engine.dispose()
+
+
+@pytest.fixture
+def env(write_env):
+    write_env.remote.restore()
+    write_env.local.restore()
+    return write_env
+
+
+def _without_clock(event) -> tuple:
+    return type(event), {k: v for k, v in vars(event).items() if k != "timestamp"}
+
+
+def _comparable(value):
+    """Encoded result with clock readings removed."""
+    if isinstance(value, dict):
+        return "<clock>" if set(value) == {"$dt"} else {k: _comparable(v) for k, v in value.items()}
+    return [_comparable(item) for item in value] if isinstance(value, list) else value
+
+
+# --- Permissions ----------------------------------------------------------------
+
+
+def test_every_write_method_has_a_case_and_approved_roles() -> None:
+    writes = {
+        f"{service}.{method}"
+        for service, policies in RPC_METHODS.items()
+        for method, policy in policies.items()
+        if policy.writes
+    }
+    assert writes == set(ALLOWED_ROLES) == set(WRITE_CASES)
+
+
+@pytest.mark.parametrize("role", ROLES)
+@pytest.mark.parametrize("name", sorted(WRITE_CASES))
+def test_write_is_allowed_for_exactly_the_approved_roles(env, name: str, role: str) -> None:
+    args, kwargs = env.write_case(name)
+
+    response = env.rpc(role, name, *args, **kwargs)
+
+    if role in ALLOWED_ROLES[name]:
+        assert response.status_code == 200, response.text
+        assert env.remote.fingerprint() != env.remote.seeded
+    else:
+        assert response.status_code == 403, response.text
+        assert type(decode_exception(response.json()["error"])) is PermissionDeniedError
+        assert "events" not in response.json()
+        assert env.remote.fingerprint() == env.remote.seeded
+
+
+@pytest.mark.parametrize("status", ["ARCHIVED", "ACTIVE"])
+def test_an_edit_cannot_archive_or_reactivate_without_that_permission(env, status) -> None:
+    student = env.ids.archived_student if status == "ACTIVE" else env.ids.student
+    name = "StudentService.update_student"
+    for role in ("teacher", "reception"):
+        assert env.rpc(role, name, student, status=status).status_code == 403
+        # Positionally as well: status is the sixth parameter.
+        positional = env.rpc(role, name, student, "Renamed", None, None, None, status)
+        assert positional.status_code == 403
+    assert env.remote.fingerprint() == env.remote.seeded
+    assert env.result("manager", name, student, status=status).status == status
+
+
+def test_client_cannot_choose_the_actor(env) -> None:
+    """An actor built by the client would pass the admin-only checks in the service."""
+    with env.remote.factory() as db:
+        admin = db.query(User).filter(User.username == "admin").one()
+        assert admin.role.name == "admin"
+    pricing = {"agreed_course_fee_override": Decimal("1"), "override_reason": "Mine"}
+    for name, args in (
+        ("EnrollmentService.enroll", (env.ids.student, env.ids.target_class)),
+        ("ClassService.enroll_student", (env.ids.target_class, env.ids.student)),
+    ):
+        assert env.rpc("reception", name, *args, **pricing).status_code == 403
+        for actor in (admin, None):
+            forged = env.rpc("reception", name, *args, actor=actor, **pricing)
+            assert forged.status_code == 422
+            assert forged.json()["error"] == {"type": "INVALID_ARGUMENTS"}
+    assert env.remote.fingerprint() == env.remote.seeded
+
+
+# --- Parity ---------------------------------------------------------------------
+
+PARITY_WRITES = sorted(name for name in WRITE_CASES if not name.startswith("PermissionService."))
+
+
+@pytest.mark.parametrize("name", PARITY_WRITES)
+def test_write_over_http_equals_direct_service_call(env, name: str) -> None:
+    args, kwargs = env.write_case(name)
+    # A non-admin wherever possible: its name must reach timeline and audit.
+    actor = next(role for role in ("teacher", "finance", "manager", "admin")
+                 if role in ALLOWED_ROLES[name])
+
+    expected = env.direct(actor, name, *args, **kwargs)
+    expected_events = [_without_clock(event) for event in env.local_events]
+    response = env.rpc(actor, name, *args, **kwargs)
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert _comparable(body["result"]) == _comparable(encode(expected))
+    assert encode(decode(body["result"])) == body["result"]
+    assert env.remote.rows() == env.local.rows()
+    events = [decode(event) for event in body["events"]]
+    assert [_without_clock(event) for event in events] == expected_events
+    assert bool(events) == (name not in SILENT_WRITES)
+
+
+def test_history_names_the_user_of_the_token(env) -> None:
+    ids = env.ids
+    env.result("teacher", "StudentService.update_student", ids.student, notes="Seen")
+    env.result("reception", "EnrollmentService.freeze", ids.enrollment, 8, "Holiday")
+    with env.remote.factory() as db:
+        edited = db.scalars(select(TimelineEvent).where(
+            TimelineEvent.student_id == ids.student, TimelineEvent.title == "Student Updated"
+        )).one()
+        frozen = db.scalars(select(AuditLog).where(
+            AuditLog.action == "TUITION_ENROLLMENT_FREEZE"
+        )).one()
+        reception = db.scalars(select(User.id).where(User.username == "reception")).one()
+    assert edited.created_by == "teacher"
+    assert frozen.actor_id == reception
+
+
+def test_highlight_reaches_the_student_timeline(env) -> None:
+    name = "StudentHighlightService.create_highlight"
+    args, kwargs = env.write_case(name)
+    env.result("teacher", name, *args, **kwargs)
+    timeline = env.result("teacher", "TimelineService.get_student_timeline", env.ids.student)
+    entries = [event for event in timeline if event.title == "Student Highlight"]
+    assert len(entries) == 1
+    assert "Helped a friend" in entries[0].description
+
+
+# --- Events -----------------------------------------------------------------------
+
+
+def test_reads_return_no_events(env) -> None:
+    response = env.rpc("teacher", "StudentService.get_student", env.ids.student)
+    assert response.json()["events"] == []
+
+
+def test_parallel_requests_receive_only_their_own_events(env) -> None:
+    """Both calls are held inside publish(), so they are certainly in progress together."""
+    bus = env.client.app.state.rpc_registry._services["StudentService"]._event_bus
+    both_publishing = threading.Barrier(2, timeout=20)
+    students = {"teacher": env.ids.student, "reception": env.ids.withdrawn}
+    bodies, failures = {}, []
+
+    def hold(_event) -> None:
+        both_publishing.wait()
+
+    def update(role: str) -> None:
+        try:
+            response = env.rpc(role, "StudentService.update_student", students[role], notes=role)
+            bodies[role] = response.json()
+        except Exception as exc:
+            failures.append(exc)
+
+    bus.register(StudentUpdated, hold)
+    try:
+        threads = [threading.Thread(target=update, args=(role,)) for role in students]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=30)
+    finally:
+        bus.unregister(StudentUpdated, hold)
+
+    assert failures == [] and not both_publishing.broken
+    for role, student in students.items():
+        assert [decode(event).student_id for event in bodies[role]["events"]] == [student]
+
+
+def test_failed_call_returns_no_events(env, monkeypatch) -> None:
+    """Even when the service had already published before it failed."""
+    service = env.client.app.state.rpc_registry._services["StudentService"]
+
+    def publish_then_fail(student_id: int) -> None:
+        service._event_bus.publish(StudentUpdated(student_id, "HS", "Name", []))
+        raise StudentValidationError("too late")
+
+    monkeypatch.setattr(service, "archive_student", publish_then_fail)
+    failed = env.rpc("manager", "StudentService.archive_student", env.ids.student)
+    assert failed.status_code == 422
+    assert set(failed.json()) == {"error", "request_id"}
+    # Nothing is left over for the next call either.
+    following = env.rpc("manager", "StudentService.get_student", env.ids.student)
+    assert following.json()["events"] == []
+
+
+def test_unencodable_event_does_not_hide_a_committed_write(env, caplog) -> None:
+    service = env.client.app.state.rpc_registry._services["StudentService"]
+
+    def publish_unencodable(_event) -> None:
+        bus.publish(object())
+
+    bus = service._event_bus
+    bus.register(StudentUpdated, publish_unencodable)
+    try:
+        response = env.rpc(
+            "teacher", "StudentService.update_student", env.ids.student, notes="Kept"
+        )
+    finally:
+        bus.unregister(StudentUpdated, publish_unencodable)
+    assert response.status_code == 200
+    assert [type(decode(event)) for event in response.json()["events"]] == [StudentUpdated]
+    assert "RPC event encoding failed" in caplog.text
+
+
+# --- Domain errors ------------------------------------------------------------------
+
+DOMAIN_ERRORS = [
+    ("StudentService.create_student", lambda i: (("X",), {"student_code": "HS001"}),
+     422, StudentValidationError),
+    ("StudentService.update_student", lambda i: ((MISSING_ID,), {"notes": "x"}),
+     404, StudentNotFoundError),
+    ("StudentService.delete_student", lambda i: ((i.deleted_student,), {}),
+     409, StudentAlreadyDeletedError),
+    ("StudentService.restore_student", lambda i: ((i.student,), {}),
+     409, StudentNotDeletedError),
+    ("ClassService.create_class", lambda i: ((" ",), {}), 422, ClassValidationError),
+    ("ClassService.update_class", lambda i: ((i.archived_class,), {"course": "X"}),
+     409, ClassArchivedError),
+    ("ClassService.archive_class", lambda i: ((i.archived_class,), {}),
+     409, ClassAlreadyDeletedError),
+    ("ClassService.restore_class", lambda i: ((i.class_,), {}), 409, ClassNotDeletedError),
+    ("ClassService.enroll_student", lambda i: ((i.full_class, i.student), {}),
+     409, ClassFullError),
+    ("ClassService.enroll_student", lambda i: ((i.class_, i.student), {}),
+     409, StudentAlreadyEnrolledError),
+    ("ClassService.withdraw_student", lambda i: ((i.target_class, i.student), {}),
+     404, ClassNotFoundError),
+    ("ClassService.assign_teacher", lambda i: ((i.class_, i.teacher), {}), 422, ValueError),
+    ("ClassService.mark_legacy_enrollment_legitimate",
+     lambda i: ((i.class_, i.duplicate_enrollment), {"reason": " "}),
+     422, EnrollmentReconciliationValidationError),
+    ("EnrollmentService.enroll", lambda i: ((i.student, i.class_), {}),
+     409, EnrollmentAlreadyActiveError),
+    ("EnrollmentService.complete", lambda i: ((i.withdrawn_enrollment,), {}),
+     409, InvalidEnrollmentTransitionError),
+    ("EnrollmentService.freeze", lambda i: ((i.enrollment, 2, "Late"), {}),
+     422, EnrollmentValidationError),
+    ("EnrollmentTransferService.transfer",
+     lambda i: ((i.enrollment, i.class_), {"reason": "Same class"}),
+     422, EnrollmentTransferValidationError),
+    ("SessionService.complete_scheduled_session", lambda i: ((i.session,), {}),
+     422, SessionValidationError),
+    ("SessionNoteService.create_note", lambda i: ((i.session, "COMPLETED", "GOOD"), {}),
+     422, SessionNoteValidationError),
+    ("SessionNoteService.update_note", lambda i: ((i.due_session,), {"homework": "x"}),
+     404, SessionNoteNotFoundError),
+    ("StudentHighlightService.create_highlight",
+     lambda i: ((i.due_session, i.student, "POSITIVE", "Early"), {}), 422, ValueError),
+    ("AttendanceService.save_session_attendance",
+     lambda i: ((i.second_session, {i.student: {"status": "Present"}}), {}), 422, ValueError),
+    ("TuitionAdjustmentService.refund",
+     lambda i: ((i.enrollment, Decimal("999999999"), "CASH", TODAY),
+                {"reason": "Too much", "idempotency_key": "refund-2"}),
+     422, TuitionAdjustmentValidationError),
+]
+
+
+@pytest.mark.parametrize(
+    ("name", "case", "status", "error"), DOMAIN_ERRORS,
+    ids=[f"{name}-{error.__name__}" for name, _, _, error in DOMAIN_ERRORS],
+)
+def test_domain_error_reaches_the_client_as_its_own_class(env, name, case, status, error) -> None:
+    ids = env.ids
+    with env.remote.factory.begin() as db:
+        db.execute(text("UPDATE students SET student_code = 'HS001' WHERE student_code = 'HS-WD'"))
+        # Capacity equals the current active enrollments.
+        db.execute(text("UPDATE classes SET capacity = 1 WHERE id = :id"), {"id": ids.target_class})
+    ids.full_class = ids.target_class
+    before = env.remote.fingerprint()
+    args, kwargs = case(ids)
+
+    response = env.rpc("admin", name, *args, **kwargs)
+
+    assert response.status_code == status, response.text
+    raised = decode_exception(response.json()["error"])
+    assert type(raised) is error
+    assert str(raised)
+    assert "events" not in response.json()
+    assert env.remote.fingerprint() == before
+
+
+# --- Invalid arguments --------------------------------------------------------------
+
+INVALID_ARGUMENTS = [
+    ("StudentService.get_student", ("abc",), {}),
+    ("StudentService.get_student", (2**40,), {}),
+    ("StudentService.get_student_by_code", ({"code": 1},), {}),
+    ("ParentService.get_parents_for_student", ([1],), {}),
+    ("StudentService.get_student_by_code", ("HS\x00",), {}),
+    ("StudentService.create_student", ("New",), {"enrollment_date": "not a date"}),
+    ("StudentService.create_student", ("N" * 5000,), {}),
+    ("ParentService.create_parent", ("abc", "Parent"), {}),
+    ("TimelineService.get_student_timeline", (1,), {"limit": -1}),
+    ("TimelineService.get_student_timeline", (1, 501), {}),
+    ("TimelineService.get_student_timeline", (1,), {"limit": "1000"}),
+    ("StudentService.search_students_page", (), {"per_page": 501}),
+    ("IncomeService.list_incomes", (), {"per_page": 501}),
+    ("TuitionAdjustmentService.refund", (1, "abc", "CASH", TODAY),
+     {"reason": "x", "idempotency_key": "k"}),
+]
+
+
+@pytest.mark.parametrize(
+    ("name", "args", "kwargs"), INVALID_ARGUMENTS,
+    ids=[f"{index}-{case[0]}" for index, case in enumerate(INVALID_ARGUMENTS)],
+)
+def test_invalid_argument_is_422_without_stack_trace(env, caplog, name, args, kwargs) -> None:
+    response = env.rpc("admin", name, *args, **kwargs)
+    assert response.status_code == 422, response.text
+    assert response.json()["error"] == {"type": "INVALID_ARGUMENTS"}
+    assert [record for record in caplog.records if record.levelno >= logging.ERROR] == []
+    assert env.remote.fingerprint() == env.remote.seeded
+
+
+def test_page_size_cap_is_inclusive_and_none_stays_unlimited(env) -> None:
+    timeline = "TimelineService.get_student_timeline"
+    everything = env.result("admin", timeline, env.ids.student)
+    assert len(everything) > 0
+    for limit in (500, None):
+        rows = env.result("admin", timeline, env.ids.student, limit=limit)
+        assert len(rows) == len(everything)
+    env.result("admin", "StudentService.search_students_page", per_page=500)
+
+
+def test_permission_is_checked_before_the_arguments(env) -> None:
+    response = env.rpc("finance", "TimelineService.get_student_timeline", 1, limit=501)
+    assert response.status_code == 403
+
+
+def test_unexpected_integrity_error_stays_a_logged_500(env, caplog) -> None:
+    response = env.rpc("teacher", "ParentService.create_parent", MISSING_ID, "Orphan")
+    assert response.status_code == 500
+    assert response.json()["error"] == {"type": "INTERNAL_ERROR"}
+    assert "RPC execution failed" in caplog.text
+    assert env.remote.fingerprint() == env.remote.seeded
+
+
+def test_lost_connection_stays_a_logged_500(env, caplog, monkeypatch) -> None:
+    service = env.client.app.state.rpc_registry._services["StudentService"]
+
+    def lose_connection(student_id: int):
+        raise OperationalError("SELECT 1", {}, Exception("server closed the connection"))
+
+    monkeypatch.setattr(service, "get_student", lose_connection)
+    response = env.rpc("teacher", "StudentService.get_student", env.ids.student)
+    assert response.status_code == 500
+    assert "RPC execution failed" in caplog.text
+
+
+# --- Manifest -----------------------------------------------------------------------
+
+
+def _manifest(env, role: str) -> dict:
+    response = env.client.get(
+        "/api/v1/rpc/manifest", headers={"Authorization": f"Bearer {env.token(role)}"}
+    )
+    assert response.status_code == 200
+    return response.json()
+
+
+def test_manifest_marks_each_method_as_read_or_write(env) -> None:
+    manifest = _manifest(env, "admin")
+    assert list(manifest["access"]) == manifest["methods"]
+    writes = {name for name, access in manifest["access"].items() if access == "write"}
+    assert writes == set(WRITE_CASES)
+    assert set(manifest["access"].values()) == {"read", "write"}
+
+
+def test_manifest_lists_only_the_writes_of_the_role(env) -> None:
+    for role in ROLES:
+        access = _manifest(env, role)["access"]
+        writes = {name for name, kind in access.items() if kind == "write"}
+        expected = {name for name, roles in ALLOWED_ROLES.items() if role in roles}
+        # Listed by the RPC policy, refused by the service's own admin-only check.
+        if role != "admin" and role in STUDENT_STAFF:
+            expected |= {name for name, roles in ALLOWED_ROLES.items() if roles == {"admin"}
+                         and name.startswith("ClassService.")}
+        assert writes == expected
