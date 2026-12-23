@@ -284,7 +284,7 @@ class EmployeeWorkspaceShell(QWidget):
 
     go_home = Signal()
 
-    def __init__(self, employee_service, document_service, schedule_service, working_time_service, work_registration_service, permission_service, parent=None, admin_management_service=None):
+    def __init__(self, employee_service, document_service, schedule_service, working_time_service, work_registration_service, permission_service, parent=None, *, admin_management_service):
         super().__init__(parent)
         self._es = employee_service
         self._ds = document_service
