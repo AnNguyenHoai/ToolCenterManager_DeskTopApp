@@ -32,6 +32,11 @@ class TuitionAdjustment(Base, TimestampMixin):
     KIND_REFUND = "REFUND"
     KIND_CREDIT = "CREDIT_ADJUSTMENT"
 
+    # Not stored. True on the answer to a command that an earlier request had
+    # already recorded, so that the user is not told of a second refund.
+    already_recorded = False
+    __wire_attributes__ = ("already_recorded",)
+
     id: Mapped[int] = mapped_column(primary_key=True)
     enrollment_id: Mapped[int] = mapped_column(
         ForeignKey("enrollments.id", ondelete="RESTRICT"), nullable=False, index=True

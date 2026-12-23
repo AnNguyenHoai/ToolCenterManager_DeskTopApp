@@ -19,6 +19,7 @@ from centermanager.models.student import Student
 from centermanager.models.tuition_adjustment import TuitionAdjustment
 from centermanager.repositories.allocation_lock import has_advisory_locks, lock_submission
 from centermanager.repositories.base import BaseRepository
+from centermanager.repositories.sort_order import sort_order
 
 
 @dataclass(frozen=True)
@@ -265,7 +266,7 @@ class IncomeRepository(BaseRepository[Income]):
             finance_period_start=finance_period_start, status=status,
         )
         sort_column = self._SORT_COLUMNS.get(sort_by, Income.payment_date)
-        primary_order = asc(sort_column) if ascending else desc(sort_column)
+        primary_order = sort_order(self._session, sort_column, ascending)
         return query.order_by(primary_order, desc(Income.created_at), desc(Income.id)).offset(max(0, offset)).limit(max(1, limit)).all()
 
     def count_records(self, *, student_id=None, class_id=None, enrollment_id=None, income_type=None,

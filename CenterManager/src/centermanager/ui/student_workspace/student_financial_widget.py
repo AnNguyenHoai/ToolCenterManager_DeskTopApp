@@ -25,7 +25,7 @@ from centermanager.ui.design_system.foundation import Button, ButtonVariant, Car
 from centermanager.ui.design_system.state_patterns import PermissionState
 from centermanager.ui.design_system.tokens import COLORS, FONT_WEIGHTS, SPACING, TYPOGRAPHY
 from centermanager.ui.shared import DataTable, TableDensity
-from centermanager.ui.edit_access import lock_local_only
+from centermanager.ui.edit_access import restrict
 
 logger = logging.getLogger(__name__)
 
@@ -106,7 +106,7 @@ class StudentFinancialWidget(QWidget):
         )
         self.open_finance_btn.clicked.connect(self.open_finance_clicked.emit)
         header.add_widget(self.open_finance_btn)
-        lock_local_only(self.open_finance_btn)
+        restrict(self.open_finance_btn, "FinanceDashboardService.get_dashboard_data")
         layout.addWidget(header)
 
         summary_wrap = QWidget(self.content)

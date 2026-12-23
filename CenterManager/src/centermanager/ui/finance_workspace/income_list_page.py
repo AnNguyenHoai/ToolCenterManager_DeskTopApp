@@ -33,9 +33,16 @@ from centermanager.ui.design_system import (
     SecondaryButton,
 )
 from centermanager.ui.design_system.tokens import COLORS, SPACING
-from centermanager.ui.finance_workspace.action_state import can_mutate
+from centermanager.ui.edit_access import lock_local_only, restrict
+from centermanager.ui.finance_workspace.action_state import (
+    PERIOD_CLOSED_TEXT,
+    add_locked_vouchers,
+    can_mutate,
+    show_not_loaded,
+)
 from centermanager.ui.finance_workspace.income_detail_dialog import IncomeDetailDialog
 from centermanager.ui.finance_workspace.income_form_dialog import IncomeFormDialog
+from centermanager.ui.remote_errors import shown_by_main_window
 from centermanager.ui.shared import DataTable, FilterSummaryBar, LoadingWidget, SearchToolbar, TableDensity
 
 logger = logging.getLogger(__name__)
@@ -106,6 +113,8 @@ class IncomeListPage(QWidget):
         self.export_btn.clicked.connect(self._export_csv)
         self.zip_export_btn = SecondaryButton("Xuất ZIP + chứng từ")
         self.zip_export_btn.clicked.connect(self._export_zip)
+        restrict(self.export_btn, "IncomeService.export_incomes_csv")
+        lock_local_only(self.zip_export_btn)
         top_row.addWidget(self.export_btn)
         top_row.addWidget(self.zip_export_btn)
 
@@ -265,7 +274,8 @@ class IncomeListPage(QWidget):
             self._load_page()
         except Exception as exc:
             logger.exception("Failed to refresh Income Workspace")
-            QMessageBox.critical(self, "Lỗi", str(exc))
+            if not shown_by_main_window(exc):
+                QMessageBox.critical(self, "Lỗi", str(exc))
         finally:
             self.loading.setVisible(False)
 
@@ -312,7 +322,18 @@ class IncomeListPage(QWidget):
         self._current_page = 1
         self._load_page()
 
-    def _load_page(self) -> None:
+    def _load_page(self) -> bool:
+        """Read the page; False if the main window reports why it could not be read."""
+        try:
+            self._read_page()
+        except Exception as exc:
+            if not shown_by_main_window(exc):
+                raise
+            self.show_not_loaded()
+            return False
+        return True
+
+    def _read_page(self) -> None:
         if self._period_configured is False:
             self._incomes = []
             self._total_rows = 0
@@ -356,6 +377,12 @@ class IncomeListPage(QWidget):
             finance_period_start=self._period_start,
         )
         self._populate_table()
+
+    def show_not_loaded(self) -> None:
+        self._incomes = []
+        self._total_rows = 0
+        show_not_loaded(self.data_table)
+        self.summary_bar.set_unknown()
 
     def _populate_table(self) -> None:
         data = []
@@ -404,7 +431,8 @@ class IncomeListPage(QWidget):
         self._sort_by = key
         self._sort_ascending = ascending
         self._current_page = 1
-        self._load_page()
+        if not self._load_page():
+            return
         self._incomes.sort(key=getter, reverse=not ascending)
         self._populate_table()
 
@@ -419,6 +447,11 @@ class IncomeListPage(QWidget):
             domain_allowed=not self._period_closed,
         )
 
+    def _restrict(self, control, *methods: str) -> None:
+        restrict(
+            control, *methods, unavailable=PERIOD_CLOSED_TEXT if self._period_closed else ""
+        )
+
     def _on_context_menu(self, pos, row: int) -> None:
         if row < 0 or row >= len(self._incomes):
             return
@@ -428,17 +461,22 @@ class IncomeListPage(QWidget):
         menu.addAction("Xem", lambda: self._show_detail_dialog(income.id))
         if self._attachment_service is not None:
             menu.addAction("Chứng từ…", lambda: self._show_voucher_dialog(income.id))
+        else:
+            add_locked_vouchers(menu)
 
         if income.status == Income.STATUS_ACTIVE:
             edit_action = menu.addAction("Sửa", lambda: self._show_edit_dialog(income.id))
             edit_action.setEnabled(self._can(Capability.FINANCE_INCOME_UPDATE))
+            self._restrict(edit_action, "IncomeService.get_income", "IncomeService.update_income")
             void_action = menu.addAction("Void", lambda: self._void_income(income.id))
             void_action.setEnabled(self._can(Capability.FINANCE_INCOME_DELETE))
+            self._restrict(void_action, "IncomeService.void_income")
         elif income.status == Income.STATUS_VOIDED:
             delete_action = menu.addAction(
                 "Xóa (soft delete)", lambda: self._delete_income(income.id)
             )
             delete_action.setEnabled(self._can(Capability.FINANCE_INCOME_DELETE))
+            self._restrict(delete_action, "IncomeService.delete_income")
 
         menu.exec(pos)
 
@@ -521,7 +559,8 @@ class IncomeListPage(QWidget):
             self.refresh()
         except Exception as exc:
             logger.exception("Void income failed")
-            QMessageBox.critical(self, "Lỗi", str(exc))
+            if not shown_by_main_window(exc):
+                QMessageBox.critical(self, "Lỗi", str(exc))
 
     def _delete_income(self, income_id: int) -> None:
         if not self._ensure_action(Capability.FINANCE_INCOME_DELETE, "delete"):
@@ -539,7 +578,8 @@ class IncomeListPage(QWidget):
             self.refresh()
         except Exception as exc:
             logger.exception("Delete income failed")
-            QMessageBox.critical(self, "Lỗi", str(exc))
+            if not shown_by_main_window(exc):
+                QMessageBox.critical(self, "Lỗi", str(exc))
 
     def _export_zip(self) -> None:
         if self._period_configured is False:
@@ -563,7 +603,8 @@ class IncomeListPage(QWidget):
             self._notify("Xuất ZIP kèm chứng từ thành công.", "info")
         except Exception as exc:
             logger.exception("Income voucher ZIP export failed")
-            QMessageBox.critical(self, "Lỗi xuất chứng từ", str(exc))
+            if not shown_by_main_window(exc):
+                QMessageBox.critical(self, "Lỗi xuất chứng từ", str(exc))
 
     def _export_csv(self) -> None:
         if self._period_configured is False:
@@ -596,7 +637,8 @@ class IncomeListPage(QWidget):
             self._notify("Xuất CSV thành công.", "info")
         except Exception as exc:
             logger.exception("Export income CSV failed")
-            QMessageBox.critical(self, "Lỗi xuất CSV", str(exc))
+            if not shown_by_main_window(exc):
+                QMessageBox.critical(self, "Lỗi xuất CSV", str(exc))
 
     def _clear_filters(self) -> None:
         self._search_debounce.stop()
@@ -630,6 +672,7 @@ class IncomeListPage(QWidget):
 
     def _apply_action_state(self) -> None:
         self.add_btn.setEnabled(self._can(Capability.FINANCE_INCOME_CREATE))
+        self._restrict(self.add_btn, "IncomeService.create_income")
 
     def set_write_enabled(self, enabled: bool) -> None:
         self._write_enabled = bool(enabled)

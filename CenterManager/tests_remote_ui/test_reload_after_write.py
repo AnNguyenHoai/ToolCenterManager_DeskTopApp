@@ -12,18 +12,18 @@ from centermanager.models.session_note import SessionNote
 from centermanager.models.student_highlight import StudentHighlight
 from centermanager.ui.class_workspace.class_enrollment_dialog import ClassEnrollmentDialog
 from centermanager.ui.enrollment_transfer_dialog import EnrollmentTransferDialog
+from centermanager.ui.finance_workspace.finance_period_config_dialog import (
+    FinancePeriodConfigDialog,
+)
 from centermanager.ui.session.session_detail_dialog import SessionDetailDialog
 from centermanager.ui.student_workspace.notes_widget import NoteDialog, NoteEditDialog
 from centermanager.ui.students.student_form_dialog import StudentFormDialog
+from test_rpc_reads import TODAY
 from test_rpc_writes import SILENT_WRITES
 
 # No screen offers these, so there is nothing to reload.
 WITHOUT_SCREEN = {
     "StudentService.restore_student", "StudentHighlightService.update_highlight",
-    # The Finance workspace opens in server mode with TECH-108c.
-    "FinancialSettlementService.save_draft", "FinancialSettlementService.confirm",
-    "FinancialSettlementService.reopen", "FinancePeriodService.configure",
-    "FinancePeriodService.deactivate",
 }
 TESTED = {
     "StudentService.create_student", "StudentNoteService.create_note",
@@ -31,6 +31,9 @@ TESTED = {
     "SessionNoteService.create_note", "SessionNoteService.update_note",
     "SessionNoteService.delete_note", "StudentHighlightService.delete_highlight",
     "EnrollmentTransferService.transfer", "ClassService.mark_legacy_enrollment_legitimate",
+    "FinancialSettlementService.save_draft", "FinancialSettlementService.confirm",
+    "FinancialSettlementService.reopen", "FinancePeriodService.configure",
+    "FinancePeriodService.deactivate",
 }
 
 
@@ -211,3 +214,65 @@ def test_legacy_duplicate_kept_separate(desktop, monkeypatch) -> None:
     page._on_enroll_student()
     assert before == 1 and len(find(window.ids.class_)) == 0
     assert loads
+
+
+def test_settlement(desktop, monkeypatch) -> None:
+    window = desktop("admin")
+    page = window.open_finance("settlement", window.ids.lesson_day)
+    assert (page.status_label.text(), page._loaded_id) == ("DRAFT", None)
+
+    page.opening_cash.setText("1000")
+    page.save_btn.click()
+    assert page._loaded_id is not None, "the draft that the server stored"
+    assert page.opening_cash.text() == "1,000 ₫"
+
+    page.actual_cash.setText("0")
+    page.actual_bank.setText("0")
+    page.comment_edit.setPlainText("Counted")
+    page.confirm_btn.click()
+    assert page.status_label.text() == "CONFIRMED" and not page.save_btn.isEnabled()
+    income = window.open_finance("income")
+    assert not income.add_btn.isEnabled(), "the other pages follow the closed period"
+
+    page = window.open_finance("settlement")
+    monkeypatch.setattr(QInputDialog, "getText", lambda *_args, **_kwargs: ("Late invoice", True))
+    page.reopen_btn.click()
+    assert page.status_label.text() == "DRAFT" and page.save_btn.isEnabled()
+    assert window.open_finance("income").add_btn.isEnabled()
+    assert [title for title, _text in window.messages] == ["Confirm Settlement"]
+
+
+def test_finance_period_settings(desktop, monkeypatch) -> None:
+    window = desktop("admin")
+    window.open_finance("income")
+    combo = window.finance.period_combo
+    first = TODAY.replace(day=1)
+    assert combo.currentData().period_start == first
+    one_month = combo.currentData().period_end
+
+    def configure(dialog) -> None:
+        dialog.effective_from.setDate(first)
+        dialog.duration.setValue(2)
+        rows = dialog.table.rowCount()
+        dialog.configure_btn.click()
+        assert dialog.table.rowCount() == rows + 1
+
+    _answer(monkeypatch, FinancePeriodConfigDialog, configure)
+    window.finance.period_config_btn.click()
+    assert combo.currentData().period_start == first
+    assert combo.currentData().period_end > one_month
+    assert window.finance.income_page._period_end == combo.currentData().period_end
+
+    def deactivate(dialog) -> None:
+        row = next(n for n, item in enumerate(dialog._periods) if item.effective_from == first)
+        dialog.table.setCurrentCell(row, 0)
+        dialog.deactivate_btn.click()
+        assert dialog.table.item(row, 2).text() == TODAY.strftime("%d/%m/%Y")
+
+    reads: list[str] = []
+    listed = window.finance._populate_period_selector
+    monkeypatch.setattr(window.finance, "_populate_period_selector",
+                        lambda **kwargs: (reads.append("periods"), listed(**kwargs)))
+    _answer(monkeypatch, FinancePeriodConfigDialog, deactivate)
+    window.finance.period_config_btn.click()
+    assert reads == ["periods"]

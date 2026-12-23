@@ -37,6 +37,7 @@ from centermanager.models.session import Session
 from centermanager.models.student import Student
 from centermanager.models.user import User
 from centermanager.security.password import hash_password
+from centermanager.services.expense_service import ExpenseService
 from centermanager.services.permission_service import PermissionDeniedError
 from centermanager.wire import decode_exception, encode
 from centermanager_server.app import create_app
@@ -299,9 +300,20 @@ def shared_books(make_books) -> _Books:
     return make_books(_keep_the_books)
 
 
+class _FixedDatetime(datetime):
+    """Diagnostics write the moment of the run into every line of their CSV."""
+
+    @classmethod
+    def now(cls, tz=None):
+        return cls(2026, 12, 4, 18, 30, tzinfo=tz)
+
+
 @pytest.fixture
-def books(shared_books) -> _Books:
+def books(shared_books, monkeypatch) -> _Books:
     _center_time(2026, 12, 5, 1, 30)
+    monkeypatch.setattr(
+        "centermanager.services.finance_diagnostics_service.datetime", _FixedDatetime
+    )
     return shared_books
 
 
@@ -366,6 +378,20 @@ SCREEN_CALLS = {
         ((), {"target_date": TODAY}), ((), {"target_date": date(2026, 11, 1)}),
     ],
     "FinanceDiagnosticsService.get_findings": lambda i: [((), {"as_of_date": TODAY})],
+    # The content of the four CSV files; the client writes them.
+    "IncomeService.export_incomes_csv": lambda i: [
+        ((), {"status": "ALL"}),
+        ((), {"finance_period_start": DECEMBER["period_start"], "sort_by": "amount",
+              "ascending": True}),
+    ],
+    "ExpenseService.export_expenses_csv_text": lambda i: [
+        ((), {}), ((), {"status": "Pending", "sort_by": "amount"}),
+    ],
+    "OutstandingService.export_outstanding_csv": lambda i: [
+        ((), {"view": view, "on_date": TODAY, "as_of_date": TODAY})
+        for view in ("PERIOD_ACTIVITY", "OPEN_RECEIVABLES", "COURSE_BALANCES")
+    ],
+    "FinanceDiagnosticsService.export_findings_csv": lambda i: [((), {"as_of_date": TODAY})],
 }
 _FINANCE_SERVICES = {name.split(".")[0] for name in SCREEN_CALLS}
 
@@ -498,6 +524,67 @@ def test_the_legacy_payment_is_reported_not_corrected(books) -> None:
     assert [(item.rule_id, item.observed_amount) for item in page.findings] == [
         ("D01", D("11111.11"))
     ]
+
+
+def test_the_csv_files_are_the_desktop_files_byte_for_byte(books, tmp_path) -> None:
+    """The four exports, written to disk the way the desktop writes them."""
+    local_expenses = tmp_path / "expenses.csv"
+    count = books.desktop.direct(
+        "admin", "ExpenseService.export_expenses_csv", str(local_expenses), sort_by="amount")
+    csv_text, server_count = books.server.result(
+        "finance", "ExpenseService.export_expenses_csv_text", sort_by="amount")
+    ExpenseService.write_csv_file(str(tmp_path / "from_server.csv"), csv_text)
+    assert (tmp_path / "from_server.csv").read_bytes() == local_expenses.read_bytes()
+    assert count == server_count == 5
+    assert local_expenses.read_bytes().startswith(b"\xef\xbb\xbfTransaction ID,Date,")
+
+    for name, kwargs, lines in (
+        ("IncomeService.export_incomes_csv", {"status": "ALL"}, 1 + 11),
+        ("OutstandingService.export_outstanding_csv", {"view": "COURSE_BALANCES"}, 1 + 8),
+        ("FinanceDiagnosticsService.export_findings_csv", {"as_of_date": TODAY}, 1 + 1),
+    ):
+        contents = [
+            env.result("admin", name, **kwargs) if env is books.server
+            else env.direct("admin", name, **kwargs)
+            for env in (books.server, books.desktop)
+        ]
+        server, local = (getattr(item, "csv_text", item).encode("utf-8-sig") for item in contents)
+        assert server == local, name
+        assert len(local.splitlines()) == lines, name
+
+
+@pytest.mark.parametrize("ascending", [True, False])
+@pytest.mark.parametrize("name, column", [
+    ("IncomeService.export_incomes_csv", "payment_period"),
+    ("IncomeService.export_incomes_csv", "received_by"),
+    ("ExpenseService.export_expenses_csv_text", "paid_by"),
+    ("ExpenseService.export_expenses_csv_text", "description"),
+])
+def test_text_columns_sort_as_on_the_desktop(books, name, column, ascending) -> None:
+    """Empty, accented and lower-case values, which PostgreSQL would order its own way."""
+    values = [None, "", "an", "Bình", "Ánh", "đức", "Đức", "zoe"]
+    model = Income if name.startswith("Income") else Expense
+    added = []
+    try:
+        for env in (books.server, books.desktop):
+            with env.factory.begin() as db:
+                rows = [
+                    Income(id=9000 + n, amount=D("1"), income_type="Book", payment_method="CASH",
+                           payment_date=date(2026, 1, 5), status="ACTIVE", **{column: value})
+                    if model is Income else
+                    Expense(id=9000 + n, category="Water", amount=D("1"), payment_method="CASH",
+                            payment_date=date(2026, 1, 5), status="Completed",
+                            **{"description": "d", column: value or ""})
+                    for n, value in enumerate(values)
+                ]
+                db.add_all(rows)
+            added.append(env)
+        content = books.both(name, sort_by=column, ascending=ascending)
+        assert "Đức" in str(content)
+    finally:
+        for env in added:
+            with env.factory.begin() as db:
+                db.query(model).filter(model.id >= 9000).delete()
 
 
 # --- 01:30 at the center, the evening before in UTC ------------------------------------

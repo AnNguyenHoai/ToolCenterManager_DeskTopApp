@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from centermanager.client import WriteOutcomeUnknown
 from centermanager.core.capabilities import Capability
 from centermanager.core.clock import get_clock
 from centermanager.services.financial_settlement_service import FinancialSettlementService
@@ -34,7 +35,12 @@ from centermanager.ui.design_system.tokens import (
     SPACING,
     TYPOGRAPHY,
 )
-from centermanager.ui.finance_workspace.action_state import can_mutate, has_capability
+from centermanager.ui.edit_access import restrict
+from centermanager.ui.finance_workspace.action_state import (
+    PERIOD_CLOSED_TEXT, can_mutate, has_capability,
+)
+from centermanager.ui.remote_errors import shown_by_main_window
+from centermanager.ui.unsaved_line import UnsavedLine
 
 
 def _format_vnd(value) -> str:
@@ -281,6 +287,11 @@ class FinancialSettlementPage(QWidget):
         )
         layout.addWidget(self.comment_edit)
 
+        self.unsaved_line = UnsavedLine(self)
+        layout.addWidget(self.unsaved_line)
+        # What the user typed and the server did not save, with its period.
+        self._unsaved: Optional[dict] = None
+
         buttons = QHBoxLayout()
         buttons.setSpacing(SPACING["sm"])
         buttons.addStretch()
@@ -433,6 +444,9 @@ class FinancialSettlementPage(QWidget):
         self.comment_edit.clear()
         self._apply_write_state()
 
+    def show_not_loaded(self) -> None:
+        self._clear_projection("Chưa tải được dữ liệu chốt sổ")
+
     def refresh(
         self,
         *_args,
@@ -445,6 +459,12 @@ class FinancialSettlementPage(QWidget):
         del period_start, period_end
         if target_date is not None:
             self._target_date = target_date
+        if self._holds_unsaved():
+            # Also what was typed after the failed save.
+            try:
+                self._unsaved = self._request_payload()
+            except (ValueError, InvalidOperation):
+                pass
         if period_configured is False:
             self._clear_projection("Finance period not configured")
             return
@@ -457,7 +477,10 @@ class FinancialSettlementPage(QWidget):
         try:
             data = self._settlement_service.get_preview(target_date=self._target_date)
         except Exception as exc:
-            self._clear_projection(str(exc))
+            if not shown_by_main_window(exc):
+                self._clear_projection(str(exc))
+            elif not self._holds_unsaved():
+                self.show_not_loaded()
             return
 
         # Suppress transient calculations during programmatic repopulation.
@@ -488,6 +511,7 @@ class FinancialSettlementPage(QWidget):
             key: Decimal(str(data[key]))
             for key in ("income_cash", "income_bank", "expense_cash", "expense_bank")
         }
+        self._restore_unsaved()
         self._apply_write_state()
 
     def _request_payload(self) -> dict:
@@ -500,14 +524,46 @@ class FinancialSettlementPage(QWidget):
             "comment": self.comment_edit.toPlainText(),
         }
 
-    def _save_draft(self) -> None:
-        try:
-            self._settlement_service.save_draft(**self._request_payload())
-            self.settlement_changed.emit()
-        except Exception as exc:
+    def _holds_unsaved(self) -> bool:
+        return self._unsaved is not None and self._unsaved["target_date"] == self._target_date
+
+    def _restore_unsaved(self) -> None:
+        """Keep what a lost connection left unsaved when the page reads again."""
+        if self._holds_unsaved() and self._loaded_status == "DRAFT":
+            self.opening_cash.set_money_value(self._unsaved["opening_cash"])
+            self.opening_bank.set_money_value(self._unsaved["opening_bank"])
+            self._set_optional_money(self.actual_cash, self._unsaved["actual_closing_cash"])
+            self._set_optional_money(self.actual_bank, self._unsaved["actual_closing_bank"])
+            self.comment_edit.setPlainText(self._unsaved["comment"])
+            self._update_live_projection()
+        else:
+            self._forget_unsaved()
+
+    def _forget_unsaved(self) -> None:
+        self._unsaved = None
+        self.unsaved_line.clear()
+
+    def _write_failed(self, exc: Exception, action: Optional[str], payload: Optional[dict]) -> None:
+        if not self.unsaved_line.explain(exc, action):
             self._notify(str(exc))
+        elif not isinstance(exc, WriteOutcomeUnknown):
+            # After an unknown outcome the page must show what the server has.
+            self._unsaved = payload
+
+    def _save_draft(self) -> None:
+        self._forget_unsaved()
+        payload = None
+        try:
+            payload = self._request_payload()
+            self._settlement_service.save_draft(**payload)
+        except Exception as exc:
+            self._write_failed(exc, None, payload)
+            return
+        self.settlement_changed.emit()
 
     def _confirm(self) -> None:
+        self._forget_unsaved()
+        payload = None
         try:
             payload = self._request_payload()
             answer = QMessageBox.question(
@@ -520,9 +576,10 @@ class FinancialSettlementPage(QWidget):
             if answer != QMessageBox.StandardButton.Yes:
                 return
             self._settlement_service.confirm(**payload)
-            self.settlement_changed.emit()
         except Exception as exc:
-            self._notify(str(exc))
+            self._write_failed(exc, "Chưa chốt sổ", payload)
+            return
+        self.settlement_changed.emit()
 
     def _reopen(self) -> None:
         reason, accepted = QInputDialog.getText(
@@ -532,14 +589,16 @@ class FinancialSettlementPage(QWidget):
         )
         if not accepted:
             return
+        self._forget_unsaved()
         try:
             self._settlement_service.reopen(
                 target_date=self._target_date,
                 reason=reason,
             )
-            self.settlement_changed.emit()
         except Exception as exc:
-            self._notify(str(exc))
+            self._write_failed(exc, "Chưa mở lại kỳ", None)
+            return
+        self.settlement_changed.emit()
 
     def _apply_write_state(self) -> None:
         is_draft = self._loaded_status == "DRAFT"
@@ -573,6 +632,10 @@ class FinancialSettlementPage(QWidget):
         self.confirm_btn.setEnabled(confirmable)
         self.reopen_btn.setVisible(self._loaded_status == "CONFIRMED")
         self.reopen_btn.setEnabled(reopenable)
+        closed = PERIOD_CLOSED_TEXT if self._loaded_status == "CONFIRMED" else ""
+        restrict(self.save_btn, "FinancialSettlementService.save_draft", unavailable=closed)
+        restrict(self.confirm_btn, "FinancialSettlementService.confirm", unavailable=closed)
+        restrict(self.reopen_btn, "FinancialSettlementService.reopen")
 
     def set_write_enabled(self, enabled: bool) -> None:
         self._write_enabled = bool(enabled)

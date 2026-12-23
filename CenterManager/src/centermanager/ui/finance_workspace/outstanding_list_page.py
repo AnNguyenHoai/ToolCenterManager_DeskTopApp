@@ -5,7 +5,7 @@ from datetime import date
 from pathlib import Path
 from typing import List, Optional
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
@@ -32,8 +32,11 @@ from centermanager.services.outstanding_service import OutstandingService
 from centermanager.services.tuition_detail_service import TuitionDetailService
 from centermanager.ui.design_system import SecondaryButton
 from centermanager.ui.design_system.tokens import COLORS, SPACING
+from centermanager.ui.edit_access import restrict, server_mode
+from centermanager.ui.finance_workspace.action_state import show_not_loaded
 from centermanager.ui.finance_workspace.tuition_detail_dialog import TuitionDetailDialog
 from centermanager.ui.finance_workspace.tuition_period_movement_dialog import TuitionPeriodMovementDialog
+from centermanager.ui.remote_errors import shown_by_main_window
 from centermanager.ui.shared import DataTable, LoadingWidget, SearchToolbar, TableDensity
 
 logger = logging.getLogger(__name__)
@@ -89,7 +92,12 @@ class OutstandingListPage(QWidget):
         top_row = QHBoxLayout()
         top_row.setSpacing(SPACING["sm"])
         self.search_bar = SearchToolbar(placeholder="Tìm theo tên học sinh, mã, lớp hoặc khóa học...")
-        self.search_bar.search_changed.connect(self._filters_changed)
+        self.search_bar.search_changed.connect(self._search_changed)
+        # Server mode asks once the user stops typing: each read is a round trip.
+        self._search_debounce = QTimer(self)
+        self._search_debounce.setSingleShot(True)
+        self._search_debounce.setInterval(300)
+        self._search_debounce.timeout.connect(self._filters_changed)
         top_row.addWidget(self.search_bar)
 
         self.refresh_btn = SecondaryButton("Làm mới")
@@ -100,11 +108,13 @@ class OutstandingListPage(QWidget):
         self.export_btn = SecondaryButton("Xuất CSV")
         self.export_btn.setFixedHeight(34)
         self.export_btn.clicked.connect(self._export_csv)
+        restrict(self.export_btn, "OutstandingService.export_outstanding_csv")
         top_row.addWidget(self.export_btn)
 
         self.movement_btn = SecondaryButton("Biến động công nợ kỳ")
         self.movement_btn.setFixedHeight(34)
         self.movement_btn.clicked.connect(self._open_movement_report)
+        restrict(self.movement_btn, "TuitionPeriodMovementService.build")
         top_row.addWidget(self.movement_btn)
         top_row.addStretch()
         toolbar_layout.addLayout(top_row)
@@ -252,9 +262,12 @@ class OutstandingListPage(QWidget):
                 )
             )
             self._load_page()
-        except Exception:
+        except Exception as exc:
             logger.exception("Outstanding refresh failed")
-            QMessageBox.critical(self, "Lỗi", "Không thể tải dữ liệu công nợ.")
+            if shown_by_main_window(exc):
+                self.show_not_loaded()
+            else:
+                QMessageBox.critical(self, "Lỗi", "Không thể tải dữ liệu công nợ.")
         finally:
             self.loading.setVisible(False)
 
@@ -276,11 +289,29 @@ class OutstandingListPage(QWidget):
             "search_text": self.search_bar.text().strip() or None,
         }
 
+    def _search_changed(self, *_args) -> None:
+        if server_mode():
+            self._search_debounce.start()
+        else:
+            self._filters_changed()
+
     def _filters_changed(self, *_args) -> None:
+        self._search_debounce.stop()
         self._current_page = 1
         self._load_page()
 
-    def _load_page(self) -> None:
+    def _load_page(self) -> bool:
+        """Read the page; False if the main window reports why it could not be read."""
+        try:
+            self._read_page()
+        except Exception as exc:
+            if not shown_by_main_window(exc):
+                raise
+            self.show_not_loaded()
+            return False
+        return True
+
+    def _read_page(self) -> None:
         if self._period_configured is False and self._view() == OutstandingService.VIEW_PERIOD_ACTIVITY:
             self._items = []
             self._total_rows = 0
@@ -318,6 +349,16 @@ class OutstandingListPage(QWidget):
         self._total_rows = total
         self._populate_table()
         self._update_kpis(stats)
+
+    def show_not_loaded(self) -> None:
+        self._items = []
+        self._total_rows = 0
+        show_not_loaded(self.data_table)
+        for label in (
+            self.expected_kpi, self.paid_kpi, self.outstanding_kpi,
+            self.prepaid_kpi, self.debt_students_kpi, self.unconfigured_kpi,
+        ):
+            label.setText(f"{label.text().partition(':')[0]}: —")
 
     def _populate_table(self) -> None:
         data = []
@@ -408,7 +449,8 @@ class OutstandingListPage(QWidget):
             TuitionDetailDialog(detail, self).exec()
         except Exception as exc:
             logger.exception("Tuition detail drill-down failed")
-            QMessageBox.critical(self, "Lỗi", f"Không thể tải chi tiết học phí.\n{exc}")
+            if not shown_by_main_window(exc):
+                QMessageBox.critical(self, "Lỗi", f"Không thể tải chi tiết học phí.\n{exc}")
             return
         # Preserve the legacy outward selection signal after the enrollment detail
         # closes, so existing Student navigation integrations remain compatible.
@@ -422,6 +464,7 @@ class OutstandingListPage(QWidget):
         self.class_combo.setCurrentIndex(0)
         self.status_combo.blockSignals(status_blocked)
         self.class_combo.blockSignals(class_blocked)
+        self._search_debounce.stop()
         self._current_page = 1
         self._load_page()
 
@@ -444,7 +487,8 @@ class OutstandingListPage(QWidget):
             ).exec()
         except Exception as exc:
             logger.exception("Tuition period movement report failed")
-            QMessageBox.critical(self, "Lỗi báo cáo biến động", str(exc))
+            if not shown_by_main_window(exc):
+                QMessageBox.critical(self, "Lỗi báo cáo biến động", str(exc))
 
     def _export_csv(self) -> None:
         if self._period_configured is False and self._view() == OutstandingService.VIEW_PERIOD_ACTIVITY:
@@ -474,7 +518,8 @@ class OutstandingListPage(QWidget):
             self._notify("Xuất công nợ CSV thành công.")
         except Exception as exc:
             logger.exception("Outstanding CSV export failed")
-            QMessageBox.critical(self, "Lỗi xuất CSV", str(exc))
+            if not shown_by_main_window(exc):
+                QMessageBox.critical(self, "Lỗi xuất CSV", str(exc))
 
     def set_write_enabled(self, enabled: bool) -> None:
         del enabled
