@@ -3,6 +3,7 @@
 ParentService - business logic for Parent entity.
 Now integrated with TimelineService and EventBus.
 """
+from dataclasses import dataclass
 from typing import List, Optional
 
 from sqlalchemy.orm import sessionmaker
@@ -17,22 +18,22 @@ from centermanager.events.dispatcher import EventDispatcherProtocol
 from centermanager.events.event import Event
 
 
+@dataclass
 class ParentAdded(Event):
-    def __init__(self, parent_id: int, student_id: int):
-        self.parent_id = parent_id
-        self.student_id = student_id
+    parent_id: int
+    student_id: int
 
 
+@dataclass
 class ParentUpdated(Event):
-    def __init__(self, parent_id: int, student_id: int):
-        self.parent_id = parent_id
-        self.student_id = student_id
+    parent_id: int
+    student_id: int
 
 
+@dataclass
 class ParentDeleted(Event):
-    def __init__(self, parent_id: int, student_id: int):
-        self.parent_id = parent_id
-        self.student_id = student_id
+    parent_id: int
+    student_id: int
 
 
 class ParentServiceError(StudentServiceError):

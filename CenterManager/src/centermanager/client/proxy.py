@@ -1,4 +1,4 @@
-"""Manifest-gated dynamic proxy for read-only remote services."""
+"""Manifest-gated dynamic proxy for remote services."""
 from __future__ import annotations
 
 from centermanager.client.auth import AuthClient

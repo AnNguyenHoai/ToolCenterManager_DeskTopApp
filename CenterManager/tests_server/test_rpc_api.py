@@ -158,7 +158,7 @@ def test_rpc_requires_token_and_rejects_methods_outside_allowlist(rpc_client) ->
     assert unauthenticated.headers["www-authenticate"] == "Bearer"
 
     token = _login(client, allowed_username)
-    denied = _rpc(client, token, "StudentService", "delete_student", student_id)
+    denied = _rpc(client, token, "StudentService", "set_profile_image", student_id, None)
     assert denied.status_code == 403
     assert denied.json()["error"] == {"type": "RPC_NOT_ALLOWED"}
 

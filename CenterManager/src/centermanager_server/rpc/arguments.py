@@ -1,0 +1,79 @@
+"""Checks on client-supplied RPC arguments and the errors they cause."""
+
+from __future__ import annotations
+
+import inspect
+from collections.abc import Callable, Mapping, Sequence
+from decimal import InvalidOperation
+
+from sqlalchemy.exc import DataError, DBAPIError, StatementError
+
+# Rows one call may ask for. Larger requests are refused, never truncated.
+MAX_PAGE_SIZE = 500
+_PAGE_SIZE_PARAMETERS = ("limit", "per_page")
+# Services accept ``actor`` from in-process callers. Over the network the actor
+# is always the token's user; a client-supplied one could carry any role.
+_SERVER_OWNED_PARAMETERS = ("actor",)
+# PostgreSQL: cannot_coerce, datatype_mismatch.
+_WRONG_TYPE_SQLSTATES = frozenset({"42846", "42804"})
+
+
+class InvalidArguments(Exception):
+    """The call is refused before the service runs."""
+
+
+def bind_arguments(
+    method: Callable, args: Sequence[object], kwargs: Mapping[str, object]
+) -> dict[str, object]:
+    """Map every supplied argument to its parameter name, or raise TypeError."""
+    bound = inspect.signature(method).bind(*args, **kwargs)
+    supplied: dict[str, object] = {}
+    for name, value in bound.arguments.items():
+        if bound.signature.parameters[name].kind is inspect.Parameter.VAR_KEYWORD:
+            supplied.update(value)
+        else:
+            supplied[name] = value
+    return supplied
+
+
+def check_arguments(supplied: Mapping[str, object]) -> None:
+    """Refuse server-owned parameters and out-of-range page sizes."""
+    for name in _SERVER_OWNED_PARAMETERS:
+        if name in supplied:
+            raise InvalidArguments(f"{name} cannot be supplied by the client.")
+    for name in _PAGE_SIZE_PARAMETERS:
+        value = supplied.get(name)
+        if value is None:
+            continue
+        # Exact type: a numeric string would pass the database but not this cap.
+        if type(value) is not int or not 0 <= value <= MAX_PAGE_SIZE:
+            raise InvalidArguments(f"{name} must be between 0 and {MAX_PAGE_SIZE}.")
+
+
+def is_argument_error(exc: Exception) -> bool:
+    """Whether a failure was caused by a value of the wrong type or range.
+
+    Lost connections, integrity violations and broken queries are not: those
+    remain server errors and must be logged.
+    """
+    if isinstance(exc, (InvalidArguments, InvalidOperation, DataError)):
+        return True
+    if isinstance(exc, DBAPIError):
+        sqlstate = getattr(exc.orig, "sqlstate", None)
+        # psycopg raises without a sqlstate when it cannot send the value at all.
+        return sqlstate in _WRONG_TYPE_SQLSTATES or (
+            sqlstate is None and "cannot adapt type" in str(exc.orig)
+        )
+    if isinstance(exc, StatementError):
+        # SQLAlchemy could not convert a bound value before executing.
+        return isinstance(exc.orig, (TypeError, ValueError, LookupError, AttributeError))
+    return False
+
+
+__all__ = [
+    "InvalidArguments",
+    "MAX_PAGE_SIZE",
+    "bind_arguments",
+    "check_arguments",
+    "is_argument_error",
+]

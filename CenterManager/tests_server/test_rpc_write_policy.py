@@ -1,0 +1,257 @@
+"""TECH-106b: every method that can commit is declared, and authorized, as a write."""
+
+from __future__ import annotations
+
+import ast
+import importlib
+import inspect
+import textwrap
+
+import pytest
+from sqlalchemy.orm import sessionmaker
+
+from centermanager.core.capabilities import Capability
+from centermanager_server.composition import build_auth_services, build_rpc_services
+from centermanager_server.rpc.registry import RPC_METHODS, Requires, ServiceEnforced
+from centermanager_server.settings import Settings
+
+# Methods of the composed services that can commit but are not callable remotely.
+# A new write method must be added either here or to RPC_METHODS.
+NOT_REMOTE = {
+    # BUG-007
+    "SessionService.delete_session",
+    # Files: TECH-110
+    "StudentService.set_profile_image",
+    "StudentDocumentService.upload_document",
+    "StudentDocumentService.delete_document",
+    # Compatibility aliases no screen calls
+    "ClassService.remove_student",
+    "AttendanceService.create_or_update_attendance",
+    # Internal: written by the other services
+    "TimelineService.log_event",
+    "TimelineService.delete_event",
+    "ClassTimelineService.log_event",
+    # Authentication endpoints
+    "PermissionService.authenticate_user",
+    "PermissionService.change_password",
+    # Administration: TECH-107
+    "PermissionService.create_role",
+    "PermissionService.delete_role",
+    "PermissionService.create_user",
+    "PermissionService.create_user_with_temp_password",
+    "PermissionService.delete_user",
+    "PermissionService.unlock_user",
+}
+# Finance writes belong to TECH-108; only their absence from RPC_METHODS matters.
+FINANCE_SERVICES = {"IncomeService", "FinancePeriodService"}
+
+
+class CommitFinder:
+    """Follow the calls a method makes until one of them commits.
+
+    Calls are resolved through the composed objects (``self._x.method``), local
+    or module names, and services constructed inside the method.
+    """
+
+    def __init__(self) -> None:
+        self._seen: dict[tuple[int, str], bool] = {}
+
+    def commits(self, owner: object, name: str) -> bool:
+        cls = owner if isinstance(owner, type) else type(owner)
+        function = inspect.unwrap(inspect.getattr_static(cls, name, None) or _missing)
+        if isinstance(function, (staticmethod, classmethod)):
+            function = function.__func__
+        if not inspect.isfunction(function):
+            return False
+        return self._function_commits(function, owner)
+
+    def _function_commits(self, function, owner) -> bool:
+        key = (id(function), str(id(owner)))
+        if key in self._seen:
+            return self._seen[key]
+        self._seen[key] = False  # recursion adds nothing new
+        self._seen[key] = self._scan(inspect.unwrap(function), owner)
+        return self._seen[key]
+
+    def _scan(self, function, owner) -> bool:
+        tree = ast.parse(textwrap.dedent(inspect.getsource(function)))
+        names: dict[str, object] = dict(function.__globals__)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom) and node.module:
+                if node.module.startswith("centermanager.platform"):
+                    continue  # desktop only; not installed or reachable on the server
+                try:
+                    module = importlib.import_module(node.module)
+                except ModuleNotFoundError as exc:
+                    if (exc.name or "").startswith("centermanager"):
+                        raise
+                    continue  # needs a desktop package, so the server cannot run it either
+                for alias in node.names:
+                    names[alias.asname or alias.name] = getattr(module, alias.name, None)
+        names.update({"self": owner, "cls": owner})
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Assign):
+                value = self._resolve(node.value, names)
+                for target in node.targets:
+                    if isinstance(target, ast.Name) and value is not None:
+                        names[target.id] = value
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            if isinstance(node.func, ast.Attribute):
+                if node.func.attr in {"commit", "begin"}:
+                    return True
+                receiver = self._resolve(node.func.value, names)
+                if _is_application_object(receiver) and self.commits(receiver, node.func.attr):
+                    return True
+            elif isinstance(node.func, ast.Name):
+                target = names.get(node.func.id)
+                if (
+                    inspect.isfunction(target)
+                    and target.__module__.startswith("centermanager")
+                    and self._function_commits(target, None)
+                ):
+                    return True
+        return False
+
+    def _resolve(self, node: ast.expr, names: dict[str, object]) -> object | None:
+        """The object, or the class standing for its instance, an expression yields."""
+        if isinstance(node, ast.Name):
+            return names.get(node.id)
+        if isinstance(node, ast.Attribute):
+            owner = self._resolve(node.value, names)
+            return None if owner is None else getattr(owner, node.attr, None)
+        if isinstance(node, ast.Call):
+            called = self._resolve(node.func, names)
+            return called if isinstance(called, type) else None
+        return None
+
+
+def _missing() -> None:
+    """Stands for an attribute the class does not define."""
+
+
+def _is_application_object(value: object | None) -> bool:
+    if value is None:
+        return False
+    cls = value if isinstance(value, type) else type(value)
+    return cls.__module__.startswith("centermanager")
+
+
+def undeclared_writes(services, methods) -> list[str]:
+    """Allowlisted methods that can commit without a write policy naming a capability."""
+    finder = CommitFinder()
+    return sorted(
+        f"{service}.{method}"
+        for service, policies in methods.items()
+        for method, policy in policies.items()
+        if finder.commits(services[service], method)
+        and not (isinstance(policy, Requires) and policy.writes)
+    )
+
+
+@pytest.fixture(scope="module")
+def services():
+    factory = sessionmaker()  # never opened
+    settings = Settings(
+        _env_file=None, database_url="postgresql+psycopg://unused/unused",
+        jwt_secret="test-only-secret-with-at-least-32-characters",
+    )
+    permission_service, _ = build_auth_services(factory, settings)
+    return build_rpc_services(factory, permission_service)
+
+
+def test_no_allowlisted_method_commits_without_a_write_policy(services) -> None:
+    assert undeclared_writes(services, RPC_METHODS) == []
+
+
+def test_every_declared_write_can_commit(services) -> None:
+    finder = CommitFinder()
+    declared = {
+        f"{service}.{method}": finder.commits(services[service], method)
+        for service, policies in RPC_METHODS.items()
+        for method, policy in policies.items()
+        if policy.writes
+    }
+    assert declared
+    assert [name for name, commits in declared.items() if not commits] == []
+
+
+def test_every_committing_service_method_is_declared_or_knowingly_left_out(services) -> None:
+    finder = CommitFinder()
+    committing = {
+        f"{service_name}.{name}"
+        for service_name, service in services.items()
+        if service_name not in FINANCE_SERVICES
+        for name, _ in inspect.getmembers(type(service), callable)
+        if not name.startswith("_") and finder.commits(service, name)
+    }
+    allowlisted = {
+        f"{service}.{method}" for service, policies in RPC_METHODS.items() for method in policies
+    }
+    assert committing - allowlisted == NOT_REMOTE
+
+
+class _Leaf:
+    def __init__(self, factory) -> None:
+        self._session_factory = factory
+
+    def save(self) -> None:
+        with self._session_factory() as session:
+            session.commit()
+
+    def read(self) -> None:
+        with self._session_factory() as session:
+            session.get(object, 1)
+
+
+class _Facade:
+    """Reaches the commit through a helper, an injected and a local service."""
+
+    def __init__(self, leaf: _Leaf) -> None:
+        self._leaf = leaf
+
+    def _helper(self) -> None:
+        self._leaf.save()
+
+    def through_helper(self) -> None:
+        self._helper()
+
+    def through_local(self) -> None:
+        service = _Leaf(None)
+        service.save()
+
+    def read(self) -> None:
+        self._leaf.read()
+
+
+@pytest.mark.parametrize("policy", [
+    ServiceEnforced("The service checks."),
+    ServiceEnforced("The service checks.", writes=True),
+    Requires(Capability.STUDENT_VIEW),
+])
+def test_the_gate_reports_a_write_with_the_wrong_policy(monkeypatch, policy) -> None:
+    # The fakes live here, so let the finder follow this module as application code.
+    monkeypatch.setitem(globals(), "_is_application_object", lambda value: value is not None)
+    fake_services = {"Leaf": _Leaf(None), "Facade": _Facade(_Leaf(None))}
+    methods = {
+        "Leaf": {"save": policy, "read": policy},
+        "Facade": {"through_helper": policy, "through_local": policy, "read": policy},
+    }
+    assert undeclared_writes(fake_services, methods) == [
+        "Facade.through_helper", "Facade.through_local", "Leaf.save",
+    ]
+
+
+def test_no_write_takes_an_actor_under_another_name(services) -> None:
+    """The endpoint refuses ``actor`` by name, so it must exist under no other."""
+    for service_name, policies in RPC_METHODS.items():
+        for method_name in policies:
+            method = getattr(services[service_name], method_name)
+            suspicious = {
+                name for name in inspect.signature(method).parameters
+                if name != "actor" and any(
+                    word in name for word in ("actor", "created_by", "current_user", "changed_by")
+                )
+            }
+            assert suspicious == set(), f"{service_name}.{method_name}"

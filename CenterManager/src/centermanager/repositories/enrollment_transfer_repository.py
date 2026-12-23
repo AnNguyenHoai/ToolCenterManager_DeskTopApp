@@ -4,7 +4,7 @@ from typing import List, Optional, Tuple
 
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from centermanager.models.class_ import Class
 from centermanager.models.enrollment import Enrollment
@@ -54,7 +54,8 @@ class EnrollmentTransferRepository(BaseRepository[EnrollmentTransfer]):
             source_query = self._session.query(Enrollment).with_for_update()
             class_query = self._session.query(Class).with_for_update()
 
-        source = source_query.options(joinedload(Enrollment.freezes)).filter(
+        # A separate SELECT: PostgreSQL refuses FOR UPDATE on an outer join.
+        source = source_query.options(selectinload(Enrollment.freezes)).filter(
             Enrollment.id == source_enrollment_id
         ).first()
         target_class = class_query.filter(Class.id == target_class_id).first()

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ast
+import json
 import sys
 from datetime import date, datetime, time, timezone, timedelta
 from decimal import Decimal
@@ -18,6 +19,7 @@ from centermanager.models.student import Student
 from centermanager.services.exceptions import StudentNotFoundError
 from centermanager.services.finance_ledger_guard import FinancePeriodClosedError
 from centermanager.services.income_service import IncomeValidationError
+from centermanager.services.parent_service import ParentAdded, ParentDeleted, ParentUpdated
 from centermanager.wire import (
     RemoteServiceError, WireDecodeError, WireEncodeError, decode, decode_exception,
     encode, encode_exception,
@@ -147,9 +149,49 @@ def test_unknown_remote_exception_uses_remote_service_error():
     assert "remote failed" in str(restored)
 
 
-def test_rejects_non_string_dictionary_keys():
+def test_integer_dictionary_keys_keep_their_type():
+    rows = {12: {"status": "Present"}, 7: {"status": "Absent"}}
+    payload = json.loads(json.dumps(encode(rows)))
+    assert decode(payload) == rows
+    assert list(decode(payload)) == [12, 7]
+    assert decode(encode({1: "integer", "1": "string"})) == {1: "integer", "1": "string"}
+
+
+@pytest.mark.parametrize("key", [True, 1.5, None, (1, 2), date(2026, 12, 23)])
+def test_rejects_other_dictionary_keys(key):
     with pytest.raises(WireEncodeError):
-        encode({1: "invalid"})
+        encode({key: "invalid"})
+    with pytest.raises(WireEncodeError):
+        encode({2: "valid", key: "invalid"})
+
+
+@pytest.mark.parametrize("pairs", [
+    {"1": "x"}, [[1]], [[1, "x", "y"]], [[None, "x"]], [[True, "x"]], [[[1], "x"]],
+    [[1, "x"], [1, "y"]],
+])
+def test_decode_rejects_malformed_maps(pairs):
+    with pytest.raises(WireDecodeError):
+        decode({"$map": pairs})
+
+
+@pytest.mark.parametrize("cls", [ValueError, TypeError])
+def test_builtin_validation_exceptions_keep_their_class(cls):
+    restored = decode_exception(encode_exception(cls("bad input")))
+    assert type(restored) is cls
+    assert str(restored) == "bad input"
+
+
+def test_other_builtin_exceptions_use_remote_service_error():
+    assert isinstance(
+        decode_exception({"type": "builtins.SystemExit", "message": "x"}), RemoteServiceError
+    )
+
+
+@pytest.mark.parametrize("cls", [ParentAdded, ParentUpdated, ParentDeleted])
+def test_parent_events_round_trip(cls):
+    event = cls(3, student_id=4)
+    assert decode(encode(event)) == event
+    assert (event.parent_id, event.student_id) == (3, 4)
 
 
 

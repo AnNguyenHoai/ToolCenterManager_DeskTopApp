@@ -88,9 +88,6 @@ TODAY = date.today()
 BULK_STUDENTS = 25
 MISSING_ID = 99999999
 
-# The write methods opened by TECH-105e; everything else in the allowlist reads.
-WRITE_SERVICES = {"PermissionService"}
-
 # The approved capability of every read method (Issue #42), kept apart from the
 # registry so that changing a policy there fails here.
 EXPECTED_CAPABILITY = {
@@ -180,8 +177,8 @@ SERVICE_ENFORCED = {"HomeDashboardService.get_workspace_summaries"}
 READ_METHODS = {
     f"{service}.{method}"
     for service, policies in RPC_METHODS.items()
-    if service not in WRITE_SERVICES
-    for method in policies
+    for method, policy in policies.items()
+    if not policy.writes
 }
 
 # name -> (ids -> (args, kwargs)). Every read method needs at least one case.
@@ -275,7 +272,7 @@ PARITY_CASES = {
 }
 
 
-def _seed(factory) -> SimpleNamespace:
+def _seed(factory, existing_permissions: bool = False) -> SimpleNamespace:
     """One student with every relation, each Enrollment status, and bulk rows."""
     ids = SimpleNamespace()
     # Previous month, so the lessons are past and share one reporting month.
@@ -288,6 +285,8 @@ def _seed(factory) -> SimpleNamespace:
             )
             for capability in Capability
         }
+        if existing_permissions:
+            permissions = {row.name: row for row in db.query(Permission)}
         views = {
             capability: permissions[capability.value] for capability in EXPECTED_CAPABILITY
         }
@@ -587,8 +586,8 @@ def test_allowlist_matches_the_approved_capability_table() -> None:
     declared = {
         f"{service}.{method}": policy
         for service, policies in RPC_METHODS.items()
-        if service not in WRITE_SERVICES
         for method, policy in policies.items()
+        if not policy.writes
     }
     expected = {
         name: Requires(capability)
@@ -625,10 +624,12 @@ def test_read_needs_exactly_its_capability(env, capability: Capability, name: st
     "StudentDocumentService.upload_document",
     "IncomeService.export_incomes_csv",
     "IncomeService.export_incomes_zip",
-    "ClassService.archive_class",
-    "AttendanceService.save_session_attendance",
+    "SessionService.delete_session",
+    "StudentService.set_profile_image",
+    "StudentDocumentService.delete_document",
+    "IncomeService.create_income",
 ])
-def test_local_export_and_write_methods_stay_outside_the_allowlist(env, name: str) -> None:
+def test_local_export_file_and_unopened_write_methods_stay_outside_the_allowlist(env, name: str) -> None:
     response = env.rpc("all_reads", name)
     assert response.status_code == 403
     assert response.json()["error"] == {"type": "RPC_NOT_ALLOWED"}
@@ -720,7 +721,7 @@ def _check_top_n(name: str, default: int):
     """Dashboard widgets show a documented top N; a larger limit must be honoured."""
     def check(env) -> None:
         assert len(env.result("all_reads", name)) == default
-        assert len(env.result("all_reads", name, limit=1000)) >= BULK_STUDENTS
+        assert len(env.result("all_reads", name, limit=500)) >= BULK_STUDENTS
     return check
 
 
