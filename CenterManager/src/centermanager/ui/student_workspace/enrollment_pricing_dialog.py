@@ -22,6 +22,7 @@ from centermanager.services.authorization_service import AuthorizationService
 from centermanager.services.enrollment_service import EnrollmentValidationError
 from centermanager.services.tuition_discount_policy import TuitionDiscountPolicy
 from centermanager.ui.design_system.tokens import SPACING
+from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
 
 
 class EnrollmentPricingDialog(QDialog):
@@ -140,7 +141,10 @@ class EnrollmentPricingDialog(QDialog):
             self.start_session.blockSignals(False)
             self._apply_preview(preview)
         except Exception as exc:
-            self.error_label.setText(str(exc))
+            if shown_by_main_window(exc):
+                close_unloaded(self)
+            else:
+                self.error_label.setText(str(exc))
             self.buttons.button(QDialogButtonBox.StandardButton.Ok).setEnabled(False)
 
     def _reload_preview(self) -> None:
@@ -153,7 +157,7 @@ class EnrollmentPricingDialog(QDialog):
             self._apply_preview(preview)
         except Exception as exc:
             self._preview = None
-            self.error_label.setText(str(exc))
+            self.error_label.setText("" if shown_by_main_window(exc) else str(exc))
             self.buttons.button(QDialogButtonBox.StandardButton.Ok).setEnabled(False)
 
     def _apply_preview(self, preview: dict) -> None:

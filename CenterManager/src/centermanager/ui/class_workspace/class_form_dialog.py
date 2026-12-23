@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
 from centermanager.core.clock import get_clock
 from centermanager.services.class_service import ClassService, ClassValidationError
 from centermanager.ui.design_system.feedback import FeedbackController, FeedbackHost
+from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
 
 
 logger = logging.getLogger(__name__)
@@ -196,8 +197,11 @@ class ClassFormDialog(QDialog):
             if status_idx >= 0:
                 self.status_combo.setCurrentIndex(status_idx)
             self._refresh_course_preview()
-        except Exception:
+        except Exception as exc:
             logger.exception("Error loading class")
+            if shown_by_main_window(exc):
+                close_unloaded(self)
+                return
             QMessageBox.critical(self, "Error", "Could not load class data.")
             self.reject()
 

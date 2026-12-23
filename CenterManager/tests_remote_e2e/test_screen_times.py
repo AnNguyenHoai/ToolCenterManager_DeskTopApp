@@ -1,0 +1,86 @@
+"""How long each screen takes to open when the server is 50 ms away.
+
+The numbers are recorded, not judged: the job summary shows the table.
+"""
+
+from __future__ import annotations
+
+import os
+import time
+
+from centermanager.ui.session.session_detail_dialog import SessionDetailDialog
+from desktop_app import DesktopApp
+from test_rpc_reads import PASSWORD
+
+ROUND_TRIP = 0.05
+
+
+def _screens(app: DesktopApp, ids):
+    """Name and action; an action returns what it measured itself, if anything."""
+    window, students, classes = app.window, app.students, app.classes
+
+    def tab(name: str) -> None:
+        page = students.detail_page
+        page.tab_widget.setCurrentWidget(getattr(page, name))
+
+    def session():
+        opened = []
+
+        def look(dialog) -> None:
+            opened.append((app.attempts, time.perf_counter()))
+            dialog.close_btn.click()
+
+        app.answer(SessionDetailDialog, look)
+        classes.detail_page.schedule_widget._open_session_detail(ids.session)
+        return opened[0]
+
+    return (
+        ("Trang chủ", window.home_page.refresh),
+        ("Học sinh: tổng quan", lambda: window._on_workspace_selected("student")),
+        ("Học sinh: danh sách", lambda: students.navigate_to("students")),
+        ("Học sinh: Overview theo tháng", lambda: students.navigate_to("overview")),
+        ("Học sinh: phân tích", lambda: students.navigate_to("analytics")),
+        ("Hồ sơ một học sinh", lambda: students.show_student(ids.student)),
+        ("Hồ sơ: tab ghi danh", lambda: tab("enrollment_tab")),
+        ("Hồ sơ: tab tài chính", lambda: tab("finance_scroll_tab")),
+        ("Hồ sơ: tab điểm danh", lambda: tab("attendance_widget")),
+        ("Lớp: tổng quan", lambda: window._on_workspace_selected("class")),
+        ("Lớp: lớp đang học", lambda: classes.navigate_to("overview")),
+        ("Lớp: danh sách", lambda: classes.navigate_to("classes")),
+        ("Lớp: điểm danh theo tháng", lambda: classes.navigate_to("monthly_attendance")),
+        ("Chi tiết một lớp", lambda: classes.show_class(ids.class_)),
+        ("Chi tiết một buổi học", session),
+    )
+
+
+def test_screen_opening_times(server, database, link, capsys) -> None:
+    app = DesktopApp(link(round_trip=ROUND_TRIP).url)
+    rows: list[tuple[str, int, float]] = []
+
+    def work(app) -> None:
+        for name, open_screen in _screens(app, database.ids):
+            app.start_action()
+            started = time.perf_counter()
+            measured = open_screen()
+            app.settle()
+            calls, finished = measured or (app.attempts, time.perf_counter())
+            rows.append((name, calls, (finished - started) * 1000))
+            assert not app.banner.isVisible(), name
+
+    app.run("manager", PASSWORD, work)
+
+    assert app.boxes == []
+    for name, calls, duration in rows:
+        assert calls > 0, name
+        assert duration >= calls * ROUND_TRIP * 1000, f"{name}: the delay was not applied"
+    table = "\n".join([
+        f"### Thời gian mở màn hình, thêm {ROUND_TRIP * 1000:.0f} ms cho mỗi lần gọi server", "",
+        "| Màn hình | Số lần gọi server | Thời gian (ms) |", "|---|---:|---:|",
+        *(f"| {name} | {calls} | {duration:.0f} |" for name, calls, duration in rows), "",
+    ])
+    with capsys.disabled():
+        print("\n" + table)
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        with open(summary, "a", encoding="utf-8") as file:
+            file.write(table + "\n")

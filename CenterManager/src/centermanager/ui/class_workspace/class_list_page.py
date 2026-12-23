@@ -26,6 +26,7 @@ from centermanager.platform.collaboration import CollaborationManager
 from centermanager.platform.notification import NotificationService
 from centermanager.ui.edit_access import restrict
 from centermanager.ui.save_errors import save_error_text
+from centermanager.ui.remote_errors import shown_by_main_window
 
 
 logger = logging.getLogger(__name__)
@@ -133,7 +134,8 @@ class ClassListPage(QWidget):
             self._apply_filters_and_sort()
         except Exception as e:
             logger.exception("Failed to refresh class list")
-            QMessageBox.critical(self, "Error", "Failed to load classes.")
+            if not shown_by_main_window(e):
+                QMessageBox.critical(self, "Error", "Failed to load classes.")
         finally:
             self.loading.setVisible(False)
 
@@ -243,9 +245,10 @@ class ClassListPage(QWidget):
                 self._class_service.preview_archive_class(cid)
                 for cid in self._selected_ids
             ]
-        except Exception:
+        except Exception as exc:
             logger.exception("Bulk archive impact preview failed")
-            QMessageBox.critical(self, "Error", "Could not verify all class dependencies. Archive cancelled.")
+            if not shown_by_main_window(exc):
+                QMessageBox.critical(self, "Error", "Could not verify all class dependencies. Archive cancelled.")
             return
         active_count = sum(item["active_enrollments"] for item in summaries)
         session_count = sum(item["sessions"] for item in summaries)
@@ -286,9 +289,10 @@ class ClassListPage(QWidget):
                 self.refresh()
             except Exception as e:
                 logger.exception("Bulk archive failed")
-                QMessageBox.critical(
-                    self, "Error", save_error_text(e, "Failed to archive classes.")
-                )
+                if not shown_by_main_window(e):
+                    QMessageBox.critical(
+                        self, "Error", save_error_text(e, "Failed to archive classes.")
+                    )
 
     def _on_row_double_clicked(self, row: int) -> None:
         if row >= len(self._filtered):
@@ -344,9 +348,10 @@ class ClassListPage(QWidget):
             return
         try:
             impact = self._class_service.preview_archive_class(class_id)
-        except Exception:
+        except Exception as exc:
             logger.exception("Archive impact preview failed")
-            QMessageBox.critical(self, "Error", "Could not verify class dependencies. Archive cancelled.")
+            if not shown_by_main_window(exc):
+                QMessageBox.critical(self, "Error", "Could not verify class dependencies. Archive cancelled.")
             return
         from decimal import Decimal
         finance_changes = impact["enrollment_finance_changes"]
@@ -403,9 +408,10 @@ class ClassListPage(QWidget):
                 self.refresh()
             except Exception as e:
                 logger.exception("Archive failed")
-                QMessageBox.critical(
-                    self, "Error", save_error_text(e, "Failed to archive class.")
-                )
+                if not shown_by_main_window(e):
+                    QMessageBox.critical(
+                        self, "Error", save_error_text(e, "Failed to archive class.")
+                    )
 
     def _restore_class(self, class_id: int) -> None:
         if not self._collaboration_manager.ensure_write():
@@ -425,9 +431,10 @@ class ClassListPage(QWidget):
                 self.refresh()
             except Exception as exc:
                 logger.exception("Restore failed")
-                QMessageBox.critical(
-                    self, "Error", save_error_text(exc, "Failed to restore class.")
-                )
+                if not shown_by_main_window(exc):
+                    QMessageBox.critical(
+                        self, "Error", save_error_text(exc, "Failed to restore class.")
+                    )
 
     def show_add_dialog(self) -> None:
         if not self._collaboration_manager.ensure_write():

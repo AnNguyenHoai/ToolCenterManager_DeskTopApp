@@ -19,6 +19,7 @@ from centermanager.services.class_service import ClassService
 from centermanager.ui.design_system.tokens import COLORS, SPACING
 from centermanager.ui.edit_access import can, restrict
 from centermanager.ui.save_errors import save_error_text
+from centermanager.ui.remote_errors import shown_by_main_window
 
 logger = logging.getLogger(__name__)
 
@@ -209,7 +210,8 @@ class SessionAttendanceWidget(QWidget):
         except Exception as e:
             logger.exception("Failed to load attendance")
             self._show_empty()
-            QMessageBox.warning(self, "Error", f"Could not load attendance: {str(e)}")
+            if not shown_by_main_window(e):
+                QMessageBox.warning(self, "Error", f"Could not load attendance: {str(e)}")
 
     def _show_no_students(self) -> None:
         self.table.clearSpans()
@@ -356,7 +358,8 @@ class SessionAttendanceWidget(QWidget):
                 QMessageBox.critical(self, "Error", "No attendance records were saved.")
         except Exception as e:
             logger.exception("Failed to save attendance")
-            QMessageBox.critical(self, "Error", save_error_text(e, str(e)))
+            if not shown_by_main_window(e):
+                QMessageBox.critical(self, "Error", save_error_text(e, str(e)))
 
     def refresh(self) -> None:
         if self._session_id is not None and self._class_id is not None:

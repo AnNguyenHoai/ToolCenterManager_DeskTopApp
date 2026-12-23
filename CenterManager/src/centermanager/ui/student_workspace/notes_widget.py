@@ -12,6 +12,7 @@ from centermanager.models.note import Note, NoteType
 from centermanager.services.student_note_service import StudentNoteService
 from centermanager.ui.design_system.tokens import COLORS, TYPOGRAPHY, SPACING, BORDER_RADIUS
 from centermanager.ui.edit_access import restrict
+from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
 
 
 class NoteDetailDialog(QDialog):
@@ -54,6 +55,9 @@ class NoteDetailDialog(QDialog):
                 self.content_label.setText("")
         except Exception as e:
             self.type_label.setText("Error")
+            if shown_by_main_window(e):
+                close_unloaded(self)
+                return
             self.content_label.setText(str(e))
 
 
@@ -98,6 +102,9 @@ class NoteEditDialog(QDialog):
                     self.type_combo.setCurrentIndex(idx)
                 self.content_edit.setPlainText(self._note.content)
         except Exception as e:
+            if shown_by_main_window(e):
+                close_unloaded(self)
+                return
             QMessageBox.critical(self, "Error", str(e))
             self.reject()
 
@@ -111,7 +118,8 @@ class NoteEditDialog(QDialog):
             self._service.update_note(self._note_id, note_type, content)
             self.accept()
         except Exception as e:
-            QMessageBox.critical(self, "Error", str(e))
+            if not shown_by_main_window(e):
+                QMessageBox.critical(self, "Error", str(e))
 
 
 class NoteCard(QFrame):
@@ -286,7 +294,8 @@ class NotesWidget(QWidget):
                 self._load_notes()
                 self.note_changed.emit()
             except Exception as e:
-                QMessageBox.critical(self, "Error", str(e))
+                if not shown_by_main_window(e):
+                    QMessageBox.critical(self, "Error", str(e))
 
     def set_write_enabled(self, enabled: bool) -> None:
         self.add_btn.setEnabled(enabled)
@@ -332,4 +341,5 @@ class NoteDialog(QDialog):
             self._service.create_note(self._student_id, note_type, content)
             self.accept()
         except Exception as e:
-            QMessageBox.critical(self, "Error", str(e))
+            if not shown_by_main_window(e):
+                QMessageBox.critical(self, "Error", str(e))

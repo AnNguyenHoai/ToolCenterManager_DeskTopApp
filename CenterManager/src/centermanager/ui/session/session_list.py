@@ -21,6 +21,7 @@ from centermanager.services.attendance_service import AttendanceService
 from centermanager.ui.session.session_card import SessionCard
 from centermanager.ui.session.session_dialog import SessionDialog
 from centermanager.ui.session.session_detail_dialog import SessionDetailDialog
+from centermanager.ui.remote_errors import shown_by_main_window
 
 logger = logging.getLogger(__name__)
 
@@ -178,4 +179,5 @@ class SessionList(QWidget):
                 self.session_changed.emit()
             except Exception as e:
                 logger.exception("Error deleting session")
-                QMessageBox.critical(self, "Error", "Could not delete session.")
+                if not shown_by_main_window(e):
+                    QMessageBox.critical(self, "Error", "Could not delete session.")

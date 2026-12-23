@@ -17,6 +17,7 @@ from centermanager.services.student_document_service import StudentDocumentServi
 from centermanager.core.paths import get_paths
 from centermanager.ui.design_system.tokens import COLORS, TYPOGRAPHY, SPACING, BORDER_RADIUS
 from centermanager.ui.edit_access import UNSUPPORTED_TEXT, lock_local_only, server_mode
+from centermanager.ui.remote_errors import shown_by_main_window
 
 
 class DocumentCard(QFrame):
@@ -143,7 +144,8 @@ class DocumentsWidget(QWidget):
             self._documents = self._service.get_documents_for_student(self._student_id)
         except Exception as e:
             self._documents = []
-            QMessageBox.warning(self, "Documents", f"Could not load documents: {e}")
+            if not shown_by_main_window(e):
+                QMessageBox.warning(self, "Documents", f"Could not load documents: {e}")
         self._update_ui()
 
     def _update_ui(self) -> None:
@@ -206,7 +208,8 @@ class DocumentsWidget(QWidget):
                 self._load_documents()
                 self.document_changed.emit()
             except Exception as e:
-                QMessageBox.critical(self, "Error", str(e))
+                if not shown_by_main_window(e):
+                    QMessageBox.critical(self, "Error", str(e))
 
     def set_write_enabled(self, enabled: bool) -> None:
         self._write_enabled = enabled

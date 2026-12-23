@@ -84,3 +84,22 @@ def test_prod_02_preserves_existing_clean_machine_release_gate():
     assert "\\.git\\" in workflow
     assert 'PORTABLE_GIT_VERSION = "2.54.0"' in builder
     assert "PORTABLE_GIT_SHA256" in builder
+
+
+def test_package_contains_modules_that_are_loaded_by_name():
+    import ast
+
+    source = ast.parse(BUILDER.read_text(encoding="utf-8"))
+    names = {"_application_modules", "_pyinstaller_hidden_imports"}
+    functions = [
+        node for node in source.body
+        if isinstance(node, ast.FunctionDef) and node.name in names
+    ]
+    # PyInstaller itself is not installed for the tests.
+    scope = {"SRC_ROOT": ROOT / "src"}
+    exec(compile(ast.Module(functions, []), str(BUILDER), "exec"), scope)
+    modules = scope["_pyinstaller_hidden_imports"]()
+    assert {
+        "centermanager.platform.collaboration.poller", "centermanager.models.user",
+        "centermanager.services", "keyring.backends.Windows",
+    } <= set(modules)

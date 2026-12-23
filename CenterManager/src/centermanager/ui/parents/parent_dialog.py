@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
 from centermanager.models.parent import RelationshipType
 from centermanager.services.parent_service import ParentService, ParentValidationError
 from centermanager.ui.save_errors import save_error_text
+from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
 
 logger = logging.getLogger(__name__)
 
@@ -128,6 +129,9 @@ class ParentDialog(QDialog):
             self.primary_check.setChecked(parent.is_primary_contact)
         except Exception as e:
             logger.exception("Error loading parent")
+            if shown_by_main_window(e):
+                close_unloaded(self)
+                return
             QMessageBox.critical(self, "Error", "Could not load parent data.")
             self.reject()
 
@@ -168,6 +172,7 @@ class ParentDialog(QDialog):
             QMessageBox.warning(self, "Validation Error", str(e))
         except Exception as e:
             logger.exception("Error saving parent")
-            QMessageBox.critical(
-                self, "Error", save_error_text(e, "An unexpected error occurred.")
-            )
+            if not shown_by_main_window(e):
+                QMessageBox.critical(
+                    self, "Error", save_error_text(e, "An unexpected error occurred.")
+                )

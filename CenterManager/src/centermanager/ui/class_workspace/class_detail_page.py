@@ -37,6 +37,7 @@ from centermanager.ui.enrollment_transfer_dialog import EnrollmentTransferDialog
 from centermanager.platform.collaboration import CollaborationManager
 from centermanager.platform.notification import NotificationService
 from centermanager.ui.edit_access import can, restrict, server_mode
+from centermanager.ui.remote_errors import shown_by_main_window
 
 logger = logging.getLogger(__name__)
 
@@ -446,7 +447,8 @@ class ClassDetailPage(QWidget):
                 self.load_class(self._current_class_id)
                 self.class_updated.emit()
             except Exception as e:
-                QMessageBox.critical(self, "Error", str(e))
+                if not shown_by_main_window(e):
+                    QMessageBox.critical(self, "Error", str(e))
 
     def _on_enroll_student(self) -> None:
         if self._current_class_id is None:
@@ -516,7 +518,8 @@ class ClassDetailPage(QWidget):
             )
         except Exception as exc:
             logger.exception("Failed to transfer student %s: %s", student_id, exc)
-            QMessageBox.critical(self, "Transfer failed", str(exc))
+            if not shown_by_main_window(exc):
+                QMessageBox.critical(self, "Transfer failed", str(exc))
 
     def _on_withdraw_student(self, student_id: int) -> None:
         if self._current_class_id is None:
@@ -565,7 +568,8 @@ class ClassDetailPage(QWidget):
             self.load_class(self._current_class_id)
             self.class_updated.emit()
         except Exception as e:
-            QMessageBox.critical(self, "Withdrawal Error", str(e))
+            if not shown_by_main_window(e):
+                QMessageBox.critical(self, "Withdrawal Error", str(e))
 
     def _on_add_session(self) -> None:
         if self._current_class_id is None:
@@ -588,7 +592,8 @@ class ClassDetailPage(QWidget):
                 self.class_updated.emit()
         except Exception as e:
             logger.exception("Error adding session")
-            QMessageBox.critical(self, "Error", f"Could not add session: {str(e)}")
+            if not shown_by_main_window(e):
+                QMessageBox.critical(self, "Error", f"Could not add session: {str(e)}")
 
     def _on_assignment_changed(self, class_id: int) -> None:
         if self._current_class_id == class_id:
