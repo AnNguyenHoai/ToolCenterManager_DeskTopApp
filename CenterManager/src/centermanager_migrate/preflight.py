@@ -232,6 +232,12 @@ def _value_violations(connection) -> list[dict[str, Any]]:
     for table in Base.metadata.sorted_tables:
         primary_keys = _primary_key_columns(table)
         for column in table.columns:
+            # Numeric values are validated by _money_violations, which casts
+            # them to text before Decimal parsing. Reading them here through
+            # SQLAlchemy's Numeric result processor can raise on legacy text
+            # such as 'abc' and duplicate NULL findings.
+            if isinstance(column.type, Numeric):
+                continue
             if not (
                 isinstance(column.type, String)
                 or isinstance(column.type, (Date, DateTime))
