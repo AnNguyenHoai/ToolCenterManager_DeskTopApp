@@ -80,24 +80,7 @@ class StudentRepository(BaseRepository[Student]):
         elif status == "ARCHIVED":
             q = q.filter(Student.status == "ARCHIVED")
 
-        if enrollment_status == "enrolled":
-            q = q.filter(
-                Student.enrollments.any(
-                    and_(
-                        Enrollment.status == "ACTIVE",
-                        Enrollment.reconciled_into_enrollment_id.is_(None),
-                    )
-                )
-            )
-        elif enrollment_status == "not_enrolled":
-            q = q.filter(
-                ~Student.enrollments.any(
-                    and_(
-                        Enrollment.status == "ACTIVE",
-                        Enrollment.reconciled_into_enrollment_id.is_(None),
-                    )
-                )
-            )
+        q = self._filter_enrollment_status(q, enrollment_status)
 
         if assessment_status == "has_assessment":
             q = q.filter(Student.assessments.any())
@@ -135,6 +118,20 @@ class StudentRepository(BaseRepository[Student]):
             .all()
         )
         return rows, total
+
+    @staticmethod
+    def _filter_enrollment_status(query, enrollment_status: Optional[str]):
+        """Keep students with ("enrolled") or without ("not_enrolled") a current Enrollment."""
+        is_current = and_(
+            Enrollment.status == "ACTIVE",
+            Enrollment.reconciled_into_enrollment_id.is_(None),
+        )
+        if enrollment_status == "enrolled":
+            return query.filter(Student.enrollments.any(is_current))
+        if enrollment_status == "not_enrolled":
+            return query.filter(~Student.enrollments.any(is_current))
+        return query
+
     def get_with_relations(self, student_id: int) -> Optional[Student]:
         return (self._session.query(Student).options(selectinload(Student.enrollments).selectinload(Enrollment.class_).selectinload(Class.teachers), selectinload(Student.parents), selectinload(Student.notes_structured), selectinload(Student.assessments)).filter(Student.id == student_id, Student.deleted_at.is_(None)).first())
 
@@ -149,10 +146,7 @@ class StudentRepository(BaseRepository[Student]):
             q = q.filter(Student.status == "ARCHIVED")
         elif filter_criteria.status == "ACTIVE":
             q = q.filter(Student.status == "ACTIVE")
-        if filter_criteria.enrollment_status == "enrolled":
-            q = q.join(Student.enrollments).filter(Enrollment.status == "active")
-        elif filter_criteria.enrollment_status == "not_enrolled":
-            q = q.outerjoin(Student.enrollments).filter(Enrollment.id.is_(None))
+        q = self._filter_enrollment_status(q, filter_criteria.enrollment_status)
         if filter_criteria.assessment_status == "has_assessment":
             q = q.join(Student.assessments).distinct()
         elif filter_criteria.assessment_status == "no_assessment":
