@@ -39,7 +39,7 @@ def test_expense_lifecycle_has_soft_delete():
     repo = Path("src/centermanager/repositories/expense_repository.py").read_text(encoding="utf-8")
     assert "finance.expense.delete" in source
     assert "repo.soft_delete(expense)" in source
-    assert "expense.deleted_at = datetime.now()" in repo
+    assert "expense.deleted_at = get_clock().now()" in repo
 
 
 def test_expense_update_is_audited():

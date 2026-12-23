@@ -7,6 +7,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Dict, List, Any, Optional, Tuple
 
+from centermanager.core.clock import get_clock
 from centermanager.services.income_service import IncomeService
 from centermanager.services.expense_service import ExpenseService
 from centermanager.models.income import Income
@@ -15,6 +16,8 @@ from centermanager.core.wallet import Wallet, resolve_wallet
 from centermanager.services.wallet_service import WalletService
 
 logger = logging.getLogger(__name__)
+
+_ZERO = Decimal("0")
 
 
 class FinanceDashboardService:
@@ -43,7 +46,7 @@ class FinanceDashboardService:
         self._finance_period_service = finance_period_service
 
     def _get_today_date(self) -> date:
-        return date.today()
+        return get_clock().today()
 
     def _get_first_day_of_month(self) -> date:
         today = self._get_today_date()
@@ -114,8 +117,8 @@ class FinanceDashboardService:
         )
 
     @staticmethod
-    def _empty_payment_methods() -> Dict[str, float]:
-        return {"Cash": 0.0, "Bank": 0.0, "Other": 0.0}
+    def _empty_payment_methods() -> Dict[str, Decimal]:
+        return {"Cash": _ZERO, "Bank": _ZERO, "Other": _ZERO}
 
     @staticmethod
     def _period_label(period_start: date, period_end: date) -> str:
@@ -123,14 +126,14 @@ class FinanceDashboardService:
 
     @staticmethod
     def _build_cash_vs_bank(
-        revenue_by_method: Dict[str, float],
-        expense_by_method: Dict[str, float],
-    ) -> Dict[str, Dict[str, float]]:
+        revenue_by_method: Dict[str, Decimal],
+        expense_by_method: Dict[str, Decimal],
+    ) -> Dict[str, Dict[str, Decimal]]:
         """Return service-owned Cash/Bank inflow, outflow and net comparison."""
-        cash_income = float(revenue_by_method.get("Cash", 0.0))
-        cash_expense = float(expense_by_method.get("Cash", 0.0))
-        bank_income = float(revenue_by_method.get("Bank", 0.0))
-        bank_expense = float(expense_by_method.get("Bank", 0.0))
+        cash_income = revenue_by_method.get("Cash", _ZERO)
+        cash_expense = expense_by_method.get("Cash", _ZERO)
+        bank_income = revenue_by_method.get("Bank", _ZERO)
+        bank_expense = expense_by_method.get("Bank", _ZERO)
         return {
             "Cash": {
                 "income": cash_income,
@@ -146,29 +149,29 @@ class FinanceDashboardService:
 
     # ---- Revenue ----
 
-    def get_revenue_today(self) -> float:
+    def get_revenue_today(self) -> Decimal:
         today = self._get_today_date()
         return sum(self.get_revenue_by_payment_method(today, today).values())
 
-    def get_revenue_this_month(self) -> float:
+    def get_revenue_this_month(self) -> Decimal:
         start = self._get_first_day_of_month()
         end = self._get_today_date()
         return sum(self.get_revenue_by_payment_method(start, end).values())
 
     # ---- Expense ----
 
-    def get_expense_today(self) -> float:
+    def get_expense_today(self) -> Decimal:
         today = self._get_today_date()
         return sum(self.get_expense_by_payment_method(today, today).values())
 
-    def get_expense_this_month(self) -> float:
+    def get_expense_this_month(self) -> Decimal:
         start = self._get_first_day_of_month()
         end = self._get_today_date()
         return sum(self.get_expense_by_payment_method(start, end).values())
 
     # ---- Cash Flow ----
 
-    def get_net_cash_flow(self) -> float:
+    def get_net_cash_flow(self) -> Decimal:
         return self.get_revenue_this_month() - self.get_expense_this_month()
 
     # ---- Recent Transactions ----
@@ -212,16 +215,16 @@ class FinanceDashboardService:
         date_from: date,
         date_to: date,
         finance_period_start: Optional[date] = None,
-    ) -> Dict[str, float]:
+    ) -> Dict[str, Decimal]:
         rows = self._income_service.aggregate_by_payment_method(
             date_from=date_from, date_to=date_to,
             finance_period_start=finance_period_start,
         )
         result = WalletService.aggregate_wallet_rows(rows, source="Income ledger")
         return {
-            "Cash": float(result[Wallet.CASH]),
-            "Bank": float(result[Wallet.BANK]),
-            "Other": 0.0,
+            "Cash": result[Wallet.CASH],
+            "Bank": result[Wallet.BANK],
+            "Other": _ZERO,
         }
 
     def get_expense_by_payment_method(
@@ -229,7 +232,7 @@ class FinanceDashboardService:
         date_from: date,
         date_to: date,
         finance_period_start: Optional[date] = None,
-    ) -> Dict[str, float]:
+    ) -> Dict[str, Decimal]:
         rows = self._expense_service.aggregate_by_payment_method(
             finance_period_start=finance_period_start,
             date_from=date_from,
@@ -237,9 +240,9 @@ class FinanceDashboardService:
         )
         result = WalletService.aggregate_wallet_rows(rows, source="Expense ledger")
         return {
-            "Cash": float(result[Wallet.CASH]),
-            "Bank": float(result[Wallet.BANK]),
-            "Other": 0.0,
+            "Cash": result[Wallet.CASH],
+            "Bank": result[Wallet.BANK],
+            "Other": _ZERO,
         }
 
     def _expense_ledger_scope(self, period_start: date, query_end: date):
@@ -258,8 +261,8 @@ class FinanceDashboardService:
         if not all(isinstance(x, (int, float, Decimal)) for x in (recorded, pending)):
             return {}
         return {
-            "expense_recorded_period": float(recorded),
-            "expense_pending_period": float(pending),
+            "expense_recorded_period": Decimal(str(recorded)),
+            "expense_pending_period": Decimal(str(pending)),
         }
 
     def get_dashboard_data(
@@ -299,12 +302,12 @@ class FinanceDashboardService:
                 "period_label": "Finance period not configured",
                 "selected_target_date": target,
                 "revenue_today": self.get_revenue_today(),
-                "revenue_period": 0,
-                "revenue_month": 0,
+                "revenue_period": _ZERO,
+                "revenue_month": _ZERO,
                 "expense_today": self.get_expense_today(),
-                "expense_period": 0,
-                "expense_month": 0,
-                "net_cash_flow": 0,
+                "expense_period": _ZERO,
+                "expense_month": _ZERO,
+                "net_cash_flow": _ZERO,
                 "recent_income": [],
                 "recent_expense": [],
                 "revenue_by_method_period": dict(empty_methods),
@@ -312,7 +315,7 @@ class FinanceDashboardService:
                 "revenue_by_method_month": dict(empty_methods),
                 "expense_by_method_month": dict(empty_methods),
                 "cash_vs_bank": self._build_cash_vs_bank(empty_methods, empty_methods),
-                "total_outstanding": debt_stats.get("total_outstanding", 0),
+                "total_outstanding": debt_stats.get("total_outstanding", _ZERO),
                 "students_with_debt": debt_stats.get("total_students_with_debt", 0),
                 "unconfigured_tuition_count": debt_stats.get("total_unconfigured_tuition", 0),
             }
@@ -375,7 +378,7 @@ class FinanceDashboardService:
             "cash_vs_bank": self._build_cash_vs_bank(
                 revenue_by_method, expense_by_method
             ),
-            "total_outstanding": stats.get("total_outstanding", 0),
+            "total_outstanding": stats.get("total_outstanding", _ZERO),
             "students_with_debt": stats.get("total_students_with_debt", 0),
             "unconfigured_tuition_count": stats.get("total_unconfigured_tuition", 0),
         }
@@ -393,13 +396,13 @@ class FinanceDashboardService:
         period = self._resolve_dashboard_period(target)
         if period is None:
             return SimpleNamespace(
-                cash_in_month=0,
-                bank_in_month=0,
-                cash_out_month=0,
-                bank_out_month=0,
-                net_cash_month=0,
-                net_bank_month=0,
-                total_outstanding=0,
+                cash_in_month=_ZERO,
+                bank_in_month=_ZERO,
+                cash_out_month=_ZERO,
+                bank_out_month=_ZERO,
+                net_cash_month=_ZERO,
+                net_bank_month=_ZERO,
+                total_outstanding=_ZERO,
                 students_with_debt=0,
                 unconfigured_tuition_count=0,
                 period_start=None,
@@ -434,7 +437,7 @@ class FinanceDashboardService:
             bank_out_month=expense.get("Bank", 0),
             net_cash_month=revenue.get("Cash", 0) - expense.get("Cash", 0),
             net_bank_month=revenue.get("Bank", 0) - expense.get("Bank", 0),
-            total_outstanding=stats.get("total_outstanding", 0),
+            total_outstanding=stats.get("total_outstanding", _ZERO),
             students_with_debt=stats.get("total_students_with_debt", 0),
             unconfigured_tuition_count=stats.get("total_unconfigured_tuition", 0),
             period_start=resolved_period_start,

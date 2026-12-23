@@ -8,6 +8,7 @@ import uuid
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from types import SimpleNamespace
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi.testclient import TestClient
@@ -28,7 +29,9 @@ from centermanager.models.class_timeline_event import ClassTimelineEvent
 from centermanager.models.document import Document
 from centermanager.models.enrollment import Enrollment
 from centermanager.models.enrollment_freeze import EnrollmentFreeze
+from centermanager.models.expense import Expense
 from centermanager.models.finance_period import FinancePeriod
+from centermanager.models.financial_settlement import FinancialSettlement
 from centermanager.models.income import Income
 from centermanager.models.note import Note
 from centermanager.models.parent import Parent
@@ -52,9 +55,18 @@ from centermanager.services.enrollment_transfer_service import (
     EnrollmentTransferService,
     EnrollmentTransferValidationError,
 )
+from centermanager.services.expense_service import ExpenseNotFoundError, ExpenseService
+from centermanager.services.expense_timeline_service import ExpenseTimelineService
+from centermanager.services.finance_dashboard_service import FinanceDashboardService
+from centermanager.services.finance_diagnostics_service import FinanceDiagnosticsService
 from centermanager.services.finance_period_service import FinancePeriodService
+from centermanager.services.financial_settlement_service import FinancialSettlementService
 from centermanager.services.home_dashboard_service import HomeDashboardService
-from centermanager.services.income_service import IncomeService
+from centermanager.services.income_service import (
+    IncomeNotFoundError,
+    IncomeService,
+    IncomeValidationError,
+)
 from centermanager.services.monthly_attendance_exception_service import (
     MonthlyAttendanceExceptionService,
 )
@@ -77,6 +89,11 @@ from centermanager.services.tuition_adjustment_service import (
     TuitionAdjustmentService,
     TuitionAdjustmentValidationError,
 )
+from centermanager.services.tuition_detail_service import (
+    TuitionDetailNotFoundError,
+    TuitionDetailService,
+)
+from centermanager.services.tuition_period_movement_service import TuitionPeriodMovementService
 from centermanager.wire import decode, decode_exception, encode
 from centermanager_server.app import create_app
 from centermanager_server.rpc.registry import RPC_METHODS, Requires, ServiceEnforced
@@ -84,10 +101,12 @@ from centermanager_server.settings import Settings
 import staff_cases
 
 PASSWORD = "Correct-Horse-123!"
-TODAY = date.today()
+# The server runs on the center's date, whatever the zone of the test computer.
+TODAY = datetime.now(ZoneInfo("Asia/Ho_Chi_Minh")).date()
 # More rows than any default limit in the allowlist (10, 20 or 5).
 BULK_STUDENTS = 25
 MISSING_ID = 99999999
+CLOSED_MONTH = date(2020, 1, 1)
 
 # The approved capability of every read method (Issue #42), kept apart from the
 # registry so that changing a policy there fails here.
@@ -171,14 +190,37 @@ EXPECTED_CAPABILITY = {
     },
     Capability.FINANCE_VIEW: {
         "OutstandingService.get_student_summary",
+        "OutstandingService.get_outstanding_page",
+        "OutstandingService.list_outstanding_classes",
+        "IncomeService.get_income",
         "IncomeService.list_incomes",
+        "IncomeService.sum_incomes",
+        "IncomeService.search_tuition_enrollment_choices",
+        "IncomeService.list_tuition_enrollments",
+        "IncomeService.list_student_choices",
+        "IncomeService.list_class_choices",
+        "ExpenseService.get_expense",
+        "ExpenseService.list_expenses",
+        "ExpenseService.sum_expenses",
+        "FinanceDashboardService.get_dashboard_data",
+        "FinanceDiagnosticsService.get_findings",
         "FinancePeriodService.get_active_period",
+        "FinancePeriodService.list_resolved_periods",
+        "FinancePeriodService.is_period_closed",
+        "TuitionDetailService.get_detail",
+        "TuitionPeriodMovementService.build",
         "TuitionAdjustmentService.preview",
     },
     **staff_cases.EXPECTED_CAPABILITY,
 }
-# Reads that need every capability listed (D-016).
+# Reads that need every capability listed (D-016, Issue #63).
 EXPECTED_SEVERAL = {
+    "FinancePeriodService.list_period_configurations": (
+        Capability.FINANCE_PERIOD_VIEW, Capability.FINANCE_VIEW
+    ),
+    "FinancialSettlementService.get_preview": (
+        Capability.FINANCE_SETTLEMENT_VIEW, Capability.FINANCE_VIEW
+    ),
     "ClassService.preview_archive_class": (Capability.CLASS_DELETE, Capability.FINANCE_VIEW),
 }
 SERVICE_ENFORCED = {
@@ -284,8 +326,37 @@ PARITY_CASES = {
         {"year": i.lesson_day.year, "month": i.lesson_day.month, "include_all": True},
     ),
     "OutstandingService.get_student_summary": lambda i: ((i.student,), {}),
+    "OutstandingService.get_outstanding_page": lambda i: (
+        (), {"view": "COURSE_BALANCES", "as_of_date": TODAY}
+    ),
+    "OutstandingService.list_outstanding_classes": lambda i: (
+        (), {"view": "COURSE_BALANCES"}
+    ),
+    "IncomeService.get_income": lambda i: ((i.income,), {}),
     "IncomeService.list_incomes": lambda i: ((), {"student_id": i.student}),
+    "IncomeService.sum_incomes": lambda i: ((), {"student_id": i.student}),
+    "IncomeService.search_tuition_enrollment_choices": lambda i: (("HS-MAIN",), {"mode": "ALL"}),
+    "IncomeService.list_tuition_enrollments": lambda i: ((i.student, i.class_), {}),
+    "IncomeService.list_student_choices": lambda i: ((), {"include_archived": True}),
+    "IncomeService.list_class_choices": lambda i: ((), {}),
+    "ExpenseService.get_expense": lambda i: ((i.expense,), {}),
+    "ExpenseService.list_expenses": lambda i: ((), {"category": "Rent"}),
+    "ExpenseService.sum_expenses": lambda i: ((), {"category": "Rent"}),
+    "FinanceDashboardService.get_dashboard_data": lambda i: (
+        (), {"target_date": i.lesson_day}
+    ),
+    "FinanceDiagnosticsService.get_findings": lambda i: (
+        (), {"as_of_date": TODAY, "page": 1, "per_page": 50}
+    ),
     "FinancePeriodService.get_active_period": lambda i: ((), {}),
+    "FinancePeriodService.list_resolved_periods": lambda i: ((TODAY,), {}),
+    "FinancePeriodService.is_period_closed": lambda i: ((CLOSED_MONTH,), {}),
+    "FinancePeriodService.list_period_configurations": lambda i: ((), {}),
+    "FinancialSettlementService.get_preview": lambda i: ((), {"target_date": i.lesson_day}),
+    "TuitionDetailService.get_detail": lambda i: ((i.enrollment,), {"as_of_date": TODAY}),
+    "TuitionPeriodMovementService.build": lambda i: (
+        (), {"period_start": i.lesson_day.replace(day=1), "period_end": TODAY}
+    ),
     "TuitionAdjustmentService.preview": lambda i: (
         (i.enrollment,), {"origin_income_id": i.income}
     ),
@@ -311,7 +382,9 @@ def _seed(factory, existing_permissions: bool = False) -> SimpleNamespace:
             permissions = {row.name: row for row in db.query(Permission)}
         views = {
             capability: permissions[capability.value]
-            for capability in [*EXPECTED_CAPABILITY, Capability.CLASS_DELETE]
+            for capability in dict.fromkeys(
+                [*EXPECTED_CAPABILITY, *(item for group in EXPECTED_SEVERAL.values() for item in group)]
+            )
         }
         db.add_all(permissions.values())
         password_hash = hash_password(PASSWORD)
@@ -335,10 +408,8 @@ def _seed(factory, existing_permissions: bool = False) -> SimpleNamespace:
                 f"without_{capability.name.lower()}",
                 [item for item in permissions.values() if item is not permission],
             )
-        add_user("only_archive_preview", [
-            permissions[item.value]
-            for item in EXPECTED_SEVERAL["ClassService.preview_archive_class"]
-        ])
+        for name, needed in EXPECTED_SEVERAL.items():
+            add_user(f"only_{name.split('.')[1]}", [permissions[item.value] for item in needed])
 
         teacher = Teacher(teacher_code="TCH001", full_name="Teacher Main", status="ACTIVE")
         class_ = Class(
@@ -433,8 +504,21 @@ def _seed(factory, existing_permissions: bool = False) -> SimpleNamespace:
             amount=Decimal("123456.7800"), income_type="Tuition", payment_method="CASH",
             payment_date=lesson_day, received_by="Cashier", status="ACTIVE",
         )
+        expense = Expense(
+            category="Rent", description="Room rent", amount=Decimal("2500000.5000"),
+            payment_method="BANK", status="Completed", payment_date=lesson_day, paid_by="Cashier",
+        )
+        # Paid by a student nobody linked to a contract: finding D01.
+        unlinked = Income(
+            student_id=main.id, class_id=class_.id, amount=Decimal("1500.2500"),
+            income_type="Tuition", payment_method="BANK", payment_date=lesson_day, status="ACTIVE",
+        )
         db.add_all([
-            assessment, note, income,
+            assessment, note, income, expense, unlinked,
+            FinancialSettlement(
+                finance_period_start=CLOSED_MONTH, finance_period_end=date(2020, 1, 31),
+                status="CONFIRMED", confirmed_at=datetime(2020, 2, 1, 9, 0),
+            ),
             Assessment(student_id=main.id, assessment_date=lesson_day - timedelta(days=60),
                        assessment_type="Final", overall_score=3),
             Parent(student_id=main.id, name="Parent Main", relation_type="Mother",
@@ -460,7 +544,7 @@ def _seed(factory, existing_permissions: bool = False) -> SimpleNamespace:
         ids.student, ids.withdrawn, ids.bulk_payer = main.id, withdrawn.id, bulk[0].id
         ids.class_, ids.target_class, ids.archived_class = class_.id, target.id, archived.id
         ids.session, ids.enrollment, ids.income = lessons[0].id, active.id, income.id
-        ids.assessment, ids.note = assessment.id, note.id
+        ids.assessment, ids.note, ids.expense = assessment.id, note.id, expense.id
         staff_cases.seed_staff(db, ids, add_user, permissions, TODAY, BULK_STUDENTS)
     return ids
 
@@ -477,6 +561,10 @@ def _desktop_services(factory) -> dict[str, object]:
     classes = ClassService(factory, timeline_service=class_timeline, event_bus=bus)
     permissions = PermissionService(factory)
     outstanding = OutstandingService(factory)
+    incomes = IncomeService(factory, students, classes, timeline, permissions, event_bus=bus)
+    expenses = ExpenseService(
+        factory, ExpenseTimelineService(factory), permissions, event_bus=bus
+    )
     return {
         "TimelineService": timeline,
         "StudentService": students,
@@ -501,9 +589,13 @@ def _desktop_services(factory) -> dict[str, object]:
         "AttendanceService": AttendanceService(factory, timeline, permissions, event_bus=bus),
         "MonthlyAttendanceExceptionService": MonthlyAttendanceExceptionService(factory),
         "OutstandingService": outstanding,
-        "IncomeService": IncomeService(
-            factory, students, classes, timeline, permissions, event_bus=bus
-        ),
+        "IncomeService": incomes,
+        "ExpenseService": expenses,
+        "FinanceDashboardService": FinanceDashboardService(incomes, expenses, outstanding),
+        "FinancialSettlementService": FinancialSettlementService(factory),
+        "FinanceDiagnosticsService": FinanceDiagnosticsService(factory),
+        "TuitionDetailService": TuitionDetailService.from_outstanding_service(outstanding),
+        "TuitionPeriodMovementService": TuitionPeriodMovementService(outstanding),
         "FinancePeriodService": FinancePeriodService(factory),
         "TuitionAdjustmentService": TuitionAdjustmentService(factory, event_bus=bus),
         "HomeDashboardService": HomeDashboardService(factory, event_bus=bus),
@@ -586,6 +678,16 @@ def env():
 # --- Parity -----------------------------------------------------------------
 
 
+def _without_reading_time(encoded):
+    """Blank the time a diagnostics report was made, which differs between two calls."""
+    if isinstance(encoded, dict):
+        return {
+            key: "<clock>" if key == "detected_at" else _without_reading_time(value)
+            for key, value in encoded.items()
+        }
+    return [_without_reading_time(item) for item in encoded] if isinstance(encoded, list) else encoded
+
+
 def test_every_read_method_has_a_parity_case() -> None:
     assert set(PARITY_CASES) == READ_METHODS
 
@@ -600,7 +702,7 @@ def test_read_over_http_equals_direct_service_call(env, name: str) -> None:
 
     assert response.status_code == 200, response.text
     payload = response.json()["result"]
-    assert payload == encode(expected)
+    assert _without_reading_time(payload) == _without_reading_time(encode(expected))
     # The client rebuilds the same value, with the same loaded relationships.
     decoded = decode(payload)
     # isinstance, because a relationship list is SQLAlchemy's list subclass.
@@ -649,15 +751,19 @@ def test_read_needs_exactly_its_capability(env, capability: Capability, name: st
     assert allowed.status_code == 200, allowed.text
 
 
-def test_archive_preview_needs_both_of_its_capabilities(env) -> None:
-    name = "ClassService.preview_archive_class"
-    for username in ("without_class_delete", "without_finance_view", "only_class_view"):
-        assert env.rpc(username, name, env.ids.class_).status_code == 403
+@pytest.mark.parametrize("name", sorted(EXPECTED_SEVERAL))
+def test_read_needs_all_of_its_capabilities(env, name: str) -> None:
+    args, kwargs = PARITY_CASES[name](env.ids)
+    needed = [capability.name.lower() for capability in EXPECTED_SEVERAL[name]]
+    for username in [
+        *(f"without_{item}" for item in needed), *(f"only_{item}" for item in needed)
+    ]:
+        assert env.rpc(username, name, *args, **kwargs).status_code == 403
         manifest = env.client.get(
             "/api/v1/rpc/manifest", headers={"Authorization": f"Bearer {env.token(username)}"}
         ).json()
         assert name not in manifest["methods"]
-    assert env.rpc("only_archive_preview", name, env.ids.class_).status_code == 200
+    assert env.rpc(f"only_{name.split('.')[1]}", name, *args, **kwargs).status_code == 200
 
 
 @pytest.mark.parametrize("name", [
@@ -671,6 +777,14 @@ def test_archive_preview_needs_both_of_its_capabilities(env) -> None:
     "StudentService.set_profile_image",
     "StudentDocumentService.delete_document",
     "IncomeService.create_income",
+    "ExpenseService.create_expense",
+    "ExpenseService.export_expenses_csv",
+    "OutstandingService.export_outstanding_csv",
+    "FinanceDiagnosticsService.export_findings_csv",
+    "FinancePeriodService.configure",
+    "FinancialSettlementService.save_draft",
+    "FinancialSettlementService.confirm",
+    "FinancialSettlementService.reopen",
 ])
 def test_local_export_file_and_unopened_write_methods_stay_outside_the_allowlist(env, name: str) -> None:
     response = env.rpc("all_reads", name)
@@ -769,6 +883,49 @@ def _check_batch_timeline(env) -> None:
     assert len(limited[env.ids.class_]) == 7
 
 
+def _check_outstanding(env) -> None:
+    name = "OutstandingService.get_outstanding_page"
+    everything, total, stats = env.result("all_reads", name, view="COURSE_BALANCES", limit=None)
+    assert len(everything) == total > 2
+    page, page_total, page_stats = env.result("all_reads", name, view="COURSE_BALANCES", limit=2)
+    # A page carries the count and the totals of every row.
+    assert (len(page), page_total, page_stats) == (2, total, stats)
+
+
+def _check_expenses(env) -> None:
+    name = "ExpenseService.list_expenses"
+    with env.factory.begin() as db:
+        extra = [
+            Expense(category="Bulk", description=f"Row {number}", amount=Decimal("10"),
+                    payment_method="CASH", status="Completed", payment_date=env.ids.lesson_day)
+            for number in range(BULK_STUDENTS)
+        ]
+        db.add_all(extra)
+    try:
+        items, total = env.result("all_reads", name, category="Bulk")
+        assert (len(items), total) == (20, BULK_STUDENTS)
+        rows, _ = _all_pages(env, name, 20, category="Bulk")
+        assert len({row.id for row in rows}) == BULK_STUDENTS
+    finally:
+        with env.factory.begin() as db:
+            for row in extra:
+                db.delete(db.get(Expense, row.id))
+
+
+def _check_tuition_choices(env) -> None:
+    name = "IncomeService.search_tuition_enrollment_choices"
+    everything = env.result("all_reads", name, mode="ALL", limit=500)
+    assert len(everything) > 2
+    assert len(env.result("all_reads", name, mode="ALL", limit=2)) == 2
+
+
+def _check_findings(env) -> None:
+    page = env.result(
+        "all_reads", "FinanceDiagnosticsService.get_findings", as_of_date=TODAY, page=2, per_page=1
+    )
+    assert page.state == "OK" and page.total_count == 1 and page.findings == ()
+
+
 def _check_top_n(name: str, default: int):
     """Dashboard widgets show a documented top N; a larger limit must be honoured."""
     def check(env) -> None:
@@ -780,6 +937,10 @@ def _check_top_n(name: str, default: int):
 LIMIT_CHECKS = {
     "StudentService.search_students_page": _check_student_page,
     "IncomeService.list_incomes": _check_incomes,
+    "IncomeService.search_tuition_enrollment_choices": _check_tuition_choices,
+    "ExpenseService.list_expenses": _check_expenses,
+    "OutstandingService.get_outstanding_page": _check_outstanding,
+    "FinanceDiagnosticsService.get_findings": _check_findings,
     "TimelineService.get_student_timeline": _check_unlimited_timeline(
         "TimelineService.get_student_timeline", "student"
     ),
@@ -834,11 +995,26 @@ def test_unpaged_student_lists_return_every_row(env) -> None:
     ("SessionService.get_session", 404, SessionNotFoundError),
     ("EnrollmentService.list_freezes", 404, EnrollmentNotFoundError),
     ("TuitionAdjustmentService.preview", 422, TuitionAdjustmentValidationError),
+    ("IncomeService.get_income", 404, IncomeNotFoundError),
+    ("ExpenseService.get_expense", 404, ExpenseNotFoundError),
+    ("TuitionDetailService.get_detail", 404, TuitionDetailNotFoundError),
 ])
 def test_missing_record_keeps_its_exception_class(env, name, status, error) -> None:
     response = env.rpc("all_reads", name, MISSING_ID)
     assert response.status_code == status
     assert type(decode_exception(response.json()["error"])) is error
+
+
+def test_finance_input_errors_reach_the_client_as_their_own_class(env) -> None:
+    for name, kwargs, error in (
+        ("IncomeService.list_incomes", {"page": 0}, IncomeValidationError),
+        ("OutstandingService.get_outstanding_page", {"view": "EVERYTHING"}, ValueError),
+        ("FinancePeriodService.is_period_closed", {"on_date": date(1999, 1, 1)}, ValueError),
+        ("FinancialSettlementService.get_preview", {"target_date": date(1999, 1, 1)}, ValueError),
+    ):
+        response = env.rpc("all_reads", name, **kwargs)
+        assert response.status_code == 422, name
+        assert type(decode_exception(response.json()["error"])) is error
 
 
 def test_transfer_preview_error_keeps_its_exception_class(env) -> None:

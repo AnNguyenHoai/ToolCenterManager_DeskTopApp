@@ -11,6 +11,7 @@ from typing import List
 
 from sqlalchemy.orm import sessionmaker
 
+from centermanager.core.clock import get_clock
 from centermanager.models.student import Student
 from centermanager.repositories.provider import RepositoryProvider, SqlAlchemyRepositoryProvider
 
@@ -84,7 +85,7 @@ class StudentDashboardService:
             active = sum(1 for s in visible_students if s.status != "ARCHIVED")
             archived = sum(1 for s in visible_students if s.status == "ARCHIVED")
 
-            now = datetime.now()
+            now = get_clock().now()
             month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
             new_this_month = sum(
                 1 for s in visible_students
@@ -143,7 +144,7 @@ class StudentDashboardService:
             return result[:limit]
 
     def get_upcoming_events(self) -> List[UpcomingEvent]:
-        today = date.today()
+        today = get_clock().today()
         upcoming = []
         with self._session_factory() as session:
             student_repo = self._repository_provider.students(session)
@@ -189,7 +190,7 @@ class StudentDashboardService:
             total_students = len(active_students)
             total_age = 0
             age_count = 0
-            today = date.today()
+            today = get_clock().today()
             for s in active_students:
                 if s.date_of_birth:
                     age = today.year - s.date_of_birth.year - ((today.month, today.day) < (s.date_of_birth.month, s.date_of_birth.day))
@@ -224,7 +225,7 @@ class StudentDashboardService:
             )
 
     def get_today_summary(self) -> TodaySummary:
-        today = date.today()
+        today = get_clock().today()
         with self._session_factory() as session:
             student_repo = self._repository_provider.students(session)
             session_repo = self._repository_provider.sessions(session)

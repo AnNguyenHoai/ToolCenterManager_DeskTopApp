@@ -69,6 +69,8 @@ _CLASS_STATUS = (("status", ("ACTIVE", "INACTIVE")),)
 # (TECH-110); creating accounts and employees (TECH-107b); methods no screen
 # calls (approve, lock_month, set_submission_deadline, ...); and checks and week
 # arithmetic the client runs locally (can_*, minutes, week_start, next_week).
+# Deliberately absent (TECH-108a): finance writes (TECH-108b), CSV and ZIP
+# exports (TECH-108c) and vouchers (TECH-110).
 RPC_METHODS: Mapping[str, Mapping[str, Requires | ServiceEnforced]] = MappingProxyType({
     "PermissionService": MappingProxyType({
         **_writes(Capability.USER_RESET_PASSWORD, "reset_user_password"),
@@ -322,15 +324,59 @@ RPC_METHODS: Mapping[str, Mapping[str, Requires | ServiceEnforced]] = MappingPro
     "OutstandingService": MappingProxyType(_reads(
         Capability.FINANCE_VIEW,
         "get_student_summary",
+        "get_outstanding_page",
+        "list_outstanding_classes",
     )),
     "IncomeService": MappingProxyType(_reads(
         Capability.FINANCE_VIEW,
+        "get_income",
         "list_incomes",
+        "sum_incomes",
+        "search_tuition_enrollment_choices",
+        "list_tuition_enrollments",
+        "list_student_choices",
+        "list_class_choices",
     )),
-    "FinancePeriodService": MappingProxyType(_reads(
+    "ExpenseService": MappingProxyType(_reads(
         Capability.FINANCE_VIEW,
-        "get_active_period",
+        "get_expense",
+        "list_expenses",
+        "sum_expenses",
     )),
+    "FinanceDashboardService": MappingProxyType(_reads(
+        Capability.FINANCE_VIEW,
+        "get_dashboard_data",
+    )),
+    "TuitionDetailService": MappingProxyType(_reads(
+        Capability.FINANCE_VIEW,
+        "get_detail",
+    )),
+    "TuitionPeriodMovementService": MappingProxyType(_reads(
+        Capability.FINANCE_VIEW,
+        "build",
+    )),
+    "FinanceDiagnosticsService": MappingProxyType(_reads(
+        Capability.FINANCE_VIEW,
+        "get_findings",
+    )),
+    "FinancePeriodService": MappingProxyType({
+        **_reads(
+            Capability.FINANCE_VIEW,
+            "get_active_period",
+            "list_resolved_periods",
+            "is_period_closed",
+        ),
+        # The Finance workspace opens only with finance.view, so a custom role
+        # cannot reach its period setup or its balances with less.
+        "list_period_configurations": Requires(
+            Capability.FINANCE_PERIOD_VIEW, also=(Capability.FINANCE_VIEW,)
+        ),
+    }),
+    "FinancialSettlementService": MappingProxyType({
+        "get_preview": Requires(
+            Capability.FINANCE_SETTLEMENT_VIEW, also=(Capability.FINANCE_VIEW,)
+        ),
+    }),
     "TuitionAdjustmentService": MappingProxyType({
         **_reads(
             Capability.FINANCE_VIEW,

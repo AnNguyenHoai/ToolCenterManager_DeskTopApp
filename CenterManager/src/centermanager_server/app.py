@@ -13,6 +13,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from math import ceil
 from typing import AsyncIterator, Deque
+from zoneinfo import ZoneInfo
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
@@ -22,6 +23,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
+from centermanager.core.clock import set_clock, zoned_clock
 from centermanager.core.current_user import CurrentUserContext, get_current_user
 from centermanager.models.user import User
 from centermanager.services.permission_service import AuthenticationError
@@ -128,6 +130,15 @@ def _rpc_error_status(exc: Exception) -> int | None:
         EnrollmentReconciliationError,
         EnrollmentReconciliationValidationError,
     )
+    from centermanager.services.expense_service import (
+        ExpenseNotFoundError,
+        ExpenseValidationError,
+    )
+    from centermanager.services.income_service import (
+        IncomeNotFoundError,
+        IncomeServiceError,
+        IncomeValidationError,
+    )
     from centermanager.services.session_note_service import (
         SessionNoteNotFoundError,
         SessionNoteServiceError,
@@ -169,6 +180,7 @@ def _rpc_error_status(exc: Exception) -> int | None:
         TuitionAdjustmentError,
         TuitionAdjustmentValidationError,
     )
+    from centermanager.services.tuition_detail_service import TuitionDetailNotFoundError
 
     if isinstance(
         exc,
@@ -194,6 +206,9 @@ def _rpc_error_status(exc: Exception) -> int | None:
             SessionNoteNotFoundError,
             TeacherNotFoundError,
             EmployeeNotFoundError,
+            IncomeNotFoundError,
+            ExpenseNotFoundError,
+            TuitionDetailNotFoundError,
         ),
     ):
         return 404
@@ -216,6 +231,8 @@ def _rpc_error_status(exc: Exception) -> int | None:
             EmployeeScheduleValidationError,
             EmployeeWorkRegistrationValidationError,
             EmployeeWorkingTimeValidationError,
+            IncomeValidationError,
+            ExpenseValidationError,
             ValueError,
             TypeError,
         ),
@@ -236,6 +253,7 @@ def _rpc_error_status(exc: Exception) -> int | None:
             TuitionAdjustmentError,
             TuitionAccrualError,
             TeacherServiceError,
+            IncomeServiceError,
         ),
     ):
         return 409
@@ -400,6 +418,8 @@ def _utc_iso(value: datetime) -> str:
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Build API routes and PostgreSQL-backed authentication services."""
     config = settings or Settings()
+    # One server process serves one center, so its clock is process-wide.
+    set_clock(zoned_clock(ZoneInfo(config.timezone)))
     engine = create_database_engine(config.database_url.get_secret_value())
     session_factory = create_session_factory(engine)
     permission_service, session_service = build_auth_services(session_factory, config)

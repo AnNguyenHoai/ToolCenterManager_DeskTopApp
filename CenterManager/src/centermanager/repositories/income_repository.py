@@ -9,6 +9,7 @@ from typing import List, Optional, Tuple
 from sqlalchemy import asc, desc, func, or_, select
 from sqlalchemy.orm import Session, joinedload
 
+from centermanager.core.clock import get_clock
 from centermanager.core.wallet import WalletMappingError, wallet_aliases
 from centermanager.models.class_ import Class
 from centermanager.models.enrollment_transfer import EnrollmentTransfer
@@ -567,4 +568,4 @@ class IncomeRepository(BaseRepository[Income]):
         ]
 
     def delete(self, income: Income) -> None:
-        income.deleted_at = datetime.now()
+        income.deleted_at = get_clock().now()

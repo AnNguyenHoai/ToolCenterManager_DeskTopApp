@@ -8,7 +8,6 @@ from types import SimpleNamespace
 
 import pytest
 
-from centermanager.core import clock
 from centermanager.models.employee_work_registration import EmployeeWorkRegistration
 from centermanager.models.user import User
 from centermanager.services.employee_admin_management_service import (
@@ -122,17 +121,31 @@ def test_the_client_cannot_choose_the_time_of_a_check_in_or_check_out(env) -> No
     assert env.remote.fingerprint() == env.remote.seeded
 
 
-def test_check_in_and_check_out_use_the_server_clock(env, monkeypatch) -> None:
-    moment = [datetime(2026, 12, 5, 8, 0, 42)]
-    monkeypatch.setattr(
-        clock, "_fixed_clock", clock.Clock(lambda: moment[0], lambda: moment[0].date())
-    )
-    entry = env.result("staff_a", "EmployeeWorkingTimeService.check_in", env.ids.own_employee)
-    assert (entry.work_date, entry.start_time) == (date(2026, 12, 5), time(8, 0))
+def test_check_in_and_check_out_use_the_time_of_the_center(env, at_center_time) -> None:
+    """The operating system runs on UTC, where 06:30 in Vietnam is still the day before."""
+    for hour, minute in ((6, 30), (8, 0)):
+        at_center_time(2026, 12, 5, hour, minute, 42)
+        entry = env.result("staff_a", "EmployeeWorkingTimeService.check_in", env.ids.own_employee)
+        assert (entry.work_date, entry.start_time) == (date(2026, 12, 5), time(hour, minute))
 
-    moment[0] = datetime(2026, 12, 5, 17, 30)
-    entry = env.result("staff_a", "EmployeeWorkingTimeService.check_out", entry.id)
-    assert (entry.work_date, entry.end_time) == (date(2026, 12, 5), time(17, 30))
+        at_center_time(2026, 12, 5, hour, minute + 20)
+        entry = env.result("staff_a", "EmployeeWorkingTimeService.check_out", entry.id)
+        assert (entry.work_date, entry.end_time) == (date(2026, 12, 5), time(hour, minute + 20))
+
+
+def test_the_registration_week_changes_at_midnight_of_the_center(env, at_center_time) -> None:
+    at_center_time(2026, 12, 7, 6, 0)  # Monday in Vietnam, still Sunday on UTC
+    create = "EmployeeWorkRegistrationService.create"
+    hours = (time(8), time(12))
+    own = env.ids.own_employee
+    assert env.rpc("staff_a", create, own, date(2026, 12, 7), *hours).status_code == 422
+    assert env.rpc("staff_a", create, own, date(2026, 12, 14), *hours).status_code == 200
+
+
+def test_a_new_teacher_joins_on_the_date_of_the_center(env, at_center_time) -> None:
+    at_center_time(2026, 12, 5, 1, 30)
+    teacher = env.result("manager", "TeacherService.create_teacher", "Teacher Early")
+    assert teacher.join_date == date(2026, 12, 5)
 
 
 # --- Roles ------------------------------------------------------------------------

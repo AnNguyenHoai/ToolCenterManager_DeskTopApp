@@ -6,7 +6,7 @@ import csv
 import io
 import logging
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date
 from decimal import Decimal, InvalidOperation
 from typing import List, Optional, Tuple
 from uuid import uuid4
@@ -82,6 +82,26 @@ class TuitionEnrollmentChoice:
     @property
     def prepaid_amount(self) -> Decimal:
         return max(-self.outstanding, Decimal("0"))
+
+
+@dataclass(frozen=True)
+class IncomeStudentChoice:
+    """One student in the Income form; the names match ``Student``."""
+
+    id: int
+    student_code: str
+    full_name: str
+    status: str
+
+
+@dataclass(frozen=True)
+class IncomeClassChoice:
+    """One class in the Income form; the names match ``Class``."""
+
+    id: int
+    name: str
+    course: Optional[str]
+    status: str
 
 
 class IncomeService:
@@ -527,6 +547,25 @@ class IncomeService:
             )
 
         return choices[: max(1, int(limit))]
+
+    @require_permission("finance.view")
+    def list_student_choices(self, *, include_archived: bool = False) -> List[IncomeStudentChoice]:
+        """Students the Income form offers, without contact or birth data.
+
+        The finance role has no ``student.view``, so it cannot use StudentService.
+        """
+        with self._session_factory() as session:
+            rows = self._repository_provider.students(session).list_identities(
+                include_archived=include_archived
+            )
+        return [IncomeStudentChoice(*row) for row in rows]
+
+    @require_permission("finance.view")
+    def list_class_choices(self) -> List[IncomeClassChoice]:
+        """Classes the Income form offers; the finance role has no ``class.view``."""
+        with self._session_factory() as session:
+            rows = self._repository_provider.classes(session).list_active_identities()
+        return [IncomeClassChoice(*row) for row in rows]
 
     @require_permission("finance.view")
     def list_tuition_enrollments(self, student_id: int, class_id: int) -> List[Enrollment]:
@@ -1215,7 +1254,7 @@ class IncomeService:
             before = self._audit_snapshot(income)
             _, actor_name = self._actor()
             income.status = Income.STATUS_VOIDED
-            income.voided_at = datetime.now()
+            income.voided_at = get_clock().now()
             income.voided_by = actor_name
             income.void_reason = reason
             after = self._audit_snapshot(income)
@@ -1245,7 +1284,7 @@ class IncomeService:
             self._ensure_payment_time_credit_not_orphaned(session, income)
             before = self._audit_snapshot(income)
             student_id = income.student_id
-            income.deleted_at = datetime.now()
+            income.deleted_at = get_clock().now()
             after = self._audit_snapshot(income)
             self._record_audit(session, income, "DELETE", old_values=before, new_values=after)
             session.commit()

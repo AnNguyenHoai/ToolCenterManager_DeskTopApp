@@ -16,7 +16,6 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.exc import OperationalError
 
 import centermanager.models  # noqa: F401
-from centermanager.core import clock
 from centermanager.core.current_user import CurrentUserContext
 from centermanager.database.base import Base
 from centermanager.database.seed import seed_roles_and_permissions
@@ -595,10 +594,9 @@ PARITY_WRITES = sorted(name for name in WRITE_CASES if not name.startswith("Perm
 
 
 @pytest.mark.parametrize("name", PARITY_WRITES)
-def test_write_over_http_equals_direct_service_call(env, monkeypatch, name: str) -> None:
+def test_write_over_http_equals_direct_service_call(env, at_center_time, name: str) -> None:
     # A check-in stores the time of day, so both calls must happen at the same one.
-    now = datetime.combine(TODAY, time(10, 30))
-    monkeypatch.setattr(clock, "_fixed_clock", clock.Clock(lambda: now, now.date))
+    at_center_time(*TODAY.timetuple()[:3], 10, 30)
     args, kwargs = env.write_case(name)
     # A non-admin wherever possible: its name must reach timeline and audit.
     actor = next(role for role in ("teacher", "finance", "manager", "admin")

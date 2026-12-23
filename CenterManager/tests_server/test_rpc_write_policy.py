@@ -62,7 +62,9 @@ NOT_REMOTE = {
     "EmployeeWorkRegistrationService.set_submission_deadline",
 }
 # Finance writes belong to TECH-108; only their absence from RPC_METHODS matters.
-FINANCE_SERVICES = {"IncomeService", "FinancePeriodService"}
+FINANCE_SERVICES = {
+    "IncomeService", "ExpenseService", "FinancePeriodService", "FinancialSettlementService",
+}
 
 
 class CommitFinder:

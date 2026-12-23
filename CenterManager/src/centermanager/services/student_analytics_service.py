@@ -5,11 +5,12 @@ The service owns analytics calculations; all database access is delegated to
 repositories supplied by RepositoryProvider.
 """
 from typing import List, Dict, Any
-from datetime import datetime, timedelta
+from datetime import timedelta
 from collections import Counter
 
 from sqlalchemy.orm import sessionmaker
 
+from centermanager.core.clock import get_clock
 from centermanager.models.student import Student
 from centermanager.repositories.provider import RepositoryProvider, SqlAlchemyRepositoryProvider
 
@@ -30,7 +31,7 @@ class StudentAnalyticsService:
             total_students = len(students)
 
             # Enrollment trend (last 6 months)
-            six_months_ago = datetime.now() - timedelta(days=180)
+            six_months_ago = get_clock().now() - timedelta(days=180)
             recent_students = [s for s in students if s.created_at >= six_months_ago]
             month_counts = Counter()
             for s in recent_students:
@@ -44,7 +45,7 @@ class StudentAnalyticsService:
 
             # Age distribution
             age_counts = Counter()
-            today = datetime.now().date()
+            today = get_clock().today()
             for s in students:
                 if s.date_of_birth:
                     age = today.year - s.date_of_birth.year - (
@@ -67,7 +68,7 @@ class StudentAnalyticsService:
             avg_score = sum(scores) / len(scores) if scores else 0
 
             # Monthly growth
-            last_month = datetime.now().replace(day=1) - timedelta(days=1)
+            last_month = get_clock().now().replace(day=1) - timedelta(days=1)
             two_months_ago = last_month.replace(day=1) - timedelta(days=1)
             last_month_start = last_month.replace(day=1)
             two_months_ago_start = two_months_ago.replace(day=1)

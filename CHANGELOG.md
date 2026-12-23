@@ -5,6 +5,7 @@
 ## [Unreleased]
 
 ### Changed
+- 2026-12-24 — TECH-108a: server trả dữ liệu đọc Tài chính khớp app local từng đồng; mọi ngày giờ nghiệp vụ trên server theo `CM_SERVER_TIMEZONE` (mặc định `Asia/Ho_Chi_Minh`). Cả app hiện tại: dashboard Tài chính tính bằng `Decimal`, danh sách chi có thứ tự cố định khi trùng ngày. (Issue #63, PR #69)
 - 2026-12-23 — BUG-011: khóa khi cấp mã học sinh và số buổi học trên PostgreSQL, nhiều người thêm cùng lúc không còn lỗi 500; SQLite không đổi. (Issue #59, PR #62)
 - 2026-12-23 — BUG-010, BUG-012: nút "Enroll in class" mở ngay khi chọn lớp; ở chế độ server, form lưu không thành công vì mất kết nối/hết phiên/lỗi server hiện một dòng ngay trong form và giữ nội dung đã nhập. (Issue #58, #60, PR #61)
 - 2026-12-23 — TECH-106f: kiểm thử toàn tuyến với server thật trong CI, bộ chạy thử cho PO bằng Docker và dữ liệu giả (`CenterManager/docs/TRIAL_SERVER_MODE_VI.md`), chỉ một thông báo khi mất kết nối ở chế độ server; sửa đóng gói EXE thiếu module nên không mở được. (Issue #47, PR #57)

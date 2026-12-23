@@ -45,7 +45,12 @@ def build_rpc_services(
     )
     from centermanager.services.employee_working_time_service import EmployeeWorkingTimeService
     from centermanager.services.enrollment_service import EnrollmentService
+    from centermanager.services.expense_service import ExpenseService
+    from centermanager.services.expense_timeline_service import ExpenseTimelineService
+    from centermanager.services.finance_dashboard_service import FinanceDashboardService
+    from centermanager.services.finance_diagnostics_service import FinanceDiagnosticsService
     from centermanager.services.finance_period_service import FinancePeriodService
+    from centermanager.services.financial_settlement_service import FinancialSettlementService
     from centermanager.services.income_service import IncomeService
     from centermanager.services.monthly_attendance_exception_service import (
         MonthlyAttendanceExceptionService,
@@ -67,6 +72,10 @@ def build_rpc_services(
     from centermanager.services.teacher_service import TeacherService
     from centermanager.services.teacher_timeline_service import TeacherTimelineService
     from centermanager.services.tuition_adjustment_service import TuitionAdjustmentService
+    from centermanager.services.tuition_detail_service import TuitionDetailService
+    from centermanager.services.tuition_period_movement_service import (
+        TuitionPeriodMovementService,
+    )
     from centermanager_server.rpc.adapters import (
         DebtScopedStudentOverviewService,
         FinanceScopedClassService,
@@ -111,6 +120,13 @@ def build_rpc_services(
         permission_service=permission_service,
         event_bus=event_bus,
     )
+    expense_service = ExpenseService(
+        session_factory,
+        ExpenseTimelineService(session_factory),
+        permission_service,
+        event_bus=event_bus,
+    )
+    finance_period_service = FinancePeriodService(session_factory)
     # Reports are produced by TECH-107, so no report policy or service is wired.
     attendance_service = AttendanceService(
         session_factory=session_factory,
@@ -153,7 +169,15 @@ def build_rpc_services(
         "MonthlyAttendanceExceptionService": MonthlyAttendanceExceptionService(session_factory),
         "OutstandingService": outstanding_service,
         "IncomeService": income_service,
-        "FinancePeriodService": FinancePeriodService(session_factory),
+        "ExpenseService": expense_service,
+        "FinancePeriodService": finance_period_service,
+        "FinanceDashboardService": FinanceDashboardService(
+            income_service, expense_service, outstanding_service, finance_period_service
+        ),
+        "FinancialSettlementService": FinancialSettlementService(session_factory),
+        "FinanceDiagnosticsService": FinanceDiagnosticsService(session_factory),
+        "TuitionDetailService": TuitionDetailService(session_factory),
+        "TuitionPeriodMovementService": TuitionPeriodMovementService(outstanding_service),
         "TuitionAdjustmentService": TuitionAdjustmentService(
             session_factory, event_bus=event_bus
         ),
