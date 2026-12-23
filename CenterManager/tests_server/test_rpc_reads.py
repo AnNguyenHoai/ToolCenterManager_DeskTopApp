@@ -144,6 +144,7 @@ EXPECTED_CAPABILITY = {
         "ClassService.preview_enrollment_pricing",
         "ClassService.preview_archive_class",
         "ClassTimelineService.get_class_timeline",
+        "ClassTimelineService.get_timelines_for_classes",
         "EnrollmentService.get_active_students",
         "EnrollmentService.get_latest_restorable",
         "EnrollmentService.list_freezes",
@@ -151,8 +152,11 @@ EXPECTED_CAPABILITY = {
     Capability.LESSON_VIEW: {
         "SessionService.get_session",
         "SessionService.get_sessions_for_class",
+        "SessionService.get_sessions_for_classes",
         "SessionNoteService.get_note",
+        "SessionNoteService.get_notes_for_sessions",
         "StudentHighlightService.get_highlights_for_session",
+        "StudentHighlightService.get_highlights_for_sessions",
         "StudentHighlightService.get_highlights_for_student",
     },
     Capability.ATTENDANCE_VIEW: {
@@ -238,6 +242,9 @@ PARITY_CASES = {
     ),
     "ClassService.preview_archive_class": lambda i: ((i.class_,), {}),
     "ClassTimelineService.get_class_timeline": lambda i: ((i.class_,), {}),
+    "ClassTimelineService.get_timelines_for_classes": lambda i: (
+        ([i.class_, i.target_class, MISSING_ID],), {"limit": 5}
+    ),
     "EnrollmentService.get_student_history": lambda i: ((i.student,), {}),
     "EnrollmentService.preview_enrollment_pricing": lambda i: (
         (i.target_class,), {"enrolled_from_session": 2}
@@ -248,8 +255,15 @@ PARITY_CASES = {
     "EnrollmentTransferService.preview": lambda i: ((i.enrollment, i.target_class), {}),
     "SessionService.get_session": lambda i: ((i.session,), {}),
     "SessionService.get_sessions_for_class": lambda i: ((i.class_,), {}),
+    "SessionService.get_sessions_for_classes": lambda i: (
+        ([i.class_, i.target_class, MISSING_ID],), {}
+    ),
     "SessionNoteService.get_note": lambda i: ((i.session,), {}),
+    "SessionNoteService.get_notes_for_sessions": lambda i: (([i.session, MISSING_ID],), {}),
     "StudentHighlightService.get_highlights_for_session": lambda i: ((i.session,), {}),
+    "StudentHighlightService.get_highlights_for_sessions": lambda i: (
+        ([i.session, MISSING_ID],), {}
+    ),
     "StudentHighlightService.get_highlights_for_student": lambda i: ((i.student,), {}),
     "AttendanceService.get_roster_for_session": lambda i: ((i.session,), {}),
     "AttendanceService.can_edit_session_attendance": lambda i: ((i.session,), {}),
@@ -717,6 +731,15 @@ def _check_unlimited_timeline(name: str, owner: str):
     return check
 
 
+def _check_batch_timeline(env) -> None:
+    name = "ClassTimelineService.get_timelines_for_classes"
+    class_ids = [env.ids.class_, env.ids.target_class]
+    everything = env.result("all_reads", name, class_ids)
+    assert len(everything[env.ids.class_]) == BULK_STUDENTS
+    limited = env.result("all_reads", name, class_ids, limit=7)
+    assert len(limited[env.ids.class_]) == 7
+
+
 def _check_top_n(name: str, default: int):
     """Dashboard widgets show a documented top N; a larger limit must be honoured."""
     def check(env) -> None:
@@ -734,6 +757,7 @@ LIMIT_CHECKS = {
     "ClassTimelineService.get_class_timeline": _check_unlimited_timeline(
         "ClassTimelineService.get_class_timeline", "class_"
     ),
+    "ClassTimelineService.get_timelines_for_classes": _check_batch_timeline,
     "StudentDashboardService.get_recent_activities": _check_top_n(
         "StudentDashboardService.get_recent_activities", 10
     ),

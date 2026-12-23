@@ -2,7 +2,7 @@
 """
 SessionNote repository - data access for SessionNote entity.
 """
-from typing import Optional
+from typing import Collection, List, Optional
 
 from sqlalchemy.orm import Session
 
@@ -19,6 +19,11 @@ class SessionNoteRepository(BaseRepository[SessionNote]):
         return self._session.query(SessionNote).filter(
             SessionNote.session_id == session_id
         ).first()
+
+    def list_by_sessions(self, session_ids: Collection[int]) -> List[SessionNote]:
+        return self._session.query(SessionNote).filter(
+            SessionNote.session_id.in_(session_ids)
+        ).order_by(SessionNote.id).all()
 
     def exists_by_session(self, session_id: int) -> bool:
         """Check if a note exists for a session."""

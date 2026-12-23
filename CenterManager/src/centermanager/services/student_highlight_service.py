@@ -1,5 +1,5 @@
 """StudentHighlightService - business logic for StudentHighlight."""
-from typing import List, Optional
+from typing import Dict, List, Optional
 from sqlalchemy.orm import sessionmaker
 from centermanager.services.recovery_change_outbox import record_for_active_write, mirror_after_successful_commit
 from centermanager.models.student_highlight import StudentHighlight
@@ -47,6 +47,16 @@ class StudentHighlightService:
     def get_highlights_for_session(self, session_id: int) -> List[StudentHighlight]:
         with self._session_factory() as db_session:
             return self._repository_provider.student_highlights(db_session).find_by_session(session_id)
+
+    def get_highlights_for_sessions(self, session_ids: List[int]) -> Dict[int, List[StudentHighlight]]:
+        """Highlights of every given session, keyed by session id."""
+        result: Dict[int, List[StudentHighlight]] = {session_id: [] for session_id in session_ids}
+        if not result:
+            return result
+        with self._session_factory() as db_session:
+            for highlight in self._repository_provider.student_highlights(db_session).list_by_sessions(session_ids):
+                result[highlight.session_id].append(highlight)
+        return result
 
     def get_highlights_for_student(self, student_id: int) -> List[StudentHighlight]:
         with self._session_factory() as db_session:

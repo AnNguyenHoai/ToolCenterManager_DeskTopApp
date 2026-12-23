@@ -3,7 +3,7 @@
 SessionService - business logic for Session entity (Academic Aggregate Root).
 """
 from datetime import date, time
-from typing import Optional, List
+from typing import Dict, List, Optional
 
 from sqlalchemy.orm import sessionmaker
 
@@ -172,6 +172,17 @@ class SessionService:
         with self._session_factory() as db_session:
             repo = self._repository_provider.sessions(db_session)
             return repo.get_by_class_ordered_desc(class_id)
+
+    @require_permission("lesson.view")
+    def get_sessions_for_classes(self, class_ids: List[int]) -> Dict[int, List[Session]]:
+        """Sessions of every given class, latest session number first, keyed by class id."""
+        result: Dict[int, List[Session]] = {class_id: [] for class_id in class_ids}
+        if not result:
+            return result
+        with self._session_factory() as db_session:
+            for lesson in self._repository_provider.sessions(db_session).list_by_classes(class_ids):
+                result[lesson.class_id].append(lesson)
+        return result
 
     @require_permission("lesson.update")
     def complete_scheduled_session(self, session_id: int) -> Session:

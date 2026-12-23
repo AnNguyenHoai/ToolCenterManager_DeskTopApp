@@ -1,6 +1,6 @@
 """Session repository - data access for Session entity."""
 from datetime import date
-from typing import List, Optional
+from typing import Collection, List, Optional
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import desc, asc
 from centermanager.models.session import Session
@@ -22,6 +22,11 @@ class SessionRepository(BaseRepository[Session]):
 
     def get_by_class(self, class_id: int) -> List[Session]:
         return self._session.query(Session).filter(Session.class_id == class_id).order_by(asc(Session.session_number)).all()
+
+    def list_by_classes(self, class_ids: Collection[int]) -> List[Session]:
+        return self._session.query(Session).filter(
+            Session.class_id.in_(class_ids)
+        ).order_by(Session.class_id, desc(Session.session_number)).all()
 
     def get_by_class_ordered_desc(self, class_id: int) -> List[Session]:
         return self._session.query(Session).filter(Session.class_id == class_id).order_by(desc(Session.session_number)).all()

@@ -120,6 +120,8 @@ class StudentDetailPage(QWidget):
         self._write_enabled = False
         self._parent_mutation_buttons = []
         self._error_state: Optional[ErrorState] = None
+        # Tabs whose content does not show the current student yet.
+        self._stale_tabs: set[QWidget] = set()
 
         self._setup_ui()
         self._show_empty()
@@ -198,6 +200,8 @@ class StudentDetailPage(QWidget):
         self.report_list_widget = ReportListWidget(self._report_service, parent=self)
         self.report_list_widget.report_changed.connect(self._on_data_changed)
         self.tab_widget.add_page(self.report_list_widget, "Reports")
+
+        self.tab_widget.currentChanged.connect(self._on_tab_changed)
 
         self.content_state_stack.addWidget(self.tab_widget)
         main_layout.addWidget(self.content_state_stack, 1)
@@ -337,14 +341,32 @@ class StudentDetailPage(QWidget):
 
         self._current_student_id = student.id
         self._current_student = student
+        self._stale_tabs = {self.tab_widget.widget(index) for index in range(self.tab_widget.count())}
+        self._load_current_tab(student)
+
+    def _on_tab_changed(self, _index: int) -> None:
+        if self._current_student is not None:
+            self._load_current_tab(self._current_student)
+
+    def _load_current_tab(self, student: Student) -> None:
+        """Load the visible tab; the others load when the user opens them."""
+        tab = self.tab_widget.currentWidget()
+        if tab not in self._stale_tabs:
+            return
         try:
-            self._populate_profile(student)
-            self.enrollment_widget.set_student(student.id)
-            self._populate_financial(student.id)
-            self._populate_attendance(student.id)
-            self.report_list_widget.set_student(student.id)
+            if tab is self.profile_tab:
+                self._populate_profile(student)
+            elif tab is self.enrollment_tab:
+                self.enrollment_widget.set_student(student.id)
+            elif tab is self.finance_scroll_tab:
+                self._populate_financial(student.id)
+            elif tab is self.attendance_widget:
+                self._populate_attendance(student.id)
+            elif tab is self.report_list_widget:
+                self.report_list_widget.set_student(student.id)
+            self._stale_tabs.discard(tab)
         except Exception as exc:
-            logger.exception("Error populating student %s", student_id)
+            logger.exception("Error populating student %s", self._current_student_id)
             self._show_error("Unable to load student details", "Some student information could not be loaded. Try again.")
             self._feedback.system_error(exc, message="Some student information could not be loaded.", retry_action_id="student-detail-refresh", key="student-detail-load")
             return
@@ -360,7 +382,7 @@ class StudentDetailPage(QWidget):
             primary.phone if primary else "",
         )
         self.summary_widget.set_summary(self._summary_service.get_summary(student.id))
-        self._load_parents(student.id)
+        self._load_parents(parents)
         self.assessment_section.set_student(student.id)
         self.timeline_widget.set_events(self._timeline_service.get_student_timeline(student.id))
         self.notes_widget.set_student(student.id)
@@ -372,16 +394,9 @@ class StudentDetailPage(QWidget):
     def _populate_attendance(self, student_id: int) -> None:
         self.attendance_widget.set_student(student_id)
 
-    def _load_parents(self, student_id: int) -> None:
+    def _load_parents(self, parents) -> None:
         self._clear_parents()
         self._parent_mutation_buttons = []
-        try:
-            parents = self._parent_service.get_parents_for_student(student_id)
-        except Exception as exc:
-            logger.exception("Error loading parents")
-            parents = []
-            self._feedback.system_error(exc, message="Parent information could not be loaded.", key="student-parents")
-
         if not parents:
             empty = EmptyState(
                 icon="P",

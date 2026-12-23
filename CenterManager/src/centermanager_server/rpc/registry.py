@@ -197,6 +197,7 @@ RPC_METHODS: Mapping[str, Mapping[str, Requires | ServiceEnforced]] = MappingPro
     "ClassTimelineService": MappingProxyType(_reads(
         Capability.CLASS_VIEW,
         "get_class_timeline",
+        "get_timelines_for_classes",
     )),
     # Methods opened from the student screens require student.view.
     "EnrollmentService": MappingProxyType({
@@ -233,6 +234,7 @@ RPC_METHODS: Mapping[str, Mapping[str, Requires | ServiceEnforced]] = MappingPro
             Capability.LESSON_VIEW,
             "get_session",
             "get_sessions_for_class",
+            "get_sessions_for_classes",
         ),
         **_writes(Capability.LESSON_CREATE, "create_session"),
         **_writes(
@@ -246,6 +248,7 @@ RPC_METHODS: Mapping[str, Mapping[str, Requires | ServiceEnforced]] = MappingPro
         **_reads(
             Capability.LESSON_VIEW,
             "get_note",
+            "get_notes_for_sessions",
         ),
         **_writes(Capability.LESSON_UPDATE, "create_note", "update_note", "delete_note"),
     }),
@@ -253,6 +256,7 @@ RPC_METHODS: Mapping[str, Mapping[str, Requires | ServiceEnforced]] = MappingPro
         **_reads(
             Capability.LESSON_VIEW,
             "get_highlights_for_session",
+            "get_highlights_for_sessions",
             "get_highlights_for_student",
         ),
         **_writes(

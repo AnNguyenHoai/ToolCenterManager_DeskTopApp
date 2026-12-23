@@ -1756,8 +1756,6 @@ class MainWindow(QMainWindow):
             else:
                 self.student_workspace.navigate_to("dashboard")
             self.statusBar().showMessage("Student Workspace")
-            self._refresh_student_list()
-            self.student_workspace.dashboard_page.refresh()
             self._update_waiting_status()
         elif workspace_id == "teacher":
             self.global_sidebar.set_active("teacher")

@@ -32,8 +32,8 @@ class ClassDashboardPage(QWidget):
         self._class_service = class_service
         self._session_service = session_service
         self._timeline_service = timeline_service
+        # The shell loads the page when it navigates here.
         self._setup_ui()
-        self.refresh()
 
     def _setup_ui(self) -> None:
         layout = QVBoxLayout(self)
@@ -113,8 +113,8 @@ class ClassDashboardPage(QWidget):
             from datetime import date, timedelta
             today = date.today()
             week_later = today + timedelta(days=7)
-            for cls in classes:
-                sessions = self._session_service.get_sessions_for_class(cls.id)
+            sessions_by_class = self._session_service.get_sessions_for_classes([c.id for c in classes])
+            for sessions in sessions_by_class.values():
                 upcoming_sessions += sum(1 for s in sessions if today <= s.scheduled_date <= week_later and s.status == "Scheduled")
 
             self.stats_grid.set_metrics([
@@ -127,7 +127,7 @@ class ClassDashboardPage(QWidget):
             self.upcoming_label.setText(f"{upcoming_sessions} sessions scheduled in the next 7 days.")
 
             # Recent activities from class timeline
-            self._refresh_recent_activities()
+            self._refresh_recent_activities(classes)
 
         except Exception as e:
             logger.exception("Failed to refresh class dashboard")
@@ -139,15 +139,16 @@ class ClassDashboardPage(QWidget):
             ])
             self.upcoming_label.setText("Unable to load data.")
 
-    def _refresh_recent_activities(self) -> None:
+    def _refresh_recent_activities(self, classes) -> None:
         self.recent_list.clear()
         try:
             # Lấy tất cả các lớp và lấy timeline events từ mỗi lớp (giới hạn 5 events mỗi lớp)
-            classes = self._class_service.list_classes()
+            events_by_class = self._timeline_service.get_timelines_for_classes(
+                [cls.id for cls in classes], limit=5
+            )
             all_events = []
             for cls in classes:
-                events = self._timeline_service.get_class_timeline(cls.id, limit=5)
-                for ev in events:
+                for ev in events_by_class[cls.id]:
                     all_events.append({
                         'time': ev.created_at,
                         'title': ev.title,
