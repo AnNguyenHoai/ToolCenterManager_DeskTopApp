@@ -95,3 +95,9 @@
   4. Cấu hình nằm trong repo: `CLAUDE.md`, `.claude/settings.json`, `.claude/skills/start-issue`, `.claude/skills/fix-review`.
 - **Đánh đổi:** cả code và review dùng hạn mức Claude (lý do tiết kiệm token ở D-012 không còn). Đổi lại, Developer chạy được test cục bộ và tự đọc spec trên GitHub. Hai vai cùng một dòng model nên dễ có chung điểm mù; Reviewer phải kiểm bằng cách chạy lại code, không chỉ đọc.
 - **Giới hạn:** luật chặn lệnh trong `.claude/settings.json` chỉ giảm nhầm lẫn, không phải ranh giới bảo mật; `main` hiện chưa bật branch protection.
+
+## D-015 — Quyền lưu trữ/xóa học sinh và lưu trữ/khôi phục lớp khi chạy qua server
+- **Ngày:** 2026-12-23 · **Trạng thái:** ACCEPTED (PO, 2026-12-23)
+- **Bối cảnh:** 31 method ghi của nhóm Học sinh/Lớp không tự kiểm quyền; ở app hiện tại ai bật được chế độ sửa cũng lưu trữ/xóa được học sinh và lưu trữ/khôi phục được lớp.
+- **Quyết định:** Qua server, chỉ **manager** và **admin** được lưu trữ/kích hoạt lại/khôi phục/xóa học sinh (`student.archive`, `student.delete`) và lưu trữ/khôi phục lớp (`class.delete`). Giáo viên và lễ tân vẫn thêm, sửa và ghi danh học sinh.
+- **Thực hiện:** bảng quyền trong TECH-106b (#43); TECH-106d (#45) khóa nút tương ứng. App ở `backend.mode=local` không đổi.

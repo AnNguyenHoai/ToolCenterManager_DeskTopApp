@@ -53,7 +53,7 @@
 | TECH-105e | Thu hồi phiên khi đổi mật khẩu/vô hiệu/đổi role qua server (callback trong transaction, claim `sid`) | Feature | P1 | DONE — PO accepted 2026-12-22 · (#29, PR #36, merge `adb6bf4`) | TECH-105b |
 | TECH-106 | API + chuyển workspace Học sinh, Lớp/Buổi học/Điểm danh (tách 106a–f) | Feature | P1 | ANALYZED — đã tách #42–#47 (2026-12-23) | TECH-105 |
 | TECH-106a | Server: dữ liệu đọc + test parity | Feature | P1 | READY (#42) | TECH-105 |
-| TECH-106b | Server: thao tác ghi, bảng quyền, event trả về client | Feature | P1 | ANALYZED (#43) — chờ PO xác nhận quyền lưu trữ/xóa | TECH-106a |
+| TECH-106b | Server: thao tác ghi, bảng quyền, event trả về client | Feature | P1 | READY (#43) — quyền đã chốt ở D-015; bắt đầu sau khi 106a merge | TECH-106a |
 | TECH-106c | Client: phiên remote, quyền tại chỗ, phân loại lỗi mạng | Feature | P1 | ANALYZED (#44) | TECH-106b |
 | TECH-106d | App desktop khởi động ở chế độ remote | Feature | P1 | ANALYZED (#45) | TECH-106c |
 | TECH-106e | Gom lời gọi khi mở Lớp/Học sinh (đo: 46–52 lần gọi) | Improvement | P1 | ANALYZED (#46) | TECH-106a |
