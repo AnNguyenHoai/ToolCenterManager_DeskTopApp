@@ -1,6 +1,7 @@
 """How long each screen takes to open when the server is 50 ms away.
 
-The numbers are recorded, not judged: the job summary shows the table.
+The times are recorded, not judged: the job summary shows the table. The number
+of calls of a Finance page has a limit.
 """
 
 from __future__ import annotations
@@ -8,16 +9,19 @@ from __future__ import annotations
 import os
 import time
 
+from centermanager.ui.finance_workspace.income_form_dialog import IncomeFormDialog
 from centermanager.ui.session.session_detail_dialog import SessionDetailDialog
 from desktop_app import DesktopApp
 from test_rpc_reads import PASSWORD
 
 ROUND_TRIP = 0.05
+MOST_FINANCE_CALLS = 10  # the limit of Issue #65
 
 
 def _screens(app: DesktopApp, ids):
     """Name and action; an action returns what it measured itself, if anything."""
     window, students, classes = app.window, app.students, app.classes
+    finance = window.finance_workspace
 
     def tab(name: str) -> None:
         page = students.detail_page
@@ -32,6 +36,19 @@ def _screens(app: DesktopApp, ids):
 
         app.answer(SessionDetailDialog, look)
         classes.detail_page.schedule_widget._open_session_detail(ids.session)
+        return opened[0]
+
+    def income_form():
+        opened = []
+
+        def look(dialog) -> None:
+            opened.append((app.attempts, time.perf_counter()))
+            dialog.reject()
+
+        finance.navigate_to("income")
+        app.start_action()
+        app.answer(IncomeFormDialog, look)
+        finance.income_page.add_btn.click()
         return opened[0]
 
     return (
@@ -50,6 +67,14 @@ def _screens(app: DesktopApp, ids):
         ("Lớp: điểm danh theo tháng", lambda: classes.navigate_to("monthly_attendance")),
         ("Chi tiết một lớp", lambda: classes.show_class(ids.class_)),
         ("Chi tiết một buổi học", session),
+        ("Tài chính: tổng quan", lambda: window._on_workspace_selected("finance")),
+        ("Tài chính: khoản thu", lambda: finance.navigate_to("income")),
+        ("Tài chính: khoản chi", lambda: finance.navigate_to("expense")),
+        ("Tài chính: công nợ", lambda: finance.navigate_to("outstanding")),
+        ("Tài chính: chốt sổ", lambda: finance.navigate_to("settlement")),
+        ("Tài chính: kiểm tra dữ liệu", lambda: finance.navigate_to("diagnostics")),
+        ("Tài chính: đổi kỳ", lambda: finance.period_combo.setCurrentIndex(1)),
+        ("Form thêm khoản thu", income_form),
     )
 
 
@@ -72,6 +97,8 @@ def test_screen_opening_times(server, database, link, capsys) -> None:
     assert app.boxes == []
     for name, calls, duration in rows:
         assert calls > 0, name
+        if "Tài chính:" in name or "khoản thu" in name:
+            assert calls <= MOST_FINANCE_CALLS, f"{name}: {calls} calls"
         assert duration >= calls * ROUND_TRIP * 1000, f"{name}: the delay was not applied"
     table = "\n".join([
         f"### Thời gian mở màn hình, thêm {ROUND_TRIP * 1000:.0f} ms cho mỗi lần gọi server", "",

@@ -146,6 +146,20 @@ class DesktopApp:
         self.settle()
         return self.classes
 
+    def open_finance(self, page: str = "dashboard", day=None):
+        """The finance page, in the shown period or in the period of ``day``."""
+        shell = self.window.finance_workspace
+        if self.window.central_stack.currentWidget() is not shell:
+            self.window._on_workspace_selected("finance")
+        if day is not None:
+            combo = shell.period_combo
+            combo.setCurrentIndex(next(
+                index for index in range(combo.count()) if combo.itemData(index).contains(day)
+            ))
+        shell.navigate_to(page)
+        self.settle()
+        return shell.content_stack.currentWidget()
+
     def open_student(self, student_id: int):
         self.window._on_workspace_selected("student")
         self.students.show_student(student_id)

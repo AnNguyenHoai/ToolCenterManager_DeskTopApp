@@ -78,6 +78,7 @@ CenterManager/src/
 | `bytes` | không cho qua RPC — dùng endpoint file (AD-09) |
 
 - **Server → client (ORM):** chỉ serialize cột và quan hệ **đã được nạp** (dùng `sqlalchemy.inspect(obj).unloaded`) — không kích hoạt lazy-load, không N+1 ngầm. Tương đương hành vi detached hiện nay.
+- **Thuộc tính không phải cột (TECH-108c):** model khai báo tên trong `__wire_attributes__` (vd. `TuitionAdjustment.already_recorded`) thì giá trị được gửi kèm, chỉ khi đã được đặt. Tên không khai báo vẫn bị từ chối khi giải mã.
 - **Cột nhạy cảm (BUG-009):** cột khai báo `info=CREDENTIAL` trên model (mã băm mật khẩu, mã băm token) không bao giờ được mã hóa, kể cả khi đã nạp; phía client cột đó là "chưa nạp" và đọc vào sẽ ném `DetachedInstanceError`.
 - **Client:** dựng object ORM ở trạng thái **detached**: `mapper.class_manager.new_instance()` → `set_committed_value` cho từng cột/quan hệ đã nạp → `make_transient_to_detached(obj)`. Không session. UI dùng như hiện tại; truy cập quan hệ chưa nạp ném `DetachedInstanceError` giống hiện nay → phát hiện được bằng test.
 - **Không dùng trạng thái transient:** với object transient, quan hệ chưa nạp trả về danh sách rỗng một cách im lặng (UI sẽ hiện sai "không có dữ liệu").

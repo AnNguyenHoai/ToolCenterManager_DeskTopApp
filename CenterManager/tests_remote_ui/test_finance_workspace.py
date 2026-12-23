@@ -5,17 +5,18 @@ from __future__ import annotations
 import sys
 from contextlib import contextmanager
 from datetime import date
+from decimal import Decimal
+from itertools import zip_longest
 
 import pytest
-from PySide6.QtCore import QPoint
+from PySide6.QtCore import QEvent, QPoint
 from PySide6.QtWidgets import (
-    QApplication, QComboBox, QDialog, QFileDialog, QInputDialog, QLabel, QMenu, QMessageBox,
-    QPlainTextEdit, QPushButton, QTableWidget,
+    QApplication, QComboBox, QDialog, QFileDialog, QInputDialog, QLabel, QLineEdit, QMenu,
+    QMessageBox, QPlainTextEdit, QPushButton, QTableWidget,
 )
 
 from centermanager.core.current_user import set_current_user
 from centermanager.services.permission_service import PermissionService
-from centermanager.ui.design_system.foundation import Button
 from centermanager.ui.edit_access import (
     NOT_PERMITTED_TEXT, UNSUPPORTED_TEXT, use_server_permissions,
 )
@@ -25,7 +26,7 @@ from centermanager.ui.finance_workspace.action_state import PERIOD_CLOSED_TEXT
 from centermanager.ui.finance_workspace.expense_form_dialog import ExpenseFormDialog
 from centermanager.ui.finance_workspace.income_form_dialog import IncomeFormDialog
 from conftest import Desktop
-from test_buttons_by_role import _by_text, _menu
+from test_buttons_by_role import _menu
 # The same bookkeeping on SQLite and behind the server.
 from test_rpc_finance_reads import books, make_books, shared_books  # noqa: F401
 from test_rpc_reads import CLOSED_MONTH
@@ -35,11 +36,20 @@ FINANCE_ROLES = ("admin", "manager", "finance")
 PAGES = ("dashboard", "income", "expense", "outstanding", "settlement", "diagnostics")
 
 
+def _add_income(desktop) -> int:
+    """The seeded payments belong to no period, so its list does not show them."""
+    return desktop.window._income_service.create_income(
+        Decimal("250000.50"), "Tuition", "CASH", desktop.ids.lesson_day,
+        student_id=desktop.ids.student, class_id=desktop.ids.class_,
+        enrollment_id=desktop.ids.enrollment,
+    ).id
+
+
 def _buttons(desktop, monkeypatch) -> dict:
     """Every control that writes: name -> (control, its server method)."""
+    added = _add_income(desktop)
     income = desktop.open_finance("income", desktop.ids.lesson_day)
-    income._on_page_requested(1, 50)
-    row = next(n for n, item in enumerate(income._incomes) if item.id == desktop.ids.income)
+    row = next(n for n, item in enumerate(income._incomes) if item.id == added)
     menu = _menu(monkeypatch, income_list_page, lambda: income._on_context_menu(QPoint(), row))
     voided = _menu(monkeypatch, income_list_page, lambda: (
         setattr(income._incomes[row], "status", "VOIDED"),
@@ -94,9 +104,18 @@ def test_a_closed_period_locks_its_entries_and_says_why(desktop, monkeypatch) ->
         assert control.isEnabled() and control.toolTip() != PERIOD_CLOSED_TEXT
 
 
+def test_a_period_that_could_not_be_checked_is_not_called_closed(broken) -> None:
+    income = broken.open_finance("income", broken.ids.lesson_day)
+    broken.lose_connection()
+    broken.finance.navigate_to("income")
+    assert income.add_btn.toolTip() != PERIOD_CLOSED_TEXT
+    assert income.data_table.table.rowCount() == 0
+
+
 def test_vouchers_wait_for_file_storage(desktop, monkeypatch) -> None:
     opened = desktop("admin")
     window = opened.window
+    _add_income(opened)
     income = opened.open_finance("income", opened.ids.lesson_day)
     expense = opened.open_finance("expense")
     controls = [
@@ -139,17 +158,21 @@ class _Clicker:
                                  response.status_code))
             return response
 
-        def show_menu(menu, *_args):
-            for action in menu.actions():
-                if action.isEnabled():
-                    self.pressed.add(action.text())
-                    action.trigger()
+        clicker = self
+
+        class PressedMenu(QMenu):
+            def exec(self, *_args):
+                for action in self.actions():
+                    if action.isEnabled():
+                        clicker.pressed.add(action.text())
+                        action.trigger()
 
         files = iter(range(1000))
         monkeypatch.setattr(desktop.transport, "request", request)
         monkeypatch.setattr(sys, "excepthook", lambda _type, error, _trace: self.errors.append(error))
         monkeypatch.setattr(QDialog, "exec", lambda dialog: self._use_dialog(dialog))
-        monkeypatch.setattr(QMenu, "exec", show_menu)
+        for module in (income_list_page, expense_list_page):
+            monkeypatch.setattr(module, "QMenu", PressedMenu)
         monkeypatch.setattr(QFileDialog, "getSaveFileName", staticmethod(
             lambda *_args, **_kwargs: (str(folder / f"{next(files)}.csv"), "")))
         monkeypatch.setattr(QInputDialog, "getText", staticmethod(
@@ -186,6 +209,7 @@ def test_no_offered_button_fails(desktop, monkeypatch, tmp_path, role) -> None:
         assert window.central_stack.currentWidget() is window.home_page
         clicker.press_all(window.central_stack.currentWidget())
     else:
+        _add_income(opened)
         for day in (opened.ids.lesson_day, CLOSED_MONTH):
             for page_id in PAGES:
                 page = opened.open_finance(page_id, day)
@@ -261,14 +285,14 @@ def _on_screen(page) -> dict[str, list]:
     return {
         "labels": [
             item.text() for item in page.findChildren(QLabel)
-            if item.isVisibleTo(page) and "Detected UTC" not in item.text()
+            if item.text() and item.isVisibleTo(page) and "Detected UTC" not in item.text()
         ],
         "tables": [
             [[table.item(row, column).text() if table.item(row, column) else ""
               for column in range(table.columnCount())] for row in range(table.rowCount())]
             for table in page.findChildren(QTableWidget)
         ],
-        "entered": [item.text() for item in page.findChildren(type(page).__mro__[0])]
+        "entered": [item.text() for item in page.findChildren(QLineEdit)]
         + [item.toPlainText() for item in page.findChildren(QPlainTextEdit)]
         + [item.currentText() for item in page.findChildren(QComboBox)],
     }
@@ -287,6 +311,8 @@ def _read_all(shell, folder, monkeypatch) -> dict:
             shell.navigate_to(page_id)
             pool_wait(20_000)
             QApplication.processEvents()
+            # Cards of the period before wait here until they are deleted.
+            QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
             page = shell.content_stack.currentWidget()
             seen[page_id, day.month] = _on_screen(page)
             export = getattr(page, "export_btn", None)
@@ -327,12 +353,12 @@ def test_every_page_shows_and_exports_what_the_local_app_does(
     for key in local:
         if isinstance(local[key], dict):
             for part in local[key]:
-                pairs = zip(server[key][part], local[key][part], strict=True)
+                pairs = zip_longest(server[key][part], local[key][part])
                 assert [pair for pair in pairs if pair[0] != pair[1]] == [], (key, part)
         assert server[key] == local[key], key
     # Real figures, not two empty screens.
     shown = str(server["dashboard", 12]) + str(server["settlement", 11])
-    assert "2,800,000" in shown.replace(".", ",") and "CONFIRMED" in shown
+    assert "3,912,235 VND" in shown and "CONFIRMED" in shown
     assert b"Student SHORT" in server["file", "outstanding", 12]
 
 

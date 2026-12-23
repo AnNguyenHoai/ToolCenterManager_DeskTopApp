@@ -301,8 +301,9 @@ class FinanceWorkspaceShell(QWidget):
         if self._finance_period_service is not None:
             try:
                 closed = self._finance_period_service.is_period_closed(target_date)
-            except Exception:
-                closed = True
+            except Exception as exc:
+                # Not known while the server is away: "closed" would be a wrong reason.
+                closed = None if shown_by_main_window(exc) else True
         return target_date, period.period_start, period.period_end, True, closed
 
     def _period_context(self) -> dict:

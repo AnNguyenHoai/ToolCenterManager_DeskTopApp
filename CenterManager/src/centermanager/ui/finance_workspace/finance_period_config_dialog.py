@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
     QPushButton, QTableWidget, QTableWidgetItem, QMessageBox, QHeaderView,
 )
 
+from centermanager.core.clock import get_clock
 from centermanager.ui.edit_access import restrict
 from centermanager.ui.remote_errors import close_unloaded
 from centermanager.ui.unsaved_line import UnsavedLine
@@ -154,7 +155,7 @@ class FinancePeriodConfigDialog(QDialog):
         self.unsaved_line.clear()
         try:
             self.may_have_changed = True
-            self._service.deactivate(period.id, effective_to=date.today())
+            self._service.deactivate(period.id, effective_to=get_clock().today())
             self._notify("Finance Period configuration deactivated.", "success")
             self._reload()
         except Exception as exc:

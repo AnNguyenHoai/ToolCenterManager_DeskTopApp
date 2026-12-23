@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
+    QScrollArea,
     QSizePolicy,
     QVBoxLayout,
     QWidget,
@@ -35,7 +36,7 @@ from centermanager.ui.design_system.tokens import (
     SPACING,
     TYPOGRAPHY,
 )
-from centermanager.ui.edit_access import restrict
+from centermanager.ui.edit_access import restrict, server_mode
 from centermanager.ui.finance_workspace.action_state import (
     PERIOD_CLOSED_TEXT, can_mutate, has_capability,
 )
@@ -140,7 +141,21 @@ class FinancialSettlementPage(QWidget):
         self._setup_ui()
 
     def _setup_ui(self) -> None:
-        layout = QVBoxLayout(self)
+        body: QWidget = self
+        if server_mode():
+            # The banner and the line of a failed save take height from the form,
+            # so the form scrolls above the line and the buttons.
+            scroll = QScrollArea(self)
+            scroll.setWidgetResizable(True)
+            scroll.setFrameShape(QFrame.Shape.NoFrame)
+            body = QWidget()
+            scroll.setWidget(body)
+            for surface in (scroll.viewport(), body):
+                surface.setAutoFillBackground(False)
+            outer = QVBoxLayout(self)
+            outer.setContentsMargins(0, 0, 0, 0)
+            outer.addWidget(scroll, 1)
+        layout = QVBoxLayout(body)
         layout.setContentsMargins(SPACING["xl"], SPACING["lg"], SPACING["xl"], SPACING["xl"])
         layout.setSpacing(SPACING["lg"])
 
@@ -287,6 +302,13 @@ class FinancialSettlementPage(QWidget):
         )
         layout.addWidget(self.comment_edit)
 
+        if server_mode():
+            layout.addStretch(1)
+            layout = QVBoxLayout()
+            layout.setContentsMargins(SPACING["xl"], SPACING["sm"], SPACING["xl"], SPACING["lg"])
+            layout.setSpacing(SPACING["sm"])
+            outer.addLayout(layout)
+
         self.unsaved_line = UnsavedLine(self)
         layout.addWidget(self.unsaved_line)
         # What the user typed and the server did not save, with its period.
@@ -310,7 +332,8 @@ class FinancialSettlementPage(QWidget):
         buttons.addWidget(self.confirm_btn)
         buttons.addWidget(self.reopen_btn)
         layout.addLayout(buttons)
-        layout.addStretch(1)
+        if not server_mode():
+            layout.addStretch(1)
         self._apply_write_state()
 
     @staticmethod
