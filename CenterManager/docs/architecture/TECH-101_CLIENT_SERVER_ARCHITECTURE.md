@@ -227,6 +227,17 @@ Ghi chú TECH-103 (Claude, 2026-12-21): đã kiểm chứng `PermissionService.a
 
 Số đo dùng để tách (Claude, `main` @ `6d19752`): 10 file UI dùng `session_factory` (32 chỗ), 22 service tạo trong UI, 1 trang truy vấn ORM trực tiếp; biên service có 106 exception, 21 enum, 84 dataclass, 64 model.
 
+| Issue con | Phạm vi | Phụ thuộc |
+|---|---|---|
+| TECH-106a (#42) | Allowlist đọc Student/Class/Session/Attendance/Enrollment/Home + parity qua HTTP | TECH-105 |
+| TECH-106b (#43) | Allowlist ghi + bảng quyền; event publish trong lời gọi được trả kèm response | 106a |
+| TECH-106c (#44) | `RemoteBackend` (manifest một lần), user/quyền tại chỗ, `WriteOutcomeUnknown` | 106b |
+| TECH-106d (#45) | `remote_app.py`: không Git/SQLCipher/lease; bỏ bước Start/Finish Editing; khóa workspace chưa hỗ trợ | 106c |
+| TECH-106e (#46) | Đọc theo lô, bỏ gọi trùng | 106a |
+| TECH-106f (#47) | E2E uvicorn + PostgreSQL + Qt, hai client, sự cố, bản chạy thử | 106d, 106e |
+
+Số đo dùng để tách (Claude, `main` @ `f80f856`, UI thật qua codec, 30 học sinh/10 lớp/24 buổi): mọi màn hình Học sinh và Lớp mở được, không lỗi codec hay `DetachedInstanceError`; số lần gọi: mở workspace Lớp 46, mở 1 lớp 52, mở 1 học sinh 18. 31 method ghi của nhóm này không tự kiểm quyền, nên policy RPC là lớp chặn duy nhất.
+
 | Task | Phạm vi chính | Tiêu chí nghiệm thu chính | Phụ thuộc |
 |---|---|---|---|
 | TECH-103 | Auth (AD-06), `auth_sessions`, contextvars cho current user, `/me`, rate limit | Login/refresh/logout/thu hồi; khóa sau N lần sai giữ nguyên; service nhận đúng actor; test có/không quyền | TECH-102 |
