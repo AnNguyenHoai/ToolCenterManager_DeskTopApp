@@ -36,7 +36,11 @@ def _page(qtbot, period_status):
     registration_service.list_all.return_value = [
         _registration(EmployeeWorkRegistration.STATUS_ACCEPTED)
     ]
-    page = EmployeeWorkRegistrationReviewPage(employee_service, registration_service)
+    page = EmployeeWorkRegistrationReviewPage(
+        employee_service,
+        registration_service,
+        admin_management_service=Mock(),
+    )
     qtbot.addWidget(page)
     page.set_write_enabled(True)
     page.table.selectRow(0)
