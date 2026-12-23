@@ -11,7 +11,7 @@ def test_employee_admin_management_does_not_delete_through_session():
 
 def test_employee_admin_management_deletes_through_repository_contract():
     source = SERVICE.read_text(encoding="utf-8")
-    assert "repo.delete(registration)" in source
+    assert "repo.delete(registration_id)" in source
     assert "repo.delete(employee)" in source
 
 

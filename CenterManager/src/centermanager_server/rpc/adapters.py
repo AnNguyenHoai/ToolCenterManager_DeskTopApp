@@ -9,10 +9,13 @@ from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.orm import sessionmaker
 
 from centermanager.core.capabilities import Capability
+from centermanager.models.employee_document import EmployeeDocument
 from centermanager.models.enrollment_transfer import EnrollmentTransfer
 from centermanager.models.timeline_event import TimelineEvent, TimelineEventType
+from centermanager.repositories.provider import SqlAlchemyRepositoryProvider
 from centermanager.services.class_service import ClassService
 from centermanager.services.class_timeline_service import ClassTimelineService
+from centermanager.services.employee_service import EmployeeService
 from centermanager.services.enrollment_transfer_service import EnrollmentTransferService
 from centermanager.services.home_dashboard_service import (
     HomeDashboardService,
@@ -176,10 +179,31 @@ class FinanceScopedEnrollmentTransferService(EnrollmentTransferService):
         return _withhold(result, "transferred_credit", "source_balance_before")
 
 
+class ProfileScopedEmployeeDocumentService:
+    """List an employee's documents for callers who may open that profile.
+
+    EmployeeDocumentService checks nothing: the desktop only shows the list
+    inside a profile that EmployeeService already allowed.
+    """
+
+    def __init__(self, session_factory: sessionmaker, employee_service: EmployeeService) -> None:
+        self._session_factory = session_factory
+        self._employee_service = employee_service
+        self._repository_provider = SqlAlchemyRepositoryProvider()
+
+    def list_documents(self, employee_id: int) -> list[EmployeeDocument]:
+        self._employee_service.get_employee(employee_id)
+        with self._session_factory() as session:
+            return self._repository_provider.employee_documents(session).list_for_employee(
+                employee_id
+            )
+
+
 __all__ = [
     "DebtScopedStudentOverviewService",
     "FinanceScopedClassService",
     "FinanceScopedEnrollmentTransferService",
     "FinanceScopedTimelineService",
     "PerRequestHomeDashboardService",
+    "ProfileScopedEmployeeDocumentService",
 ]

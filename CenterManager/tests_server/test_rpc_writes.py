@@ -16,6 +16,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.exc import OperationalError
 
 import centermanager.models  # noqa: F401
+from centermanager.core import clock
 from centermanager.core.current_user import CurrentUserContext
 from centermanager.database.base import Base
 from centermanager.database.seed import seed_roles_and_permissions
@@ -30,7 +31,6 @@ from centermanager.models.role import Role
 from centermanager.models.session import Session
 from centermanager.models.student import Student
 from centermanager.models.student_highlight import StudentHighlight
-from centermanager.models.teacher import Teacher
 from centermanager.models.timeline_event import TimelineEvent
 from centermanager.models.user import User
 from centermanager.security.password import hash_password
@@ -68,8 +68,9 @@ from centermanager.services.tuition_adjustment_service import TuitionAdjustmentV
 from centermanager.wire import decode, decode_exception, encode
 from centermanager_server.app import create_app
 from centermanager_server.db import create_session_factory
-from centermanager_server.rpc.registry import RPC_METHODS
+from centermanager_server.rpc.registry import RPC_METHODS, ServiceEnforced
 from centermanager_server.settings import Settings
+import staff_cases
 from test_rpc_reads import MISSING_ID, PASSWORD, TODAY, _desktop_services, _Env, _seed
 
 ROLES = ("admin", "manager", "teacher", "reception", "finance")
@@ -134,6 +135,7 @@ ALLOWED_ROLES = {
     "PermissionService.update_user_role": {"admin"},
     "PermissionService.update_user": {"admin"},
     "PermissionService.update_role": MANAGEMENT,
+    **staff_cases.ALLOWED_ROLES,
 }
 
 # name -> (ids -> (args, kwargs)): one valid call on the seeded data.
@@ -236,6 +238,7 @@ WRITE_CASES = {
     "PermissionService.update_role": lambda i: (
         (i.custom_role, "Custom renamed", None, ["student.view"]), {}
     ),
+    **staff_cases.WRITE_CASES,
 }
 
 # Writes that publish nothing in the services; the desktop app behaves the same.
@@ -252,6 +255,7 @@ SILENT_WRITES = {
     "StudentHighlightService.update_highlight",
     "StudentHighlightService.delete_highlight",
     "EnrollmentTransferService.transfer",
+    *staff_cases.SILENT_WRITES,
 }
 
 
@@ -311,7 +315,6 @@ def _seed_writes(factory):
         ids.due_session, ids.second_session = due.id, lessons[2]
         ids.parent = db.scalars(select(Parent.id).where(Parent.name == "Parent Main")).one()
         ids.highlight = db.scalars(select(StudentHighlight.id)).one()
-        ids.teacher = db.scalars(select(Teacher.id)).one()
         ids.target_user = db.scalars(select(User.id).where(User.username == "target")).one()
         ids.custom_role = custom.id
     return ids
@@ -466,8 +469,8 @@ def write_env():
                                 remote.ids.second_session)
             env.ids.second_roster = [student.id for student in roster]
             # Logging in updates the user row, so log in before the snapshot.
-            for role in ROLES:
-                env.token(role)
+            for username in (*ROLES, "staff_a", "no_reads"):
+                env.token(username)
             for database in databases:
                 database.snapshot()
             yield env
@@ -491,7 +494,17 @@ def _without_clock(event) -> tuple:
 def _comparable(value):
     """Encoded result with clock readings removed."""
     if isinstance(value, dict):
-        return "<clock>" if set(value) == {"$dt"} else {k: _comparable(v) for k, v in value.items()}
+        if set(value) == {"$dt"}:
+            return "<clock>"
+        # Only the users of the remote side have signed in.
+        content = {k: _comparable(v) for k, v in value.items() if k != "last_login"}
+        if isinstance(content.get("permissions"), list):
+            # The permissions of a role have no order; "$id" counts positions.
+            content["permissions"] = sorted(
+                ({k: v for k, v in item.items() if k != "$id"} for item in content["permissions"]),
+                key=repr,
+            )
+        return content
     return [_comparable(item) for item in value] if isinstance(value, list) else value
 
 
@@ -520,7 +533,12 @@ def test_write_is_allowed_for_exactly_the_approved_roles(env, name: str, role: s
         assert env.remote.fingerprint() != env.remote.seeded
     else:
         assert response.status_code == 403, response.text
-        assert type(decode_exception(response.json()["error"])) is PermissionDeniedError
+        service, method = name.split(".")
+        refusal = type(decode_exception(response.json()["error"]))
+        if isinstance(RPC_METHODS[service][method], ServiceEnforced):
+            assert refusal.__name__.endswith("AccessDeniedError")
+        else:
+            assert refusal is PermissionDeniedError
         assert "events" not in response.json()
         assert env.remote.fingerprint() == env.remote.seeded
 
@@ -577,7 +595,10 @@ PARITY_WRITES = sorted(name for name in WRITE_CASES if not name.startswith("Perm
 
 
 @pytest.mark.parametrize("name", PARITY_WRITES)
-def test_write_over_http_equals_direct_service_call(env, name: str) -> None:
+def test_write_over_http_equals_direct_service_call(env, monkeypatch, name: str) -> None:
+    # A check-in stores the time of day, so both calls must happen at the same one.
+    now = datetime.combine(TODAY, time(10, 30))
+    monkeypatch.setattr(clock, "_fixed_clock", clock.Clock(lambda: now, now.date))
     args, kwargs = env.write_case(name)
     # A non-admin wherever possible: its name must reach timeline and audit.
     actor = next(role for role in ("teacher", "finance", "manager", "admin")
@@ -874,4 +895,7 @@ def test_manifest_lists_only_the_writes_of_the_role(env) -> None:
         if role != "admin" and role in STUDENT_STAFF:
             expected |= {name for name, roles in ALLOWED_ROLES.items() if roles == {"admin"}
                          and name.startswith("ClassService.")}
+        # Whether the service allows it depends on the row, so everybody sees it.
+        expected |= {name for name in WRITE_CASES
+                     if isinstance(RPC_METHODS[name.split(".")[0]][name.split(".")[1]], ServiceEnforced)}
         assert writes == expected

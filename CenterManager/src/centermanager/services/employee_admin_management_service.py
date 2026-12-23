@@ -86,6 +86,7 @@ class EmployeeAdminManagementService:
         with self._session_factory() as session:
             period_repo = self._repository_provider.employee_work_registration_periods(session)
             normalized = period_repo.normalize_week_start(week_start)
+            period_repo.lock_for_status_change(normalized)
             period = period_repo.get_by_week_start(normalized)
             if period is None:
                 raise EmployeeAdminManagementValidationError(
@@ -143,6 +144,7 @@ class EmployeeAdminManagementService:
 
         with self._session_factory() as session:
             repo = self._repository_provider.employee_work_registrations(session)
+            repo.lock_registration(registration_id)
             registration = repo.get(registration_id)
             if registration is None:
                 raise EmployeeAdminManagementValidationError(
@@ -163,7 +165,7 @@ class EmployeeAdminManagementService:
                 "block_count": len(registration.blocks),
                 "reason": reason,
             }
-            repo.delete(registration)
+            repo.delete(registration_id)
             self._audit_service.record_in_session(
                 session,
                 self.ACTION_REGISTRATION_DELETED,
@@ -199,6 +201,7 @@ class EmployeeAdminManagementService:
 
         with self._session_factory() as session:
             repo = self._repository_provider.employees(session)
+            repo.lock_for_delete(employee_id)
             employee = repo.get_by_id(employee_id)
             if employee is None:
                 raise EmployeeAdminManagementValidationError(

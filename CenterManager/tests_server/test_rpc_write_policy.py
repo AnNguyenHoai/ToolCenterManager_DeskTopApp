@@ -5,15 +5,19 @@ from __future__ import annotations
 import ast
 import importlib
 import inspect
+import re
 import textwrap
 
 import pytest
 from sqlalchemy.orm import sessionmaker
 
 from centermanager.core.capabilities import Capability
+from centermanager.models.user import User
 from centermanager_server.composition import build_auth_services, build_rpc_services
+from centermanager_server.rpc.arguments import SERVER_OWNED_PARAMETERS
 from centermanager_server.rpc.registry import RPC_METHODS, Requires, ServiceEnforced
 from centermanager_server.settings import Settings
+import staff_cases
 
 # Methods of the composed services that can commit but are not callable remotely.
 # A new write method must be added either here or to RPC_METHODS.
@@ -41,6 +45,21 @@ NOT_REMOTE = {
     "PermissionService.create_user_with_temp_password",
     "PermissionService.delete_user",
     "PermissionService.unlock_user",
+    # Accounts and employees: TECH-107b
+    "EmployeeService.create_employee",
+    "EmployeeService.create_employee_with_account",
+    "EmployeeService.link_existing_user",
+    # Teacher documents: TECH-110
+    "TeacherDocumentService.upload_document",
+    "TeacherDocumentService.delete_document",
+    # Internal: written by the other teacher services
+    "TeacherTimelineService.log_event",
+    # No screen calls them
+    "EmployeeService.get_or_create_employee_for_user",
+    "EmployeeService.update_status",
+    "EmployeeWorkingTimeService.approve",
+    "EmployeeWorkingTimeService.lock_month",
+    "EmployeeWorkRegistrationService.set_submission_deadline",
 }
 # Finance writes belong to TECH-108; only their absence from RPC_METHODS matters.
 FINANCE_SERVICES = {"IncomeService", "FinancePeriodService"}
@@ -166,14 +185,21 @@ def _is_application_object(value: object | None) -> bool:
 
 
 def undeclared_writes(services, methods) -> list[str]:
-    """Allowlisted methods that can commit without a write policy naming a capability."""
+    """Allowlisted methods that can commit without a write policy.
+
+    A write policy names a capability, except for the approved methods whose
+    services check the caller themselves (proved in test_rpc_staff.py).
+    """
     finder = CommitFinder()
     return sorted(
         f"{service}.{method}"
         for service, policies in methods.items()
         for method, policy in policies.items()
         if finder.commits(services[service], method)
-        and not (isinstance(policy, Requires) and policy.writes)
+        and not (
+            policy.writes
+            and (isinstance(policy, Requires) or f"{service}.{method}" in staff_cases.SERVICE_ENFORCED_WRITES)
+        )
     )
 
 
@@ -285,6 +311,45 @@ def test_the_gate_reports_a_write_with_the_wrong_policy(monkeypatch, policy) -> 
     assert undeclared_writes(fake_services, methods) == [
         "Facade.through_helper", "Facade.through_local", "Leaf.save",
     ]
+
+
+def acting_user_parameters(services, methods) -> list[str]:
+    """Parameters that could name the acting user and that the client may still send."""
+    found = []
+    for service_name, policies in methods.items():
+        for method_name in policies:
+            method = getattr(services[service_name], method_name)
+            for name, parameter in inspect.signature(method).parameters.items():
+                is_user = name in {"actor", "user", "created_by"} or re.search(
+                    r"\bUser\b", str(parameter.annotation)
+                )
+                if is_user and name not in SERVER_OWNED_PARAMETERS:
+                    found.append(f"{service_name}.{method_name}({name})")
+    return found
+
+
+def test_no_method_lets_the_client_name_the_acting_user(services) -> None:
+    assert acting_user_parameters(services, RPC_METHODS) == []
+
+
+class _TakesUsers:
+    def typed(self, on_behalf_of: User | None = None) -> None: ...
+
+    def quoted(self, reviewer: "Optional[User]" = None) -> None: ...
+
+    def refused_by_the_endpoint(self, user=None, actor: User | None = None) -> None: ...
+
+    def plain(self, user_id: int, username: str) -> None: ...
+
+
+def test_the_gate_reports_a_user_under_a_new_name(monkeypatch) -> None:
+    services = {"Fake": _TakesUsers()}
+    methods = {"Fake": ("typed", "quoted", "refused_by_the_endpoint", "plain")}
+    assert acting_user_parameters(services, methods) == [
+        "Fake.typed(on_behalf_of)", "Fake.quoted(reviewer)",
+    ]
+    monkeypatch.setitem(globals(), "SERVER_OWNED_PARAMETERS", frozenset({"actor"}))
+    assert "Fake.refused_by_the_endpoint(user)" in acting_user_parameters(services, methods)
 
 
 def test_no_write_takes_an_actor_under_another_name(services) -> None:

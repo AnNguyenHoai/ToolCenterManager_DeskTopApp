@@ -1,8 +1,10 @@
 from __future__ import annotations
 from datetime import date
 from typing import Optional
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 from centermanager.models.employee_working_time import EmployeeWorkingTimeEntry
+from centermanager.repositories.allocation_lock import AllocationLock, lock_allocation
 
 
 class EmployeeWorkingTimeRepository:
@@ -10,6 +12,20 @@ class EmployeeWorkingTimeRepository:
 
     def get(self, entry_id: int) -> Optional[EmployeeWorkingTimeEntry]:
         return self._session.get(EmployeeWorkingTimeEntry, entry_id)
+
+    def lock_employee(self, employee_id: int) -> None:
+        """Hold the right to change this employee's entries until this transaction ends."""
+        lock_allocation(self._session, AllocationLock.EMPLOYEE_WORKING_TIME, employee_id)
+
+    def get_for_write(self, entry_id: int) -> Optional[EmployeeWorkingTimeEntry]:
+        """Read an entry after locking its employee, so its state is current."""
+        employee_id = self._session.scalar(
+            select(EmployeeWorkingTimeEntry.employee_id).where(EmployeeWorkingTimeEntry.id == entry_id)
+        )
+        if employee_id is None:
+            return None
+        self.lock_employee(employee_id)
+        return self.get(entry_id)
 
     def list_for_employee(self, employee_id: int, start_date: date | None = None, end_date: date | None = None):
         q = self._session.query(EmployeeWorkingTimeEntry).filter_by(employee_id=employee_id)

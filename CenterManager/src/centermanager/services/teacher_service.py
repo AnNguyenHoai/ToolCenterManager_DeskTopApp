@@ -8,6 +8,7 @@ from typing import Optional, List, Any
 
 from sqlalchemy.orm import Session, sessionmaker
 
+from centermanager.core.clock import get_clock
 from centermanager.services.recovery_change_outbox import record_for_active_write, mirror_after_successful_commit
 from centermanager.models.teacher import Teacher
 from centermanager.models.teacher_timeline_event import TeacherTimelineEventType
@@ -85,6 +86,7 @@ class TeacherService:
 
     def _generate_teacher_code(self, session: Session) -> str:
         repo = self._repository_provider.teachers(session)
+        repo.lock_teacher_codes()
         highest = repo.get_highest_teacher_number()
         next_num = (highest or 0) + 1
         return f"TCH{next_num:03d}"
@@ -119,7 +121,7 @@ class TeacherService:
                 phone=norm_phone,
                 email=norm_email,
                 address=norm_address,
-                join_date=join_date or date.today(),
+                join_date=join_date or get_clock().today(),
                 status=norm_status,
             )
             repo = self._repository_provider.teachers(session)

@@ -81,6 +81,7 @@ from centermanager.wire import decode, decode_exception, encode
 from centermanager_server.app import create_app
 from centermanager_server.rpc.registry import RPC_METHODS, Requires, ServiceEnforced
 from centermanager_server.settings import Settings
+import staff_cases
 
 PASSWORD = "Correct-Horse-123!"
 TODAY = date.today()
@@ -174,12 +175,15 @@ EXPECTED_CAPABILITY = {
         "FinancePeriodService.get_active_period",
         "TuitionAdjustmentService.preview",
     },
+    **staff_cases.EXPECTED_CAPABILITY,
 }
 # Reads that need every capability listed (D-016).
 EXPECTED_SEVERAL = {
     "ClassService.preview_archive_class": (Capability.CLASS_DELETE, Capability.FINANCE_VIEW),
 }
-SERVICE_ENFORCED = {"HomeDashboardService.get_workspace_summaries"}
+SERVICE_ENFORCED = {
+    "HomeDashboardService.get_workspace_summaries", *staff_cases.SERVICE_ENFORCED_READS
+}
 
 READ_METHODS = {
     f"{service}.{method}"
@@ -286,6 +290,7 @@ PARITY_CASES = {
         (i.enrollment,), {"origin_income_id": i.income}
     ),
     "HomeDashboardService.get_workspace_summaries": lambda i: ((), {}),
+    **staff_cases.PARITY_CASES,
 }
 
 
@@ -456,6 +461,7 @@ def _seed(factory, existing_permissions: bool = False) -> SimpleNamespace:
         ids.class_, ids.target_class, ids.archived_class = class_.id, target.id, archived.id
         ids.session, ids.enrollment, ids.income = lessons[0].id, active.id, income.id
         ids.assessment, ids.note = assessment.id, note.id
+        staff_cases.seed_staff(db, ids, add_user, permissions, TODAY, BULK_STUDENTS)
     return ids
 
 
@@ -501,6 +507,7 @@ def _desktop_services(factory) -> dict[str, object]:
         "FinancePeriodService": FinancePeriodService(factory),
         "TuitionAdjustmentService": TuitionAdjustmentService(factory, event_bus=bus),
         "HomeDashboardService": HomeDashboardService(factory, event_bus=bus),
+        **staff_cases.desktop_staff_services(factory, bus),
     }
 
 
@@ -788,6 +795,12 @@ LIMIT_CHECKS = {
     ),
     "StudentAnalyticsService.get_recent_students": _check_top_n(
         "StudentAnalyticsService.get_recent_students", 5
+    ),
+    "TeacherTimelineService.get_teacher_timeline": _check_unlimited_timeline(
+        "TeacherTimelineService.get_teacher_timeline", "teacher"
+    ),
+    "TeacherTimelineService.get_recent_events": _check_top_n(
+        "TeacherTimelineService.get_recent_events", 10
     ),
 }
 

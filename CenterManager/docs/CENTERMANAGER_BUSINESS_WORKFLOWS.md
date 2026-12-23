@@ -339,6 +339,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 3. Open expected schedule; record/inspect working time or attendance through owning services.
 4. Preserve role separation: self-profile access ≠ other-employee edit; planned schedule ≠ worked time ≠ approved payroll.
 5. Lazy-loaded tabs must respect permission, refresh and correct employee identity when navigating.
+6. In client-server mode the server sets the acting user and the check-in/check-out time, and limits an employee to their own rows (HR-005).
 
 **[VERIFY]** Payroll rate and overtime calculations require their separate current approved specification; do not invent rates from UI. **Code:** `ui/employee_workspace/`, `services/employee_service.py` and related schedule/working-time services.
 

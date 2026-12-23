@@ -15,10 +15,13 @@ from centermanager.ui.enrollment_transfer_dialog import EnrollmentTransferDialog
 from centermanager.ui.session.session_detail_dialog import SessionDetailDialog
 from centermanager.ui.student_workspace.notes_widget import NoteDialog, NoteEditDialog
 from centermanager.ui.students.student_form_dialog import StudentFormDialog
+from staff_cases import SERVICE_ENFORCED_WRITES
 from test_rpc_writes import SILENT_WRITES
 
 # No screen offers these, so there is nothing to reload.
 WITHOUT_SCREEN = {"StudentService.restore_student", "StudentHighlightService.update_highlight"}
+# The employee screens do not work on the server before TECH-107c.
+LOCAL_ONLY_SCREENS = SERVICE_ENFORCED_WRITES
 TESTED = {
     "StudentService.create_student", "StudentNoteService.create_note",
     "StudentNoteService.update_note", "StudentNoteService.delete_note",
@@ -29,7 +32,7 @@ TESTED = {
 
 
 def test_every_silent_write_is_covered() -> None:
-    assert TESTED | WITHOUT_SCREEN == SILENT_WRITES
+    assert TESTED | WITHOUT_SCREEN | LOCAL_ONLY_SCREENS == SILENT_WRITES
 
 
 def _answer(monkeypatch, dialog_class, fill) -> None:

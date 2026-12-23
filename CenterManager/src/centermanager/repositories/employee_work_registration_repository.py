@@ -2,8 +2,10 @@ from __future__ import annotations
 
 from datetime import date, time
 from typing import Optional
+from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 from centermanager.models.employee_work_registration import EmployeeWorkRegistration, EmployeeWorkRegistrationBlock
+from centermanager.repositories.allocation_lock import AllocationLock, lock_allocation
 
 
 class EmployeeWorkRegistrationRepository:
@@ -14,6 +16,26 @@ class EmployeeWorkRegistrationRepository:
         """Acquire SQLite's write-intent lock before an EWR mutation."""
         if self._session.get_bind().dialect.name == "sqlite":
             self._session.connection().exec_driver_sql("BEGIN IMMEDIATE")
+
+    def lock_employee(self, employee_id: int) -> None:
+        """Hold the right to change this employee's registrations until this transaction ends."""
+        lock_allocation(self._session, AllocationLock.EMPLOYEE_WORK_REGISTRATION, employee_id)
+
+    def lock_registration(self, registration_id: int) -> None:
+        """Lock the employee of a registration that is about to be read and changed."""
+        employee_id = self._session.scalar(
+            select(EmployeeWorkRegistration.employee_id).where(EmployeeWorkRegistration.id == registration_id)
+        )
+        if employee_id is not None:
+            self.lock_employee(employee_id)
+
+    def lock_block(self, block_id: int) -> None:
+        """Lock the employee of a block that is about to be read and changed."""
+        registration_id = self._session.scalar(
+            select(EmployeeWorkRegistrationBlock.registration_id).where(EmployeeWorkRegistrationBlock.id == block_id)
+        )
+        if registration_id is not None:
+            self.lock_registration(registration_id)
 
     def flush(self) -> None:
         """Flush pending EWR changes inside the caller-owned transaction."""

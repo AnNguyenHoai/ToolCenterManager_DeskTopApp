@@ -134,6 +134,11 @@ class EmployeeService:
             employee = employee_repo.get_by_user_id(user.id)
             if employee:
                 return employee
+            # Two screens may open at once: the second finds the first one's row.
+            employee_repo.lock_employee_codes()
+            employee = employee_repo.get_by_user_id(user.id)
+            if employee:
+                return employee
             number = (employee_repo.get_highest_employee_number() or 0) + 1
             employee = Employee(
                 employee_code=f"EMP-{number:05d}", full_name=user.full_name,
@@ -208,6 +213,7 @@ class EmployeeService:
                 raise EmployeeValidationError("Selected user account does not exist.")
             if not self._is_employee_account(user):
                 raise EmployeeValidationError("Administrator accounts cannot be linked to an employee profile.")
+            repo.lock_employee_codes()
             if repo.get_by_user_id(user_id):
                 raise EmployeeValidationError("User is already linked to an employee.")
             n = (repo.get_highest_employee_number() or 0) + 1
@@ -267,7 +273,7 @@ class EmployeeService:
                 role_id=role.id, is_active=True, force_password_change=True, login_attempts=0,
             )
             user_repo.add(user); s.flush()
-            repo = self._repository_provider.employees(s); n = (repo.get_highest_employee_number() or 0) + 1
+            repo = self._repository_provider.employees(s); repo.lock_employee_codes(); n = (repo.get_highest_employee_number() or 0) + 1
             employee = Employee(
                 employee_code=f"EMP-{n:05d}", full_name=full_name,
                 date_of_birth=date_of_birth, gender=self._text(gender), phone=self._text(phone),

@@ -25,8 +25,10 @@ class EmployeeWorkRegistrationPeriod(Base, TimestampMixin):
     closed_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     closed_by_user_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
 
+    # Loaded only on request: an employee's own registration carries its period,
+    # which must not carry everybody else's registrations to the client.
     registrations: Mapped[List["EmployeeWorkRegistration"]] = relationship(
-        "EmployeeWorkRegistration", back_populates="period", lazy="selectin"
+        "EmployeeWorkRegistration", back_populates="period"
     )
 
     __table_args__ = (

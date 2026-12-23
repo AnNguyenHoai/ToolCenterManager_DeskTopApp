@@ -9,11 +9,24 @@ from centermanager.models.employee_schedule import (
     EmployeeScheduleWeek,
     EmployeeScheduleAssignment,
 )
+from centermanager.repositories.allocation_lock import AllocationLock, lock_allocation
 
 
 class EmployeeScheduleRepository:
     def __init__(self, session: Session):
         self._session = session
+
+    def lock_employee(self, employee_id: int) -> None:
+        """Hold the right to change this employee's schedule until this transaction ends."""
+        lock_allocation(self._session, AllocationLock.EMPLOYEE_SCHEDULE, employee_id)
+
+    def _get_for_write(self, model, row_id: int):
+        """Read a template row after locking its employee, so its state is current."""
+        employee_id = self._session.scalar(select(model.employee_id).where(model.id == row_id))
+        if employee_id is None:
+            return None
+        self.lock_employee(employee_id)
+        return self._session.get(model, row_id)
 
     # ------------------------------------------------------------------
     # Schedule Template (legacy recurring rules + date exceptions)
@@ -40,6 +53,12 @@ class EmployeeScheduleRepository:
 
     def get_rule(self, rule_id: int) -> Optional[EmployeeScheduleRule]:
         return self._session.get(EmployeeScheduleRule, rule_id)
+
+    def get_rule_for_write(self, rule_id: int) -> Optional[EmployeeScheduleRule]:
+        return self._get_for_write(EmployeeScheduleRule, rule_id)
+
+    def get_exception_for_write(self, exception_id: int) -> Optional[EmployeeScheduleException]:
+        return self._get_for_write(EmployeeScheduleException, exception_id)
 
     def get_exception(self, exception_id: int) -> Optional[EmployeeScheduleException]:
         return self._session.get(EmployeeScheduleException, exception_id)
@@ -100,8 +119,25 @@ class EmployeeScheduleRepository:
             .where(EmployeeScheduleWeek.week_start == week_start)
         )
 
-    def get_or_create_week(self, week_start: date) -> EmployeeScheduleWeek:
+    def _lock_week(self, week_start: date, *, shared: bool) -> bool:
+        return self._session.scalar(
+            select(EmployeeScheduleWeek.id)
+            .where(EmployeeScheduleWeek.week_start == week_start)
+            .with_for_update(read=shared)
+        ) is not None
+
+    def get_week_for_status_change(self, week_start: date) -> Optional[EmployeeScheduleWeek]:
+        """Read a week that nobody can plan in until this transaction ends."""
         week_start = self.normalize_week_start(week_start)
+        self._lock_week(week_start, shared=False)
+        return self.get_week(week_start)
+
+    def get_or_create_week(self, week_start: date) -> EmployeeScheduleWeek:
+        """Read a week for planning; its status cannot change until this transaction ends."""
+        week_start = self.normalize_week_start(week_start)
+        if not self._lock_week(week_start, shared=True):
+            lock_allocation(self._session, AllocationLock.SCHEDULE_WEEK, week_start.toordinal())
+            self._lock_week(week_start, shared=True)
         week = self.get_week(week_start)
         if week is None:
             week = EmployeeScheduleWeek(week_start=week_start)
@@ -115,6 +151,19 @@ class EmployeeScheduleRepository:
             .options(joinedload(EmployeeScheduleAssignment.employee))
             .where(EmployeeScheduleAssignment.id == assignment_id)
         )
+
+    def get_assignment_for_write(self, assignment_id: int) -> Optional[EmployeeScheduleAssignment]:
+        """Read an assignment after locking its employee and its week."""
+        owner = self._session.execute(
+            select(EmployeeScheduleAssignment.employee_id, EmployeeScheduleWeek.week_start)
+            .join(EmployeeScheduleWeek, EmployeeScheduleWeek.id == EmployeeScheduleAssignment.schedule_week_id)
+            .where(EmployeeScheduleAssignment.id == assignment_id)
+        ).first()
+        if owner is None:
+            return None
+        self.lock_employee(owner.employee_id)
+        self._lock_week(owner.week_start, shared=True)
+        return self.get_assignment(assignment_id)
 
     def list_week_assignments(self, week_start: date) -> List[EmployeeScheduleAssignment]:
         week_start = self.normalize_week_start(week_start)

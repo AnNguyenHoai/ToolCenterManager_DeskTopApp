@@ -11,9 +11,10 @@ from sqlalchemy.exc import DataError, DBAPIError, StatementError
 # Rows one call may ask for. Larger requests are refused, never truncated.
 MAX_PAGE_SIZE = 500
 _PAGE_SIZE_PARAMETERS = ("limit", "per_page")
-# Services accept ``actor`` from in-process callers. Over the network the actor
-# is always the token's user; a client-supplied one could carry any role.
-_SERVER_OWNED_PARAMETERS = ("actor",)
+# Services accept these from in-process callers. Over the network the acting
+# user is always the token's; a client-supplied one could carry any role. The
+# moment of a check-in or check-out (``at``) is the server's clock.
+SERVER_OWNED_PARAMETERS = frozenset({"actor", "user", "created_by", "at"})
 # PostgreSQL: cannot_coerce, datatype_mismatch.
 _WRONG_TYPE_SQLSTATES = frozenset({"42846", "42804"})
 
@@ -38,9 +39,8 @@ def bind_arguments(
 
 def check_arguments(supplied: Mapping[str, object]) -> None:
     """Refuse server-owned parameters and out-of-range page sizes."""
-    for name in _SERVER_OWNED_PARAMETERS:
-        if name in supplied:
-            raise InvalidArguments(f"{name} cannot be supplied by the client.")
+    for name in SERVER_OWNED_PARAMETERS & supplied.keys():
+        raise InvalidArguments(f"{name} cannot be supplied by the client.")
     for name in _PAGE_SIZE_PARAMETERS:
         value = supplied.get(name)
         if value is None:
@@ -82,6 +82,7 @@ def is_argument_error(exc: Exception) -> bool:
 __all__ = [
     "InvalidArguments",
     "MAX_PAGE_SIZE",
+    "SERVER_OWNED_PARAMETERS",
     "bind_arguments",
     "check_allowed_values",
     "check_arguments",

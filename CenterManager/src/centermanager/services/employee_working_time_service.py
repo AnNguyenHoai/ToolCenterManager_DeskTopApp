@@ -1,6 +1,7 @@
 from __future__ import annotations
 from datetime import date, datetime, time, timedelta
 from centermanager.services.recovery_change_outbox import record_for_active_write, mirror_after_successful_commit
+from centermanager.core.clock import get_clock
 from centermanager.core.current_user import get_current_user
 from centermanager.models.employee import Employee
 from centermanager.models.employee_working_time import EmployeeWorkingTimeEntry
@@ -99,24 +100,24 @@ class EmployeeWorkingTimeService:
         if not isinstance(work_date,date): raise EmployeeWorkingTimeValidationError("Work date is required.")
         if not work_type or len(work_type.strip())>60: raise EmployeeWorkingTimeValidationError("Work type is required and must be at most 60 characters.")
         with self._sf() as s:
-            repo=self._repository_provider.employee_working_times(s); self._assert_no_overlap(repo,employee_id,work_date,start_time,end_time)
+            repo=self._repository_provider.employee_working_times(s); repo.lock_employee(employee_id); self._assert_no_overlap(repo,employee_id,work_date,start_time,end_time)
             e=EmployeeWorkingTimeEntry(employee_id=employee_id,work_date=work_date,start_time=start_time,end_time=end_time,work_type=work_type.strip(),source=EmployeeWorkingTimeEntry.SOURCE_MANUAL,status=EmployeeWorkingTimeEntry.STATUS_BOOKED,notes=notes or None,created_by_user_id=u.id)
             repo.add(e); record_for_active_write(s, module="working_time", action="BOOK", entity_type="EmployeeWorkingTimeEntry", entity_id=e.id, entity_object=e, summary_args={"employee_id": e.employee_id})
             s.commit(); mirror_after_successful_commit(s); return e
 
     def check_in(self, employee_id, at: datetime | None = None, work_type="WORK", notes=None, user=None):
-        u=self._user(user); self._assert_write_scope(employee_id,u); at=at or datetime.now()
+        u=self._user(user); self._assert_write_scope(employee_id,u); at=at or get_clock().now()
         with self._sf() as s:
-            repo=self._repository_provider.employee_working_times(s)
+            repo=self._repository_provider.employee_working_times(s); repo.lock_employee(employee_id)
             if repo.open_entry(employee_id): raise EmployeeWorkingTimeValidationError("You already have an open working-time entry. Check out first.")
             e=EmployeeWorkingTimeEntry(employee_id=employee_id,work_date=at.date(),start_time=at.time().replace(second=0,microsecond=0),end_time=None,work_type=(work_type or "WORK").strip(),source=EmployeeWorkingTimeEntry.SOURCE_CHECK_IN,status=EmployeeWorkingTimeEntry.STATUS_OPEN,notes=notes or None,created_by_user_id=u.id)
             repo.add(e); record_for_active_write(s, module="working_time", action="CHECK_IN", entity_type="EmployeeWorkingTimeEntry", entity_id=e.id, entity_object=e, summary_args={"employee_id": e.employee_id})
             s.commit(); mirror_after_successful_commit(s); return e
 
     def check_out(self, entry_id, at: datetime | None = None, user=None):
-        u=self._user(user); at=at or datetime.now()
+        u=self._user(user); at=at or get_clock().now()
         with self._sf() as s:
-            repo=self._repository_provider.employee_working_times(s); e=repo.get(entry_id)
+            repo=self._repository_provider.employee_working_times(s); e=repo.get_for_write(entry_id)
             if not e: raise EmployeeWorkingTimeValidationError(f"Working-time entry {entry_id} not found.")
             self._assert_write_scope(e.employee_id,u)
             if e.status != EmployeeWorkingTimeEntry.STATUS_OPEN: raise EmployeeWorkingTimeValidationError("Only an open entry can be checked out.")
@@ -127,7 +128,7 @@ class EmployeeWorkingTimeService:
     def update_booking(self, entry_id, *, work_date, start_time, end_time, work_type, notes=None, user=None):
         u=self._user(user)
         with self._sf() as s:
-            repo=self._repository_provider.employee_working_times(s); e=repo.get(entry_id)
+            repo=self._repository_provider.employee_working_times(s); e=repo.get_for_write(entry_id)
             if not e: raise EmployeeWorkingTimeValidationError(f"Working-time entry {entry_id} not found.")
             self._assert_write_scope(e.employee_id,u); self._validate_times(start_time,end_time)
             if e.status in {EmployeeWorkingTimeEntry.STATUS_APPROVED, EmployeeWorkingTimeEntry.STATUS_LOCKED}: raise EmployeeWorkingTimeAccessDeniedError("Approved or locked working time cannot be edited.")
@@ -139,7 +140,7 @@ class EmployeeWorkingTimeService:
     def delete_entry(self, entry_id, user=None):
         u=self._user(user)
         with self._sf() as s:
-            repo=self._repository_provider.employee_working_times(s); e=repo.get(entry_id)
+            repo=self._repository_provider.employee_working_times(s); e=repo.get_for_write(entry_id)
             if not e:return
             self._assert_write_scope(e.employee_id,u)
             if e.status in {EmployeeWorkingTimeEntry.STATUS_APPROVED, EmployeeWorkingTimeEntry.STATUS_LOCKED}: raise EmployeeWorkingTimeAccessDeniedError("Approved or locked working time cannot be deleted.")
