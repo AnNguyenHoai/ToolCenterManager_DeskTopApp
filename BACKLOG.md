@@ -10,6 +10,7 @@
 | ID | Tiêu đề | Loại | Ưu tiên | Trạng thái | Phụ thuộc |
 |---|---|---|---|---|---|
 | BUG-007 | Không xóa được buổi học: `SessionService.delete_session` đòi quyền `lesson.delete` không có trong danh mục → `ValueError` với mọi user, kể cả admin (đã tái hiện; màn hình chứa nút hiện không được dùng) | Bug | P3 | NEW | — |
+| BUG-008 | Bộ lọc nâng cao học sinh "đã ghi danh" luôn ra 0 kết quả: `StudentRepository.filter_students` so `"active"` trong khi dữ liệu là `"ACTIVE"` (đã tái hiện; bộ lọc thường không bị) | Bug | P2 | NEW | — |
 | TECH-002 | Đưa dữ liệu runtime giả ra khỏi Git | Maintenance | P2 | WAITING_PO (#558, PR #559) | — |
 | TECH-008 | Dọn snapshot mồ côi trong `runtime/snapshots/` | Bug | P2 | WAITING_PO (#560, PR #561) | — |
 | TECH-003 | Làm sạch & cập nhật hệ thống tài liệu | Maintenance | P2 | WAITING_PO (#562, PR #563) | — |
