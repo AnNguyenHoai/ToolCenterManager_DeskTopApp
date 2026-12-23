@@ -519,6 +519,7 @@ def test_numeric_text_is_reported_once_as_not_decimal(tmp_path, monkeypatch):
         }
         monkeypatch.setattr(preflight_module, "inspect_source_database", lambda *a, **k: report)
         exit_code = preflight_module.main([
+            "preflight",
             "--source", str(tmp_path / "unused.db"),
             "--plain",
             "--report", str(tmp_path / "preflight-report"),
