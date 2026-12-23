@@ -90,6 +90,7 @@ class EnrollmentWidget(QWidget):
         self.class_combo.setToolTip("Select an active class to enroll into")
         self.enroll_btn = Button("Enroll in class", variant=ButtonVariant.PRIMARY, parent=action_wrap)
         self.enroll_btn.clicked.connect(self._enroll_selected)
+        self.class_combo.currentIndexChanged.connect(self._update_action_state)
         action.addWidget(self.class_combo, 1)
         action.addWidget(self.enroll_btn)
         action_card.add_widget(action_wrap)

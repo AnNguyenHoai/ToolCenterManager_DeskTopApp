@@ -33,7 +33,7 @@ Nếu script báo bản clone đã được dùng cho app local, nó dừng ngay
 
 ## Nên thử gì
 
-- Thêm học sinh và phụ huynh, tạo lớp, ghi danh từ trang lớp, thêm buổi học, điểm danh, ghi chú.
+- Thêm học sinh và phụ huynh, tạo lớp, ghi danh, thêm buổi học, điểm danh, ghi chú.
 - Đăng nhập bằng từng vai trò để xem nút nào bị khóa.
 - Mất kết nối: mở cửa sổ lệnh ở thư mục `CenterManager`, chạy `py -3 trial\trial.py stop` khi app đang mở, rồi bấm sang màn hình khác. App chỉ hiện **một** thông báo màu ở đầu cửa sổ. Chạy `py -3 trial\trial.py server` rồi bấm "Thử lại".
 
