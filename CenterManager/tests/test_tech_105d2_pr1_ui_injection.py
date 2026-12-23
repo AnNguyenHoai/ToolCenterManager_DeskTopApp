@@ -68,6 +68,8 @@ def _architecture_violations(relative: str, tree: ast.AST) -> list[str]:
             identifier = node.attr
         elif isinstance(node, ast.keyword):
             identifier = node.arg
+        elif isinstance(node, ast.alias):
+            identifier = node.asname
 
         if identifier in FORBIDDEN_UI_IDENTIFIERS:
             violations.append(f"forbidden UI identifier: {identifier}")
@@ -122,6 +124,10 @@ def _architecture_violations(relative: str, tree: ast.AST) -> list[str]:
 
         if isinstance(node, ast.ImportFrom):
             module = node.module or ""
+            if module == "centermanager" and any(
+                alias.name in {"database", "repositories"} for alias in node.names
+            ):
+                violations.append("forbidden UI import: from centermanager import database/repositories")
             if any(
                 module == prefix or module.startswith(prefix + ".")
                 for prefix in FORBIDDEN_UI_IMPORT_PREFIXES
@@ -163,6 +169,8 @@ getattr(any_receiver, "session_factory")
 import sqlalchemy
 import centermanager.database
 import centermanager.repositories
+from centermanager import database
+from centermanager import repositories
 from sqlalchemy.orm import Session
 from centermanager.database.session import get_session
 from centermanager.repositories import EmployeeRepository
@@ -179,6 +187,7 @@ EnrollmentTransferService.from_class_service(class_service)
     assert any("forbidden UI import: from sqlalchemy.orm" in item for item in violations)
     assert any("forbidden UI import: from centermanager.database.session" in item for item in violations)
     assert any("forbidden UI import: from centermanager.repositories" in item for item in violations)
+    assert any("from centermanager import database/repositories" in item for item in violations)
     assert any("AuditService(session_factory)" in item for item in violations)
     assert any("EnrollmentTransferService.from_class_service" in item for item in violations)
 
