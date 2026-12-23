@@ -16,6 +16,7 @@ from centermanager.platform.notification import NotificationService
 from centermanager.core.current_user import get_current_user
 from centermanager.models.role import RoleDefinitions
 from centermanager.ui.edit_access import can, server_mode
+from centermanager.ui.remote_errors import shown_by_main_window
 
 
 class ClassAssignmentDialog(QDialog):
@@ -143,7 +144,8 @@ class ClassAssignmentDialog(QDialog):
             self._update_lists()
             self.assignment_changed.emit(self._class_id)
         except Exception as e:
-            QMessageBox.warning(self, "Error", str(e))
+            if not shown_by_main_window(e):
+                QMessageBox.warning(self, "Error", str(e))
 
     def _unassign_selected(self) -> None:
         if not self._ensure_assignment_write("remove a teacher"):
@@ -161,4 +163,5 @@ class ClassAssignmentDialog(QDialog):
             self._update_lists()
             self.assignment_changed.emit(self._class_id)
         except Exception as e:
-            QMessageBox.warning(self, "Error", str(e))
+            if not shown_by_main_window(e):
+                QMessageBox.warning(self, "Error", str(e))

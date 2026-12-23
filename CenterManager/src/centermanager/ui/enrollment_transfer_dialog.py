@@ -22,6 +22,7 @@ from centermanager.services.enrollment_transfer_service import (
     EnrollmentTransferError,
     EnrollmentTransferService,
 )
+from centermanager.ui.remote_errors import shown_by_main_window
 
 
 class EnrollmentTransferDialog(QDialog):
@@ -166,7 +167,8 @@ class EnrollmentTransferDialog(QDialog):
             self.error_label.setText(str(exc))
             return
         except Exception as exc:
-            self.error_label.setText(f"Transfer preview failed: {exc}")
+            if not shown_by_main_window(exc):
+                self.error_label.setText(f"Transfer preview failed: {exc}")
             return
 
         self._preview = preview
@@ -219,7 +221,8 @@ class EnrollmentTransferDialog(QDialog):
             self._refresh_preview()
             return
         except Exception as exc:
-            QMessageBox.critical(self, "Transfer failed", str(exc))
+            if not shown_by_main_window(exc):
+                QMessageBox.critical(self, "Transfer failed", str(exc))
             return
 
         self.accept()

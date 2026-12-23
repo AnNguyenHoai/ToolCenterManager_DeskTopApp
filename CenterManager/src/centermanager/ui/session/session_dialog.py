@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
 
 from centermanager.models.session import SessionStatus
 from centermanager.services.session_service import SessionService, SessionValidationError
+from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
 
 logger = logging.getLogger(__name__)
 
@@ -135,6 +136,9 @@ class SessionDialog(QDialog):
             self.note_edit.setPlainText(session.note or "")
         except Exception as e:
             logger.exception("Error loading session")
+            if shown_by_main_window(e):
+                close_unloaded(self)
+                return
             QMessageBox.critical(self, "Error", "Could not load session data.")
             self.reject()
 
@@ -188,4 +192,5 @@ class SessionDialog(QDialog):
             QMessageBox.warning(self, "Validation Error", str(e))
         except Exception as e:
             logger.exception("Error saving session")
-            QMessageBox.critical(self, "Error", f"An unexpected error occurred: {str(e)}")
+            if not shown_by_main_window(e):
+                QMessageBox.critical(self, "Error", f"An unexpected error occurred: {str(e)}")

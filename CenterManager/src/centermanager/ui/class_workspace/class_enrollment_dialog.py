@@ -17,6 +17,7 @@ from centermanager.platform.notification import NotificationService
 from centermanager.ui.student_workspace.enrollment_pricing_dialog import EnrollmentPricingDialog
 from centermanager.core.capabilities import Capability
 from centermanager.ui.edit_access import restrict
+from centermanager.ui.remote_errors import shown_by_main_window
 
 logger = logging.getLogger(__name__)
 
@@ -237,6 +238,9 @@ class ClassEnrollmentDialog(QDialog):
                 logger.info("Successfully enrolled student %s", student_id)
             except Exception as e:
                 logger.exception("Failed to enroll/restore student %s: %s", student_id, e)
+                if shown_by_main_window(e):
+                    # The other students would only meet the same problem.
+                    break
                 QMessageBox.warning(
                     self, "Enrollment Error", f"Failed to enroll/restore student: {str(e)}"
                 )
@@ -251,11 +255,12 @@ class ClassEnrollmentDialog(QDialog):
             )
         except Exception as exc:
             logger.exception("Failed to scan legacy Enrollment duplicates: %s", exc)
-            QMessageBox.warning(
-                self,
-                "Legacy Enrollment Repair",
-                f"Could not scan legacy duplicates: {str(exc)}",
-            )
+            if not shown_by_main_window(exc):
+                QMessageBox.warning(
+                    self,
+                    "Legacy Enrollment Repair",
+                    f"Could not scan legacy duplicates: {str(exc)}",
+                )
             return
 
         if not candidates:
@@ -346,11 +351,12 @@ class ClassEnrollmentDialog(QDialog):
                     )
                 except Exception as exc:
                     logger.exception("Legacy Enrollment reconciliation failed: %s", exc)
-                    QMessageBox.warning(
-                        self,
-                        "Reconciliation failed",
-                        str(exc),
-                    )
+                    if not shown_by_main_window(exc):
+                        QMessageBox.warning(
+                            self,
+                            "Reconciliation failed",
+                            str(exc),
+                        )
             elif clicked is keep_btn:
                 reason, accepted = QInputDialog.getText(
                     self,
@@ -376,7 +382,8 @@ class ClassEnrollmentDialog(QDialog):
                     changed = True
                 except Exception as exc:
                     logger.exception("Legacy Enrollment review failed: %s", exc)
-                    QMessageBox.warning(self, "Review failed", str(exc))
+                    if not shown_by_main_window(exc):
+                        QMessageBox.warning(self, "Review failed", str(exc))
             else:
                 break
 
@@ -433,6 +440,9 @@ class ClassEnrollmentDialog(QDialog):
                 logger.info("Successfully withdrew student %s", student_id)
             except Exception as e:
                 logger.exception("Failed to withdraw student %s: %s", student_id, e)
+                if shown_by_main_window(e):
+                    # The other students would only meet the same problem.
+                    break
                 QMessageBox.warning(
                     self, "Withdrawal Error", f"Failed to withdraw student: {str(e)}"
                 )

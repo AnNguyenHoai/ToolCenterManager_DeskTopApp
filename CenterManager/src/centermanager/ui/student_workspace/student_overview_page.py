@@ -6,6 +6,7 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QCombo
                                QSpinBox, QLineEdit, QPushButton, QMessageBox)
 from centermanager.core.clock import get_clock
 from centermanager.ui.shared import DataTable, TableDensity
+from centermanager.ui.remote_errors import shown_by_main_window
 
 
 class StudentOverviewPage(QWidget):
@@ -63,7 +64,8 @@ class StudentOverviewPage(QWidget):
             self._rows = self._service.list_rows(year=self.year.value(), month=self.month.value())
             self._render()
         except Exception as exc:
-            QMessageBox.critical(self, "Student Overview", str(exc))
+            if not shown_by_main_window(exc):
+                QMessageBox.critical(self, "Student Overview", str(exc))
 
     def _render(self, *_args):
         keyword = self.search.text().strip().casefold()

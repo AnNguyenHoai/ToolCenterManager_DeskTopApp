@@ -11,6 +11,7 @@ from centermanager.core.clock import get_clock
 from centermanager.services.monthly_attendance_exception_service import MonthlyAttendanceExceptionService
 from centermanager.ui.shared import DataTable, TableDensity
 from centermanager.ui.edit_access import lock_local_only
+from centermanager.ui.remote_errors import shown_by_main_window
 
 
 class MonthlyAttendanceExceptionsPage(QWidget):
@@ -107,7 +108,8 @@ class MonthlyAttendanceExceptionsPage(QWidget):
                 'Có mặt và thiếu ghi nhận là hai chỉ số độc lập.'
             )
         except Exception as exc:
-            QMessageBox.critical(self, "Monthly Attendance", str(exc))
+            if not shown_by_main_window(exc):
+                QMessageBox.critical(self, "Monthly Attendance", str(exc))
 
     def export_csv(self):
         # Requery without pagination to avoid a stale subset or partial table export.

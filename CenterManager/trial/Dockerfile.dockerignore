@@ -1,0 +1,9 @@
+# Only what the image needs; runtime data and configuration never reach Docker.
+*
+!requirements-server.txt
+!VERSION
+!alembic_server.ini
+!src/centermanager
+!src/centermanager_server
+!trial/fake_data.py
+**/__pycache__

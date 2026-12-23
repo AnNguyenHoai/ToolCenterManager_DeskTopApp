@@ -1,14 +1,15 @@
 # -*- coding: utf-8 -*-
 """One place that tells the user what went wrong between the app and the server.
 
-Screens still report their own domain errors. Only problems with the session or
-the connection come here, whichever screen made the call.
+Screens still report their own domain errors. Problems with the session or the
+connection come here, whichever screen made the call, and only here.
 """
 from __future__ import annotations
 
 from typing import Optional, Protocol
 
 from PySide6.QtCore import QObject, Qt, QTimer, Signal
+from PySide6.QtWidgets import QDialog
 
 from centermanager.client import (
     RemoteHTTPError,
@@ -16,6 +17,7 @@ from centermanager.client import (
     SessionExpired,
     WriteOutcomeUnknown,
 )
+from centermanager.ui.edit_access import server_mode
 from centermanager.ui.save_errors import OUTCOME_UNKNOWN_TEXT
 
 SESSION_EXPIRED_TEXT = "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."
@@ -49,6 +51,26 @@ def connection_error_text(error: Optional[BaseException]) -> Optional[str]:
         if error.status_code >= 500:
             return server_error_text(error.status_code)
     return None
+
+
+def shown_by_main_window(error: Optional[BaseException]) -> bool:
+    """Whether the main window tells the user about ``error`` already.
+
+    A screen then opens no message of its own, so one problem is one message.
+    """
+    return server_mode() and connection_error_text(error) is not None
+
+
+def close_unloaded(dialog: QDialog) -> None:
+    """Close a dialog that could not load its record.
+
+    Its constructor loads the record, and ``exec`` opens a dialog that was
+    rejected before: an empty form would then be offered for saving.
+    """
+    if dialog.isVisible():
+        dialog.reject()
+    else:
+        QTimer.singleShot(0, dialog.reject)
 
 
 class RemoteErrorView(Protocol):
@@ -154,6 +176,6 @@ class RemoteErrorPresenter(QObject):
 
 __all__ = [
     "CONNECTION_LOST_TEXT", "RemoteErrorPresenter", "RemoteErrorView",
-    "SESSION_EXPIRED_TEXT", "UPDATE_REQUIRED_TEXT", "connection_error_text",
-    "server_error_text",
+    "SESSION_EXPIRED_TEXT", "UPDATE_REQUIRED_TEXT", "close_unloaded",
+    "connection_error_text", "server_error_text", "shown_by_main_window",
 ]

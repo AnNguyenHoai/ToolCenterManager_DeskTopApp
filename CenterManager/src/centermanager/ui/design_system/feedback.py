@@ -32,6 +32,7 @@ from .tokens import (
     STATES,
     TYPOGRAPHY,
 )
+from centermanager.ui.remote_errors import shown_by_main_window
 from centermanager.ui.save_errors import save_error_text
 
 
@@ -171,12 +172,14 @@ class FeedbackController(QObject):
         kwargs = {}
         if retry_action_id:
             kwargs = {"action_label": "Try again", "action_id": retry_action_id}
-        return self.error(
-            save_error_text(error, message),
+        request = FeedbackRequest(
+            message=save_error_text(error, message),
+            tone=FeedbackTone.DANGER,
             title="Save failed",
             key=key,
             **kwargs,
         )
+        return request if shown_by_main_window(error) else self.publish(request)
 
     def deleted(
         self,
@@ -215,12 +218,14 @@ class FeedbackController(QObject):
         kwargs = {}
         if retry_action_id:
             kwargs = {"action_label": "Try again", "action_id": retry_action_id}
-        return self.error(
-            save_error_text(error, message),
+        request = FeedbackRequest(
+            message=save_error_text(error, message),
+            tone=FeedbackTone.DANGER,
             title="Something went wrong",
             key=key,
             **kwargs,
         )
+        return request if shown_by_main_window(error) else self.publish(request)
 
 
 class FeedbackHost(QFrame):

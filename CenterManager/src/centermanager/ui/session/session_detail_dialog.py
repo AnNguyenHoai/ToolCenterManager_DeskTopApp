@@ -28,6 +28,7 @@ from centermanager.ui.design_system.tokens import COLORS
 from centermanager.ui.design_system.components import SecondaryButton
 from centermanager.ui.edit_access import can, restrict
 from centermanager.ui.save_errors import save_error_text
+from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
 
 logger = logging.getLogger(__name__)
 
@@ -369,6 +370,9 @@ class SessionDetailDialog(QDialog):
 
         except Exception as e:
             logger.exception("Error loading session detail")
+            if shown_by_main_window(e):
+                close_unloaded(self)
+                return
             QMessageBox.critical(self, "Error", "Could not load session data.")
             self.reject()
 
@@ -470,7 +474,8 @@ class SessionDetailDialog(QDialog):
             current = self._session_service.get_session(self._session_id)
         except Exception as exc:
             logger.exception("Cannot refresh Session before explicit completion")
-            QMessageBox.warning(self, "Không thể kiểm tra buổi học", str(exc))
+            if not shown_by_main_window(exc):
+                QMessageBox.warning(self, "Không thể kiểm tra buổi học", str(exc))
             return
         self._session = current
         self._update_header()
@@ -489,11 +494,12 @@ class SessionDetailDialog(QDialog):
             )
         except Exception as exc:
             logger.exception("Cannot verify attendance coverage before completion")
-            QMessageBox.warning(
-                self, "Chưa xác minh điểm danh",
-                "Không thể kiểm tra danh sách học sinh chưa điểm danh. "
-                "Chưa chuyển Session sang Completed.\\n" + str(exc),
-            )
+            if not shown_by_main_window(exc):
+                QMessageBox.warning(
+                    self, "Chưa xác minh điểm danh",
+                    "Không thể kiểm tra danh sách học sinh chưa điểm danh. "
+                    "Chưa chuyển Session sang Completed.\\n" + str(exc),
+                )
             return
         unmarked = int(overview.get("Unmarked", 0))
         warning = (
@@ -525,12 +531,13 @@ class SessionDetailDialog(QDialog):
             self._session = self._session_service.complete_scheduled_session(self._session_id)
         except Exception as exc:
             logger.exception("Explicit completion from Session Detail failed")
-            QMessageBox.warning(
-                self, "Chưa hoàn tất Session",
-                save_error_text(
-                    exc, "Không thay đổi Attendance hoặc học phí.\\n" + str(exc)
-                ),
-            )
+            if not shown_by_main_window(exc):
+                QMessageBox.warning(
+                    self, "Chưa hoàn tất Session",
+                    save_error_text(
+                        exc, "Không thay đổi Attendance hoặc học phí.\\n" + str(exc)
+                    ),
+                )
             self.refresh_completion_controls()
             return
         self._update_header()
@@ -631,14 +638,15 @@ class SessionDetailDialog(QDialog):
             self._session = self._session_service.complete_scheduled_session(self._session_id)
         except Exception as exc:
             logger.exception("Explicit session completion failed")
-            QMessageBox.warning(
-                self, "Chưa hoàn tất buổi học",
-                save_error_text(
-                    exc,
-                    "Điểm danh đã được lưu. Session chưa được xác nhận Completed.\\n"
-                    f"Chi tiết: {exc}",
-                ),
-            )
+            if not shown_by_main_window(exc):
+                QMessageBox.warning(
+                    self, "Chưa hoàn tất buổi học",
+                    save_error_text(
+                        exc,
+                        "Điểm danh đã được lưu. Session chưa được xác nhận Completed.\\n"
+                        f"Chi tiết: {exc}",
+                    ),
+                )
             return
         self._update_header()
         self._update_summary()
@@ -678,11 +686,12 @@ class SessionDetailDialog(QDialog):
 
     def _save_before_closing(self) -> bool:
         if not self.note_widget.flush_pending():
-            QMessageBox.warning(
-                self, "Teaching Note not saved",
-                "The note was not saved. The dialog remains open and your "
-                "draft is preserved. Check WRITE access and choose Save & Close again.",
-            )
+            if not shown_by_main_window(self.note_widget.save_error):
+                QMessageBox.warning(
+                    self, "Teaching Note not saved",
+                    "The note was not saved. The dialog remains open and your "
+                    "draft is preserved. Check WRITE access and choose Save & Close again.",
+                )
             return False
         return True
 

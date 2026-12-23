@@ -20,6 +20,7 @@ from centermanager.services.student_service import StudentService
 from centermanager.services.class_service import ClassService
 from centermanager.services.session_service import SessionService
 from centermanager.ui.edit_access import restrict
+from centermanager.ui.remote_errors import shown_by_main_window
 
 logger = logging.getLogger(__name__)
 
@@ -222,7 +223,8 @@ class StudentHighlightWidget(QWidget):
             self.highlight_changed.emit()
         except Exception as e:
             logger.exception("Error adding highlight")
-            QMessageBox.critical(self, "Error", str(e))
+            if not shown_by_main_window(e):
+                QMessageBox.critical(self, "Error", str(e))
 
     def _delete_highlight(self, highlight_id: int) -> None:
         reply = QMessageBox.question(
@@ -238,4 +240,5 @@ class StudentHighlightWidget(QWidget):
                 self.highlight_changed.emit()
             except Exception as e:
                 logger.exception("Error deleting highlight")
-                QMessageBox.critical(self, "Error", str(e))
+                if not shown_by_main_window(e):
+                    QMessageBox.critical(self, "Error", str(e))

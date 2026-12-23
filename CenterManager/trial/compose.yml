@@ -1,0 +1,39 @@
+# Local trial with fake data only. Started by trial.py, which creates the secrets.
+name: centermanager-trial
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: trial
+      POSTGRES_DB: trial
+      POSTGRES_PASSWORD: ${TRIAL_DATABASE_PASSWORD:?run trial.py}
+    # No published port: only the server container reaches the database.
+    volumes:
+      - database:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U trial -d trial"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+
+  server:
+    build:
+      context: ..
+      dockerfile: trial/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      CM_SERVER_DATABASE_URL: postgresql+psycopg://trial:${TRIAL_DATABASE_PASSWORD:?run trial.py}@postgres:5432/trial
+      CM_SERVER_JWT_SECRET: ${TRIAL_JWT_SECRET:?run trial.py}
+    ports:
+      - "127.0.0.1:${TRIAL_PORT:?run trial.py}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=4)"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+
+volumes:
+  database:

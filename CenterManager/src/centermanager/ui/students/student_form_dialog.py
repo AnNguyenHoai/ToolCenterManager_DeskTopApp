@@ -39,6 +39,7 @@ from centermanager.ui.design_system.tokens import (
     STATES,
     TYPOGRAPHY,
 )
+from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
 from centermanager.ui.save_errors import save_error_text
 
 logger = logging.getLogger(__name__)
@@ -238,7 +239,10 @@ class StudentFormDialog(QDialog):
         except Exception as exc:
             logger.exception("Error loading student")
             self._feedback.system_error(exc, message="The student profile could not be loaded.", key="student-form-load")
-            self.reject()
+            if shown_by_main_window(exc):
+                close_unloaded(self)
+            else:
+                self.reject()
             return
 
         self.full_name_edit.setText(student.full_name)
@@ -317,9 +321,10 @@ class StudentFormDialog(QDialog):
                 message="The student could not be saved. Check the form and try again.",
                 key="student-save",
             )
-            self._show_status(
-                save_error_text(exc, "The student could not be saved. Please try again."), "danger"
-            )
+            if not shown_by_main_window(exc):
+                self._show_status(
+                    save_error_text(exc, "The student could not be saved. Please try again."), "danger"
+                )
         finally:
             if self.result() != QDialog.DialogCode.Accepted:
                 self.save_btn.setEnabled(True)

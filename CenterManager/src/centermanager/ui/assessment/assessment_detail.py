@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 from centermanager.services.assessment_service import AssessmentService
 from centermanager.ui.assessment.rating_widget import RatingWidget
 from centermanager.ui.edit_access import restrict
+from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
 
 logger = logging.getLogger(__name__)
 
@@ -96,6 +97,9 @@ class AssessmentDetailDialog(QDialog):
             self.comment_label.setText(assessment.teacher_comment or "-")
         except Exception as e:
             logger.exception("Error loading assessment")
+            if shown_by_main_window(e):
+                close_unloaded(self)
+                return
             QMessageBox.critical(self, "Error", "Could not load assessment data.")
             self.reject()
 
@@ -126,4 +130,5 @@ class AssessmentDetailDialog(QDialog):
                 self.accept()  # close detail, workspace will refresh
             except Exception as e:
                 logger.exception("Error deleting assessment")
-                QMessageBox.critical(self, "Error", "Could not delete assessment.")
+                if not shown_by_main_window(e):
+                    QMessageBox.critical(self, "Error", "Could not delete assessment.")

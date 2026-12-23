@@ -27,6 +27,7 @@ from centermanager.ui.session.session_detail_dialog import SessionDetailDialog
 from centermanager.platform.collaboration import CollaborationManager
 from centermanager.platform.notification import NotificationService
 from centermanager.ui.edit_access import can, lock_local_only
+from centermanager.ui.remote_errors import shown_by_main_window
 
 logger = logging.getLogger(__name__)
 
@@ -303,7 +304,8 @@ class ClassScheduleWidget(QWidget):
                 self.session_updated.emit()
         except Exception as e:
             logger.exception(f"Error opening session detail: {e}")
-            QMessageBox.critical(self, "Error", f"Could not open session: {str(e)}")
+            if not shown_by_main_window(e):
+                QMessageBox.critical(self, "Error", f"Could not open session: {str(e)}")
 
     def refresh(self) -> None:
         if self._class_id:

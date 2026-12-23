@@ -17,6 +17,7 @@ from centermanager.models.session_note import TeachingProgress, ClassAtmosphere,
 from centermanager.services.session_note_service import SessionNoteService, SessionNoteValidationError
 from centermanager.ui.edit_access import can, restrict
 from centermanager.ui.save_errors import save_error_text
+from centermanager.ui.remote_errors import shown_by_main_window
 
 logger = logging.getLogger(__name__)
 
@@ -40,6 +41,8 @@ class SessionNoteWidget(QWidget):
         self._dirty = False
         self._populating = False
         self._save_in_progress = False
+        # Why the last save failed; the dialog around this form needs it.
+        self.save_error: Optional[Exception] = None
         self._setup_ui()
         self._load_note()
 
@@ -235,6 +238,7 @@ class SessionNoteWidget(QWidget):
         READ history is never writable. On failure, keep the draft and block
         closing. Normal editing must not write after every keystroke.
         """
+        self.save_error = None
         if not self._dirty:
             return True
         if not self.isEnabled():
@@ -264,6 +268,7 @@ class SessionNoteWidget(QWidget):
         homework = self.homework_edit.toPlainText().strip()
         atmosphere = self.atmosphere_combo.currentText()
         self._save_in_progress = True
+        self.save_error = None
         try:
             if self._is_edit_mode and self._note:
                 saved_note = self._service.update_note(
@@ -295,15 +300,17 @@ class SessionNoteWidget(QWidget):
             # No permission, lost WRITE authority, validation or SQL failure:
             # do not discard pending edits or claim save succeeded.
             logger.exception("Teaching Note could not be saved")
+            self.save_error = exc
             self._dirty = True
             self._set_save_status(
                 save_error_text(exc, "Not saved — check WRITE, then Save & Close again")
             )
             if interactive:
-                QMessageBox.warning(
-                    self, "Teaching Note not saved",
-                    "Changes remain in this form. Check WRITE access and retry.",
-                )
+                if not shown_by_main_window(exc):
+                    QMessageBox.warning(
+                        self, "Teaching Note not saved",
+                        "Changes remain in this form. Check WRITE access and retry.",
+                    )
             return False
         finally:
             self._save_in_progress = False
@@ -330,9 +337,10 @@ class SessionNoteWidget(QWidget):
                 self.note_deleted.emit()
             except Exception as e:
                 logger.exception("Error deleting note")
-                QMessageBox.critical(
-                    self, "Error", save_error_text(e, "Could not delete teaching note.")
-                )
+                if not shown_by_main_window(e):
+                    QMessageBox.critical(
+                        self, "Error", save_error_text(e, "Could not delete teaching note.")
+                    )
 
     def set_session(self, session_id: int) -> bool:
         """Do not silently discard pending changes during session navigation."""

@@ -1,0 +1,77 @@
+name: Windows packaged app in server mode
+
+# Builds the package as windows-prototype-release.yml does and signs in with it.
+# It publishes nothing.
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "CenterManager/build_release.py"
+      - "CenterManager/run.py"
+      - "CenterManager/VERSION"
+      - "CenterManager/requirements.txt"
+      - "CenterManager/scripts/ci/check_remote_exe.py"
+      - "CenterManager/src/centermanager/app.py"
+      - "CenterManager/src/centermanager/remote_app.py"
+      - "CenterManager/src/centermanager/client/**"
+      - "CenterManager/src/centermanager/wire/**"
+      - "CenterManager/src/centermanager/ui/login_dialog.py"
+      - "CenterManager/src/centermanager/ui/remote_*.py"
+      - ".github/workflows/windows-remote-exe.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: windows-remote-exe-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  remote-exe:
+    name: Windows EXE in server mode
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: CenterManager
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: pip
+          cache-dependency-path: CenterManager/requirements*.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pyinstaller
+
+      - name: Build Windows package
+        shell: pwsh
+        run: |
+          # The package records the commit it is built from: here the merge commit.
+          $env:GITHUB_SHA = (git rev-parse HEAD).Trim()
+          python build_release.py
+          if ($LASTEXITCODE -ne 0) { throw "Build failed" }
+
+      - name: Sign in with the packaged app
+        shell: pwsh
+        run: |
+          pip install pywinauto
+          $release = "CenterManager-v$((Get-Content VERSION -Raw).Trim())-windows-x64"
+          $root = Join-Path $env:RUNNER_TEMP "remote-exe"
+          Expand-Archive -Path "release/$release.zip" -DestinationPath $root
+          python scripts/ci/check_remote_exe.py (Join-Path $root $release)
+          $result = $LASTEXITCODE
+          Get-ChildItem (Join-Path $root $release) -Recurse -Include error.log, *.log |
+            ForEach-Object { Write-Host "--- $($_.Name)"; Get-Content $_ -Tail 40 }
+          if ($result -ne 0) { throw "The packaged app does not work in server mode" }
