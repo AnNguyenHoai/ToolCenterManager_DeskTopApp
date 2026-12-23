@@ -101,3 +101,10 @@
 - **Bối cảnh:** 31 method ghi của nhóm Học sinh/Lớp không tự kiểm quyền; ở app hiện tại ai bật được chế độ sửa cũng lưu trữ/xóa được học sinh và lưu trữ/khôi phục được lớp.
 - **Quyết định:** Qua server, chỉ **manager** và **admin** được lưu trữ/kích hoạt lại/khôi phục/xóa học sinh (`student.archive`, `student.delete`) và lưu trữ/khôi phục lớp (`class.delete`). Giáo viên và lễ tân vẫn thêm, sửa và ghi danh học sinh.
 - **Thực hiện:** bảng quyền trong TECH-106b (#43); TECH-106d (#45) khóa nút tương ứng. App ở `backend.mode=local` không đổi.
+
+## D-016 — Ẩn số tiền với user không có quyền tài chính khi chạy qua server
+- **Ngày:** 2026-12-23 · **Trạng thái:** ACCEPTED (PO, 2026-12-23)
+- **Bối cảnh:** App hiện tại cho giáo viên và lễ tân (không có `finance.view`) thấy số tiền ở timeline học sinh, xem trước lưu trữ lớp, ghi danh trùng và chuyển lớp.
+- **Quyết định:** Qua server, các số này bị ẩn với user không có `finance.view`. Giá niêm yết và học phí thỏa thuận của ghi danh vẫn hiện.
+- **Cách thực hiện (Reviewer đề xuất, chi tiết ở #50):** user không thấy số dư khi chuyển lớp thì hệ thống tự chuyển toàn bộ số dư trả trước; xem trước và lưu trữ lớp đòi cả `class.delete` và `finance.view`.
+- **Phạm vi:** TECH-106g (#50). App ở `backend.mode=local` không đổi.
