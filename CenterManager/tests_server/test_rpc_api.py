@@ -335,9 +335,7 @@ def test_rpc_parent_and_summary_methods_return_typed_results(rpc_client) -> None
 
 def test_rpc_registry_declares_a_valid_policy_for_every_service_method(rpc_client) -> None:
     registry = rpc_client[0].app.state.rpc_registry
-    assert set(RPC_METHODS) == {
-        "PermissionService", "StudentService", "ParentService", "StudentSummaryService"
-    }
+    assert set(RPC_METHODS) == set(registry._services)
     for service_name, policies in RPC_METHODS.items():
         service = registry._services[service_name]
         for method_name, policy in policies.items():
@@ -385,7 +383,8 @@ def test_rpc_manifest_filters_methods_without_required_capability(rpc_client) ->
         headers={"Authorization": f"Bearer {token}"},
     )
     assert response.status_code == 200
-    assert response.json()["methods"] == []
+    # The home summaries filter their own content per capability (ServiceEnforced).
+    assert response.json()["methods"] == ["HomeDashboardService.get_workspace_summaries"]
 
 
 def test_remote_client_auth_proxy_round_trip_and_domain_exception(rpc_client) -> None:

@@ -107,10 +107,40 @@ def _rpc_error_status(exc: Exception) -> int | None:
         AssessmentServiceError,
         AssessmentValidationError,
     )
+    from centermanager.services.class_service import ClassNotFoundError, ClassValidationError
+    from centermanager.services.enrollment_service import (
+        EnrollmentError,
+        EnrollmentNotFoundError,
+        EnrollmentValidationError,
+    )
+    from centermanager.services.enrollment_transfer_service import (
+        EnrollmentTransferError,
+        EnrollmentTransferValidationError,
+    )
+    from centermanager.services.session_service import (
+        SessionNotFoundError,
+        SessionServiceError,
+        SessionValidationError,
+    )
+    from centermanager.services.tuition_accrual_service import TuitionAccrualError
+    from centermanager.services.tuition_adjustment_service import (
+        TuitionAdjustmentError,
+        TuitionAdjustmentValidationError,
+    )
 
     if isinstance(exc, PermissionDeniedError):
         return 403
-    if isinstance(exc, (StudentNotFoundError, ParentNotFoundError, AssessmentNotFoundError)):
+    if isinstance(
+        exc,
+        (
+            StudentNotFoundError,
+            ParentNotFoundError,
+            AssessmentNotFoundError,
+            ClassNotFoundError,
+            SessionNotFoundError,
+            EnrollmentNotFoundError,
+        ),
+    ):
         return 404
     if isinstance(
         exc,
@@ -118,6 +148,11 @@ def _rpc_error_status(exc: Exception) -> int | None:
             StudentValidationError,
             ParentValidationError,
             AssessmentValidationError,
+            ClassValidationError,
+            SessionValidationError,
+            EnrollmentValidationError,
+            EnrollmentTransferValidationError,
+            TuitionAdjustmentValidationError,
             ValueError,
             TypeError,
         ),
@@ -130,6 +165,11 @@ def _rpc_error_status(exc: Exception) -> int | None:
             StudentNotDeletedError,
             StudentServiceError,
             AssessmentServiceError,
+            SessionServiceError,
+            EnrollmentError,
+            EnrollmentTransferError,
+            TuitionAdjustmentError,
+            TuitionAccrualError,
         ),
     ):
         return 409

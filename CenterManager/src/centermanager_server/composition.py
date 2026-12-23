@@ -30,24 +30,107 @@ def build_rpc_services(
     # Import model modules and the DTO before any wire payload is decoded. This
     # registers ORM mappings while keeping app-module import headless (TECH-103a).
     import centermanager.models  # noqa: F401
+    from centermanager.events.dispatcher import EventDispatcher
     from centermanager.services.assessment_service import AssessmentService
+    from centermanager.services.attendance_service import AttendanceService
+    from centermanager.services.class_service import ClassService
+    from centermanager.services.class_timeline_service import ClassTimelineService
+    from centermanager.services.enrollment_service import EnrollmentService
+    from centermanager.services.enrollment_transfer_service import EnrollmentTransferService
+    from centermanager.services.finance_period_service import FinancePeriodService
+    from centermanager.services.income_service import IncomeService
+    from centermanager.services.monthly_attendance_exception_service import (
+        MonthlyAttendanceExceptionService,
+    )
+    from centermanager.services.outstanding_service import OutstandingService
     from centermanager.services.parent_service import ParentService
+    from centermanager.services.session_note_service import SessionNoteService
+    from centermanager.services.session_service import SessionService
+    from centermanager.services.student_analytics_service import StudentAnalyticsService
+    from centermanager.services.student_dashboard_service import StudentDashboardService
+    from centermanager.services.student_document_service import StudentDocumentService
+    from centermanager.services.student_filter_service import StudentFilterService
+    from centermanager.services.student_highlight_service import StudentHighlightService
+    from centermanager.services.student_note_service import StudentNoteService
     from centermanager.services.student_service import StudentService
     from centermanager.services.student_summary_service import StudentSummaryService
     from centermanager.services.timeline_service import TimelineService
+    from centermanager.services.tuition_adjustment_service import TuitionAdjustmentService
+    from centermanager_server.rpc.adapters import (
+        DebtScopedStudentOverviewService,
+        PerRequestHomeDashboardService,
+    )
 
+    event_bus = EventDispatcher()
     timeline_service = TimelineService(session_factory)
-    student_service = StudentService(session_factory, timeline_service=timeline_service)
-    parent_service = ParentService(session_factory, timeline_service=timeline_service)
-    assessment_service = AssessmentService(session_factory, timeline_service=timeline_service)
+    student_service = StudentService(
+        session_factory, timeline_service=timeline_service, event_bus=event_bus
+    )
+    parent_service = ParentService(
+        session_factory, timeline_service=timeline_service, event_bus=event_bus
+    )
+    assessment_service = AssessmentService(
+        session_factory, timeline_service=timeline_service, event_bus=event_bus
+    )
     summary_service = StudentSummaryService(
         student_service, parent_service, assessment_service, timeline_service, session_factory
+    )
+    session_service = SessionService(session_factory, event_bus=event_bus)
+    class_timeline_service = ClassTimelineService(session_factory)
+    class_service = ClassService(
+        session_factory, timeline_service=class_timeline_service, event_bus=event_bus
+    )
+    outstanding_service = OutstandingService(session_factory)
+    income_service = IncomeService(
+        session_factory=session_factory,
+        student_service=student_service,
+        class_service=class_service,
+        timeline_service=timeline_service,
+        permission_service=permission_service,
+        event_bus=event_bus,
+    )
+    # Reports are produced by TECH-107, so no report policy or service is wired.
+    attendance_service = AttendanceService(
+        session_factory=session_factory,
+        timeline_service=timeline_service,
+        permission_service=permission_service,
+        report_policy=None,
+        report_service=None,
+        event_bus=event_bus,
     )
     return {
         "PermissionService": permission_service,
         "StudentService": student_service,
         "ParentService": parent_service,
         "StudentSummaryService": summary_service,
+        "TimelineService": timeline_service,
+        "AssessmentService": assessment_service,
+        "StudentNoteService": StudentNoteService(session_factory, timeline_service),
+        "StudentDocumentService": StudentDocumentService(session_factory, timeline_service),
+        "StudentDashboardService": StudentDashboardService(session_factory),
+        "StudentFilterService": StudentFilterService(session_factory),
+        "StudentAnalyticsService": StudentAnalyticsService(session_factory),
+        "StudentOverviewService": DebtScopedStudentOverviewService(
+            session_factory, outstanding_service, permission_service
+        ),
+        "SessionService": session_service,
+        "SessionNoteService": SessionNoteService(session_factory, session_service),
+        "StudentHighlightService": StudentHighlightService(
+            session_factory, session_service, event_bus
+        ),
+        "ClassService": class_service,
+        "ClassTimelineService": class_timeline_service,
+        "EnrollmentService": EnrollmentService(session_factory, event_bus=event_bus),
+        "EnrollmentTransferService": EnrollmentTransferService.from_class_service(class_service),
+        "AttendanceService": attendance_service,
+        "MonthlyAttendanceExceptionService": MonthlyAttendanceExceptionService(session_factory),
+        "OutstandingService": outstanding_service,
+        "IncomeService": income_service,
+        "FinancePeriodService": FinancePeriodService(session_factory),
+        "TuitionAdjustmentService": TuitionAdjustmentService(
+            session_factory, event_bus=event_bus
+        ),
+        "HomeDashboardService": PerRequestHomeDashboardService(session_factory),
     }
 
 

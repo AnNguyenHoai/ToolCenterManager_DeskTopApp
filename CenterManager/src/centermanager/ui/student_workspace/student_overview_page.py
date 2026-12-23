@@ -79,12 +79,13 @@ class StudentOverviewPage(QWidget):
                 **row,
                 "attendance_rate": "—" if row["attendance_rate"] is None
                     else f'{row["attendance_rate"]:.1f}%',
-                "debt": f'{row["debt"]:,}',
+                "debt": "—" if row["debt"] is None else f'{row["debt"]:,}',
             }
             for row in rows
         ]
         self.table.set_server_data(rendered, len(rendered), page=1, page_size=max(1, len(rendered)))
-        self.summary.setText(
-            f'{len(rows)} học sinh · {sum(row["missing"] for row in rows)} lượt chưa nhập · '
-            f'{sum(row["debt"] for row in rows):,} VND công nợ'
-        )
+        summary = f'{len(rows)} học sinh · {sum(row["missing"] for row in rows)} lượt chưa nhập'
+        # The server withholds debt (None) from users without finance.view.
+        if all(row["debt"] is not None for row in rows):
+            summary += f' · {sum(row["debt"] for row in rows):,} VND công nợ'
+        self.summary.setText(summary)
