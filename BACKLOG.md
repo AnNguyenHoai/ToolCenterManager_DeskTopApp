@@ -39,10 +39,10 @@
 | TECH-103a | Services nạp lười, current user theo contextvars, `database_url` bí mật | Refactor | P1 | DONE — PO accepted 2026-12-21 · (#14, PR #17, merge `43b2285`) | TECH-102 |
 | TECH-103b | Bảng `auth_sessions` + dịch vụ token (JWT 15 phút, refresh xoay vòng, hạn tuyệt đối 12 giờ/lần đăng nhập) | Feature | P1 | DONE — PO accepted 2026-12-21 · (#15, PR #18, merge `23ae9bc`) | TECH-103a |
 | TECH-103c | API `/auth/login|refresh|logout|me` + gắn user vào request + giới hạn tần suất | Feature | P1 | DONE — PO accepted 2026-12-21 · (#16, PR #23, merge `1f5b495`) | TECH-103b |
-| TECH-104 | Tool migrate SQLCipher → PostgreSQL + đối soát (tách 104a–c) | Maintenance | P1 | IN_PROGRESS — 104a DONE; 104b IN_REVIEW; 104c chờ 104b | TECH-102 |
+| TECH-104 | Tool migrate SQLCipher → PostgreSQL + đối soát (tách 104a–c) | Maintenance | P1 | IN_PROGRESS — 104a/b DONE; 104c tạm giữ tới khi 105d2 (#28) xong | TECH-102 |
 | TECH-104a | Đọc DB nguồn + báo cáo pre-flight (không ghi) | Maintenance | P1 | DONE — PO accepted 2026-12-22 · (#30, PR #38 `c2439bb` + PR #39 `7789234`) | TECH-102 |
-| TECH-104b | Nạp vào PostgreSQL rỗng, một transaction, đặt lại sequence | Maintenance | P1 | IN_REVIEW (#31, PR #40 — còn blocker B4) | TECH-104a |
-| TECH-104c | Đối soát nguồn ↔ đích bằng phép tính chuẩn | Maintenance | P1 | READY (#32) | TECH-104b |
+| TECH-104b | Nạp vào PostgreSQL rỗng, một transaction, đặt lại sequence | Maintenance | P1 | DONE — PO accepted 2026-12-23 · (#31, PR #40, merge `edc305a`) | TECH-104a |
+| TECH-104c | Đối soát nguồn ↔ đích bằng phép tính chuẩn | Maintenance | P1 | READY (#32) — tạm giữ theo PO 2026-12-23: mở sau khi 105d2 PR 2 (#28) review xong | TECH-104b |
 | TECH-105 | Gọi service qua mạng: codec, RPC, client, gỡ UI khỏi DB (tách 105a–e) | Refactor | P1 | IN_PROGRESS — 105a/b/c/d1/e DONE; còn 105d2 PR 2 (#28) | TECH-103 |
 | TECH-105a | Codec `centermanager.wire` (đồ thị ORM detached, allowlist kiểu, exception) | Feature | P1 | DONE — PO accepted 2026-12-22 · (#24, PR #33, merge `a222c57`) | TECH-103 |
 | TECH-105b | Server RPC allowlist + `/api/v1/rpc` + manifest | Feature | P1 | DONE — PO accepted 2026-12-22 · (#25, PR #34, merge `2cc62bd`) | TECH-105a |
