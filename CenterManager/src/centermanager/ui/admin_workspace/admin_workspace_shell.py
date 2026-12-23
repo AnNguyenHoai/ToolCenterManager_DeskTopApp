@@ -37,7 +37,6 @@ class AdminWorkspaceShell(QWidget):
         git_config_service=None,
         platform_context=None,
         collaboration_manager=None,
-        notification_service=None,
         runtime_sync_service=None,
         parent: Optional[QWidget] = None,
     ) -> None:
