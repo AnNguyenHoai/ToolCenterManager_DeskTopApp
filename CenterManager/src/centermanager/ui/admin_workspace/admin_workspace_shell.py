@@ -13,7 +13,6 @@ from centermanager.ui.admin_workspace.settings_page import SettingsPage
 from centermanager.ui.admin_workspace.git_settings_page import GitSettingsPage
 from centermanager.ui.admin_workspace.audit_log_page import AuditLogPage
 from centermanager.ui.diagnostics_page import DiagnosticsPage
-from centermanager.platform.backup.recovery_publisher import AuthoritativeRecoveryPublisher
 from centermanager.models.permission import PermissionDefinitions
 from centermanager.core.current_user import get_current_user
 from centermanager.ui.admin_workspace.system_operations_page import SystemOperationsPage
