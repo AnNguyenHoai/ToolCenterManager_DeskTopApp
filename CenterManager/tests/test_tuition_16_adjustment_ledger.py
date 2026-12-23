@@ -124,6 +124,8 @@ def test_active_enrollment_ui_exposes_refund_and_non_cash_credit_actions():
     assert "self._adjustment_service.preview(enrollment.id)" in source
     assert "self._adjustment_service.refund(" in source
     assert "self._adjustment_service.credit_adjustment(" in source
-    assert 'idempotency_key=f"ui-refund-{uuid4()}"' in source
-    assert 'idempotency_key=f"ui-credit-{uuid4()}"' in source
+    # One key per entered content: see tests/test_submission_keys.py.
+    assert 'command = ("ui-refund", enrollment.id, amount' in source
+    assert 'command = ("ui-credit", enrollment.id, amount' in source
+    assert source.count("idempotency_key=key") == 2
     assert '["CASH", "BANK"]' in source

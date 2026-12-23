@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from typing import Optional
-from uuid import uuid4
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QDialog, QGridLayout, QHBoxLayout, QInputDialog, QLabel, QVBoxLayout, QWidget
@@ -24,6 +23,7 @@ from centermanager.ui.design_system.tokens import COLORS, FONT_WEIGHTS, SPACING,
 from centermanager.ui.student_workspace.enrollment_pricing_dialog import EnrollmentPricingDialog
 from centermanager.ui.enrollment_transfer_dialog import EnrollmentTransferDialog
 from centermanager.ui.edit_access import restrict
+from centermanager.ui.submission_keys import SubmissionKeys
 
 
 class EnrollmentWidget(QWidget):
@@ -43,6 +43,7 @@ class EnrollmentWidget(QWidget):
     ) -> None:
         super().__init__(parent)
         self._enrollment_service = enrollment_service
+        self._submission_keys = SubmissionKeys()
         self._transfer_service = transfer_service
         self._adjustment_service = adjustment_service
         self._class_service = class_service
@@ -364,18 +365,22 @@ class EnrollmentWidget(QWidget):
         reason, ok = QInputDialog.getMultiLineText(self, "Refund tuition", "Refund reason:")
         if not ok:
             return
+        command = ("ui-refund", enrollment.id, amount, str(wallet), reason.strip())
+        key, effective_date = self._submission_keys.begin(*command)
         try:
             self._adjustment_service.refund(
                 enrollment.id,
                 amount,
                 str(wallet),
-                get_clock().today(),
+                effective_date,
                 reason=reason,
-                idempotency_key=f"ui-refund-{uuid4()}",
+                idempotency_key=key,
             )
+            self._submission_keys.settle(*command)
             self.enrollment_changed.emit()
             self._feedback.success("Tuition refund recorded", key="student-enrollment")
         except TuitionAdjustmentValidationError as exc:
+            self._submission_keys.settle(*command)
             self._feedback.warning(str(exc), title="Refund unavailable", key="student-enrollment")
         except Exception as exc:
             self._feedback.system_error(exc, message="The tuition refund could not be recorded.", key="student-enrollment")
@@ -391,17 +396,21 @@ class EnrollmentWidget(QWidget):
         reason, ok = QInputDialog.getMultiLineText(self, "Tuition credit", "Credit reason:")
         if not ok:
             return
+        command = ("ui-credit", enrollment.id, amount, reason.strip())
+        key, effective_date = self._submission_keys.begin(*command)
         try:
             self._adjustment_service.credit_adjustment(
                 enrollment.id,
                 amount,
-                get_clock().today(),
+                effective_date,
                 reason=reason,
-                idempotency_key=f"ui-credit-{uuid4()}",
+                idempotency_key=key,
             )
+            self._submission_keys.settle(*command)
             self.enrollment_changed.emit()
             self._feedback.success("Tuition credit recorded", key="student-enrollment")
         except TuitionAdjustmentValidationError as exc:
+            self._submission_keys.settle(*command)
             self._feedback.warning(str(exc), title="Tuition credit unavailable", key="student-enrollment")
         except Exception as exc:
             self._feedback.system_error(exc, message="The tuition credit could not be recorded.", key="student-enrollment")

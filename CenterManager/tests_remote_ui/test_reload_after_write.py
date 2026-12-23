@@ -18,7 +18,13 @@ from centermanager.ui.students.student_form_dialog import StudentFormDialog
 from test_rpc_writes import SILENT_WRITES
 
 # No screen offers these, so there is nothing to reload.
-WITHOUT_SCREEN = {"StudentService.restore_student", "StudentHighlightService.update_highlight"}
+WITHOUT_SCREEN = {
+    "StudentService.restore_student", "StudentHighlightService.update_highlight",
+    # The Finance workspace opens in server mode with TECH-108c.
+    "FinancialSettlementService.save_draft", "FinancialSettlementService.confirm",
+    "FinancialSettlementService.reopen", "FinancePeriodService.configure",
+    "FinancePeriodService.deactivate",
+}
 TESTED = {
     "StudentService.create_student", "StudentNoteService.create_note",
     "StudentNoteService.update_note", "StudentNoteService.delete_note",

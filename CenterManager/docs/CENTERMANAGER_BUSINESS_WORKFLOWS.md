@@ -204,7 +204,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 
 ### WF-14 — Collect tuition or other Income
 
-**Actors:** receptionist/finance user. **Requirements:** TUI-005..008, FIN-001..004/009.
+**Actors:** receptionist/finance user. **Requirements:** TUI-005..008, FIN-001..004/009/016/017.
 
 1. Select accounting FinancePeriod and Income action. If student tuition, search and select **exact Enrollment** (including old debt if appropriate), not just a Student name.
 2. Verify Enrollment balance/identity, payment date, wallet/method, amount, receiver and attachment rights.
@@ -217,13 +217,14 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 
 ### WF-15 — Outstanding, prepaid, refund/credit and historical reconciliation
 
-**Actors:** finance/manager. **Requirements:** TUI-006..010, FIN-014.
+**Actors:** finance/manager. **Requirements:** TUI-006..010, FIN-014/016/017.
 
 1. OutstandingService obtains exact Enrollment lifetime accrued-to-date and qualifying Income/adjustment paid-to-date.
 2. Compute and label signed balance: owed (positive), prepaid (negative) or settled (zero), with unresolved exception if contract cannot be priced.
 3. Select Open Receivables, Course Balances or Period Activity deliberately; period accounting movements must never be renamed as the entire course obligation.
 4. For refund/credit/fee adjustment, preserve original reference and adjustment type, authorize and audit; classify Wallet effect separately from academic credit effect.
 5. Archived Student, archived Class, withdrawn/completed and re-enrolled histories remain traceable; do not lose old debt when operational default is Active.
+6. If the outcome of a refund or credit is unknown (“Chưa chắc đã lưu”), entering the same content again repeats the same command and never pays twice.
 
 **Exceptions:** voided payment, already refunded credit, duplicate Enrollment, fee-history ambiguity, historical discount mismatch; do not silently apply credits across different enrollments. **Code:** `services/outstanding_service.py`, `tuition_adjustment_service.py`, `income_service.py`, `ui/finance_workspace/outstanding_list_page.py`.
 
@@ -254,7 +255,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 
 ### WF-18 — Create/update/void Income and voucher attachment
 
-**Actors:** finance user. **Requirements:** FIN-002..004/009/014, WF-14.
+**Actors:** finance user. **Requirements:** FIN-002..004/009/014/016/017, WF-14.
 
 1. Select Income period/filter; create Tuition payment for exact Enrollment or other Income with explicit source and fields.
 2. Validate date, amount, method/wallet, identity, permissions and period openness; persist with transaction audit.
@@ -266,7 +267,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 
 ### WF-19 — Create/update Expense, personal advance, reimbursement
 
-**Actors:** finance user. **Requirements:** FIN-002..006/009.
+**Actors:** finance user. **Requirements:** FIN-002..006/009/016/017.
 
 1. Select Expense period; create an Expense with payment date, category, description, amount, payment method and funding source.
 2. Service distinguishes realized company expenditure from pending/paid-personal advance according to configured funding rules; only realized company-wallet movement hits Wallet/Settlement.
@@ -297,12 +298,12 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 
 ### WF-21 — Wallet balance, Settlement draft/confirm/reopen
 
-**Actors:** finance role; confirmation/reopen needs the stronger configured capability/admin rule. **Requirements:** FIN-001..007.
+**Actors:** finance role; confirmation/reopen needs the stronger configured capability/admin rule. **Requirements:** FIN-001..007/016.
 
 1. Select exact FinancePeriod. Compute complete starting balances and realized CASH/BANK Income/Expense from repositories.
 2. Show expected closing balances and enter actual physical Cash/Bank closing amounts; compute differences and require reason where difference nonzero.
 3. Save draft without closing ledger.
-4. Confirm Settlement with domain permission, audit and atomic snapshot; period then closes normal realized Income/Expense changes.
+4. Confirm Settlement with domain permission, audit and atomic snapshot; period then closes normal realized Income/Expense changes. On the server, confirming waits for entries being saved in the period; an entry that arrives later is refused, so the snapshot equals the ledger.
 5. Read/export confirmed history; administrative reopen requires explicit reason, audit and authorized guard; re-evaluate period state.
 
 **Exceptions:** incomplete period, wrong wallet aliases, future transactions, nonmatching dates, another writer, unapproved reopen. Reopen may affect downstream period carry-forward and must be tested. **Code:** `wallet_service.py`, `financial_settlement_service.py`, `finance_period_service.py`.

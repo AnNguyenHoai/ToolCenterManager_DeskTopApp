@@ -49,6 +49,17 @@ def _writes(capability: Capability, *methods: str) -> dict[str, Requires]:
     return {method: Requires(capability, writes=True) for method in methods}
 
 
+def _finance_writes(capability: Capability, *methods: str) -> dict[str, Requires]:
+    """Declare writes of the Finance workspace, which opens only with finance.view.
+
+    Their answers hold stored amounts, so a custom role needs it as well (D-016).
+    """
+    return {
+        method: Requires(capability, writes=True, also=(Capability.FINANCE_VIEW,))
+        for method in methods
+    }
+
+
 # ClassService stores any status text; archiving has its own method and permission.
 _CLASS_STATUS = (("status", ("ACTIVE", "INACTIVE")),)
 
@@ -60,8 +71,10 @@ _CLASS_STATUS = (("status", ("ACTIVE", "INACTIVE")),)
 # StudentService.set_profile_image and document upload/delete (TECH-110), and
 # two compatibility aliases no screen calls: ClassService.remove_student and
 # AttendanceService.create_or_update_attendance.
-# Deliberately absent (TECH-108a): finance writes (TECH-108b), CSV and ZIP
-# exports (TECH-108c) and vouchers (TECH-110).
+# Deliberately absent (TECH-108a): CSV and ZIP exports (TECH-108c) and vouchers
+# (TECH-110).
+# Deliberately absent (TECH-108b): IncomeService.reconcile_tuition_enrollment,
+# which no screen calls.
 RPC_METHODS: Mapping[str, Mapping[str, Requires | ServiceEnforced]] = MappingProxyType({
     "PermissionService": MappingProxyType({
         **_writes(Capability.USER_RESET_PASSWORD, "reset_user_password"),
@@ -318,22 +331,39 @@ RPC_METHODS: Mapping[str, Mapping[str, Requires | ServiceEnforced]] = MappingPro
         "get_outstanding_page",
         "list_outstanding_classes",
     )),
-    "IncomeService": MappingProxyType(_reads(
-        Capability.FINANCE_VIEW,
-        "get_income",
-        "list_incomes",
-        "sum_incomes",
-        "search_tuition_enrollment_choices",
-        "list_tuition_enrollments",
-        "list_student_choices",
-        "list_class_choices",
-    )),
-    "ExpenseService": MappingProxyType(_reads(
-        Capability.FINANCE_VIEW,
-        "get_expense",
-        "list_expenses",
-        "sum_expenses",
-    )),
+    "IncomeService": MappingProxyType({
+        **_reads(
+            Capability.FINANCE_VIEW,
+            "get_income",
+            "list_incomes",
+            "sum_incomes",
+            "search_tuition_enrollment_choices",
+            "list_tuition_enrollments",
+            "list_student_choices",
+            "list_class_choices",
+        ),
+        **_finance_writes(
+            Capability.FINANCE_INCOME_CREATE,
+            "create_income",
+            "create_tuition_credit_only",
+            "create_tuition_payment_with_credit",
+        ),
+        **_finance_writes(Capability.FINANCE_INCOME_UPDATE, "update_income"),
+        **_finance_writes(Capability.FINANCE_INCOME_DELETE, "void_income", "delete_income"),
+    }),
+    "ExpenseService": MappingProxyType({
+        **_reads(
+            Capability.FINANCE_VIEW,
+            "get_expense",
+            "list_expenses",
+            "sum_expenses",
+        ),
+        **_finance_writes(Capability.FINANCE_EXPENSE_CREATE, "create_expense"),
+        **_finance_writes(
+            Capability.FINANCE_EXPENSE_UPDATE, "update_expense", "reimburse_expense"
+        ),
+        **_finance_writes(Capability.FINANCE_EXPENSE_DELETE, "delete_expense"),
+    }),
     "FinanceDashboardService": MappingProxyType(_reads(
         Capability.FINANCE_VIEW,
         "get_dashboard_data",
@@ -362,11 +392,17 @@ RPC_METHODS: Mapping[str, Mapping[str, Requires | ServiceEnforced]] = MappingPro
         "list_period_configurations": Requires(
             Capability.FINANCE_PERIOD_VIEW, also=(Capability.FINANCE_VIEW,)
         ),
+        **_finance_writes(Capability.FINANCE_PERIOD_MANAGE, "configure", "deactivate"),
     }),
     "FinancialSettlementService": MappingProxyType({
         "get_preview": Requires(
             Capability.FINANCE_SETTLEMENT_VIEW, also=(Capability.FINANCE_VIEW,)
         ),
+        # The service requires finance.settlement.create for the first draft of
+        # a period and finance.settlement.update for the following ones.
+        **_finance_writes(Capability.FINANCE_SETTLEMENT_VIEW, "save_draft"),
+        **_finance_writes(Capability.FINANCE_SETTLEMENT_CONFIRM, "confirm"),
+        **_finance_writes(Capability.FINANCE_SETTLEMENT_REOPEN, "reopen"),
     }),
     "TuitionAdjustmentService": MappingProxyType({
         **_reads(

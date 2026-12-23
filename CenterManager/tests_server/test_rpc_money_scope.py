@@ -23,11 +23,15 @@ from centermanager.models.income import Income
 from centermanager.models.timeline_event import TimelineEvent
 from centermanager.services.enrollment_transfer_service import EnrollmentTransferValidationError
 from centermanager.services.permission_service import PermissionDeniedError
+from centermanager.services.tuition_adjustment_service import (
+    RefundExceedsAvailableError,
+    TuitionAdjustmentValidationError,
+)
 from centermanager.wire import decode, decode_exception, encode
 from centermanager_server.app import create_app
 from centermanager_server.rpc.registry import RPC_METHODS, Requires
 from centermanager_server.settings import Settings
-from test_rpc_reads import PARITY_CASES, READ_METHODS, _Env
+from test_rpc_reads import PARITY_CASES, READ_METHODS, TODAY, _Env
 from test_rpc_writes import ALLOWED_ROLES, DOMAIN_ERRORS, WRITE_CASES, _Database
 
 # Roles seeded without finance.view, and a custom role holding everything else.
@@ -51,11 +55,8 @@ def _finance_only(name: str) -> bool:
 
 SCANNED_READS = sorted(name for name in READ_METHODS if not _finance_only(name))
 FINANCE_READS = sorted(name for name in READ_METHODS if _finance_only(name))
-# Refunds and credits are entered on the Finance screens: TECH-108.
-SCANNED_WRITES = sorted(
-    name for name in WRITE_CASES
-    if not _finance_only(name) and not name.startswith("TuitionAdjustmentService.")
-)
+SCANNED_WRITES = sorted(name for name in WRITE_CASES if not _finance_only(name))
+REFUND = "TuitionAdjustmentService.refund"
 
 
 class _MoneyEnv(_Env):
@@ -219,6 +220,33 @@ def test_no_error_quotes_an_amount(env, username: str) -> None:
         args, kwargs = case(env.ids)
         response = env.rpc(username, name, *args, **kwargs)
         assert env.leaks(response.text) == set(), name
+
+
+@pytest.mark.parametrize("prepaid_only", [False, True])
+@pytest.mark.parametrize("by_origin", [False, True])
+def test_a_refused_refund_quotes_the_available_amount_only_with_finance_view(
+    env, by_origin, prepaid_only
+) -> None:
+    ids = env.ids
+    refundable = env.direct("admin", "TuitionAdjustmentService.preview", ids.enrollment)
+    details = {"reason": "Too much", "idempotency_key": "refund-9", "prepaid_only": prepaid_only}
+    if by_origin:
+        details["origin_income_id"] = ids.income
+    args = (ids.enrollment, Decimal("99999999"), "CASH", TODAY)
+
+    full = env.rpc("manager", REFUND, *args, **details)
+    limited = env.rpc("without_finance_view", REFUND, *args, **details)
+
+    assert (full.status_code, limited.status_code) == (422, 422)
+    assert type(decode_exception(full.json()["error"])) is RefundExceedsAvailableError
+    with env.factory() as db:
+        origin = db.get(Income, ids.income).amount
+    available = origin if by_origin else refundable["refundable_amount"]
+    assert str(available.quantize(Decimal("0.01"))) in full.text
+    error = decode_exception(limited.json()["error"])
+    assert type(error) is TuitionAdjustmentValidationError
+    assert not re.search(r"\d", str(error))
+    assert env.database.fingerprint() == env.database.seeded
 
 
 # --- Withheld values --------------------------------------------------------------

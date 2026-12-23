@@ -58,7 +58,6 @@ def build_rpc_services(
     from centermanager.services.student_note_service import StudentNoteService
     from centermanager.services.student_service import StudentService
     from centermanager.services.student_summary_service import StudentSummaryService
-    from centermanager.services.tuition_adjustment_service import TuitionAdjustmentService
     from centermanager.services.tuition_detail_service import TuitionDetailService
     from centermanager.services.tuition_period_movement_service import (
         TuitionPeriodMovementService,
@@ -68,6 +67,7 @@ def build_rpc_services(
         FinanceScopedClassService,
         FinanceScopedEnrollmentTransferService,
         FinanceScopedTimelineService,
+        FinanceScopedTuitionAdjustmentService,
         PerRequestHomeDashboardService,
     )
     from centermanager_server.rpc.events import RequestEventDispatcher
@@ -161,8 +161,8 @@ def build_rpc_services(
         "FinanceDiagnosticsService": FinanceDiagnosticsService(session_factory),
         "TuitionDetailService": TuitionDetailService(session_factory),
         "TuitionPeriodMovementService": TuitionPeriodMovementService(outstanding_service),
-        "TuitionAdjustmentService": TuitionAdjustmentService(
-            session_factory, event_bus=event_bus
+        "TuitionAdjustmentService": FinanceScopedTuitionAdjustmentService(
+            session_factory, permission_service, event_bus=event_bus
         ),
         "HomeDashboardService": PerRequestHomeDashboardService(session_factory),
     }

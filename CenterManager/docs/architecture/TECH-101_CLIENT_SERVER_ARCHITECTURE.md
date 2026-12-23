@@ -89,6 +89,7 @@ CenterManager/src/
 - Server bắt exception từ service: lớp trong allowlist lỗi (vd. `StudentNotFoundError`, `IncomeValidationError`, `PermissionDenied`...) → `{"error": {"type": "centermanager.services.student_service.StudentNotFoundError", "message": "..."}}`, HTTP 409/422/403 tùy nhóm.
 - Client tái tạo **đúng lớp exception** và raise → code xử lý lỗi ở UI giữ nguyên.
 - Exception ngoài allowlist → `500 INTERNAL_ERROR` với `request_id`; chi tiết chỉ ghi log server (đã lọc bí mật/PII theo chính sách log hiện có).
+- Thao tác ghi đã commit nhưng không mã hóa được kết quả → `500 WRITE_RESULT_LOST`; client báo `WriteOutcomeUnknown` ("Chưa chắc đã lưu"), không báo là chưa lưu (Issue #64). Thao tác đọc gặp lỗi này vẫn là `INTERNAL_ERROR`.
 
 ### AD-05 — Gateway phía client
 
@@ -113,6 +114,7 @@ CenterManager/src/
 - Service giữ nguyên pattern `with session_factory() as session: ... commit`. Một lời gọi RPC = các transaction mà service đó tự mở, như hiện tại.
 - **Không chặn event loop:** endpoint/dependency `async def` không được gọi trực tiếp I/O đồng bộ (service, repository, SQLAlchemy). Dùng `await run_in_threadpool(...)`, hoặc khai báo endpoint là `def` thường. Dependency gắn user giữ `async def` để `ContextVar` được copy sang endpoint đồng bộ (đo trong review PR #23).
 - Isolation mặc định `READ COMMITTED`. Các thao tác cần tuần tự hóa (confirm/reopen Settlement, lưu điểm danh cả buổi, cấp mã học sinh/nhân viên) dùng `SELECT ... FOR UPDATE` hoặc `pg_advisory_xact_lock` trong repository — liệt kê cụ thể trong TECH-109.
+- Khóa sổ theo kỳ (Issue #64), đều là khóa giao dịch PostgreSQL, SQLite không đổi. Thứ tự: khóa mã lần bấm lưu → khóa cấu hình kỳ → khóa từng kỳ theo ngày → khóa dòng. Ghi sổ giữ khóa cấu hình và khóa kỳ ở dạng dùng chung; `save_draft`/`confirm`/`reopen` giữ khóa kỳ ở dạng độc quyền; đổi cấu hình kỳ giữ khóa cấu hình ở dạng độc quyền. Phải lấy khóa kỳ trước mọi khóa dòng, nếu không có thể deadlock.
 - `IncomeRepository.query_only()` trên PostgreSQL: `SET TRANSACTION READ ONLY` ở đầu transaction chẩn đoán.
 - Alembic PostgreSQL: **baseline mới** tạo từ model hiện tại + thay đổi D-011 (Numeric cho `incomes.amount`, `expenses.amount`). 49 migration SQLite cũ giữ lại cho client local/dev và cho tool migrate, không chạy trên PostgreSQL.
 - Tiền: `Numeric(14, 4)` thống nhất với `Enrollment.unit_fee`; model khai báo `Mapped[Decimal]`. Service đang nhận/trả float cho 2 cột này phải chuyển Decimal tại biên (TECH-104 liệt kê chỗ ảnh hưởng).

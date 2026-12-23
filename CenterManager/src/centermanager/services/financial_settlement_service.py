@@ -104,6 +104,12 @@ class FinancialSettlementService:
         resolved = FinancePeriodDefinition.resolved_for_configuration(config, target_date)
         return resolved.period_start, resolved.period_end
 
+    def _lock_period(self, session, target_date: date) -> None:
+        """Wait for the ledger writes of this period and keep new ones out."""
+        self._repository_provider.finance_periods(session).lock_ledger(
+            [target_date], exclusive=True
+        )
+
     def _aggregate_activity(
         self,
         session,
@@ -252,6 +258,7 @@ class FinancialSettlementService:
     ) -> FinancialSettlement:
         """Persist a DRAFT or atomically confirm a complete live-ledger snapshot."""
         with self._session_factory() as session:
+            self._lock_period(session, target_date)
             settlement_repo = self._repository_provider.financial_settlements(session)
             period_start, period_end = self._resolve_period(session, target_date)
             row = settlement_repo.get_by_period_start(period_start)
@@ -410,6 +417,7 @@ class FinancialSettlementService:
 
         target = target_date or get_clock().today()
         with self._session_factory() as session:
+            self._lock_period(session, target)
             settlement_repo = self._repository_provider.financial_settlements(session)
             period_start, period_end = self._resolve_period(session, target)
             row = settlement_repo.get_by_period_start(period_start)
