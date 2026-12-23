@@ -203,6 +203,7 @@ def test_finance_navigation_gates_diagnostics_route(db, qtbot, monkeypatch):
                 diagnostics_service=FinanceDiagnosticsService(factory),
                 attachment_service=object(),
                 tuition_period_movement_service=object(),
+                tuition_detail_service=object(),
                 collaboration_manager=_Collaboration(EventBus()),
             )
         qtbot.addWidget(shell)
