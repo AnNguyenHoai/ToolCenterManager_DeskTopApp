@@ -52,7 +52,7 @@ class EmployeeWorkRegistrationReviewPage(QWidget):
 
     detail_requested = Signal(object)
 
-    def __init__(self, employee_service, registration_service, parent=None, admin_management_service=None):
+    def __init__(self, employee_service, registration_service, parent=None, *, admin_management_service):
         super().__init__(parent)
         self._es = employee_service
         self._rs = registration_service
