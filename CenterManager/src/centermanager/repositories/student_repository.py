@@ -7,6 +7,7 @@ from centermanager.models.student import Student
 from centermanager.models.enrollment import Enrollment
 from centermanager.models.assessment import Assessment
 from centermanager.models.class_ import Class
+from centermanager.repositories.allocation_lock import AllocationLock, lock_allocation
 from centermanager.repositories.base import BaseRepository
 from centermanager.models.parent import Parent
 from centermanager.dto.student_filter_dto import StudentFilter
@@ -27,6 +28,9 @@ class StudentRepository(BaseRepository[Student]):
         return self._session.query(Student).filter(Student.deleted_at.is_(None), Student.status != "ARCHIVED").order_by(Student.student_code).all()
     def list_all_including_deleted(self) -> List[Student]:
         return self._session.query(Student).all()
+    def lock_student_codes(self) -> None:
+        """Hold the right to assign student codes until this transaction ends."""
+        lock_allocation(self._session, AllocationLock.STUDENT_CODE)
     def get_all_student_codes(self) -> List[str]:
         results = self._session.query(Student.student_code).all()
         return [r[0] for r in results]

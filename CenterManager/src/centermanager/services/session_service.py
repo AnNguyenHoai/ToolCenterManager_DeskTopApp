@@ -78,12 +78,6 @@ class SessionService:
             raise SessionValidationError(f"Status must be one of: {', '.join(valid)}")
         return status
 
-    def _get_next_session_number(self, class_id: int) -> int:
-        with self._session_factory() as session:
-            repo = self._repository_provider.sessions(session)
-            latest = repo.get_latest_session_number(class_id)
-            return (latest or 0) + 1
-
     def _require_active_class(self, db_session, class_id: int):
         class_obj = self._repository_provider.classes(db_session).get_by_id(class_id)
         if class_obj is None:
@@ -120,10 +114,10 @@ class SessionService:
         with self._session_factory() as db_session:
             self._require_active_class(db_session, class_id)
 
-        session_number = self._get_next_session_number(class_id)
-
-        with self._session_factory() as db_session:
+            # The number is read and saved in one transaction, under the lock.
             repo = self._repository_provider.sessions(db_session)
+            repo.lock_session_numbers(class_id)
+            session_number = (repo.get_latest_session_number(class_id) or 0) + 1
             session_obj = Session(
                 class_id=class_id,
                 session_number=session_number,
