@@ -14,8 +14,8 @@ UI_ROOT = ROOT / "src" / "centermanager" / "ui"
 # repository-relative UI paths, never bare file names.
 ALLOWED_DESKTOP_PRIVATE_ACCESS = {
     ("main_window.py", "_event_bus"): "TECH-112 will remove the desktop-only sync event bridge.",
-    ("backup_recovery_page.py", "_recovery_publisher"): "TECH-112 will replace the desktop recovery publisher.",
-    ("git_config_dialog.py", "_config_path"): "Desktop Git configuration path is removed by TECH-112.",
+    ("admin_workspace/backup_recovery_page.py", "_recovery_publisher"): "TECH-112 will replace the desktop recovery publisher.",
+    ("admin_workspace/git_config_dialog.py", "_config_path"): "Desktop Git configuration path is removed by TECH-112.",
 }
 
 PR1_UI_FILES = {
