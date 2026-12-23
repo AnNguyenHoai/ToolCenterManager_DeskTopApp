@@ -1,7 +1,7 @@
 """StudentFilterService - applies advanced filters to student list."""
 from typing import List
-from datetime import date
 from sqlalchemy.orm import sessionmaker
+from centermanager.core.clock import get_clock
 from centermanager.dto.student_filter_dto import StudentFilter
 from centermanager.models.student import Student
 from centermanager.repositories.provider import RepositoryProvider, SqlAlchemyRepositoryProvider
@@ -19,7 +19,7 @@ class StudentFilterService:
             students = repo.filter_students(filter_criteria)
 
             if filter_criteria.age_min is not None or filter_criteria.age_max is not None:
-                today = date.today()
+                today = get_clock().today()
                 filtered = []
                 for student in students:
                     if student.date_of_birth:

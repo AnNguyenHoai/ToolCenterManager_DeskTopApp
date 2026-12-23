@@ -6,3 +6,4 @@ alembic>=1.13
 pydantic-settings>=2.4
 bcrypt>=4.0
 PyJWT>=2.8
+tzdata>=2024.1

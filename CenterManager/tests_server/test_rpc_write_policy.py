@@ -43,7 +43,9 @@ NOT_REMOTE = {
     "PermissionService.unlock_user",
 }
 # Finance writes belong to TECH-108; only their absence from RPC_METHODS matters.
-FINANCE_SERVICES = {"IncomeService", "FinancePeriodService"}
+FINANCE_SERVICES = {
+    "IncomeService", "ExpenseService", "FinancePeriodService", "FinancialSettlementService",
+}
 
 
 class CommitFinder:

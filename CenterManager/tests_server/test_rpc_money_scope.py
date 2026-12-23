@@ -50,6 +50,7 @@ def _finance_only(name: str) -> bool:
 
 
 SCANNED_READS = sorted(name for name in READ_METHODS if not _finance_only(name))
+FINANCE_READS = sorted(name for name in READ_METHODS if _finance_only(name))
 # Refunds and credits are entered on the Finance screens: TECH-108.
 SCANNED_WRITES = sorted(
     name for name in WRITE_CASES
@@ -171,6 +172,17 @@ def test_no_read_returns_an_amount(env, name: str, username: str) -> None:
     # Limited roles may lack other capabilities; the custom role has them all.
     assert response.status_code == 200 or username != "without_finance_view", response.text
     assert env.leaks(response.text) == set()
+
+
+@pytest.mark.parametrize("username", LIMITED_USERS)
+def test_every_finance_read_is_refused_without_finance_view(env, username: str) -> None:
+    """Whatever else the user holds, such as finance.settlement.view."""
+    assert "FinancialSettlementService.get_preview" in FINANCE_READS
+    for name in FINANCE_READS:
+        args, kwargs = PARITY_CASES[name](env.ids)
+        response = env.rpc(username, name, *args, **kwargs)
+        assert response.status_code == 403, name
+        assert env.leaks(response.text) == set(), name
 
 
 def test_no_read_returns_an_amount_after_a_transfer_or_an_archive(env) -> None:
