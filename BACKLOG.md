@@ -52,9 +52,9 @@
 | TECH-105d1 | Gỡ UI khỏi DB: Finance + Student | Refactor | P1 | DONE — PO accepted 2026-12-22 · (#27, PR #37, merge `d529a2b`) | TECH-103 |
 | TECH-105d2 | Gỡ UI khỏi DB: Admin, Employee, Class, quyền, chẩn đoán | Refactor | P1 | DONE — PO accepted 2026-12-23 · (#28, PR #41 `6e6aeba` + PR #28 `a01ce1c`) | TECH-105d1 |
 | TECH-105e | Thu hồi phiên khi đổi mật khẩu/vô hiệu/đổi role qua server (callback trong transaction, claim `sid`) | Feature | P1 | DONE — PO accepted 2026-12-22 · (#29, PR #36, merge `adb6bf4`) | TECH-105b |
-| TECH-106 | API + chuyển workspace Học sinh, Lớp/Buổi học/Điểm danh (tách 106a–g) | Feature | P1 | IN_PROGRESS — 106a DONE, 106b WAITING_PO; đợt 1 song song: 106c (#44) và 106e+106g+BUG-008 (#46, #50); đợt 2: 106d (#45); đợt 3: 106f (#47) | TECH-105 |
+| TECH-106 | API + chuyển workspace Học sinh, Lớp/Buổi học/Điểm danh (tách 106a–g) | Feature | P1 | IN_PROGRESS — 106a/b DONE; đợt 1 song song: 106c (#44) và 106e+106g+BUG-008 (#46, #50); đợt 2: 106d (#45); đợt 3: 106f (#47) | TECH-105 |
 | TECH-106a | Server: dữ liệu đọc + test parity | Feature | P1 | DONE — PO accepted 2026-12-23 · (#42, PR #49, merge `cd0162a`) | TECH-105 |
-| TECH-106b | Server: thao tác ghi, bảng quyền, event trả về client | Feature | P1 | WAITING_PO (#43, PR #51, merge `9f372ee`) | TECH-106a |
+| TECH-106b | Server: thao tác ghi, bảng quyền, event trả về client | Feature | P1 | DONE — PO accepted 2026-12-23 · (#43, PR #51, merge `9f372ee`) | TECH-106a |
 | TECH-106c | Client: phiên remote, quyền tại chỗ, phân loại lỗi mạng | Feature | P1 | READY (#44) — song song với #46 | TECH-106b |
 | TECH-106d | App desktop khởi động ở chế độ remote | Feature | P1 | ANALYZED (#45) | TECH-106c |
 | TECH-106e | Gom lời gọi khi mở Lớp/Học sinh (đo: 46–52 lần gọi) | Improvement | P1 | READY (#46) — gộp một PR với 106g (#50) và BUG-008 | TECH-106a |
