@@ -5,6 +5,7 @@
 ## [Unreleased]
 
 ### Changed
+- 2026-12-23 — BUG-009: server không bao giờ gửi mã băm mật khẩu hay mã băm token về client; cột nhạy cảm đánh dấu `info=CREDENTIAL` trên model và bị `wire.encode` bỏ qua, có test quét mọi method RPC. (Issue #54, PR #55)
 - 2026-12-23 — TECH-106e, TECH-106g, BUG-008: đọc theo lô khi mở Lớp/Học sinh (mở workspace Lớp 46→5 lần gọi); ở chế độ server ẩn số tiền đã thu/công nợ/số dư với user không có `finance.view` (D-016), chuyển lớp tự chuyển toàn bộ số dư trả trước; bộ lọc nâng cao "đã/chưa ghi danh" đúng và khớp danh sách chính (áp dụng cả app hiện tại). (Issue #46, #50, PR #53)
 - 2026-12-23 — TECH-106c: `RemoteBackend` giữ phiên, user và manifest dùng chung; kiểm quyền tại chỗ; mất phản hồi khi đang ghi báo `WriteOutcomeUnknown`, không tự gửi lại. (Issue #44, PR #52)
 - 2026-12-23 — TECH-106b: server nhận 47 method ghi của Học sinh, Lớp, Buổi học, Điểm danh qua RPC, kiểm quyền từng method (D-015), trả event kèm response, từ chối `actor` do client gửi; sửa `EnrollmentTransferService.transfer` lỗi trên PostgreSQL. (Issue #43, PR #51)
