@@ -4,6 +4,7 @@ from __future__ import annotations
 import ast
 import json
 import sys
+from dataclasses import dataclass
 from datetime import date, datetime, time, timezone, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -14,8 +15,11 @@ from sqlalchemy.orm import Session, selectinload
 from sqlalchemy.orm.exc import DetachedInstanceError
 
 from centermanager.models.class_ import Class
+from centermanager.models.employee import Employee
 from centermanager.models.parent import Parent, RelationshipType
+from centermanager.models.role import Role
 from centermanager.models.student import Student
+from centermanager.models.user import User
 from centermanager.services.exceptions import StudentNotFoundError
 from centermanager.services.finance_ledger_guard import FinancePeriodClosedError
 from centermanager.services.income_service import IncomeValidationError
@@ -111,6 +115,49 @@ def test_unloaded_relationship_stays_unloaded_on_detached_instance(test_db_path)
             _ = decode(payload).parents
     finally:
         engine.dispose()
+
+
+@dataclass(frozen=True)
+class _UserHolder:
+    user: User
+    others: list[User]
+
+
+def _loaded_user() -> User:
+    return User(
+        id=7, username="lan", password_hash="$stored-hash$", full_name="Lan", email=None,
+        phone="0900", is_active=True, role_id=3, force_password_change=False,
+        last_login=datetime(2026, 12, 23, 8), login_attempts=0, locked_until=None,
+    )
+
+
+@pytest.mark.parametrize("wrap", [
+    pytest.param(lambda user: user, id="root"),
+    pytest.param(lambda user: [{"rows": (user,)}], id="containers"),
+    pytest.param(lambda user: Role(id=3, name="teacher", users=[user]), id="relationship-list"),
+    pytest.param(lambda user: Employee(id=5, user=user), id="relationship-scalar"),
+    pytest.param(lambda user: _UserHolder(user, []), id="dataclass"),
+    pytest.param(lambda user: _UserHolder(None, [user]), id="list-in-dataclass"),
+])
+def test_password_hash_is_never_encoded(wrap):
+    text = json.dumps(encode(wrap(_loaded_user())))
+    assert '"username": "lan"' in text
+    assert "password_hash" not in text
+    assert "$stored-hash$" not in text
+
+
+def test_credential_column_is_unloaded_on_the_client_and_the_others_are_kept():
+    user = _loaded_user()
+    restored = decode(encode(user))
+    assert inspect(restored).unloaded & set(inspect(User).column_attrs.keys()) == {
+        "password_hash", "created_at", "updated_at",  # the last two were never loaded
+    }
+    for name in inspect(User).column_attrs.keys():
+        if name not in inspect(restored).unloaded:
+            assert getattr(restored, name) == getattr(user, name), name
+    # Neither None nor "": code that needs the hash must fail.
+    with pytest.raises(DetachedInstanceError):
+        _ = restored.password_hash
 
 
 @pytest.mark.parametrize("payload", [

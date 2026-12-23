@@ -13,7 +13,7 @@ from typing import Any
 from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.orm import attributes, make_transient_to_detached
 
-from centermanager.database.base import Base
+from centermanager.database.base import Base, is_credential
 
 
 class WireEncodeError(ValueError):
@@ -144,7 +144,7 @@ class _Encoder:
         columns = {
             prop.key: self.encode(loaded[prop.key])
             for prop in mapper.column_attrs
-            if prop.key in loaded and prop.key not in state.unloaded
+            if prop.key in loaded and prop.key not in state.unloaded and not is_credential(prop)
         }
         relations = {
             rel.key: self.encode(loaded[rel.key])
