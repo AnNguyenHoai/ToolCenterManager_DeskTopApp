@@ -41,10 +41,10 @@
 | TECH-103a | Services nạp lười, current user theo contextvars, `database_url` bí mật | Refactor | P1 | DONE — PO accepted 2026-12-21 · (#14, PR #17, merge `43b2285`) | TECH-102 |
 | TECH-103b | Bảng `auth_sessions` + dịch vụ token (JWT 15 phút, refresh xoay vòng, hạn tuyệt đối 12 giờ/lần đăng nhập) | Feature | P1 | DONE — PO accepted 2026-12-21 · (#15, PR #18, merge `23ae9bc`) | TECH-103a |
 | TECH-103c | API `/auth/login|refresh|logout|me` + gắn user vào request + giới hạn tần suất | Feature | P1 | DONE — PO accepted 2026-12-21 · (#16, PR #23, merge `1f5b495`) | TECH-103b |
-| TECH-104 | Tool migrate SQLCipher → PostgreSQL + đối soát (tách 104a–c) | Maintenance | P1 | IN_PROGRESS — 104a/b DONE; 104c READY (#32) | TECH-102 |
+| TECH-104 | Tool migrate SQLCipher → PostgreSQL + đối soát (tách 104a–c) | Maintenance | P1 | IN_PROGRESS — 104a/b DONE; 104c WAITING_PO | TECH-102 |
 | TECH-104a | Đọc DB nguồn + báo cáo pre-flight (không ghi) | Maintenance | P1 | DONE — PO accepted 2026-12-22 · (#30, PR #38 `c2439bb` + PR #39 `7789234`) | TECH-102 |
 | TECH-104b | Nạp vào PostgreSQL rỗng, một transaction, đặt lại sequence | Maintenance | P1 | DONE — PO accepted 2026-12-23 · (#31, PR #40, merge `edc305a`) | TECH-104a |
-| TECH-104c | Đối soát nguồn ↔ đích bằng phép tính chuẩn | Maintenance | P1 | READY (#32) — mở 2026-12-23, Developer: Claude Code (D-014) | TECH-104b |
+| TECH-104c | Đối soát nguồn ↔ đích bằng phép tính chuẩn | Maintenance | P1 | WAITING_PO (#32, PR #48, merge `e5a83f2`) | TECH-104b |
 | TECH-105 | Gọi service qua mạng: codec, RPC, client, gỡ UI khỏi DB (tách 105a–e) | Refactor | P1 | WAITING_PO — mọi task con 105a/b/c/d1/d2/e đã DONE (2026-12-23) | TECH-103 |
 | TECH-105a | Codec `centermanager.wire` (đồ thị ORM detached, allowlist kiểu, exception) | Feature | P1 | DONE — PO accepted 2026-12-22 · (#24, PR #33, merge `a222c57`) | TECH-103 |
 | TECH-105b | Server RPC allowlist + `/api/v1/rpc` + manifest | Feature | P1 | DONE — PO accepted 2026-12-22 · (#25, PR #34, merge `2cc62bd`) | TECH-105a |
@@ -52,12 +52,12 @@
 | TECH-105d1 | Gỡ UI khỏi DB: Finance + Student | Refactor | P1 | DONE — PO accepted 2026-12-22 · (#27, PR #37, merge `d529a2b`) | TECH-103 |
 | TECH-105d2 | Gỡ UI khỏi DB: Admin, Employee, Class, quyền, chẩn đoán | Refactor | P1 | DONE — PO accepted 2026-12-23 · (#28, PR #41 `6e6aeba` + PR #28 `a01ce1c`) | TECH-105d1 |
 | TECH-105e | Thu hồi phiên khi đổi mật khẩu/vô hiệu/đổi role qua server (callback trong transaction, claim `sid`) | Feature | P1 | DONE — PO accepted 2026-12-22 · (#29, PR #36, merge `adb6bf4`) | TECH-105b |
-| TECH-106 | API + chuyển workspace Học sinh, Lớp/Buổi học/Điểm danh (tách 106a–f) | Feature | P1 | ANALYZED — đã tách #42–#47 (2026-12-23) | TECH-105 |
-| TECH-106a | Server: dữ liệu đọc + test parity | Feature | P1 | READY (#42) | TECH-105 |
-| TECH-106b | Server: thao tác ghi, bảng quyền, event trả về client | Feature | P1 | READY (#43) — quyền đã chốt ở D-015; bắt đầu sau khi 106a merge | TECH-106a |
+| TECH-106 | API + chuyển workspace Học sinh, Lớp/Buổi học/Điểm danh (tách 106a–f) | Feature | P1 | IN_PROGRESS — 106a WAITING_PO; tiếp theo 106b (#43), 106e (#46) | TECH-105 |
+| TECH-106a | Server: dữ liệu đọc + test parity | Feature | P1 | WAITING_PO (#42, PR #49, merge `cd0162a`) | TECH-105 |
+| TECH-106b | Server: thao tác ghi, bảng quyền, event trả về client | Feature | P1 | READY (#43) — quyền đã chốt ở D-015, đã mở khóa | TECH-106a |
 | TECH-106c | Client: phiên remote, quyền tại chỗ, phân loại lỗi mạng | Feature | P1 | ANALYZED (#44) | TECH-106b |
 | TECH-106d | App desktop khởi động ở chế độ remote | Feature | P1 | ANALYZED (#45) | TECH-106c |
-| TECH-106e | Gom lời gọi khi mở Lớp/Học sinh (đo: 46–52 lần gọi) | Improvement | P1 | ANALYZED (#46) | TECH-106a |
+| TECH-106e | Gom lời gọi khi mở Lớp/Học sinh (đo: 46–52 lần gọi) | Improvement | P1 | READY (#46) — làm sau #43 | TECH-106a |
 | TECH-106f | Kiểm thử đầu-cuối remote + bản chạy thử cho PO | QA | P1 | ANALYZED (#47) | TECH-106d, TECH-106e |
 | TECH-107 | API + chuyển workspace Giáo viên/Nhân sự, Quản trị | Feature | P2 | NEW | TECH-105 |
 | TECH-108 | API + chuyển workspace Tài chính (thu/chi, học phí, chốt sổ) | Feature | P1 | NEW | TECH-106 |
