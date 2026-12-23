@@ -1,14 +1,13 @@
 """Atomic loader for a frozen legacy SQLite/SQLCipher copy into PostgreSQL."""
 from __future__ import annotations
 
-import argparse
 import hashlib
 import json
 import os
 from pathlib import Path
 import sys
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from typing import Any
 
@@ -23,6 +22,7 @@ from centermanager.database.encryption import DatabaseKeyStore
 from centermanager.database.engine import create_engine_for_path
 from centermanager.database.mutation_authority import is_runtime_path
 from centermanager_migrate.preflight import (
+    MigrationArgumentParser,
     _money_value_violation,
     inspect_source_database,
     validate_report_directory,
@@ -163,7 +163,8 @@ def _target_engine(url: str):
     return create_engine(url, pool_pre_ping=True, hide_parameters=True)
 
 
-def _verify_target(connection, expected_head: str) -> None:
+def _verify_target_schema(connection, expected_head: str) -> list[str]:
+    """Check revision and tables; return the target table names."""
     inspector = inspect(connection)
     if "alembic_version" not in inspector.get_table_names():
         raise MigrationLoadError("Target PostgreSQL database is not migrated to server head.")
@@ -172,11 +173,16 @@ def _verify_target(connection, expected_head: str) -> None:
     ).scalar_one_or_none()
     if revision != expected_head:
         raise MigrationLoadError("Target PostgreSQL database is not at the expected server Alembic head.")
-    missing = set(Base.metadata.tables) - set(inspector.get_table_names())
-    if missing:
+    table_names = inspector.get_table_names()
+    if set(Base.metadata.tables) - set(table_names):
         raise MigrationLoadError("Target PostgreSQL schema is missing required application tables.")
+    return table_names
+
+
+def _verify_target(connection, expected_head: str) -> None:
+    table_names = _verify_target_schema(connection, expected_head)
     preparer = connection.dialect.identifier_preparer
-    for table_name in inspector.get_table_names():
+    for table_name in table_names:
         if table_name == "alembic_version":
             continue
         quoted_table = preparer.quote(table_name)
@@ -370,10 +376,15 @@ def write_load_report(report: dict[str, Any], report_dir: Path) -> tuple[Path, P
 
 
 def load_main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="python -m centermanager_migrate load")
+    # Imported here because reconcile builds on this module, and before any
+    # work so that an import failure can never follow a committed load.
+    from centermanager_migrate.reconcile import reconcile_after_load
+
+    parser = MigrationArgumentParser(prog="python -m centermanager_migrate load")
     parser.add_argument("--source", required=True, type=Path)
     parser.add_argument("--plain", action="store_true", help="plain SQLite only; reserved for automated tests")
     parser.add_argument("--target-url-env", default="CM_MIGRATE_TARGET_URL")
+    parser.add_argument("--as-of", type=date.fromisoformat, metavar="YYYY-MM-DD", help="reconciliation cut-off date (default: today)")
     parser.add_argument("--report", required=True, type=Path)
     args = parser.parse_args(argv)
     try:
@@ -396,14 +407,14 @@ def load_main(argv: list[str] | None = None) -> int:
             print(
                 "Migration data WAS LOADED successfully, but writing the report failed. "
                 "Do not rerun the load against this non-empty target; repair the report "
-                "destination and retain the database contents.",
+                "destination and retain the database contents. Reconciliation has NOT run: "
+                "run `reconcile` and use this target only if it exits 0.",
                 file=sys.stderr,
             )
             return 3
         print(f"Migration load {report['status']}: {sum(report['table_row_counts'].values())} row(s)")
         print(f"JSON report: {json_path}")
         print(f"Markdown report: {markdown_path}")
-        return 0
     except Exception as exc:
         if isinstance(exc, MigrationLoadError):
             message = str(exc)
@@ -411,3 +422,12 @@ def load_main(argv: list[str] | None = None) -> int:
             message = "Migration load failed; no sensitive details were displayed."
         print(message, file=sys.stderr)
         return 1
+    # The load has committed: from here on, no outcome may report exit 1.
+    return reconcile_after_load(
+        args.source,
+        report_dir,
+        target_url_env=args.target_url_env,
+        plain=args.plain,
+        as_of=args.as_of,
+        source_sha256=report["source_sha256"],
+    )

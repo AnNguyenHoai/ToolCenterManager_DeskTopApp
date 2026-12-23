@@ -145,6 +145,17 @@ jobs:
           fi
           pytest -q tests/test_tech_104b_migration_load.py --timeout=120 -o addopts="--tb=short"
 
+      - name: Run TECH-104c source/target reconciliation acceptance tests (no redirect plugin)
+        env:
+          CM_TEST_PG_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/postgres
+          CM_REQUIRE_PG_MIGRATION_TESTS: "1"
+        run: |
+          if [ -z "${CM_TEST_PG_ADMIN_URL:-}" ]; then
+            echo "CM_TEST_PG_ADMIN_URL is required for TECH-104c acceptance tests" >&2
+            exit 1
+          fi
+          pytest -q tests/test_tech_104c_migration_reconcile.py --timeout=120 -o addopts="--tb=short"
+
       - name: Upload PostgreSQL pytest report
         if: always()
         uses: actions/upload-artifact@v4

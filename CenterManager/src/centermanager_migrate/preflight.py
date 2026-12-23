@@ -23,6 +23,14 @@ from centermanager.database.migration import get_alembic_config
 import centermanager.models  # noqa: F401 — register the complete ORM metadata
 
 
+class MigrationArgumentParser(argparse.ArgumentParser):
+    """Exit 1 on bad arguments; argparse's default 2 means "findings" here."""
+
+    def error(self, message: str):
+        self.print_usage(sys.stderr)
+        self.exit(1, f"{self.prog}: error: {message}\n")
+
+
 def _within(path: Path, parent: Path) -> bool:
     try:
         path.relative_to(parent)
@@ -400,7 +408,7 @@ def write_report(report: dict[str, Any], report_dir: Path) -> tuple[Path, Path]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="python -m centermanager_migrate")
+    parser = MigrationArgumentParser(prog="python -m centermanager_migrate")
     subparsers = parser.add_subparsers(dest="command", required=True)
     preflight = subparsers.add_parser("preflight", help="inspect a source DB without modifying it")
     preflight.add_argument("--source", required=True, type=Path)
