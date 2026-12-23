@@ -45,7 +45,7 @@ class EnrollmentTransferDialog(QDialog):
         self.setMinimumWidth(520)
 
         root = QVBoxLayout(self)
-        form = QFormLayout()
+        self._form = form = QFormLayout()
         root.addLayout(form)
 
         self.source_label = QLabel(
@@ -74,6 +74,11 @@ class EnrollmentTransferDialog(QDialog):
         self.credit_input.setSuffix(" VND")
         form.addRow("Credit to transfer:", self.credit_input)
 
+        self.full_credit_label = QLabel("Toàn bộ số dư trả trước (nếu có) sẽ được chuyển theo")
+        self.full_credit_label.setWordWrap(True)
+        form.addRow(self.full_credit_label)
+        self._show_credit(True)
+
         self.reason_input = QPlainTextEdit(self)
         self.reason_input.setPlaceholderText("Reason for transfer")
         self.reason_input.setMaximumHeight(100)
@@ -95,6 +100,16 @@ class EnrollmentTransferDialog(QDialog):
         root.addWidget(self.buttons)
 
         self._load_targets()
+
+    def _show_credit(self, visible: bool) -> None:
+        """Show the balances, or only that the whole credit moves along."""
+        for row in (self.source_balance_label, self.available_credit_label, self.credit_input):
+            self._form.setRowVisible(row, visible)
+        self._form.setRowVisible(self.full_credit_label, not visible)
+
+    def _credit_withheld(self) -> bool:
+        """Whether the server hid the balances from a user without finance.view."""
+        return self._preview is not None and self._preview["available_prepaid_credit"] is None
 
     @staticmethod
     def _money_text(value) -> str:
@@ -155,20 +170,22 @@ class EnrollmentTransferDialog(QDialog):
             return
 
         self._preview = preview
-        available = float(preview["available_prepaid_credit"])
-        self.source_balance_label.setText(
-            self._money_text(preview["source_balance"])
-        )
-        self.available_credit_label.setText(
-            self._money_text(preview["available_prepaid_credit"])
-        )
+        self._show_credit(not self._credit_withheld())
         self.target_fee_label.setText(
             f"{self._money_text(preview['agreed_course_fee'])} · "
             f"Sessions {preview['enrolled_from_session']}–"
             f"{preview['enrolled_until_session']}"
         )
-        self.credit_input.setMaximum(available)
-        self.credit_input.setValue(available)
+        if not self._credit_withheld():
+            available = float(preview["available_prepaid_credit"])
+            self.source_balance_label.setText(
+                self._money_text(preview["source_balance"])
+            )
+            self.available_credit_label.setText(
+                self._money_text(preview["available_prepaid_credit"])
+            )
+            self.credit_input.setMaximum(available)
+            self.credit_input.setValue(available)
         self.transfer_button.setEnabled(True)
 
     def _submit(self) -> None:
@@ -186,12 +203,16 @@ class EnrollmentTransferDialog(QDialog):
             )
             return
 
+        if self._credit_withheld():
+            credit = dict(transfer_all_credit=True)
+        else:
+            credit = dict(transferred_credit=self.credit_input.value())
         try:
             self._transfer_service.transfer(
                 int(self._source.id),
                 int(target_class_id),
-                transferred_credit=self.credit_input.value(),
                 reason=reason,
+                **credit,
             )
         except EnrollmentTransferError as exc:
             QMessageBox.warning(self, "Transfer unavailable", str(exc))

@@ -68,6 +68,7 @@
 | STU-010 | Import/export must require correct permissions; export should work in authorized READ without acquiring WRITE, import requires WRITE and service permission. Avoid exposing student PII through logs or unauthorized paths. |
 | STU-011 | Dashboard/Analytics/Overview are projections; totals and attendance are calculated from canonical services, not independently from only the page currently displayed. |
 | STU-012 | Parents/guardians are linked records (contact, identity, relationship); avoid treating one parent contact as a unique Student identity or overwriting other students sharing a guardian. |
+| STU-013 | [CONFIRMED PO 2026-12-23, D-016] **Client-server mode only:** a user without `finance.view` does not receive collected amounts, debt or prepaid balances from Student/Class screens (timeline details, legacy duplicate totals, transfer balances, class archive preview). A withheld value is shown as “—” or left out, never as 0. Class list price and the agreed Enrollment fee stay visible. The local app is unchanged. |
 
 **Principal code:** `services/student_service.py`, `student_import_service.py`, `student_export_service.py`, `student_overview_service.py`, `repositories/student_repository.py`, `ui/student_workspace/`; **Workflows:** WF-06, WF-07.
 

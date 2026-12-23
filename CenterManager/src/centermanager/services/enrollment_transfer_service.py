@@ -117,10 +117,13 @@ class EnrollmentTransferService:
         *,
         source_enrollment_id: int,
         target_class_id: int,
-        transferred_credit: Decimal,
+        transferred_credit: Optional[Decimal],
         reason: str,
         idempotency_key: str,
     ) -> bool:
+        """``transferred_credit`` None stands for the whole available credit."""
+        if transferred_credit is None:
+            transferred_credit = max(-_money(existing.source_balance_before), Decimal("0.0000"))
         target = getattr(existing, "target_enrollment", None)
         return (
             int(existing.source_enrollment_id) == int(source_enrollment_id)
@@ -137,7 +140,7 @@ class EnrollmentTransferService:
         *,
         source_enrollment_id: int,
         target_class_id: int,
-        transferred_credit: Decimal,
+        transferred_credit: Optional[Decimal],
         reason: str,
         idempotency_key: str,
     ) -> Optional[EnrollmentTransfer]:
@@ -169,7 +172,7 @@ class EnrollmentTransferService:
         *,
         source_enrollment_id: int,
         target_class_id: int,
-        transferred_credit: Decimal,
+        transferred_credit: Optional[Decimal],
         reason: str,
         idempotency_key: str,
     ) -> EnrollmentTransfer:
@@ -232,16 +235,28 @@ class EnrollmentTransferService:
             }
 
     def transfer(self, source_enrollment_id: int, target_class_id: int, *,
-                 transferred_credit=0, reason: str, actor=None,
+                 transferred_credit=0, transfer_all_credit: bool = False,
+                 reason: str, actor=None,
                  idempotency_key: Optional[str] = None) -> EnrollmentTransfer:
+        """Move the student to the target class with ``transferred_credit``.
+
+        ``transfer_all_credit`` moves whatever prepaid credit exists instead; the
+        amount is computed under the command lock, so the caller need not know it.
+        """
         resolved_reason = self._require_reason(reason)
         resolved_key = self._idempotency_key(source_enrollment_id, idempotency_key)
         resolved_actor = actor if actor is not None else get_current_user()
         if resolved_actor is not None:
             AuthorizationService.require(resolved_actor, Capability.STUDENT_UPDATE)
-        credit = _money(transferred_credit)
+        credit: Optional[Decimal] = _money(transferred_credit)
         if credit < 0:
             raise EnrollmentTransferValidationError("Transferred credit cannot be negative.")
+        if transfer_all_credit:
+            if credit != 0:
+                raise EnrollmentTransferValidationError(
+                    "Choose either an amount or the whole available credit, not both."
+                )
+            credit = None
 
         try:
             with self._session_factory() as session:
@@ -298,9 +313,10 @@ class EnrollmentTransferService:
                 target_contract = self._target_contract(target_class, target_start)
                 source_balance = self._source_balance(session, source)
                 available_credit = max(-source_balance, Decimal("0.0000"))
-                if credit > available_credit:
+                moved_credit = available_credit if credit is None else credit
+                if moved_credit > available_credit:
                     raise EnrollmentTransferValidationError(
-                        f"Transferred credit {credit} exceeds available prepaid credit {available_credit}."
+                        f"Transferred credit {moved_credit} exceeds available prepaid credit {available_credit}."
                     )
 
                 today = get_clock().today()
@@ -324,7 +340,7 @@ class EnrollmentTransferService:
                     source_enrollment_id=int(source.id),
                     target_enrollment_id=int(target.id),
                     idempotency_key=resolved_key,
-                    transferred_credit=credit,
+                    transferred_credit=moved_credit,
                     source_balance_before=source_balance,
                     reason=resolved_reason,
                     transferred_at=get_clock().now(),
@@ -349,7 +365,7 @@ class EnrollmentTransferService:
                         "target_class_id": target_class_id,
                         "source_balance_before": str(source_balance),
                         "source_withdrawn_from_session": source_withdrawn_from_session,
-                        "transferred_credit": str(credit),
+                        "transferred_credit": str(moved_credit),
                         "target_unit_fee": str(target.unit_fee),
                         "idempotency_key": resolved_key,
                         "reason": resolved_reason,

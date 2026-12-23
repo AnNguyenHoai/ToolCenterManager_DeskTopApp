@@ -156,6 +156,10 @@ class ClassScheduleWidget(QWidget):
             self._show_empty()
             return
 
+        session_ids = [sess.id for sess in self._sessions]
+        notes = self._note_service.get_notes_for_sessions(session_ids)
+        highlights = self._highlight_service.get_highlights_for_sessions(session_ids)
+
         for row, sess in enumerate(self._sessions):
             # Session number
             self.table.setItem(row, 0, QTableWidgetItem(f"#{sess.session_number}"))
@@ -170,8 +174,8 @@ class ClassScheduleWidget(QWidget):
             self.table.setItem(row, 3, QTableWidgetItem(sess.lesson_topic or sess.title))
 
             # Assessment status: check if note exists
-            note = self._note_service.get_note(sess.id)
-            has_highlights = len(self._highlight_service.get_highlights_for_session(sess.id)) > 0
+            note = notes.get(sess.id)
+            has_highlights = bool(highlights[sess.id])
             status_text = "✅ Has assessment" if note else "❌ No assessment"
             if note and has_highlights:
                 status_text = "✅ Complete"

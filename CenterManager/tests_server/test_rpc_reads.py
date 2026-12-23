@@ -142,8 +142,8 @@ EXPECTED_CAPABILITY = {
         "ClassService.get_latest_restorable_enrollment",
         "ClassService.find_legacy_enrollment_duplicates",
         "ClassService.preview_enrollment_pricing",
-        "ClassService.preview_archive_class",
         "ClassTimelineService.get_class_timeline",
+        "ClassTimelineService.get_timelines_for_classes",
         "EnrollmentService.get_active_students",
         "EnrollmentService.get_latest_restorable",
         "EnrollmentService.list_freezes",
@@ -151,8 +151,11 @@ EXPECTED_CAPABILITY = {
     Capability.LESSON_VIEW: {
         "SessionService.get_session",
         "SessionService.get_sessions_for_class",
+        "SessionService.get_sessions_for_classes",
         "SessionNoteService.get_note",
+        "SessionNoteService.get_notes_for_sessions",
         "StudentHighlightService.get_highlights_for_session",
+        "StudentHighlightService.get_highlights_for_sessions",
         "StudentHighlightService.get_highlights_for_student",
     },
     Capability.ATTENDANCE_VIEW: {
@@ -171,6 +174,10 @@ EXPECTED_CAPABILITY = {
         "FinancePeriodService.get_active_period",
         "TuitionAdjustmentService.preview",
     },
+}
+# Reads that need every capability listed (D-016).
+EXPECTED_SEVERAL = {
+    "ClassService.preview_archive_class": (Capability.CLASS_DELETE, Capability.FINANCE_VIEW),
 }
 SERVICE_ENFORCED = {"HomeDashboardService.get_workspace_summaries"}
 
@@ -238,6 +245,9 @@ PARITY_CASES = {
     ),
     "ClassService.preview_archive_class": lambda i: ((i.class_,), {}),
     "ClassTimelineService.get_class_timeline": lambda i: ((i.class_,), {}),
+    "ClassTimelineService.get_timelines_for_classes": lambda i: (
+        ([i.class_, i.target_class, MISSING_ID],), {"limit": 5}
+    ),
     "EnrollmentService.get_student_history": lambda i: ((i.student,), {}),
     "EnrollmentService.preview_enrollment_pricing": lambda i: (
         (i.target_class,), {"enrolled_from_session": 2}
@@ -248,8 +258,15 @@ PARITY_CASES = {
     "EnrollmentTransferService.preview": lambda i: ((i.enrollment, i.target_class), {}),
     "SessionService.get_session": lambda i: ((i.session,), {}),
     "SessionService.get_sessions_for_class": lambda i: ((i.class_,), {}),
+    "SessionService.get_sessions_for_classes": lambda i: (
+        ([i.class_, i.target_class, MISSING_ID],), {}
+    ),
     "SessionNoteService.get_note": lambda i: ((i.session,), {}),
+    "SessionNoteService.get_notes_for_sessions": lambda i: (([i.session, MISSING_ID],), {}),
     "StudentHighlightService.get_highlights_for_session": lambda i: ((i.session,), {}),
+    "StudentHighlightService.get_highlights_for_sessions": lambda i: (
+        ([i.session, MISSING_ID],), {}
+    ),
     "StudentHighlightService.get_highlights_for_student": lambda i: ((i.student,), {}),
     "AttendanceService.get_roster_for_session": lambda i: ((i.session,), {}),
     "AttendanceService.can_edit_session_attendance": lambda i: ((i.session,), {}),
@@ -288,7 +305,8 @@ def _seed(factory, existing_permissions: bool = False) -> SimpleNamespace:
         if existing_permissions:
             permissions = {row.name: row for row in db.query(Permission)}
         views = {
-            capability: permissions[capability.value] for capability in EXPECTED_CAPABILITY
+            capability: permissions[capability.value]
+            for capability in [*EXPECTED_CAPABILITY, Capability.CLASS_DELETE]
         }
         db.add_all(permissions.values())
         password_hash = hash_password(PASSWORD)
@@ -312,6 +330,10 @@ def _seed(factory, existing_permissions: bool = False) -> SimpleNamespace:
                 f"without_{capability.name.lower()}",
                 [item for item in permissions.values() if item is not permission],
             )
+        add_user("only_archive_preview", [
+            permissions[item.value]
+            for item in EXPECTED_SEVERAL["ClassService.preview_archive_class"]
+        ])
 
         teacher = Teacher(teacher_code="TCH001", full_name="Teacher Main", status="ACTIVE")
         class_ = Class(
@@ -593,6 +615,9 @@ def test_allowlist_matches_the_approved_capability_table() -> None:
         name: Requires(capability)
         for capability, names in EXPECTED_CAPABILITY.items()
         for name in names
+    } | {
+        name: Requires(first, also=tuple(others))
+        for name, (first, *others) in EXPECTED_SEVERAL.items()
     }
     enforced = {name for name, policy in declared.items() if isinstance(policy, ServiceEnforced)}
     assert enforced == SERVICE_ENFORCED
@@ -615,6 +640,17 @@ def test_read_needs_exactly_its_capability(env, capability: Capability, name: st
     # Holding only this one is.
     allowed = env.rpc(f"only_{capability.name.lower()}", name, *args, **kwargs)
     assert allowed.status_code == 200, allowed.text
+
+
+def test_archive_preview_needs_both_of_its_capabilities(env) -> None:
+    name = "ClassService.preview_archive_class"
+    for username in ("without_class_delete", "without_finance_view", "only_class_view"):
+        assert env.rpc(username, name, env.ids.class_).status_code == 403
+        manifest = env.client.get(
+            "/api/v1/rpc/manifest", headers={"Authorization": f"Bearer {env.token(username)}"}
+        ).json()
+        assert name not in manifest["methods"]
+    assert env.rpc("only_archive_preview", name, env.ids.class_).status_code == 200
 
 
 @pytest.mark.parametrize("name", [
@@ -717,6 +753,15 @@ def _check_unlimited_timeline(name: str, owner: str):
     return check
 
 
+def _check_batch_timeline(env) -> None:
+    name = "ClassTimelineService.get_timelines_for_classes"
+    class_ids = [env.ids.class_, env.ids.target_class]
+    everything = env.result("all_reads", name, class_ids)
+    assert len(everything[env.ids.class_]) == BULK_STUDENTS
+    limited = env.result("all_reads", name, class_ids, limit=7)
+    assert len(limited[env.ids.class_]) == 7
+
+
 def _check_top_n(name: str, default: int):
     """Dashboard widgets show a documented top N; a larger limit must be honoured."""
     def check(env) -> None:
@@ -734,6 +779,7 @@ LIMIT_CHECKS = {
     "ClassTimelineService.get_class_timeline": _check_unlimited_timeline(
         "ClassTimelineService.get_class_timeline", "class_"
     ),
+    "ClassTimelineService.get_timelines_for_classes": _check_batch_timeline,
     "StudentDashboardService.get_recent_activities": _check_top_n(
         "StudentDashboardService.get_recent_activities", 10
     ),

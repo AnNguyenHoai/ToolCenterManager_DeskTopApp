@@ -122,16 +122,20 @@ class EnrollmentWidget(QWidget):
         self._clear(self.overview_layout)
         self._clear(self.current_layout)
         self._clear(self.history_layout)
-        self._reload_classes()
+        history, history_error = [], None
+        if self._student_id is not None:
+            try:
+                history = self._enrollment_service.get_student_history(self._student_id)
+            except Exception as exc:
+                history_error = exc
+        self._reload_classes(history, history_error)
         if self._student_id is None:
             self._update_action_state()
             return
-        try:
-            history = self._enrollment_service.get_student_history(self._student_id)
-        except Exception as exc:
+        if history_error is not None:
             self._add_message(self.current_layout, "Enrollment history could not be loaded.")
             self._feedback.system_error(
-                exc,
+                history_error,
                 message="Enrollment history could not be loaded.",
                 retry_action_id="student-enrollment-refresh",
                 key="student-enrollment-load",
@@ -171,19 +175,20 @@ class EnrollmentWidget(QWidget):
             metric.add_widget(text_label)
             self.overview_layout.addWidget(metric, index // 2, index % 2)
 
-    def _reload_classes(self) -> None:
+    def _reload_classes(self, history, history_error: Optional[Exception]) -> None:
         current = self.class_combo.currentData()
         self.class_combo.blockSignals(True)
         self.class_combo.clear()
         self.class_combo.addItem("Select class", None)
         try:
-            active_class_ids = set()
-            if self._student_id is not None:
-                active_class_ids = {
-                    item.class_id
-                    for item in self._enrollment_service.get_student_history(self._student_id)
-                    if item.status == EnrollmentStatus.ACTIVE.value and item.class_id is not None
-                }
+            # Without the history, classes the student already attends cannot be left out.
+            if history_error is not None:
+                raise history_error
+            active_class_ids = {
+                item.class_id
+                for item in history
+                if item.status == EnrollmentStatus.ACTIVE.value and item.class_id is not None
+            }
             for class_obj in self._class_service.list_classes():
                 if getattr(class_obj, "status", "ACTIVE") == "ACTIVE" and class_obj.id not in active_class_ids:
                     self.class_combo.addItem(f"{class_obj.name} — {class_obj.course or 'No course'}", class_obj.id)

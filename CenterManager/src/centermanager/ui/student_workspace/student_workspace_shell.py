@@ -202,7 +202,7 @@ class StudentWorkspaceShell(WorkspaceBase):
         )
         self.list_page.student_selected.connect(self._on_student_selected)
         self.list_page.filter_clicked.connect(self._on_filter_clicked)
-        self.list_page.data_updated.connect(self.dashboard_page.refresh)
+        self.list_page.data_updated.connect(self._on_list_data_updated)
         self.content_stack.addWidget(self.list_page)
 
         self.detail_page = StudentDetailPage(
@@ -293,7 +293,6 @@ class StudentWorkspaceShell(WorkspaceBase):
     def refresh(self) -> None:
         self._bind_application_feedback()
         self.navigate_to("students")
-        self.dashboard_page.refresh()
         if self._current_student_id is not None:
             self.detail_page.load_student(self._current_student_id)
 
@@ -422,7 +421,11 @@ class StudentWorkspaceShell(WorkspaceBase):
 
     def _on_back_from_detail(self) -> None:
         self.navigate_to("students")
-        self.list_page.refresh()
+
+    def _on_list_data_updated(self) -> None:
+        # A hidden dashboard is loaded by navigate_to when it is shown again.
+        if self.content_stack.currentWidget() is self.dashboard_page:
+            self.dashboard_page.refresh()
 
     def _on_student_updated(self) -> None:
         self.list_page.refresh()

@@ -304,6 +304,7 @@ class StudentListPage(WorkspaceBase):
             )
         self._filtered = filtered
         self._populate_table(server_side=False)
+        self.data_updated.emit()
 
     def _filter_students(self, text: str) -> List[Student]:
         base = self._filtered_base
@@ -370,7 +371,6 @@ class StudentListPage(WorkspaceBase):
             self.list_state_stack.setCurrentWidget(self.empty_search_state)
         else:
             self.list_state_stack.setCurrentWidget(self.data_table)
-        self.data_updated.emit()
 
     def _on_search_text_changed(self, _text: str) -> None:
         self._search_debounce.start()

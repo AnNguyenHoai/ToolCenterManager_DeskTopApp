@@ -3,7 +3,7 @@
 import logging
 from typing import Optional, List
 
-from PySide6.QtCore import Qt, Signal, QTimer
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QScrollArea, QFrame,
     QLabel, QPushButton, QSizePolicy, QListWidget, QListWidgetItem
@@ -33,8 +33,8 @@ class StudentDashboardPage(QWidget):
     ) -> None:
         super().__init__(parent)
         self._service = dashboard_service
+        # The shell loads the page when it navigates here.
         self._setup_ui()
-        QTimer.singleShot(100, self.refresh)
 
     def _setup_ui(self) -> None:
         layout = QVBoxLayout(self)

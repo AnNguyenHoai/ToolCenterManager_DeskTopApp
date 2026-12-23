@@ -33,6 +33,7 @@ from centermanager.wire import (
 )
 from centermanager_server.rpc.arguments import (
     bind_arguments,
+    check_allowed_values,
     check_arguments,
     is_argument_error,
 )
@@ -492,13 +493,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             def invoke_service():
                 with CurrentUserContext(user):
                     if isinstance(policy, Requires):
-                        permission_service.require_permission(policy.capability.value)
+                        for capability in policy.capabilities:
+                            permission_service.require_permission(capability.value)
                     supplied = bind_arguments(method, args, kwargs)
                     check_arguments(supplied)
                     if isinstance(policy, Requires):
                         for parameter, capability in policy.when_given:
                             if parameter in supplied:
                                 permission_service.require_permission(capability.value)
+                        check_allowed_values(supplied, policy.allowed_values)
                     with collect_events() as published:
                         return method(*args, **kwargs), published
 

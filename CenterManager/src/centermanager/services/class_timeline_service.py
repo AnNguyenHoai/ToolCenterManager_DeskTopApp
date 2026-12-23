@@ -2,7 +2,7 @@
 ClassTimelineService - log timeline events for classes.
 """
 import json
-from typing import Optional, List
+from typing import Dict, List, Optional
 
 from sqlalchemy.orm import sessionmaker
 
@@ -62,3 +62,16 @@ class ClassTimelineService:
         with self._session_factory() as session:
             repo = self._repository_provider.class_timeline(session)
             return repo.get_by_class(class_id, limit)
+
+    def get_timelines_for_classes(
+        self, class_ids: List[int], limit: Optional[int] = None
+    ) -> Dict[int, List[ClassTimelineEvent]]:
+        """Newest events of every given class, at most ``limit`` for each class."""
+        result: Dict[int, List[ClassTimelineEvent]] = {class_id: [] for class_id in class_ids}
+        if not result:
+            return result
+        with self._session_factory() as session:
+            repo = self._repository_provider.class_timeline(session)
+            for event in repo.list_by_classes(class_ids, limit):
+                result[event.class_id].append(event)
+        return result

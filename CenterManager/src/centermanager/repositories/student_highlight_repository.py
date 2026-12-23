@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-from typing import List, Optional
+from typing import Collection, List, Optional
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import desc
 
@@ -18,6 +18,15 @@ class StudentHighlightRepository(BaseRepository[StudentHighlight]):
             .options(joinedload(StudentHighlight.student))
             .filter(StudentHighlight.session_id == session_id)
             .order_by(desc(StudentHighlight.created_at))
+            .all()
+        )
+
+    def list_by_sessions(self, session_ids: Collection[int]) -> List[StudentHighlight]:
+        return (
+            self._session.query(StudentHighlight)
+            .options(joinedload(StudentHighlight.student))
+            .filter(StudentHighlight.session_id.in_(session_ids))
+            .order_by(StudentHighlight.session_id, desc(StudentHighlight.created_at))
             .all()
         )
 

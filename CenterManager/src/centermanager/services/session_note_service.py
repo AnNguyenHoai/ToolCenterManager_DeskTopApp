@@ -2,7 +2,7 @@
 """
 SessionNoteService - business logic for SessionNote entity.
 """
-from typing import Optional
+from typing import Dict, List, Optional
 
 from sqlalchemy.orm import sessionmaker
 
@@ -113,6 +113,14 @@ class SessionNoteService:
         with self._session_factory() as db_session:
             repo = self._repository_provider.session_notes(db_session)
             return repo.find_by_session(session_id)
+
+    def get_notes_for_sessions(self, session_ids: List[int]) -> Dict[int, SessionNote]:
+        """Notes keyed by session id; sessions without a note are absent."""
+        if not session_ids:
+            return {}
+        with self._session_factory() as db_session:
+            repo = self._repository_provider.session_notes(db_session)
+            return {note.session_id: note for note in repo.list_by_sessions(session_ids)}
 
     def update_note(
         self,

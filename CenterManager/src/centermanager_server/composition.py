@@ -34,10 +34,8 @@ def build_rpc_services(
     from centermanager.events.highlight_events import StudentHighlightCreated
     from centermanager.services.assessment_service import AssessmentService
     from centermanager.services.attendance_service import AttendanceService
-    from centermanager.services.class_service import ClassService
     from centermanager.services.class_timeline_service import ClassTimelineService
     from centermanager.services.enrollment_service import EnrollmentService
-    from centermanager.services.enrollment_transfer_service import EnrollmentTransferService
     from centermanager.services.finance_period_service import FinancePeriodService
     from centermanager.services.income_service import IncomeService
     from centermanager.services.monthly_attendance_exception_service import (
@@ -55,16 +53,18 @@ def build_rpc_services(
     from centermanager.services.student_note_service import StudentNoteService
     from centermanager.services.student_service import StudentService
     from centermanager.services.student_summary_service import StudentSummaryService
-    from centermanager.services.timeline_service import TimelineService
     from centermanager.services.tuition_adjustment_service import TuitionAdjustmentService
     from centermanager_server.rpc.adapters import (
         DebtScopedStudentOverviewService,
+        FinanceScopedClassService,
+        FinanceScopedEnrollmentTransferService,
+        FinanceScopedTimelineService,
         PerRequestHomeDashboardService,
     )
     from centermanager_server.rpc.events import RequestEventDispatcher
 
     event_bus = RequestEventDispatcher()
-    timeline_service = TimelineService(session_factory)
+    timeline_service = FinanceScopedTimelineService(session_factory, permission_service)
     student_service = StudentService(
         session_factory, timeline_service=timeline_service, event_bus=event_bus
     )
@@ -82,8 +82,11 @@ def build_rpc_services(
         StudentHighlightCreated, HighlightTimelineHandler(timeline_service, session_service)
     )
     class_timeline_service = ClassTimelineService(session_factory)
-    class_service = ClassService(
-        session_factory, timeline_service=class_timeline_service, event_bus=event_bus
+    class_service = FinanceScopedClassService(
+        session_factory,
+        permission_service,
+        timeline_service=class_timeline_service,
+        event_bus=event_bus,
     )
     outstanding_service = OutstandingService(session_factory)
     income_service = IncomeService(
@@ -126,7 +129,9 @@ def build_rpc_services(
         "ClassService": class_service,
         "ClassTimelineService": class_timeline_service,
         "EnrollmentService": EnrollmentService(session_factory, event_bus=event_bus),
-        "EnrollmentTransferService": EnrollmentTransferService.from_class_service(class_service),
+        "EnrollmentTransferService": FinanceScopedEnrollmentTransferService(
+            session_factory, permission_service
+        ),
         "AttendanceService": attendance_service,
         "MonthlyAttendanceExceptionService": MonthlyAttendanceExceptionService(session_factory),
         "OutstandingService": outstanding_service,

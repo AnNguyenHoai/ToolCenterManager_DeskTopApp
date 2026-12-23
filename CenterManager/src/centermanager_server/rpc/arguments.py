@@ -50,6 +50,15 @@ def check_arguments(supplied: Mapping[str, object]) -> None:
             raise InvalidArguments(f"{name} must be between 0 and {MAX_PAGE_SIZE}.")
 
 
+def check_allowed_values(
+    supplied: Mapping[str, object], allowed: Sequence[tuple[str, Sequence[object]]]
+) -> None:
+    """Refuse a supplied parameter whose value is outside its approved set."""
+    for name, values in allowed:
+        if name in supplied and supplied[name] not in values:
+            raise InvalidArguments(f"{name} must be one of {', '.join(map(str, values))}.")
+
+
 def is_argument_error(exc: Exception) -> bool:
     """Whether a failure was caused by a value of the wrong type or range.
 
@@ -74,6 +83,7 @@ __all__ = [
     "InvalidArguments",
     "MAX_PAGE_SIZE",
     "bind_arguments",
+    "check_allowed_values",
     "check_arguments",
     "is_argument_error",
 ]
