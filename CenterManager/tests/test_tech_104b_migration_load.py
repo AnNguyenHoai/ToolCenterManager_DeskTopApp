@@ -469,3 +469,60 @@ def test_preflight_detects_null_nonnullable_and_unreadable_datetime(tmp_path):
         Base.metadata.remove(required_table)
         Base.metadata.remove(date_table)
         Base.metadata.remove(datetime_table)
+
+
+def test_numeric_text_is_reported_once_as_not_decimal(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from sqlalchemy import Column, Integer, MetaData, Numeric, Table
+    import centermanager_migrate.preflight as preflight_module
+
+    metadata = MetaData()
+    table = Table(
+        "incomes",
+        metadata,
+        Column("id", Integer, primary_key=True),
+        Column("amount", Numeric(14, 2), nullable=False),
+    )
+    engine = create_engine(f"sqlite:///{tmp_path / 'numeric-invalid.db'}")
+    try:
+        metadata.create_all(engine)
+        with engine.begin() as connection:
+            connection.exec_driver_sql(
+                "INSERT INTO incomes (id, amount) VALUES (1, 'abc')"
+            )
+            monkeypatch.setattr(
+                preflight_module,
+                "Base",
+                SimpleNamespace(metadata=SimpleNamespace(sorted_tables=[table])),
+            )
+            value_violations = preflight_module._value_violations(connection)
+            money_violations = preflight_module._money_violations(connection)
+        assert value_violations == []
+        assert money_violations == [{
+            "table": "incomes",
+            "column": "amount",
+            "id": 1,
+            "reason": "NOT_DECIMAL",
+            "scale": 2,
+        }]
+        report = {
+            "generated_at": "2026-12-23T00:00:00+00:00",
+            "source_revision": "fixture",
+            "expected_revision": "fixture",
+            "table_row_counts": {"incomes": 1},
+            "foreign_key_violations": [],
+            "unique_violations": [],
+            "money_violations": money_violations,
+            "value_violations": value_violations,
+            "blocking_issue_count": 1,
+            "status": "BLOCKED",
+        }
+        monkeypatch.setattr(preflight_module, "inspect_source_database", lambda *a, **k: report)
+        exit_code = preflight_module.main([
+            "--source", str(tmp_path / "unused.db"),
+            "--plain",
+            "--report", str(tmp_path / "preflight-report"),
+        ])
+        assert exit_code == 2
+    finally:
+        engine.dispose()
