@@ -14,7 +14,7 @@
 | BUG-009 | Server gửi kèm mã băm mật khẩu về máy admin khi sửa/đổi vai trò/khóa tài khoản (`update_user`, `update_user_role`, `set_user_active`; đã tái hiện, có từ PR #51). Phải xong trước TECH-106f và mọi lần chạy thử | Bug | P1 | DONE — PO accepted 2026-12-23 · (#54, PR #55, merge `3479e40`) | — |
 | BUG-010 | Hồ sơ học sinh: nút "Enroll in class" không mở sau khi chọn lớp (lỗi có từ trước; tạm ghi danh từ trang lớp) | Bug | P2 | IN_REVIEW (#58, PR #61) — REVIEW PASS, chờ PO cho merge | — |
 | BUG-011 | Nhiều người thêm học sinh cùng lúc bị lỗi 500 vì cấp mã không khóa (đo: 14/40 lần lỗi, không lưu mã trùng); kiểm luôn số buổi học và mã lớp. Phải xong trước khi dùng thật | Bug | P1 | IN_REVIEW (#59, PR #62) — REVIEW PASS, chờ PO cho merge | — |
-| BUG-012 | Form không báo gì khi lưu lúc mất mạng; thanh báo bị form che. Sửa lại quy tắc "một thông báo" của COL-016 | Bug | P2 | READY (#60) — PR riêng | — |
+| BUG-012 | Form không báo gì khi lưu lúc mất mạng; thanh báo bị form che. Sửa lại quy tắc "một thông báo" của COL-016 | Bug | P2 | IN_REVIEW (#60, PR #61) — REVIEW PASS, chờ PO cho merge | — |
 | BUG-013 | Nhãn mã lớp `CLSnnn` trong dòng thời gian lặp lại (lớp không có mã được lưu); đề xuất bỏ nhãn này. Không ảnh hưởng dữ liệu | Bug | P3 | NEW | — |
 | TECH-002 | Đưa dữ liệu runtime giả ra khỏi Git | Maintenance | P2 | WAITING_PO (#558, PR #559) | — |
 | TECH-008 | Dọn snapshot mồ côi trong `runtime/snapshots/` | Bug | P2 | WAITING_PO (#560, PR #561) | — |
