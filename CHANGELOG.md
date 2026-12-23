@@ -5,6 +5,7 @@
 ## [Unreleased]
 
 ### Changed
+- 2026-12-23 — TECH-106f: kiểm thử toàn tuyến với server thật trong CI, bộ chạy thử cho PO bằng Docker và dữ liệu giả (`CenterManager/docs/TRIAL_SERVER_MODE_VI.md`), chỉ một thông báo khi mất kết nối ở chế độ server; sửa đóng gói EXE thiếu module nên không mở được. (Issue #47, PR #57)
 - 2026-12-23 — TECH-106d: `backend.mode=remote` cho app đăng nhập qua server và dùng màn hình Học sinh, Lớp; không Git/SQLCipher/lease, bỏ Start/Finish Editing, nút theo quyền của server, khóa workspace chưa hỗ trợ, xử lý chung khi mất mạng/hết phiên. Mặc định vẫn `local`. (Issue #45, PR #56)
 - 2026-12-23 — BUG-009: server không bao giờ gửi mã băm mật khẩu hay mã băm token về client; cột nhạy cảm đánh dấu `info=CREDENTIAL` trên model và bị `wire.encode` bỏ qua, có test quét mọi method RPC. (Issue #54, PR #55)
 - 2026-12-23 — TECH-106e, TECH-106g, BUG-008: đọc theo lô khi mở Lớp/Học sinh (mở workspace Lớp 46→5 lần gọi); ở chế độ server ẩn số tiền đã thu/công nợ/số dư với user không có `finance.view` (D-016), chuyển lớp tự chuyển toàn bộ số dư trả trước; bộ lọc nâng cao "đã/chưa ghi danh" đúng và khớp danh sách chính (áp dụng cả app hiện tại). (Issue #46, #50, PR #53)
