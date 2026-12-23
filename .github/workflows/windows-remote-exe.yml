@@ -13,6 +13,7 @@ on:
       - "CenterManager/VERSION"
       - "CenterManager/requirements.txt"
       - "CenterManager/scripts/ci/check_remote_exe.py"
+      - "CenterManager/src/centermanager/**/__init__.py"
       - "CenterManager/src/centermanager/app.py"
       - "CenterManager/src/centermanager/remote_app.py"
       - "CenterManager/src/centermanager/client/**"

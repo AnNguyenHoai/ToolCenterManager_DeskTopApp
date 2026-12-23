@@ -327,12 +327,29 @@ def write_uat_checklist() -> None:
     )
 
 
+def _application_modules() -> list[str]:
+    """Every module of the application.
+
+    Several packages load modules by name on first use, which PyInstaller
+    cannot see in the source.
+    """
+    return sorted({
+        ".".join(
+            path.relative_to(SRC_ROOT).with_suffix("").parts
+        ).removesuffix(".__init__")
+        for path in (SRC_ROOT / "centermanager").rglob("*.py")
+    })
+
+
 def _pyinstaller_hidden_imports() -> list[str]:
     return [
         "centermanager", "centermanager.core", "centermanager.database", "centermanager.models",
         "centermanager.repositories", "centermanager.services", "centermanager.ui", "centermanager.export",
         "centermanager.platform", "centermanager.events", "alembic", "sqlalchemy", "openpyxl", "reportlab",
         "bcrypt", "git", "PySide6", "cryptography", "logging.config",
+        # Keeps the server-mode session in the Windows Credential Manager.
+        "keyring.backends.Windows",
+        *_application_modules(),
     ]
 
 
