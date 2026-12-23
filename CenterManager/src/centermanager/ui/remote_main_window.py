@@ -173,6 +173,17 @@ class RemoteMainWindow(MainWindow):
         for item in ("student", "reports"):
             self.global_sidebar.set_item_visible(item, self._can_view_students())
 
+    def _on_workspace_selected(self, workspace_id: str) -> None:
+        # Home shows its Student card to every role, also to those locked out.
+        if workspace_id == "student" and isinstance(
+            self.student_workspace, LockedWorkspacePage
+        ):
+            self.global_sidebar.set_active("student")
+            self.central_stack.setCurrentWidget(self.student_workspace)
+            self.statusBar().showMessage("Student Workspace")
+            return
+        super()._on_workspace_selected(workspace_id)
+
     @staticmethod
     def _can_view_students() -> bool:
         return can("StudentService.search_students_page")

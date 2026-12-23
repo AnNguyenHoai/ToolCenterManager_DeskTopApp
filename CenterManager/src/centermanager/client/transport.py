@@ -4,6 +4,10 @@ from urllib.parse import urlsplit
 import httpx
 
 
+# A server that does not even accept the connection is not going to answer.
+_CONNECT_TIMEOUT = 5.0
+
+
 class RemoteHTTPError(RuntimeError):
     """An HTTP response from the remote service was unsuccessful."""
 
@@ -70,7 +74,7 @@ class HTTPTransport:
         self.server_url = server_url.rstrip("/")
         self._client = client or httpx.Client(
             base_url=self.server_url,
-            timeout=httpx.Timeout(timeout),
+            timeout=httpx.Timeout(timeout, connect=min(timeout, _CONNECT_TIMEOUT)),
             verify=True,
             headers={"X-Client-Version": client_version},
         )

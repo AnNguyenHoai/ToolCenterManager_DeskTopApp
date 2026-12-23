@@ -208,6 +208,23 @@ def test_lost_connection_shows_a_banner_and_retry_reads_again(desktop) -> None:
     assert not desktop.banner.isVisible()
 
 
+def test_after_an_outage_nothing_is_sent_until_the_event_loop_runs(desktop) -> None:
+    desktop.server.answer, desktop.server.calls = _lose_connection, []
+    with pytest.raises(ServerUnavailable):
+        desktop.list_students()
+    desktop.server.answer = desktop.server.empty
+    with pytest.raises(ServerUnavailable):
+        desktop.list_students()
+    with pytest.raises(ServerUnavailable):
+        desktop.create_student()
+    assert desktop.server.calls == ["StudentService.list_students"]
+
+    QApplication.processEvents()
+    assert desktop.banner.isVisible()
+    desktop.create_student()
+    assert desktop.server.calls[-1] == "StudentService.create_student"
+
+
 def test_server_error_is_not_called_a_lost_connection(desktop) -> None:
     desktop.server.answer = _answer_status(500)
     with pytest.raises(RemoteHTTPError):

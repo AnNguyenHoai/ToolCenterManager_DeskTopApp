@@ -529,6 +529,10 @@ def test_unreadable_event_is_logged_and_dropped(caplog) -> None:
 class _Observer:
     def __init__(self) -> None:
         self.seen: list[object] = []
+        self.sending = True
+
+    def may_send(self) -> bool:
+        return self.sending
 
     def call_succeeded(self) -> None:
         self.seen.append("ok")
@@ -565,3 +569,31 @@ def test_observer_hears_every_outcome_once(server) -> None:
     with pytest.raises(WriteOutcomeUnknown):
         students.create_student(full_name="Somebody")
     assert observer.seen == [SessionExpired, "ok", ServerUnavailable, WriteOutcomeUnknown]
+
+
+def test_refused_call_is_not_sent_and_not_an_unknown_outcome(server) -> None:
+    observer = _Observer()
+    backend = server.backend(observer=observer)
+    backend.login(server.add_user("admin").username, PASSWORD)
+    students = backend.service("StudentService")
+    backend.auth.transport.paths.clear()
+    observer.sending = False
+    with pytest.raises(ServerUnavailable):
+        students.list_students()
+    with pytest.raises(ServerUnavailable):
+        students.create_student(full_name="Somebody")
+    assert backend.auth.transport.paths == []
+    assert observer.seen == [ServerUnavailable, ServerUnavailable]
+
+    observer.sending = True
+    students.list_students()
+    assert backend.auth.transport.paths == [RPC]
+
+
+@pytest.mark.parametrize("total, connect", [(15.0, 5.0), (2.0, 2.0)])
+def test_connecting_gives_up_before_reading_does(total, connect) -> None:
+    transport = HTTPTransport("https://server.test", "1.2.0", timeout=total)
+    try:
+        assert transport._client.timeout == httpx.Timeout(total, connect=connect)
+    finally:
+        transport.close()

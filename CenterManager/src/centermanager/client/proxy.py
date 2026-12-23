@@ -7,7 +7,11 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from centermanager.client.auth import AuthClient, SessionExpired
-from centermanager.client.transport import RemoteHTTPError, WriteOutcomeUnknown
+from centermanager.client.transport import (
+    RemoteHTTPError,
+    ServerUnavailable,
+    WriteOutcomeUnknown,
+)
 from centermanager.events.dispatcher import EventDispatcherProtocol
 from centermanager.events.event import Event
 from centermanager.wire import WireDecodeError, decode, decode_exception, encode
@@ -17,6 +21,10 @@ logger = logging.getLogger(__name__)
 
 class CallObserver(Protocol):
     """Told about the outcome of every service call, in one place."""
+
+    def may_send(self) -> bool:
+        """False while a call would only wait for the same outage again."""
+        ...
 
     def call_succeeded(self) -> None: ...
     def call_failed(self, error: Exception) -> None: ...
@@ -100,6 +108,9 @@ class RemoteServiceProxy:
             return result
 
         def call(args: tuple, kwargs: dict) -> tuple[object, object]:
+            if self._observer is not None and not self._observer.may_send():
+                # Not sent, so also a write is certainly not saved.
+                raise ServerUnavailable()
             writes = self._manifest().is_write(name)
             response = self._auth.request(
                 "POST",

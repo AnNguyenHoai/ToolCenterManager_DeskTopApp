@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Optional, Protocol
 
-from PySide6.QtCore import QObject, QTimer
+from PySide6.QtCore import QObject, Qt, QTimer, Signal
 
 from centermanager.client import (
     RemoteHTTPError,
@@ -66,7 +66,12 @@ class RemoteErrorPresenter(QObject):
 
     One screen makes several calls, so problems are collected until the event
     loop runs again. That also keeps dialogs out of the middle of a service call.
+
+    Calls run on the GUI thread, so after a lost connection the other calls of
+    the same user action are refused: each would freeze the window once more.
     """
+
+    _outage_met = Signal()
 
     def __init__(self, parent: Optional[QObject] = None) -> None:
         super().__init__(parent)
@@ -76,6 +81,10 @@ class RemoteErrorPresenter(QObject):
         self._outcome_unknown = False
         self._update_required = False
         self._problem: Optional[str] = None
+        self._outage = False
+        # A queued call runs before the clicks that wait in the event loop, so
+        # the next user action is sent normally.
+        self._outage_met.connect(self._end_outage, Qt.ConnectionType.QueuedConnection)
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
         self._timer.setInterval(0)
@@ -87,6 +96,9 @@ class RemoteErrorPresenter(QObject):
         if self._has_collected():
             self._timer.start()
 
+    def may_send(self) -> bool:
+        return not self._outage
+
     def call_succeeded(self) -> None:
         # A page that loads half of its data has still met a problem.
         if self._banner_shown and self._problem is None and self._view is not None:
@@ -97,6 +109,9 @@ class RemoteErrorPresenter(QObject):
         text = connection_error_text(error)
         if text is None:
             return
+        if isinstance(error, ServerUnavailable) and not self._outage:
+            self._outage = True
+            self._outage_met.emit()
         if isinstance(error, SessionExpired):
             self._sign_in = True
         elif isinstance(error, WriteOutcomeUnknown):
@@ -107,6 +122,9 @@ class RemoteErrorPresenter(QObject):
             self._problem = text
         if self._view is not None:
             self._timer.start()
+
+    def _end_outage(self) -> None:
+        self._outage = False
 
     def _has_collected(self) -> bool:
         return bool(
