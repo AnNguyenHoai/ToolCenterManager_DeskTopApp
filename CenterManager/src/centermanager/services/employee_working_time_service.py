@@ -68,10 +68,15 @@ class EmployeeWorkingTimeService:
         if end_time is not None and start_time >= end_time: raise EmployeeWorkingTimeValidationError("End time must be after start time.")
 
     @staticmethod
-    def _minutes(start, end):
+    def minutes(start, end):
         if not end:
             return 0
         return int((datetime.combine(date.min, end) - datetime.combine(date.min, start)).total_seconds() / 60)
+
+    @staticmethod
+    def _minutes(start, end):
+        """Backward-compatible alias; UI consumers should use minutes()."""
+        return EmployeeWorkingTimeService.minutes(start, end)
 
     def _assert_write_scope(self, employee_id, user=None):
         u = self._user(user)
