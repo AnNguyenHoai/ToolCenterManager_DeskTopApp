@@ -19,7 +19,7 @@ from centermanager.core.paths import get_paths
 from centermanager.platform.collaboration import CollaborationManager
 from centermanager.platform.notification import NotificationService
 from centermanager.ui.admin_workspace.access import can_write, notify
-from centermanager.services.configuration_service import ConfigurationService, ConfigurationValidationError
+from centermanager.services.configuration_service import ConfigurationValidationError
 
 logger = logging.getLogger(__name__)
 
@@ -29,13 +29,14 @@ class SettingsPage(QWidget):
         self,
         collaboration_manager: CollaborationManager,
         notification_service: NotificationService,
+        configuration_service,
         parent: Optional[QWidget] = None
     ) -> None:
         super().__init__(parent)
         self._collaboration_manager = collaboration_manager
         self._notification_service = notification_service
         self._write_enabled = can_write(self._collaboration_manager)
-        self._configuration_service = ConfigurationService()
+        self._configuration_service = configuration_service
         self._loading = True
         self._setup_ui()
         self._load_settings()
