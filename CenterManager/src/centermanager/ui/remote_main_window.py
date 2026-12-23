@@ -1,0 +1,238 @@
+# -*- coding: utf-8 -*-
+"""MainWindow for a desktop that works on the server's data."""
+from __future__ import annotations
+
+import logging
+from typing import TYPE_CHECKING, Optional
+
+from PySide6.QtCore import Signal
+from PySide6.QtWidgets import (
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QMessageBox,
+    QVBoxLayout,
+    QWidget,
+)
+
+from centermanager.core.version import APPLICATION_VERSION
+from centermanager.services.employee_service import EmployeeService
+from centermanager.ui.design_system.foundation import Button, ButtonVariant, ComponentSize, EmptyState
+from centermanager.ui.design_system.tokens import COLORS, FONT_FAMILY, SPACING, TYPOGRAPHY
+from centermanager.ui.edit_access import NOT_PERMITTED_TEXT, UNSUPPORTED_TEXT, can
+from centermanager.ui.main_window import MainWindow
+from centermanager.ui.remote_errors import SESSION_EXPIRED_TEXT
+from centermanager.ui.remote_login_dialog import RemoteLoginDialog
+
+if TYPE_CHECKING:
+    from centermanager.client import RemoteBackend
+
+logger = logging.getLogger(__name__)
+
+
+class LockedWorkspacePage(QWidget):
+    """Stands in for a workspace that this user or server mode cannot open."""
+
+    def __init__(self, name: str, message: str, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self.message = message
+        layout = QVBoxLayout(self)
+        layout.addWidget(EmptyState(icon=None, title=name, description=message, parent=self))
+
+    # MainWindow calls these on a workspace; there is nothing here to load or stop.
+
+    def navigate_to(self, _page_id: str) -> None:
+        pass
+
+    def refresh_current_student(self) -> None:
+        pass
+
+    def reload_current_page(self) -> None:
+        pass
+
+    def stop(self) -> None:
+        pass
+
+    def dispose(self) -> None:
+        pass
+
+
+class ConnectionBanner(QFrame):
+    """Stays visible until the problem is solved, with one way to solve it."""
+
+    retry_requested = Signal()
+    sign_in_requested = Signal()
+
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("ConnectionBanner")
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(SPACING["lg"], SPACING["sm"], SPACING["lg"], SPACING["sm"])
+        self.label = QLabel(self)
+        self.label.setWordWrap(True)
+        layout.addWidget(self.label, 1)
+        self.retry_button = Button(
+            "Thử lại", variant=ButtonVariant.SECONDARY, size=ComponentSize.SMALL, parent=self
+        )
+        self.retry_button.clicked.connect(self.retry_requested.emit)
+        layout.addWidget(self.retry_button)
+        self.sign_in_button = Button(
+            "Đăng nhập lại", variant=ButtonVariant.PRIMARY, size=ComponentSize.SMALL, parent=self
+        )
+        self.sign_in_button.clicked.connect(self.sign_in_requested.emit)
+        layout.addWidget(self.sign_in_button)
+        self.setStyleSheet(
+            f"QFrame#ConnectionBanner {{ background: {COLORS['state_warning_bg']}; "
+            f"border-bottom: 1px solid {COLORS['state_warning']}; }}"
+            f"QFrame#ConnectionBanner QLabel {{ color: {COLORS['text_primary']}; "
+            f"font-family: {FONT_FAMILY}; font-size: {TYPOGRAPHY['body']}px; }}"
+        )
+        self.hide()
+
+    def show_problem(self, text: str, *, sign_in: bool = False) -> None:
+        self.label.setText(text)
+        self.retry_button.setVisible(not sign_in)
+        self.sign_in_button.setVisible(sign_in)
+        self.show()
+
+
+class RemoteMainWindow(MainWindow):
+    """Student and Class workspaces on the server; everything else is locked.
+
+    There is no transaction, poller, sync service or platform context here, and
+    the services of the locked workspaces are not passed in at all.
+    """
+
+    def __init__(self, *, backend: RemoteBackend, server_name: str, **services) -> None:
+        self._backend = backend
+        self._server_name = server_name
+        self._signing_in = False
+        super().__init__(
+            platform_context=None,
+            sync_service=None,
+            transaction_manager=None,
+            poller=None,
+            **services,
+        )
+
+    # ===== Composition =====
+
+    def _runtime_version(self) -> str:
+        return APPLICATION_VERSION
+
+    def _setup_application_shell(self) -> None:
+        super()._setup_application_shell()
+        self.app_top_bar.use_server_mode(APPLICATION_VERSION, self._server_name)
+        self.connection_banner = ConnectionBanner(self._shell_root)
+        self.connection_banner.retry_requested.connect(self.reload_current_page)
+        self.connection_banner.sign_in_requested.connect(self.ask_to_sign_in_again)
+        # Between the top bar and the workspace.
+        self._shell_root.layout().insertWidget(1, self.connection_banner)
+
+    def _setup_student_workspace(self) -> None:
+        if self._can_view_students():
+            super()._setup_student_workspace()
+        else:
+            self.student_workspace = self._add_locked("Học sinh", NOT_PERMITTED_TEXT)
+
+    def _setup_class_workspace(self) -> None:
+        if can("ClassService.list_classes"):
+            super()._setup_class_workspace()
+        else:
+            self.class_workspace = self._add_locked("Lớp", NOT_PERMITTED_TEXT)
+
+    def _refresh_student_list(self) -> None:
+        if self._can_view_students():
+            super()._refresh_student_list()
+
+    def _setup_teacher_workspace(self) -> None:
+        self.teacher_workspace = self._add_locked("Giáo viên")
+
+    def _setup_finance_workspace(self) -> None:
+        self.finance_workspace = self._add_locked("Tài chính")
+
+    def _setup_employee_workspace(self) -> None:
+        self.employee_workspace = self._add_locked("Nhân sự")
+
+    def _setup_admin_workspace(self) -> None:
+        self.admin_workspace = self._add_locked("Quản trị")
+
+    def _add_locked(self, name: str, message: str = UNSUPPORTED_TEXT) -> LockedWorkspacePage:
+        page = LockedWorkspacePage(name, message, self)
+        self.central_stack.addWidget(page)
+        return page
+
+    def _can_access_employee_workspace(self) -> bool:
+        return self._permission_helper.has_permission(
+            EmployeeService.VIEW_ALL
+        ) or self._permission_helper.has_permission(EmployeeService.VIEW_SELF)
+
+    def _apply_menu_permissions(self) -> None:
+        super()._apply_menu_permissions()
+        # The local app opens Student for every role; the server refuses some.
+        for item in ("student", "reports"):
+            self.global_sidebar.set_item_visible(item, self._can_view_students())
+
+    @staticmethod
+    def _can_view_students() -> bool:
+        return can("StudentService.search_students_page")
+
+    def _employee_start_page(self) -> str:
+        return "profile"
+
+    # ===== Problems reported by RemoteErrorPresenter =====
+
+    def reload_current_page(self) -> None:
+        """Read the visible page again without leaving it."""
+        page = self.central_stack.currentWidget()
+        if page is self.home_page:
+            page.refresh()
+        else:
+            page.reload_current_page()
+
+    def show_connection_problem(self, text: str) -> None:
+        self.connection_banner.show_problem(text)
+
+    def clear_connection_problem(self) -> None:
+        self.connection_banner.hide()
+
+    def show_outcome_unknown(self, text: str) -> None:
+        dialog = QMessageBox(self)
+        dialog.setIcon(QMessageBox.Icon.Warning)
+        dialog.setWindowTitle("Chưa chắc đã lưu")
+        dialog.setText(text)
+        reload_button = dialog.addButton("Tải lại", QMessageBox.ButtonRole.AcceptRole)
+        dialog.addButton("Đóng", QMessageBox.ButtonRole.RejectRole)
+        dialog.exec()
+        if dialog.clickedButton() is reload_button:
+            self.reload_current_page()
+
+    def show_update_required(self, text: str) -> None:
+        QMessageBox.warning(self, "Cần cập nhật ứng dụng", text)
+
+    def ask_to_sign_in_again(self) -> None:
+        """Sign the same user in again and keep the open screen."""
+        if self._signing_in or self._current_user is None:
+            return
+        self._signing_in = True
+        try:
+            dialog = RemoteLoginDialog(
+                self._permission_service, username=self._current_user.username
+            )
+            signed_in = dialog.exec() == RemoteLoginDialog.DialogCode.Accepted
+        finally:
+            self._signing_in = False
+        if not signed_in:
+            self.connection_banner.show_problem(SESSION_EXPIRED_TEXT, sign_in=True)
+            return
+        self.connection_banner.hide()
+        # An administrator may have changed the role since the last sign-in.
+        self._current_user = self._backend.user
+        self._role_name = self._current_user.role.name if self._current_user.role else None
+        self.app_top_bar.role_label.setText(self._role_name or "User")
+        self._apply_menu_permissions()
+        self._update_write_buttons()
+        self.reload_current_page()
+
+
+__all__ = ["ConnectionBanner", "LockedWorkspacePage", "RemoteMainWindow"]

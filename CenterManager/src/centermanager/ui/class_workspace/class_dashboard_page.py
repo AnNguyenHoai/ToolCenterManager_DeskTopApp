@@ -16,6 +16,7 @@ from centermanager.services.session_service import SessionService
 from centermanager.services.class_timeline_service import ClassTimelineService
 from centermanager.ui.shared import StatisticGrid, SectionHeader, EmptyState, ActivityCard
 from centermanager.ui.design_system.tokens import COLORS, SPACING
+from centermanager.ui.edit_access import can
 
 logger = logging.getLogger(__name__)
 
@@ -113,7 +114,11 @@ class ClassDashboardPage(QWidget):
             from datetime import date, timedelta
             today = date.today()
             week_later = today + timedelta(days=7)
-            sessions_by_class = self._session_service.get_sessions_for_classes([c.id for c in classes])
+            can_view_sessions = can("SessionService.get_sessions_for_classes")
+            sessions_by_class = (
+                self._session_service.get_sessions_for_classes([c.id for c in classes])
+                if can_view_sessions else {}
+            )
             for sessions in sessions_by_class.values():
                 upcoming_sessions += sum(1 for s in sessions if today <= s.scheduled_date <= week_later and s.status == "Scheduled")
 
@@ -121,10 +126,13 @@ class ClassDashboardPage(QWidget):
                 {"icon": "class", "label": "Total Classes", "value": str(total), "tone": "primary"},
                 {"icon": "check", "label": "Active Classes", "value": str(active), "tone": "success"},
                 {"icon": "student", "label": "Students in Active Classes", "value": str(total_students), "tone": "info"},
-                {"icon": "calendar", "label": "Upcoming Sessions (7d)", "value": str(upcoming_sessions), "tone": "warning"},
+                {"icon": "calendar", "label": "Upcoming Sessions (7d)", "value": str(upcoming_sessions) if can_view_sessions else "—", "tone": "warning"},
             ])
 
-            self.upcoming_label.setText(f"{upcoming_sessions} sessions scheduled in the next 7 days.")
+            self.upcoming_label.setText(
+                f"{upcoming_sessions} sessions scheduled in the next 7 days."
+                if can_view_sessions else "Tài khoản của bạn không có quyền xem buổi học"
+            )
 
             # Recent activities from class timeline
             self._refresh_recent_activities(classes)

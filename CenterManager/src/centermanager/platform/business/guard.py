@@ -28,6 +28,9 @@ class WriteGuard:
             return False
         if not self._collab_manager.is_writing():
             return False
+        if getattr(type(self._collab_manager), "writes_go_to_server", False):
+            # No local database or recovery journal takes part in the save.
+            return True
         from centermanager.platform.write_recovery import WriteRecoveryJournal
         from centermanager.database.encryption import database_encryption_required
         journal = WriteRecoveryJournal()

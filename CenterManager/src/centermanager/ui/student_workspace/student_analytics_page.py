@@ -12,6 +12,7 @@ from centermanager.ui.design_system.feedback import FeedbackController
 from centermanager.ui.design_system.foundation import Button, ButtonVariant
 from centermanager.ui.design_system.tokens import SPACING
 from centermanager.ui.shared import ChartCard, MetricCard
+from centermanager.ui.edit_access import lock_local_only
 
 logger = logging.getLogger(__name__)
 
@@ -79,6 +80,7 @@ class StudentAnalyticsPage(QWidget):
         export_section.addStretch()
         self.export_btn = Button("Export analytics report", variant=ButtonVariant.SECONDARY)
         self.export_btn.clicked.connect(self._export_report)
+        lock_local_only(self.export_btn)
         export_section.addWidget(self.export_btn)
         container_layout.addLayout(export_section)
 

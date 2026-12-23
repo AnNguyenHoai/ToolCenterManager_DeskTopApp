@@ -215,6 +215,7 @@ class ApplicationTopBar(QFrame):
         self.setObjectName("ApplicationTopBar")
         self.setMinimumHeight(COMPONENT_METRICS["app_top_bar_height"])
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
+        self._server_mode = False
         self._editing_operation_id: Optional[str] = None
         self._activity_frame_index = 0
         self._activity_message = ""
@@ -501,6 +502,23 @@ class ApplicationTopBar(QFrame):
             top_level.setWindowIcon(build_application_icon())
         install_desktop_polish(self.window())
 
+    def use_server_mode(self, application_version: str, server_name: str) -> None:
+        """Every save goes to the server, so hide everything about edit sessions."""
+        self._server_mode = True
+        for widget in (
+            self.start_edit_button,
+            self.finish_edit_button,
+            self.cancel_edit_button,
+            self.mode_badge,
+            self.editor_badge,
+            self.transaction_label,
+            self.waiting_request_badge,
+            self.guidance_panel,
+        ):
+            widget.setVisible(False)
+        self.version_label.setText(f"Phiên bản {application_version}")
+        self.sync_label.setText(f"Máy chủ: {server_name}")
+
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
         width = self.width()
@@ -509,6 +527,8 @@ class ApplicationTopBar(QFrame):
 
         self.product_label.setVisible(not compact)
         self.guidance_panel.setVisible(not narrow)
+        if self._server_mode:
+            self.guidance_panel.setVisible(False)
         if compact:
             self.start_edit_button.setMinimumWidth(144)
             self.finish_edit_button.setMinimumWidth(144)

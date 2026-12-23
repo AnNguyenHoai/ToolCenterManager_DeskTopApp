@@ -36,6 +36,7 @@ from centermanager.ui.timeline import TimelineWidget
 from centermanager.ui.enrollment_transfer_dialog import EnrollmentTransferDialog
 from centermanager.platform.collaboration import CollaborationManager
 from centermanager.platform.notification import NotificationService
+from centermanager.ui.edit_access import can, restrict, server_mode
 
 logger = logging.getLogger(__name__)
 
@@ -282,6 +283,8 @@ class ClassDetailPage(QWidget):
         self.timeline_widget.set_events(events)
 
     def _can_manage_teacher_assignments(self) -> bool:
+        if server_mode():
+            return can("ClassService.assign_teacher")
         from centermanager.core.current_user import get_current_user
         from centermanager.models.role import RoleDefinitions
         user = get_current_user()
@@ -293,8 +296,10 @@ class ClassDetailPage(QWidget):
         teacher_enabled = can_mutate and self._can_manage_teacher_assignments()
         for button in self.teacher_container.findChildren(QPushButton):
             button.setEnabled(teacher_enabled)
+            restrict(button, "ClassService.assign_teacher", "ClassService.remove_teacher")
         for button in self.student_container.findChildren(QPushButton):
             button.setEnabled(can_mutate)
+            restrict(button, *button.property("rpcMethods"))
 
     def _update_teachers(self, teachers: List[Teacher]) -> None:
         self._clear_layout(self.teacher_layout)
@@ -344,6 +349,7 @@ class ClassDetailPage(QWidget):
             btn = QPushButton("Enroll Student")
             btn.setStyleSheet(f"color: {COLORS['action_primary']}; background: transparent; border: none; font-size: 14px;")
             btn.clicked.connect(self._on_enroll_student)
+            btn.setProperty("rpcMethods", ["ClassService.enroll_student"])
             self.student_layout.addWidget(btn)
             self._apply_dynamic_write_state()
             return
@@ -364,6 +370,9 @@ class ClassDetailPage(QWidget):
             transfer_btn.clicked.connect(
                 lambda checked, sid=student.id: self._on_transfer_student(sid)
             )
+            transfer_btn.setProperty("rpcMethods", [
+                "EnrollmentTransferService.preview", "EnrollmentTransferService.transfer",
+            ])
             layout.addWidget(transfer_btn)
             withdraw_btn = QPushButton("Withdraw")
             withdraw_btn.setStyleSheet("color: #d32f2f; background: transparent; border: none;")
@@ -374,12 +383,14 @@ class ClassDetailPage(QWidget):
             withdraw_btn.clicked.connect(
                 lambda checked, sid=student.id: self._on_withdraw_student(sid)
             )
+            withdraw_btn.setProperty("rpcMethods", ["ClassService.withdraw_student"])
             layout.addWidget(withdraw_btn)
             self.student_layout.addWidget(w)
 
         add_btn = QPushButton("+ Enroll Another Student")
         add_btn.setStyleSheet(f"color: {COLORS['action_primary']}; background: transparent; border: none; font-size: 14px;")
         add_btn.clicked.connect(self._on_enroll_student)
+        add_btn.setProperty("rpcMethods", ["ClassService.enroll_student"])
         self.student_layout.addWidget(add_btn)
         self._apply_dynamic_write_state()
 
@@ -598,6 +609,8 @@ class ClassDetailPage(QWidget):
         self._write_enabled = enabled
         allowed = enabled and not self._archived_read_only
         self.edit_btn.setEnabled(allowed)
+        restrict(self.edit_btn, "ClassService.update_class")
         self.add_session_btn.setEnabled(allowed)
+        restrict(self.add_session_btn, "SessionService.create_session")
         self._apply_dynamic_write_state()
         self.schedule_widget.set_write_enabled(allowed)

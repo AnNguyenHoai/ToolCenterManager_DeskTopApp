@@ -147,6 +147,21 @@ def main() -> int:
             )
             return 2
 
+        backend_mode = str(config.get("backend.mode") or "local").strip().lower()
+        if backend_mode == "remote":
+            from centermanager.remote_app import run_remote_app
+
+            return run_remote_app(qapp, config)
+        if backend_mode != "local":
+            # Opening local data after a typo would show the wrong records.
+            logger.error("[STARTUP] Unknown backend.mode")
+            QMessageBox.critical(
+                None,
+                "Cấu hình không hợp lệ",
+                "backend.mode trong config.json chỉ nhận \"local\" hoặc \"remote\".",
+            )
+            return 1
+
         bootstrap = BootstrapManager()
         if not bootstrap.run():
             logger.error("[STARTUP] Bootstrap failed")

@@ -23,6 +23,7 @@ from centermanager.ui.design_system.foundation import Badge, Button, ButtonVaria
 from centermanager.ui.design_system.tokens import COLORS, FONT_WEIGHTS, SPACING, TYPOGRAPHY
 from centermanager.ui.student_workspace.enrollment_pricing_dialog import EnrollmentPricingDialog
 from centermanager.ui.enrollment_transfer_dialog import EnrollmentTransferDialog
+from centermanager.ui.edit_access import restrict
 
 
 class EnrollmentWidget(QWidget):
@@ -267,24 +268,39 @@ class EnrollmentWidget(QWidget):
             actions_layout.setVerticalSpacing(SPACING["sm"])
             transfer_btn = Button("Transfer class", variant=ButtonVariant.SECONDARY, parent=actions)
             transfer_btn.setEnabled(self._write_enabled and open_freeze is None)
+            restrict(
+                transfer_btn,
+                "EnrollmentTransferService.preview",
+                "EnrollmentTransferService.transfer",
+            )
             transfer_btn.clicked.connect(lambda _=False, item=enrollment: self._transfer(item))
             refund_btn = Button("Refund tuition", variant=ButtonVariant.SECONDARY, parent=actions)
             refund_btn.setEnabled(self._write_enabled)
+            restrict(
+                refund_btn,
+                "TuitionAdjustmentService.preview",
+                "TuitionAdjustmentService.refund",
+            )
             refund_btn.clicked.connect(lambda _=False, item=enrollment: self._refund(item))
             credit_btn = Button("Tuition credit", variant=ButtonVariant.SECONDARY, parent=actions)
             credit_btn.setEnabled(self._write_enabled)
+            restrict(credit_btn, "TuitionAdjustmentService.credit_adjustment")
             credit_btn.clicked.connect(lambda _=False, item=enrollment: self._credit_adjustment(item))
             freeze_btn = Button("Pause tuition", variant=ButtonVariant.SECONDARY, parent=actions)
             freeze_btn.setEnabled(self._write_enabled and open_freeze is None)
+            restrict(freeze_btn, "EnrollmentService.freeze")
             freeze_btn.clicked.connect(lambda _=False, item=enrollment: self._freeze(item))
             resume_btn = Button("Resume tuition", variant=ButtonVariant.SECONDARY, parent=actions)
             resume_btn.setEnabled(self._write_enabled and open_freeze is not None)
+            restrict(resume_btn, "EnrollmentService.resume")
             resume_btn.clicked.connect(lambda _=False, item=enrollment, freeze=open_freeze: self._resume(item, freeze))
             complete = Button("Complete", variant=ButtonVariant.SECONDARY, parent=actions)
             complete.setEnabled(self._write_enabled and open_freeze is None)
+            restrict(complete, "EnrollmentService.complete")
             complete.clicked.connect(lambda _=False, eid=enrollment.id: self._transition(eid, "complete"))
             withdraw = Button("Withdraw", variant=ButtonVariant.DANGER, parent=actions)
             withdraw.setEnabled(self._write_enabled and open_freeze is None)
+            restrict(withdraw, "EnrollmentService.withdraw")
             withdraw.clicked.connect(lambda _=False, eid=enrollment.id: self._transition(eid, "withdraw"))
             buttons = [transfer_btn, refund_btn, credit_btn, freeze_btn, resume_btn, complete, withdraw]
             for index, button in enumerate(buttons):
@@ -517,7 +533,9 @@ class EnrollmentWidget(QWidget):
     def _update_action_state(self) -> None:
         has_class = self.class_combo.count() > 0 and self.class_combo.currentData() is not None
         self.class_combo.setEnabled(self._write_enabled)
+        restrict(self.class_combo, "EnrollmentService.enroll")
         self.enroll_btn.setEnabled(self._write_enabled and self._student_id is not None and has_class)
+        restrict(self.enroll_btn, "EnrollmentService.enroll")
 
     @staticmethod
     def _clear(layout) -> None:

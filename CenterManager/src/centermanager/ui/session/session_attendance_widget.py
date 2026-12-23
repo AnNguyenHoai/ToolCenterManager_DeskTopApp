@@ -17,8 +17,12 @@ from centermanager.models.student import Student
 from centermanager.services.attendance_service import AttendanceService
 from centermanager.services.class_service import ClassService
 from centermanager.ui.design_system.tokens import COLORS, SPACING
+from centermanager.ui.edit_access import can, restrict
+from centermanager.ui.save_errors import save_error_text
 
 logger = logging.getLogger(__name__)
+
+_SAVE = "AttendanceService.save_session_attendance"
 
 
 class SessionAttendanceWidget(QWidget):
@@ -130,7 +134,10 @@ class SessionAttendanceWidget(QWidget):
     def _apply_write_state(self) -> None:
         enabled = self._can_write()
         self.mark_all_btn.setEnabled(enabled)
+        restrict(self.mark_all_btn, _SAVE)
         self.save_btn.setEnabled(enabled)
+        restrict(self.save_btn, _SAVE)
+        enabled = enabled and can(_SAVE)
         for combo in self._status_combos.values():
             combo.setEnabled(enabled)
         for line_edit in self._time_edits.values():
@@ -349,7 +356,7 @@ class SessionAttendanceWidget(QWidget):
                 QMessageBox.critical(self, "Error", "No attendance records were saved.")
         except Exception as e:
             logger.exception("Failed to save attendance")
-            QMessageBox.critical(self, "Error", str(e))
+            QMessageBox.critical(self, "Error", save_error_text(e, str(e)))
 
     def refresh(self) -> None:
         if self._session_id is not None and self._class_id is not None:

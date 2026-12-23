@@ -119,11 +119,11 @@ class MainWindow(QMainWindow):
         tuition_adjustment_service,
         enrollment_transfer_service,
         student_overview_service,
-        platform_context: PlatformContext,
+        platform_context: Optional[PlatformContext],
         collaboration_manager: CollaborationManager,
         sync_service: Optional[RuntimeSyncService],
         module_registry: BusinessModuleRegistry,
-        transaction_manager: WriteTransactionManager,
+        transaction_manager: Optional[WriteTransactionManager],
         notification_service,
         git_config_service,
         event_bus: EventBus,
@@ -205,6 +205,7 @@ class MainWindow(QMainWindow):
         self._event_bus = event_bus
         self._poller = poller
 
+        # None in server mode: there is no edit session to start or finish.
         self._transaction = transaction_manager
         self._editing_idle_timer = QTimer(self)
         self._editing_idle_timer.setSingleShot(True)
@@ -251,7 +252,10 @@ class MainWindow(QMainWindow):
         self._apply_menu_permissions()
         self._refresh_student_list()
         self._update_write_buttons()
+        if self._transaction is not None:
+            self._setup_recovery_menu()
 
+    def _setup_recovery_menu(self) -> None:
         # Startup sync has already completed and the user is logged in.
         # This reminder is informational; never changes a WRITE lease.
         recovery_menu = self.menuBar().addMenu("Khôi phục")
@@ -566,9 +570,12 @@ class MainWindow(QMainWindow):
                 "Không đọc được thông tin recovery. Vui lòng giữ nguyên backup."
             )
 
+    def _runtime_version(self) -> str:
+        return str(self._platform_context.runtime.manifest.runtime_version)
+
     def _setup_application_shell(self) -> None:
         """Build the global top bar + workspace content shell."""
-        runtime_version = str(self._platform_context.runtime.manifest.runtime_version)
+        runtime_version = self._runtime_version()
         sync_status = "disabled"
         if self._sync_service is not None:
             sync_status = str(self._sync_service.current_state().get("status", "idle"))
@@ -945,7 +952,7 @@ class MainWindow(QMainWindow):
     def _record_user_activity(self, source: str) -> None:
         self._last_user_activity_monotonic = time.monotonic()
         self._last_user_activity_at = datetime.now()
-        if self._transaction.is_editing:
+        if self._transaction is not None and self._transaction.is_editing:
             self._editing_idle_timer.start(self.EDITING_IDLE_TIMEOUT_MS)
             logger.debug(
                 "Editing activity observed; source=%s at=%s",
@@ -1022,6 +1029,9 @@ class MainWindow(QMainWindow):
         self._update_write_buttons()
 
     def _update_write_buttons(self) -> None:
+        if self._transaction is None:
+            self._update_write_actions(self._collaboration_manager.is_writing())
+            return
         state = self._transaction.state
         is_editing = self._transaction.is_editing
 
@@ -1209,6 +1219,8 @@ class MainWindow(QMainWindow):
 
     def _update_waiting_status(self) -> None:
         """Project writer ownership to both the V2 shell and legacy observer."""
+        if self._transaction is None:
+            return
         if self._transaction.state == WriteTransactionState.RECOVERY_REQUIRED:
             return
         try:
@@ -1434,7 +1446,8 @@ class MainWindow(QMainWindow):
     # ===== Domain Event Handlers =====
 
     def _connect_domain_events(self) -> None:
-        if self._event_bus:
+        # These handlers only mark the open transaction dirty.
+        if self._event_bus and self._transaction is not None:
             self._event_bus.register(StudentArchived, self._on_student_archived_event)
             self._event_bus.register(StudentActivated, self._on_student_activated_event)
             self._event_bus.register(StudentUpdated, self._on_student_updated_event)
@@ -1720,6 +1733,14 @@ class MainWindow(QMainWindow):
             return
         self._on_workspace_selected(target)
 
+    def _can_access_employee_workspace(self) -> bool:
+        return self._employee_service.can_access_workspace(get_current_user())
+
+    def _employee_start_page(self) -> str:
+        if self._employee_service.can_view_all(get_current_user()):
+            return "employees"
+        return "profile"
+
     def _on_workspace_selected(self, workspace_id: str) -> None:
         permission_map = {
             "student": None,
@@ -1739,8 +1760,7 @@ class MainWindow(QMainWindow):
                 return
 
         if workspace_id == "employee":
-            user = get_current_user()
-            if not self._employee_service.can_access_workspace(user):
+            if not self._can_access_employee_workspace():
                 self.statusBar().showMessage(
                     "Permission denied for employee workspace"
                 )
@@ -1778,11 +1798,7 @@ class MainWindow(QMainWindow):
         elif workspace_id == "employee":
             self.global_sidebar.set_active("employee")
             self.central_stack.setCurrentWidget(self.employee_workspace)
-            user = get_current_user()
-            if self._employee_service.can_view_all(user):
-                self.employee_workspace.navigate_to("employees")
-            else:
-                self.employee_workspace.navigate_to("profile")
+            self.employee_workspace.navigate_to(self._employee_start_page())
             self.statusBar().showMessage("Employee Workspace")
             self._update_waiting_status()
         elif workspace_id == "admin":
@@ -1841,7 +1857,7 @@ class MainWindow(QMainWindow):
         )
         self.global_sidebar.set_item_visible(
             "employee",
-            self._employee_service.can_access_workspace(get_current_user()),
+            self._can_access_employee_workspace(),
         )
         can_manage = self._permission_helper.has_permission("user.manage")
         self.global_sidebar.set_item_visible("settings", can_manage)
@@ -1853,7 +1869,7 @@ class MainWindow(QMainWindow):
     # ===== Close Event =====
 
     def closeEvent(self, event) -> None:
-        if self._transaction.is_editing:
+        if self._transaction is not None and self._transaction.is_editing:
             msg = QMessageBox(self)
             msg.setWindowTitle("Unsaved Changes")
             msg.setText(

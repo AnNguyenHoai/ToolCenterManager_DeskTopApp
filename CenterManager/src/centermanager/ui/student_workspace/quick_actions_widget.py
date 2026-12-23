@@ -12,6 +12,7 @@ from centermanager.ui.design_system import (
     EditStateBanner,
 )
 from centermanager.ui.design_system.tokens import SPACING
+from centermanager.ui.edit_access import lock_local_only, restrict
 
 
 class QuickActionsWidget(QWidget):
@@ -109,9 +110,16 @@ class QuickActionsWidget(QWidget):
     def set_write_enabled(self, enabled: bool) -> None:
         self.edit_state_banner.set_state("editing" if enabled else "readonly")
         self.edit_btn.setEnabled(enabled)
+        restrict(self.edit_btn, "StudentService.update_student")
         self.add_parent_btn.setEnabled(enabled)
+        restrict(self.add_parent_btn, "ParentService.create_parent")
         self.add_assessment_btn.setEnabled(enabled)
+        restrict(self.add_assessment_btn, "AssessmentService.create_assessment")
         self.add_note_btn.setEnabled(enabled)
+        restrict(self.add_note_btn, "StudentNoteService.create_note")
         self.upload_doc_btn.setEnabled(enabled)
+        lock_local_only(self.upload_doc_btn)
         self.upload_photo_btn.setEnabled(enabled)
+        lock_local_only(self.upload_photo_btn)
+        lock_local_only(self.export_pdf_btn)
         # Export PDF is intentionally available in read-only mode.

@@ -15,6 +15,8 @@ from centermanager.services.class_service import ClassService
 from centermanager.platform.collaboration import CollaborationManager
 from centermanager.platform.notification import NotificationService
 from centermanager.ui.student_workspace.enrollment_pricing_dialog import EnrollmentPricingDialog
+from centermanager.core.capabilities import Capability
+from centermanager.ui.edit_access import restrict
 
 logger = logging.getLogger(__name__)
 
@@ -103,8 +105,18 @@ class ClassEnrollmentDialog(QDialog):
     def _update_write_state(self) -> None:
         enabled = self._collaboration_manager.ensure_write()
         self.enroll_btn.setEnabled(enabled)
+        restrict(self.enroll_btn, "ClassService.enroll_student", "ClassService.restore_student")
         self.remove_btn.setEnabled(enabled)
+        restrict(self.remove_btn, "ClassService.withdraw_student")
+        # The service asks for the override capability on top of the RPC policy.
         self.reconcile_btn.setEnabled(enabled)
+        restrict(
+            self.reconcile_btn,
+            "ClassService.find_legacy_enrollment_duplicates",
+            "ClassService.reconcile_legacy_enrollment_duplicate",
+            "ClassService.mark_legacy_enrollment_legitimate",
+            capability=Capability.TUITION_ENROLLMENT_OVERRIDE.value,
+        )
 
     def _load_data(self) -> None:
         self._all_students = self._class_service.list_active_students()

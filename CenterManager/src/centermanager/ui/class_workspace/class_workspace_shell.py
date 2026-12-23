@@ -215,6 +215,14 @@ class ClassWorkspaceShell(QWidget):
             self.header.set_context("Class Workspace", "Classes")
             self.list_page.refresh()
 
+    def reload_current_page(self) -> None:
+        """Read the visible page again without leaving it."""
+        page = self.content_stack.currentWidget()
+        if page is not self.detail_page:
+            page.refresh()
+        elif self._current_class_id is not None:
+            self.detail_page.load_class(self._current_class_id)
+
     def _on_class_selected(self, class_id: int) -> None:
         self._current_class_id = class_id
         self.detail_page.load_class(class_id)

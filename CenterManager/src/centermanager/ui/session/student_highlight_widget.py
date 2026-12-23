@@ -19,6 +19,7 @@ from centermanager.services.student_highlight_service import StudentHighlightSer
 from centermanager.services.student_service import StudentService
 from centermanager.services.class_service import ClassService
 from centermanager.services.session_service import SessionService
+from centermanager.ui.edit_access import restrict
 
 logger = logging.getLogger(__name__)
 
@@ -74,6 +75,7 @@ class StudentHighlightWidget(QWidget):
         self.add_btn = QPushButton("Add")
         self.add_btn.setFixedWidth(60)
         self.add_btn.clicked.connect(self._add_highlight)
+        restrict(self.add_btn, "StudentHighlightService.create_highlight")
         form_row.addWidget(self.add_btn)
 
         layout.addLayout(form_row)
@@ -183,6 +185,7 @@ class StudentHighlightWidget(QWidget):
             }
         """)
         del_btn.clicked.connect(lambda: self._delete_highlight(highlight.id))
+        restrict(del_btn, "StudentHighlightService.delete_highlight")
         layout.addWidget(del_btn)
 
         # Tooltip with description if any

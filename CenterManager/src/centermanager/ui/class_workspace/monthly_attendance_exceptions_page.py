@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
 from centermanager.core.clock import get_clock
 from centermanager.services.monthly_attendance_exception_service import MonthlyAttendanceExceptionService
 from centermanager.ui.shared import DataTable, TableDensity
+from centermanager.ui.edit_access import lock_local_only
 
 
 class MonthlyAttendanceExceptionsPage(QWidget):
@@ -49,6 +50,8 @@ class MonthlyAttendanceExceptionsPage(QWidget):
         toolbar.addWidget(refresh)
         export = QPushButton("Xuất CSV")
         export.clicked.connect(self.export_csv)
+        self.export_btn = export
+        lock_local_only(export)
         toolbar.addWidget(export)
         layout.addLayout(toolbar)
         self.summary = QLabel("Chọn tháng để xem học sinh cần theo dõi.")
