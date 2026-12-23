@@ -13,6 +13,7 @@ from centermanager.services.student_note_service import StudentNoteService
 from centermanager.ui.design_system.tokens import COLORS, TYPOGRAPHY, SPACING, BORDER_RADIUS
 from centermanager.ui.edit_access import restrict
 from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
+from centermanager.ui.unsaved_line import UnsavedLine
 
 
 class NoteDetailDialog(QDialog):
@@ -86,6 +87,9 @@ class NoteEditDialog(QDialog):
 
         layout.addLayout(form)
 
+        self.unsaved_line = UnsavedLine(self)
+        layout.addWidget(self.unsaved_line)
+
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(self._save)
         buttons.rejected.connect(self.reject)
@@ -109,6 +113,7 @@ class NoteEditDialog(QDialog):
             self.reject()
 
     def _save(self) -> None:
+        self.unsaved_line.clear()
         note_type = self.type_combo.currentText()
         content = self.content_edit.toPlainText().strip()
         if not content:
@@ -118,6 +123,7 @@ class NoteEditDialog(QDialog):
             self._service.update_note(self._note_id, note_type, content)
             self.accept()
         except Exception as e:
+            self.unsaved_line.explain(e)
             if not shown_by_main_window(e):
                 QMessageBox.critical(self, "Error", str(e))
 
@@ -326,12 +332,16 @@ class NoteDialog(QDialog):
 
         layout.addLayout(form)
 
+        self.unsaved_line = UnsavedLine(self)
+        layout.addWidget(self.unsaved_line)
+
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(self._save)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
 
     def _save(self) -> None:
+        self.unsaved_line.clear()
         note_type = self.type_combo.currentText()
         content = self.content_edit.toPlainText().strip()
         if not content:
@@ -341,5 +351,6 @@ class NoteDialog(QDialog):
             self._service.create_note(self._student_id, note_type, content)
             self.accept()
         except Exception as e:
+            self.unsaved_line.explain(e)
             if not shown_by_main_window(e):
                 QMessageBox.critical(self, "Error", str(e))

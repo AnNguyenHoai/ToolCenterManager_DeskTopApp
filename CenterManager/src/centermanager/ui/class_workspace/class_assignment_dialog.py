@@ -17,6 +17,7 @@ from centermanager.core.current_user import get_current_user
 from centermanager.models.role import RoleDefinitions
 from centermanager.ui.edit_access import can, server_mode
 from centermanager.ui.remote_errors import shown_by_main_window
+from centermanager.ui.unsaved_line import UnsavedLine
 
 
 class ClassAssignmentDialog(QDialog):
@@ -76,6 +77,9 @@ class ClassAssignmentDialog(QDialog):
 
         layout.addLayout(btn_layout)
         layout.addLayout(btn_layout2)
+
+        self.unsaved_line = UnsavedLine(self)
+        layout.addWidget(self.unsaved_line)
 
         # Done
         done_btn = QPushButton("Done")
@@ -138,12 +142,14 @@ class ClassAssignmentDialog(QDialog):
         item = items[0]
         teacher_id = item.data(Qt.ItemDataRole.UserRole)
 
+        self.unsaved_line.clear()
         try:
             self._class_service.assign_teacher(self._class_id, teacher_id)
             self._assigned_ids.append(teacher_id)
             self._update_lists()
             self.assignment_changed.emit(self._class_id)
         except Exception as e:
+            self.unsaved_line.explain(e, "Chưa phân công giáo viên")
             if not shown_by_main_window(e):
                 QMessageBox.warning(self, "Error", str(e))
 
@@ -157,11 +163,13 @@ class ClassAssignmentDialog(QDialog):
         item = items[0]
         teacher_id = item.data(Qt.ItemDataRole.UserRole)
 
+        self.unsaved_line.clear()
         try:
             self._class_service.remove_teacher(self._class_id, teacher_id)
             self._assigned_ids.remove(teacher_id)
             self._update_lists()
             self.assignment_changed.emit(self._class_id)
         except Exception as e:
+            self.unsaved_line.explain(e, "Chưa gỡ giáo viên")
             if not shown_by_main_window(e):
                 QMessageBox.warning(self, "Error", str(e))

@@ -1,0 +1,535 @@
+"""BUG-012: an open form says itself that its content is not saved.
+
+The banner of the main window is behind the form, so each form that saves
+through the server shows one line, keeps what was entered and can save it
+again when the server is back.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Callable
+
+import pytest
+from PySide6.QtWidgets import (
+    QAbstractSpinBox, QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QInputDialog,
+    QLabel, QLineEdit, QListWidget, QPlainTextEdit,
+)
+
+from centermanager.ui.assessment.assessment_detail import AssessmentDetailDialog
+from centermanager.ui.assessment.assessment_dialog import AssessmentDialog
+from centermanager.ui.class_workspace.class_assignment_dialog import ClassAssignmentDialog
+from centermanager.ui.class_workspace.class_enrollment_dialog import ClassEnrollmentDialog
+from centermanager.ui.class_workspace.class_form_dialog import ClassFormDialog
+from centermanager.ui.enrollment_transfer_dialog import EnrollmentTransferDialog
+from centermanager.ui.parents.parent_dialog import ParentDialog
+from centermanager.ui.save_errors import OUTCOME_UNKNOWN_TEXT
+from centermanager.ui.session.session_detail_dialog import SessionDetailDialog
+from centermanager.ui.session.session_dialog import SessionDialog
+from centermanager.ui.student_workspace.enrollment_pricing_dialog import EnrollmentPricingDialog
+from centermanager.ui.student_workspace.notes_widget import NoteDialog, NoteEditDialog
+from centermanager.ui.students.student_form_dialog import StudentFormDialog
+from centermanager.ui.unsaved_line import UnsavedLine
+
+UI = Path(__file__).resolve().parents[1] / "src" / "centermanager" / "ui"
+NOT_SAVED = (
+    "Chưa lưu: mất kết nối tới máy chủ. Nội dung vẫn còn trong form, "
+    "kiểm tra mạng rồi bấm Lưu lại."
+)
+
+
+@dataclass(frozen=True)
+class Form:
+    open: Callable
+    fill: Callable
+    save: Callable
+    method: str
+    # What the line begins with when the user did not press a save button.
+    action: str = "Chưa lưu"
+    asked: tuple[str, ...] = ()
+
+
+def _press_save(dialog) -> None:
+    dialog.save_btn.click()
+
+
+def _press_ok(dialog) -> None:
+    box = dialog.findChild(QDialogButtonBox)
+    box.button(QDialogButtonBox.StandardButton.Ok).click()
+
+
+def _student_page(d):
+    return d.open_student(d.ids.student)
+
+
+def _session(d, session_id: int) -> SessionDetailDialog:
+    w = d.window
+    dialog = SessionDetailDialog(
+        w._session_service, w._note_service, w._highlight_service, w._student_service,
+        w._class_service, w._attendance_service, session_id, parent=w,
+    )
+    dialog.attendance_widget.set_write_guard(
+        w._collaboration_manager.ensure_write, w._notification_service
+    )
+    dialog.refresh_completion_controls()
+    return dialog
+
+
+def _class_dialog(dialog_class, class_name: str):
+    def build(d):
+        w = d.window
+        return dialog_class(
+            w._class_service, getattr(d.ids, class_name), w._collaboration_manager,
+            w._notification_service, parent=w,
+        )
+    return build
+
+
+def _transfer_dialog(d) -> EnrollmentTransferDialog:
+    source = next(
+        item for item in d.window._enrollment_service.get_student_history(d.ids.student)
+        if item.id == d.ids.enrollment
+    )
+    return EnrollmentTransferDialog(
+        d.window._enrollment_transfer_service, d.window._class_service, source, parent=d.window
+    )
+
+
+def _fill_class(dialog) -> None:
+    dialog.name_edit.setText("CLS-NEW")
+    for spin, value in (
+        (dialog.duration_months_spin, 3), (dialog.sessions_per_week_spin, 1),
+        (dialog.planned_sessions_spin, 12), (dialog.course_fee_spin, 900_000),
+    ):
+        spin.setValue(value)
+
+
+def _fill_assessment(dialog) -> None:
+    dialog.rating_widget.set_value(4)
+    for edit in (dialog.strengths_edit, dialog.improvements_edit, dialog.next_goal_edit):
+        edit.setPlainText("Entered text")
+
+
+def _fill_transfer(dialog) -> None:
+    dialog.target_combo.setCurrentIndex(1)
+    dialog.reason_input.setPlainText("Level")
+
+
+def _fill_attendance(dialog) -> None:
+    dialog.attendance_widget._mark_all_present()
+    dialog.attendance_widget._note_edits[0].setText("On time")
+
+
+def _fill_teaching_note(dialog) -> None:
+    # The user may have left the tab of the note before Save & Close.
+    dialog.tab_widget.setCurrentIndex(0)
+    dialog.note_widget.homework_edit.setPlainText("Page 14")
+
+
+def _fill_highlight(dialog) -> None:
+    dialog.tab_widget.setCurrentIndex(1)
+    dialog.highlight_widget.student_combo.setCurrentIndex(1)
+    dialog.highlight_widget.title_edit.setText("Helped a friend")
+
+
+def _show_overview(dialog) -> None:
+    dialog.tab_widget.setCurrentIndex(1)
+
+
+FORMS = {
+    "add student": Form(
+        lambda d: StudentFormDialog(d.window._student_service, parent=d.window),
+        lambda f: f.full_name_edit.setText("Zoe Newcomer"),
+        _press_save, "StudentService.create_student",
+    ),
+    "edit student": Form(
+        lambda d: StudentFormDialog(d.window._student_service, d.ids.student, parent=d.window),
+        lambda f: f.full_name_edit.setText("Student Renamed"),
+        _press_save, "StudentService.update_student",
+    ),
+    "add parent": Form(
+        lambda d: ParentDialog(_student_page(d)._parent_service, d.ids.student),
+        lambda f: f.name_edit.setText("Parent New"),
+        _press_save, "ParentService.create_parent",
+    ),
+    "edit parent": Form(
+        lambda d: ParentDialog(_student_page(d)._parent_service, d.ids.student, d.ids.parent),
+        lambda f: f.phone_edit.setText("0911111111"),
+        _press_save, "ParentService.update_parent",
+    ),
+    "add assessment": Form(
+        lambda d: AssessmentDialog(_student_page(d)._assessment_service, d.ids.student),
+        _fill_assessment, _press_save, "AssessmentService.create_assessment",
+    ),
+    "edit assessment": Form(
+        lambda d: AssessmentDialog(
+            _student_page(d)._assessment_service, d.ids.student, d.ids.assessment),
+        _fill_assessment, _press_save, "AssessmentService.update_assessment",
+    ),
+    "delete assessment": Form(
+        lambda d: AssessmentDetailDialog(
+            _student_page(d)._assessment_service, d.ids.assessment),
+        lambda f: None, lambda f: f.delete_btn.click(),
+        "AssessmentService.delete_assessment", "Chưa xóa", ("Confirm Delete",),
+    ),
+    "add note": Form(
+        lambda d: NoteDialog(_student_page(d).notes_widget._service, d.ids.student),
+        lambda f: f.content_edit.setPlainText("A note"),
+        _press_ok, "StudentNoteService.create_note",
+    ),
+    "edit note": Form(
+        lambda d: NoteEditDialog(_student_page(d).notes_widget._service, d.ids.note),
+        lambda f: f.content_edit.setPlainText("Another text"),
+        _press_ok, "StudentNoteService.update_note",
+    ),
+    "add class": Form(
+        lambda d: ClassFormDialog(d.window._class_service, parent=d.window),
+        _fill_class, _press_save, "ClassService.create_class",
+    ),
+    "edit class": Form(
+        lambda d: ClassFormDialog(d.window._class_service, d.ids.target_class, parent=d.window),
+        lambda f: f.course_edit.setText("Scratch 2"),
+        _press_save, "ClassService.update_class",
+    ),
+    "assign teacher": Form(
+        _class_dialog(ClassAssignmentDialog, "target_class"),
+        lambda f: f.available_list.setCurrentRow(0), lambda f: f.assign_btn.click(),
+        "ClassService.assign_teacher", "Chưa phân công giáo viên",
+    ),
+    "remove teacher": Form(
+        _class_dialog(ClassAssignmentDialog, "class_"),
+        lambda f: f.assigned_list.setCurrentRow(0), lambda f: f.unassign_btn.click(),
+        "ClassService.remove_teacher", "Chưa gỡ giáo viên",
+    ),
+    "transfer": Form(
+        _transfer_dialog, _fill_transfer, lambda f: f.transfer_button.click(),
+        "EnrollmentTransferService.transfer",
+    ),
+    "add session": Form(
+        lambda d: SessionDialog(d.window._session_service, d.ids.class_, parent=d.window),
+        lambda f: f.title_edit.setText("Lesson new"),
+        _press_save, "SessionService.create_session",
+    ),
+    "edit session": Form(
+        lambda d: SessionDialog(
+            d.window._session_service, d.ids.class_, d.ids.second_session, parent=d.window),
+        lambda f: f.title_edit.setText("Lesson renamed"),
+        _press_save, "SessionService.update_session",
+    ),
+    "attendance": Form(
+        lambda d: _session(d, d.ids.session), _fill_attendance,
+        lambda f: f.attendance_widget.save_btn.click(),
+        "AttendanceService.save_session_attendance",
+    ),
+    "teaching note": Form(
+        lambda d: _session(d, d.ids.session), _fill_teaching_note,
+        lambda f: f.close_btn.click(), "SessionNoteService.update_note",
+    ),
+    "delete teaching note": Form(
+        lambda d: _session(d, d.ids.session), _show_overview,
+        lambda f: f.note_widget.delete_btn.click(),
+        "SessionNoteService.delete_note", "Chưa xóa", ("Confirm Delete",),
+    ),
+    "add highlight": Form(
+        lambda d: _session(d, d.ids.session), _fill_highlight,
+        lambda f: f.highlight_widget.add_btn.click(),
+        "StudentHighlightService.create_highlight",
+    ),
+    "delete highlight": Form(
+        lambda d: _session(d, d.ids.session), _show_overview,
+        lambda f: f.highlight_widget._delete_highlight(f.highlight_widget._highlights[0].id),
+        "StudentHighlightService.delete_highlight", "Chưa xóa", ("Confirm Delete",),
+    ),
+}
+
+
+def _content(dialog) -> list:
+    """Everything that a user can enter or choose in the form."""
+    values: list = [widget.text() for widget in dialog.findChildren(QLineEdit)]
+    values += [widget.toPlainText() for widget in dialog.findChildren(QPlainTextEdit)]
+    values += [widget.currentText() for widget in dialog.findChildren(QComboBox)]
+    values += [widget.text() for widget in dialog.findChildren(QAbstractSpinBox)]
+    values += [widget.isChecked() for widget in dialog.findChildren(QCheckBox)]
+    values += [
+        [item.text() for item in widget.selectedItems()]
+        for widget in dialog.findChildren(QListWidget)
+    ]
+    # Showing another tab changes the order of the widgets.
+    return sorted(values, key=repr)
+
+
+def _lines(dialog) -> list[str]:
+    return [line.text() for line in dialog.findChildren(UnsavedLine) if line.isVisible()]
+
+
+def _open(broken, name: str):
+    form = FORMS[name]
+    dialog = form.open(broken)
+    dialog.show()
+    form.fill(dialog)
+    QApplication.processEvents()
+    broken.messages.clear()
+    broken.bands.clear()
+    broken.calls.clear()
+    return form, dialog
+
+
+def _dispose(dialog) -> None:
+    if isinstance(dialog, SessionDetailDialog):
+        dialog.note_widget._dirty = False
+    dialog.reject()
+    dialog.deleteLater()
+
+
+@pytest.mark.parametrize("name", FORMS)
+def test_form_says_it_is_not_saved_and_saves_later(broken, name) -> None:
+    form, dialog = _open(broken, name)
+    entered = _content(dialog)
+    assert _lines(dialog) == []
+
+    broken.lose_connection()
+    form.save(dialog)
+    QApplication.processEvents()
+    assert dialog.isVisible()
+    (line,) = _lines(dialog)
+    label = next(item for item in dialog.findChildren(UnsavedLine) if item.isVisible())
+    assert label.height() >= label.heightForWidth(label.width()), "the text is not cut off"
+    assert label.visibleRegion().boundingRect().height() == label.height()
+    if form.action == "Chưa lưu":
+        assert line == NOT_SAVED
+    else:
+        assert line == (
+            f"{form.action}: mất kết nối tới máy chủ. Hãy kiểm tra mạng rồi thử lại."
+        )
+    assert [title for title, _text in broken.messages] == list(form.asked)
+    assert broken.bands == [] and broken.unknown == []
+    assert broken.calls == [form.method], "one press is one attempt"
+    assert _content(dialog) == entered
+    assert broken.window.connection_banner.isVisible()
+
+    broken.restore_connection()
+    form.save(dialog)
+    QApplication.processEvents()
+    assert broken.saved == [form.method]
+    assert _lines(dialog) == []
+    assert not any(item.isVisibleTo(dialog) for item in dialog.findChildren(UnsavedLine))
+    _dispose(dialog)
+
+
+@pytest.mark.parametrize("name", FORMS)
+def test_lost_answer_never_says_not_saved(broken, name) -> None:
+    form, dialog = _open(broken, name)
+    broken.lose_answers_of_writes()
+    form.save(dialog)
+    QApplication.processEvents()
+    assert _lines(dialog) == [OUTCOME_UNKNOWN_TEXT]
+    shown = "\n".join(
+        label.text() for label in dialog.findChildren(QLabel) if label.isVisible()
+    ).lower()
+    assert "chưa lưu" not in shown and "not saved" not in shown
+    assert broken.unknown == [OUTCOME_UNKNOWN_TEXT]
+    assert [title for title, _text in broken.messages] == list(form.asked)
+    _dispose(dialog)
+
+
+@pytest.mark.parametrize("break_it, text", (
+    ("expire_session", "Chưa lưu: phiên đăng nhập đã hết hạn. Nội dung vẫn còn trong form, "
+                       "đăng nhập lại rồi bấm Lưu lại."),
+    ("fail_on_the_server", "Chưa lưu: máy chủ gặp lỗi (mã 500). Nội dung vẫn còn trong form, "
+                           "chờ một lát rồi bấm Lưu lại."),
+))
+def test_other_problems_name_their_reason(broken, break_it, text) -> None:
+    form, dialog = _open(broken, "add parent")
+    getattr(broken, break_it)()
+    form.save(dialog)
+    QApplication.processEvents()
+    assert _lines(dialog) == [text] and broken.messages == []
+    _dispose(dialog)
+
+
+def test_complete_session(broken) -> None:
+    dialog = _session(broken, broken.ids.due_session)
+    dialog.show()
+    broken.messages.clear()
+    broken.lose_connection()
+    dialog.complete_session_btn.click()
+    QApplication.processEvents()
+    assert _lines(dialog) == [
+        "Chưa hoàn tất buổi học: mất kết nối tới máy chủ. Hãy kiểm tra mạng rồi thử lại."
+    ]
+    assert broken.messages == []
+    broken.restore_connection()
+    dialog.complete_session_btn.click()
+    QApplication.processEvents()
+    assert broken.saved == ["SessionService.complete_scheduled_session"]
+    assert _lines(dialog) == []
+    _dispose(dialog)
+
+
+def _terms(dialog) -> tuple:
+    return (
+        dialog.start_session.value(), dialog.discount_enabled.isChecked(),
+        dialog.discount_value.text(), dialog.discount_reason.text(),
+    )
+
+
+def _enter_terms(dialog) -> None:
+    dialog.start_session.setValue(2)
+    dialog.discount_enabled.setChecked(True)
+    dialog.discount_value.setText("50000")
+    dialog.discount_reason.setText("Sibling")
+
+
+ENTERED = (2, True, "50000", "Sibling")
+
+
+@pytest.mark.parametrize("problem", ("connection", "answer"))
+def test_enroll_from_the_student_opens_the_terms_again(broken, monkeypatch, problem) -> None:
+    page = _student_page(broken)
+    page.tab_widget.setCurrentWidget(page.enrollment_tab)
+    widget = page.enrollment_widget
+    opened: list[list[str]] = []
+
+    def run(dialog) -> int:
+        dialog.setResult(0)
+        dialog.show()
+        QApplication.processEvents()
+        opened.append(_lines(dialog))
+        if len(opened) == 1:
+            _enter_terms(dialog)
+            broken.messages.clear()
+            broken.lose_connection() if problem == "connection" else broken.lose_answers_of_writes()
+            _press_ok(dialog)
+        else:
+            assert _terms(dialog) == ENTERED
+            broken.restore_connection()
+            if problem == "connection":
+                _press_ok(dialog)
+                assert _lines(dialog) == []
+            else:
+                dialog.reject()
+        return dialog.result()
+
+    monkeypatch.setattr(EnrollmentPricingDialog, "exec", run)
+    combo = widget.class_combo
+    combo.setCurrentIndex(combo.findData(broken.ids.target_class))
+    widget.enroll_btn.click()
+    QApplication.processEvents()
+
+    expected = NOT_SAVED if problem == "connection" else OUTCOME_UNKNOWN_TEXT
+    assert opened == [[], [expected]]
+    assert broken.messages == []
+    assert broken.saved == (["EnrollmentService.enroll"] if problem == "connection" else [])
+
+
+def test_enroll_from_the_class_keeps_students_and_terms(broken, monkeypatch) -> None:
+    dialog = _class_dialog(ClassEnrollmentDialog, "target_class")(broken)
+    dialog.show()
+    ids = [broken.ids.student, broken.ids.withdrawn]
+    dialog._select_students(dialog.available_list, ids)
+    terms: list[tuple] = []
+
+    def run(pricing) -> int:
+        pricing.setResult(0)
+        if not terms:
+            _enter_terms(pricing)
+            broken.lose_connection()
+        terms.append(_terms(pricing))
+        _press_ok(pricing)
+        return pricing.result()
+
+    monkeypatch.setattr(EnrollmentPricingDialog, "exec", run)
+    broken.messages.clear()
+    dialog.enroll_btn.click()
+    QApplication.processEvents()
+    assert _lines(dialog) == [
+        "Chưa ghi danh: mất kết nối tới máy chủ. Hãy kiểm tra mạng rồi thử lại."
+    ]
+    chosen = {item.data(0x0100) for item in dialog.available_list.selectedItems()}
+    assert chosen == set(ids) and broken.messages == []
+
+    broken.restore_connection()
+    dialog.enroll_btn.click()
+    QApplication.processEvents()
+    assert terms == [ENTERED, ENTERED]
+    assert broken.saved == ["ClassService.enroll_student"] * 2
+    assert _lines(dialog) == [] and set(ids) <= set(dialog._enrolled_ids)
+    dialog.accept()
+
+
+def test_terms_are_not_offered_for_other_students(broken, monkeypatch) -> None:
+    dialog = _class_dialog(ClassEnrollmentDialog, "target_class")(broken)
+    terms: list[tuple] = []
+
+    def run(pricing) -> int:
+        if not terms:
+            _enter_terms(pricing)
+            broken.lose_connection()
+            _press_ok(pricing)
+        else:
+            pricing.reject()
+        terms.append(_terms(pricing))
+        return pricing.result()
+
+    monkeypatch.setattr(EnrollmentPricingDialog, "exec", run)
+    dialog._select_students(dialog.available_list, [broken.ids.student])
+    dialog.enroll_btn.click()
+    QApplication.processEvents()
+    broken.restore_connection()
+    dialog.available_list.clearSelection()
+    dialog._select_students(dialog.available_list, [broken.ids.withdrawn])
+    dialog.enroll_btn.click()
+    assert terms[0] == ENTERED and terms[1] == (1, False, "", "")
+    dialog.accept()
+
+
+@pytest.mark.parametrize("action", ("withdraw", "restore"))
+def test_reason_is_offered_again(broken, monkeypatch, action) -> None:
+    dialog = _class_dialog(ClassEnrollmentDialog, "class_")(broken)
+    dialog.show()
+    monkeypatch.setattr(dialog, "_ask_existing_enrollment_action", lambda _item: "restore")
+    offered: list[str] = []
+
+    def ask(*_args, text: str = "", **_kwargs):
+        offered.append(text)
+        if len(offered) == 1:
+            broken.lose_connection()
+        return text or "Moved away", True
+
+    monkeypatch.setattr(QInputDialog, "getText", ask)
+    student_list, button, student, method, line = (
+        (dialog.enrolled_list, dialog.remove_btn, broken.ids.student,
+         "ClassService.withdraw_student", "Chưa rút học sinh")
+        if action == "withdraw" else
+        (dialog.available_list, dialog.enroll_btn, broken.ids.withdrawn,
+         "ClassService.restore_student", "Chưa ghi danh")
+    )
+    dialog._select_students(student_list, [student])
+    button.click()
+    QApplication.processEvents()
+    assert _lines(dialog) == [
+        f"{line}: mất kết nối tới máy chủ. Hãy kiểm tra mạng rồi thử lại."
+    ]
+    assert [item.data(0x0100) for item in student_list.selectedItems()] == [student]
+    broken.restore_connection()
+    button.click()
+    QApplication.processEvents()
+    assert offered == ["", "Moved away"]
+    assert broken.saved == [method] and _lines(dialog) == []
+    dialog.accept()
+
+
+def test_every_dialog_of_the_open_form_rule_is_tested() -> None:
+    """A new dialog with a line needs its own case here."""
+    with_line = {
+        path.stem for path in UI.rglob("*.py")
+        if "UnsavedLine(" in path.read_text(encoding="utf-8")
+    } - {"unsaved_line"}
+    assert with_line == {
+        "student_form_dialog", "parent_dialog", "assessment_dialog", "assessment_detail",
+        "notes_widget", "class_form_dialog", "class_assignment_dialog",
+        "class_enrollment_dialog", "enrollment_transfer_dialog", "enrollment_pricing_dialog",
+        "session_dialog", "session_detail_dialog", "session_attendance_widget",
+        "session_note_widget", "student_highlight_widget",
+    }

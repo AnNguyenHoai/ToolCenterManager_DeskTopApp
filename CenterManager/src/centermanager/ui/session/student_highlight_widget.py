@@ -21,6 +21,7 @@ from centermanager.services.class_service import ClassService
 from centermanager.services.session_service import SessionService
 from centermanager.ui.edit_access import restrict
 from centermanager.ui.remote_errors import shown_by_main_window
+from centermanager.ui.unsaved_line import UnsavedLine
 
 logger = logging.getLogger(__name__)
 
@@ -80,6 +81,9 @@ class StudentHighlightWidget(QWidget):
         form_row.addWidget(self.add_btn)
 
         layout.addLayout(form_row)
+
+        # The dialog around this widget places it in its footer, where there is room.
+        self.unsaved_line = UnsavedLine(self)
 
         # ---- List of highlights ----
         self.list_widget = QListWidget()
@@ -196,6 +200,7 @@ class StudentHighlightWidget(QWidget):
         return widget
 
     def _add_highlight(self) -> None:
+        self.unsaved_line.clear()
         student_id = self.student_combo.currentData()
         highlight_type = self.type_combo.currentData()
         title = self.title_edit.text().strip()
@@ -223,6 +228,7 @@ class StudentHighlightWidget(QWidget):
             self.highlight_changed.emit()
         except Exception as e:
             logger.exception("Error adding highlight")
+            self.unsaved_line.explain(e)
             if not shown_by_main_window(e):
                 QMessageBox.critical(self, "Error", str(e))
 
@@ -234,11 +240,13 @@ class StudentHighlightWidget(QWidget):
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
         )
         if reply == QMessageBox.StandardButton.Yes:
+            self.unsaved_line.clear()
             try:
                 self._service.delete_highlight(highlight_id)
                 self._load_highlights()
                 self.highlight_changed.emit()
             except Exception as e:
                 logger.exception("Error deleting highlight")
+                self.unsaved_line.explain(e, "Chưa xóa")
                 if not shown_by_main_window(e):
                     QMessageBox.critical(self, "Error", str(e))

@@ -6,6 +6,7 @@ import os
 import sys
 from pathlib import Path
 
+import httpx
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -16,6 +17,7 @@ for folder in (ROOT / "src", ROOT / "tests_server"):
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from fastapi.testclient import TestClient  # noqa: E402
+from PySide6.QtCore import QEvent  # noqa: E402
 from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
 from sqlalchemy import create_engine  # noqa: E402
 
@@ -25,11 +27,14 @@ from centermanager.events.event_bus import EventBus  # noqa: E402
 from centermanager.remote_app import create_main_window  # noqa: E402
 from centermanager.ui.edit_access import use_server_permissions  # noqa: E402
 from centermanager.ui.remote_errors import RemoteErrorPresenter  # noqa: E402
+from centermanager.ui.remote_login_dialog import RemoteLoginDialog  # noqa: E402
 from centermanager_server.app import create_app  # noqa: E402
 from centermanager_server.settings import Settings  # noqa: E402
 from test_remote_backend import MemoryTokenStore, RecordingTransport  # noqa: E402
 from test_rpc_reads import PASSWORD  # noqa: E402
 from test_rpc_writes import _Database  # noqa: E402
+
+RPC = "/api/v1/rpc"
 
 
 @pytest.fixture(scope="session")
@@ -129,5 +134,74 @@ def desktop(qapp, server, monkeypatch):
         item.window.close()
         item.window.deleteLater()
     qapp.processEvents()
+    # processEvents leaves deleteLater() for later, and old windows slow each new one.
+    qapp.sendPostedEvents(None, QEvent.Type.DeferredDelete)
     use_server_permissions(None)
     set_current_user(None)
+
+
+@pytest.fixture
+def broken(desktop, monkeypatch):
+    """An open admin window and ways to break what is behind it."""
+    opened = desktop("admin")
+    opened.window._on_workspace_selected("student")
+    opened.window._on_workspace_selected("class")
+    QApplication.processEvents()
+    send = opened.transport.request
+    opened.saved = []
+    opened.calls, opened.bands, opened.sign_ins, opened.unknown = [], [], [], []
+    opened.student.feedback_controller.feedback_requested.connect(opened.bands.append)
+    monkeypatch.setattr(RemoteLoginDialog, "exec", lambda _d: opened.sign_ins.append(1) or 0)
+    monkeypatch.setattr(
+        type(opened.window), "show_outcome_unknown",
+        lambda _window, text: opened.unknown.append(text),
+    )
+
+    def replace(answer) -> None:
+        def request(method, path, **kwargs):
+            if path == RPC:
+                opened.calls.append(f"{kwargs['json']['service']}.{kwargs['json']['method']}")
+            return answer(method, path, **kwargs)
+        monkeypatch.setattr(opened.transport, "request", request)
+
+    def lose_connection() -> None:
+        def answer(*_args, **_kwargs):
+            raise httpx.ConnectError("refused")
+        replace(answer)
+
+    def expire_session() -> None:
+        replace(lambda *_args, **_kwargs: httpx.Response(401, json={"detail": "expired"}))
+
+    def lose_answers_of_writes() -> None:
+        def answer(method, path, **kwargs):
+            response = send(method, path, **kwargs)
+            body = kwargs.get("json") or {}
+            if path == RPC and opened.backend._manifest.is_write(
+                f"{body['service']}.{body['method']}"
+            ):
+                raise httpx.ReadError("lost")
+            return response
+        replace(answer)
+
+    def restore_connection() -> None:
+        """Work again; ``saved`` collects the writes that the server accepted."""
+        def answer(method, path, **kwargs):
+            response = send(method, path, **kwargs)
+            if path == RPC and response.status_code == 200:
+                name = f"{kwargs['json']['service']}.{kwargs['json']['method']}"
+                if opened.backend._manifest.is_write(name):
+                    opened.saved.append(name)
+            return response
+        replace(answer)
+
+    def fail_on_the_server() -> None:
+        replace(lambda *_args, **_kwargs: httpx.Response(
+            500, json={"error": {"type": "INTERNAL_ERROR"}}
+        ))
+
+    opened.lose_connection = lose_connection
+    opened.restore_connection = restore_connection
+    opened.fail_on_the_server = fail_on_the_server
+    opened.expire_session = expire_session
+    opened.lose_answers_of_writes = lose_answers_of_writes
+    return opened

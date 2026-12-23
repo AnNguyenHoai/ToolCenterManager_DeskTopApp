@@ -64,6 +64,9 @@ def test_server_stops_and_comes_back(app, server, database) -> None:
             dialog.save_btn.click()
             assert app.transport.sent == [CREATE]
             assert dialog.isVisible() and _count(database, "Saved Later") == 0
+            assert dialog.unsaved_line.isVisible()
+            assert dialog.unsaved_line.text().startswith("Chưa lưu: mất kết nối tới máy chủ.")
+            assert dialog.full_name_edit.text() == "Saved Later"
             server.start()
             app.start_action()
             dialog.save_btn.click()
@@ -101,6 +104,7 @@ def test_lost_answer_to_a_save_is_not_sent_again(server, database, link) -> None
         app.start_action()
         dialog.save_btn.click()
         assert app.transport.sent == [CREATE]
+        assert dialog.unsaved_line.text() == OUTCOME_UNKNOWN_TEXT
         app.answer(QMessageBox, reload)
         app.settle()
         dialog.reject()

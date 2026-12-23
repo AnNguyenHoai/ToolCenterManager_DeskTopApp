@@ -26,7 +26,7 @@ UPDATE_REQUIRED_TEXT = (
     "Phiên bản CenterManager này đã cũ, máy chủ không còn hỗ trợ. "
     "Vui lòng cập nhật ứng dụng rồi mở lại."
 )
-_UPGRADE_REQUIRED = 426
+UPGRADE_REQUIRED = 426
 
 
 def server_error_text(status_code: int) -> str:
@@ -46,7 +46,7 @@ def connection_error_text(error: Optional[BaseException]) -> Optional[str]:
     if isinstance(error, ServerUnavailable):
         return CONNECTION_LOST_TEXT
     if isinstance(error, RemoteHTTPError):
-        if error.status_code == _UPGRADE_REQUIRED:
+        if error.status_code == UPGRADE_REQUIRED:
             return UPDATE_REQUIRED_TEXT
         if error.status_code >= 500:
             return server_error_text(error.status_code)
@@ -176,6 +176,6 @@ class RemoteErrorPresenter(QObject):
 
 __all__ = [
     "CONNECTION_LOST_TEXT", "RemoteErrorPresenter", "RemoteErrorView",
-    "SESSION_EXPIRED_TEXT", "UPDATE_REQUIRED_TEXT", "close_unloaded",
+    "SESSION_EXPIRED_TEXT", "UPDATE_REQUIRED_TEXT", "UPGRADE_REQUIRED", "close_unloaded",
     "connection_error_text", "server_error_text", "shown_by_main_window",
 ]

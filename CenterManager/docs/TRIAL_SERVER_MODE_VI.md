@@ -33,9 +33,10 @@ Nếu script báo bản clone đã được dùng cho app local, nó dừng ngay
 
 ## Nên thử gì
 
-- Thêm học sinh và phụ huynh, tạo lớp, ghi danh từ trang lớp, thêm buổi học, điểm danh, ghi chú.
+- Thêm học sinh và phụ huynh, tạo lớp, ghi danh, thêm buổi học, điểm danh, ghi chú.
 - Đăng nhập bằng từng vai trò để xem nút nào bị khóa.
 - Mất kết nối: mở cửa sổ lệnh ở thư mục `CenterManager`, chạy `py -3 trial\trial.py stop` khi app đang mở, rồi bấm sang màn hình khác. App chỉ hiện **một** thông báo màu ở đầu cửa sổ. Chạy `py -3 trial\trial.py server` rồi bấm "Thử lại".
+- Mất kết nối khi đang mở form: mở "Add student", nhập tên, dừng server như trên rồi bấm Save. Form vẫn mở, nội dung còn nguyên và có **một dòng** "Chưa lưu: mất kết nối tới máy chủ..." ngay trong form. Chạy lại server rồi bấm Save lần nữa: học sinh được lưu và dòng đó biến mất. Nếu mất mạng đúng lúc chờ máy chủ trả lời, app hiện hộp "Chưa chắc đã lưu" và dòng trong form cũng nói như vậy.
 
 Các phần ghi "Chưa hỗ trợ ở chế độ server" (nhân sự, tài chính, nhập/xuất file, báo cáo) bị khóa là đúng.
 
@@ -65,6 +66,18 @@ Lệnh này xóa server, dữ liệu giả, mật khẩu và cấu hình của b
 |---|---|
 | Docker chưa chạy | Mở Docker Desktop, chờ sẵn sàng rồi chạy lại |
 | Cổng 8765 đang được dùng (`port is already allocated`) | Đóng chương trình đang dùng cổng này, hoặc chạy lệnh `remove` ở bản thử cũ |
+| Bản clone mới không chạy được server (`container centermanager-trial-server-1 is unhealthy` hoặc `exited`) sau khi thư mục chạy thử cũ bị xóa mà chưa chạy `remove` | Docker còn giữ dữ liệu giả cũ với mật khẩu cũ. Xem mục "Xóa bản thử cũ còn sót" bên dưới |
 | `py` không được nhận ra | Cài Python từ python.org, chọn "Install launcher" |
+
+### Xóa bản thử cũ còn sót
+
+Hai lệnh này chỉ đụng tới `centermanager-trial`, không ảnh hưởng thứ khác trong Docker. Dữ liệu giả đã nhập ở bản thử cũ sẽ mất.
+
+```
+docker compose -p centermanager-trial down
+docker volume rm centermanager-trial_database
+```
+
+Sau đó bấm lại `start-trial.cmd`. Không dùng `docker system prune` hay `docker volume prune`, vì chúng xóa cả dữ liệu của chương trình khác.
 
 Nếu vẫn lỗi, chụp cửa sổ lệnh gửi lại. Đừng gửi file trong `trial\.local`.

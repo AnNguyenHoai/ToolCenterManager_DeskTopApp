@@ -18,6 +18,7 @@ from centermanager.ui.student_workspace.enrollment_pricing_dialog import Enrollm
 from centermanager.core.capabilities import Capability
 from centermanager.ui.edit_access import restrict
 from centermanager.ui.remote_errors import shown_by_main_window
+from centermanager.ui.unsaved_line import UnsavedLine
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +40,11 @@ class ClassEnrollmentDialog(QDialog):
         self._notification_service = notification_service
         self._all_students: List = []
         self._enrolled_ids: List[int] = []
+        # What the user entered for a save that the server could not confirm,
+        # offered again when the same students are tried again.
+        self._unsaved_terms: Optional[tuple[set, Optional[EnrollmentPricingDialog]]] = None
+        self._unsaved_restore_reasons: dict[int, str] = {}
+        self._unsaved_withdrawal: Optional[tuple[set, str]] = None
 
         self.setWindowTitle("Manage Students")
         self.setMinimumSize(450, 400)
@@ -91,6 +97,9 @@ class ClassEnrollmentDialog(QDialog):
 
         layout.addLayout(btn_layout)
         layout.addLayout(btn_layout2)
+
+        self.unsaved_line = UnsavedLine(self)
+        layout.addWidget(self.unsaved_line)
 
         # Done
         done_btn = QPushButton("Done")
@@ -147,6 +156,12 @@ class ClassEnrollmentDialog(QDialog):
                 item.setData(Qt.ItemDataRole.UserRole, s.id)
                 self.available_list.addItem(item)
 
+    @staticmethod
+    def _select_students(student_list: QListWidget, student_ids: List[int]) -> None:
+        for item in map(student_list.item, range(student_list.count())):
+            if item.data(Qt.ItemDataRole.UserRole) in student_ids:
+                item.setSelected(True)
+
     def _ask_existing_enrollment_action(self, enrollment) -> str:
         box = QMessageBox(self)
         box.setWindowTitle("Existing Enrollment History")
@@ -179,9 +194,17 @@ class ClassEnrollmentDialog(QDialog):
             QMessageBox.warning(self, "Warning", "Please select at least one student.")
             return
 
+        self.unsaved_line.clear()
+        student_ids = [item.data(Qt.ItemDataRole.UserRole) for item in items]
+        kept_for, pricing = self._unsaved_terms or (set(), None)
+        if kept_for != set(student_ids):
+            pricing = None
+        self._unsaved_terms = None
+        not_saved: List[int] = []
+
         enrollment_kwargs = None
-        for item in items:
-            student_id = item.data(Qt.ItemDataRole.UserRole)
+        for position, student_id in enumerate(student_ids):
+            reason = ""
             try:
                 candidate = self._class_service.get_latest_restorable_enrollment(
                     self._class_id, student_id
@@ -195,6 +218,7 @@ class ClassEnrollmentDialog(QDialog):
                             self,
                             "Restore Enrollment",
                             "Reason for restoring this withdrawn Enrollment:",
+                            text=self._unsaved_restore_reasons.pop(student_id, ""),
                         )
                         if not accepted:
                             continue
@@ -217,11 +241,12 @@ class ClassEnrollmentDialog(QDialog):
                         continue
 
                 if enrollment_kwargs is None:
-                    pricing = EnrollmentPricingDialog(
-                        self._class_service,
-                        self._class_id,
-                        parent=self,
-                    )
+                    if pricing is None:
+                        pricing = EnrollmentPricingDialog(
+                            self._class_service,
+                            self._class_id,
+                            parent=self,
+                        )
                     if pricing.exec() != QDialog.DialogCode.Accepted:
                         break
                     enrollment_kwargs = pricing.enrollment_kwargs()
@@ -238,23 +263,31 @@ class ClassEnrollmentDialog(QDialog):
                 logger.info("Successfully enrolled student %s", student_id)
             except Exception as e:
                 logger.exception("Failed to enroll/restore student %s: %s", student_id, e)
+                self.unsaved_line.explain(e, "Chưa ghi danh")
                 if shown_by_main_window(e):
                     # The other students would only meet the same problem.
+                    not_saved = student_ids[position:]
+                    self._unsaved_terms = (set(not_saved), pricing)
+                    self._unsaved_restore_reasons[student_id] = reason
                     break
                 QMessageBox.warning(
                     self, "Enrollment Error", f"Failed to enroll/restore student: {str(e)}"
                 )
 
         self._update_lists()
+        self._select_students(self.available_list, not_saved)
+
     def _repair_legacy_duplicates(self) -> None:
         if not self._ensure_enrollment_write("repair legacy enrollment duplicates"):
             return
+        self.unsaved_line.clear()
         try:
             candidates = self._class_service.find_legacy_enrollment_duplicates(
                 self._class_id
             )
         except Exception as exc:
             logger.exception("Failed to scan legacy Enrollment duplicates: %s", exc)
+            self.unsaved_line.explain(exc, "Chưa kiểm tra được ghi danh trùng")
             if not shown_by_main_window(exc):
                 QMessageBox.warning(
                     self,
@@ -351,6 +384,7 @@ class ClassEnrollmentDialog(QDialog):
                     )
                 except Exception as exc:
                     logger.exception("Legacy Enrollment reconciliation failed: %s", exc)
+                    self.unsaved_line.explain(exc, "Chưa gộp ghi danh trùng")
                     if not shown_by_main_window(exc):
                         QMessageBox.warning(
                             self,
@@ -382,6 +416,7 @@ class ClassEnrollmentDialog(QDialog):
                     changed = True
                 except Exception as exc:
                     logger.exception("Legacy Enrollment review failed: %s", exc)
+                    self.unsaved_line.explain(exc, "Chưa ghi nhận ghi danh riêng")
                     if not shown_by_main_window(exc):
                         QMessageBox.warning(self, "Review failed", str(exc))
             else:
@@ -400,6 +435,12 @@ class ClassEnrollmentDialog(QDialog):
             QMessageBox.warning(self, "Warning", "Please select at least one student.")
             return
 
+        self.unsaved_line.clear()
+        student_ids = [item.data(Qt.ItemDataRole.UserRole) for item in items]
+        kept_for, kept_reason = self._unsaved_withdrawal or (set(), "")
+        self._unsaved_withdrawal = None
+        not_saved: List[int] = []
+
         names = ", ".join(item.text() for item in items)
         answer = QMessageBox.question(
             self,
@@ -417,6 +458,7 @@ class ClassEnrollmentDialog(QDialog):
             self,
             "Withdrawal reason",
             "Reason for withdrawal:",
+            text=kept_reason if kept_for == set(student_ids) else "",
         )
         if not accepted:
             return
@@ -425,8 +467,7 @@ class ClassEnrollmentDialog(QDialog):
             QMessageBox.warning(self, "Withdrawal reason", "A withdrawal reason is required.")
             return
 
-        for item in items:
-            student_id = item.data(Qt.ItemDataRole.UserRole)
+        for position, student_id in enumerate(student_ids):
             try:
                 logger.info("Withdrawing student %s from class %s", student_id, self._class_id)
                 self._class_service.withdraw_student(
@@ -440,11 +481,15 @@ class ClassEnrollmentDialog(QDialog):
                 logger.info("Successfully withdrew student %s", student_id)
             except Exception as e:
                 logger.exception("Failed to withdraw student %s: %s", student_id, e)
+                self.unsaved_line.explain(e, "Chưa rút học sinh")
                 if shown_by_main_window(e):
                     # The other students would only meet the same problem.
+                    not_saved = student_ids[position:]
+                    self._unsaved_withdrawal = (set(not_saved), reason)
                     break
                 QMessageBox.warning(
                     self, "Withdrawal Error", f"Failed to withdraw student: {str(e)}"
                 )
 
         self._update_lists()
+        self._select_students(self.enrolled_list, not_saved)

@@ -6,7 +6,6 @@ opened its own box on top would tell the user the same thing twice.
 
 from __future__ import annotations
 
-import httpx
 import pytest
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication, QDialog, QInputDialog, QListWidgetItem
@@ -16,14 +15,11 @@ from centermanager.ui.class_workspace.class_enrollment_dialog import ClassEnroll
 from centermanager.ui.class_workspace.class_form_dialog import ClassFormDialog
 from centermanager.ui.parents.parent_dialog import ParentDialog
 from centermanager.ui.remote_errors import CONNECTION_LOST_TEXT, SESSION_EXPIRED_TEXT
-from centermanager.ui.remote_login_dialog import RemoteLoginDialog
 from centermanager.ui.save_errors import OUTCOME_UNKNOWN_TEXT
 from centermanager.ui.session.session_detail_dialog import SessionDetailDialog
 from centermanager.ui.session.session_dialog import SessionDialog
 from centermanager.ui.student_workspace.notes_widget import NoteDialog
 from centermanager.ui.students.student_form_dialog import StudentFormDialog
-
-RPC = "/api/v1/rpc"
 
 SCREENS = {
     # Named in Issue #47.
@@ -43,54 +39,6 @@ SCREENS = {
         d.ids.session
     ),
 }
-
-
-@pytest.fixture
-def broken(desktop, monkeypatch):
-    """An open admin window and ways to break what is behind it."""
-    opened = desktop("admin")
-    opened.window._on_workspace_selected("student")
-    opened.window._on_workspace_selected("class")
-    QApplication.processEvents()
-    send = opened.transport.request
-    opened.calls, opened.bands, opened.sign_ins, opened.unknown = [], [], [], []
-    opened.student.feedback_controller.feedback_requested.connect(opened.bands.append)
-    monkeypatch.setattr(RemoteLoginDialog, "exec", lambda _d: opened.sign_ins.append(1) or 0)
-    monkeypatch.setattr(
-        type(opened.window), "show_outcome_unknown",
-        lambda _window, text: opened.unknown.append(text),
-    )
-
-    def replace(answer) -> None:
-        def request(method, path, **kwargs):
-            if path == RPC:
-                opened.calls.append(f"{kwargs['json']['service']}.{kwargs['json']['method']}")
-            return answer(method, path, **kwargs)
-        monkeypatch.setattr(opened.transport, "request", request)
-
-    def lose_connection() -> None:
-        def answer(*_args, **_kwargs):
-            raise httpx.ConnectError("refused")
-        replace(answer)
-
-    def expire_session() -> None:
-        replace(lambda *_args, **_kwargs: httpx.Response(401, json={"detail": "expired"}))
-
-    def lose_answers_of_writes() -> None:
-        def answer(method, path, **kwargs):
-            response = send(method, path, **kwargs)
-            body = kwargs.get("json") or {}
-            if path == RPC and opened.backend._manifest.is_write(
-                f"{body['service']}.{body['method']}"
-            ):
-                raise httpx.ReadError("lost")
-            return response
-        replace(answer)
-
-    opened.lose_connection = lose_connection
-    opened.expire_session = expire_session
-    opened.lose_answers_of_writes = lose_answers_of_writes
-    return opened
 
 
 @pytest.mark.parametrize("screen", SCREENS)

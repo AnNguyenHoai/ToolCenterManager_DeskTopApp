@@ -23,6 +23,7 @@ from centermanager.services.enrollment_transfer_service import (
     EnrollmentTransferService,
 )
 from centermanager.ui.remote_errors import shown_by_main_window
+from centermanager.ui.unsaved_line import UnsavedLine
 
 
 class EnrollmentTransferDialog(QDialog):
@@ -88,6 +89,8 @@ class EnrollmentTransferDialog(QDialog):
         self.error_label = QLabel("")
         self.error_label.setWordWrap(True)
         root.addWidget(self.error_label)
+        self.unsaved_line = UnsavedLine(self)
+        root.addWidget(self.unsaved_line)
 
         self.buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Cancel
@@ -191,6 +194,7 @@ class EnrollmentTransferDialog(QDialog):
         self.transfer_button.setEnabled(True)
 
     def _submit(self) -> None:
+        self.unsaved_line.clear()
         target_class_id = self.target_combo.currentData()
         if target_class_id is None or self._preview is None:
             QMessageBox.warning(self, "Transfer", "Select a valid target class.")
@@ -221,6 +225,7 @@ class EnrollmentTransferDialog(QDialog):
             self._refresh_preview()
             return
         except Exception as exc:
+            self.unsaved_line.explain(exc)
             if not shown_by_main_window(exc):
                 QMessageBox.critical(self, "Transfer failed", str(exc))
             return

@@ -15,6 +15,7 @@ from centermanager.services.assessment_service import AssessmentService
 from centermanager.ui.assessment.rating_widget import RatingWidget
 from centermanager.ui.edit_access import restrict
 from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
+from centermanager.ui.unsaved_line import UnsavedLine
 
 logger = logging.getLogger(__name__)
 
@@ -66,6 +67,9 @@ class AssessmentDetailDialog(QDialog):
         self.form.addRow("Comment:", self.comment_label)
 
         layout.addLayout(self.form)
+
+        self.unsaved_line = UnsavedLine(self)
+        layout.addWidget(self.unsaved_line)
 
         # Buttons
         btn_layout = QHBoxLayout()
@@ -124,11 +128,13 @@ class AssessmentDetailDialog(QDialog):
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
         )
         if reply == QMessageBox.StandardButton.Yes:
+            self.unsaved_line.clear()
             try:
                 self._service.delete_assessment(self._assessment_id)
                 QMessageBox.information(self, "Deleted", "Assessment deleted successfully.")
                 self.accept()  # close detail, workspace will refresh
             except Exception as e:
                 logger.exception("Error deleting assessment")
+                self.unsaved_line.explain(e, "Chưa xóa")
                 if not shown_by_main_window(e):
                     QMessageBox.critical(self, "Error", "Could not delete assessment.")

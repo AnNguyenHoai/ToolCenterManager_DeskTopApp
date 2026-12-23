@@ -18,6 +18,7 @@ from centermanager.services.assessment_service import AssessmentService, Assessm
 from centermanager.ui.assessment.rating_widget import RatingWidget
 from centermanager.ui.save_errors import save_error_text
 from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
+from centermanager.ui.unsaved_line import UnsavedLine
 
 logger = logging.getLogger(__name__)
 
@@ -95,6 +96,9 @@ class AssessmentDialog(QDialog):
 
         layout.addLayout(form)
 
+        self.unsaved_line = UnsavedLine(self)
+        layout.addWidget(self.unsaved_line)
+
         # Buttons
         btn_layout = QHBoxLayout()
         btn_layout.addStretch()
@@ -132,6 +136,7 @@ class AssessmentDialog(QDialog):
             self.reject()
 
     def _save(self) -> None:
+        self.unsaved_line.clear()
         assessment_date = self.date_edit.date().toPython()
         assessment_type = self.type_combo.currentText()
         overall_score = self.rating_widget.value()
@@ -168,6 +173,7 @@ class AssessmentDialog(QDialog):
             QMessageBox.warning(self, "Validation Error", str(e))
         except Exception as e:
             logger.exception("Error saving assessment")
+            self.unsaved_line.explain(e)
             if not shown_by_main_window(e):
                 QMessageBox.critical(
                     self, "Error", save_error_text(e, "An unexpected error occurred.")

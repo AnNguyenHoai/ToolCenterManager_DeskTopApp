@@ -23,6 +23,7 @@ from centermanager.services.enrollment_service import EnrollmentValidationError
 from centermanager.services.tuition_discount_policy import TuitionDiscountPolicy
 from centermanager.ui.design_system.tokens import SPACING
 from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
+from centermanager.ui.unsaved_line import UnsavedLine
 
 
 class EnrollmentPricingDialog(QDialog):
@@ -106,6 +107,10 @@ class EnrollmentPricingDialog(QDialog):
         self.error_label = QLabel("", self)
         self.error_label.setWordWrap(True)
         layout.addWidget(self.error_label)
+        # The caller saves after this dialog is accepted, and opens it again
+        # with this line when the server could not be reached.
+        self.unsaved_line = UnsavedLine(self)
+        layout.addWidget(self.unsaved_line)
 
         self.buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Cancel | QDialogButtonBox.StandardButton.Ok,
@@ -189,6 +194,7 @@ class EnrollmentPricingDialog(QDialog):
             self.override_reason.clear()
 
     def _accept_if_valid(self) -> None:
+        self.unsaved_line.clear()
         if self._preview is None:
             return
         if self.discount_enabled.isChecked() and self._preview["discount_amount"] > 0:

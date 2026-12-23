@@ -14,6 +14,7 @@ from centermanager.models.parent import RelationshipType
 from centermanager.services.parent_service import ParentService, ParentValidationError
 from centermanager.ui.save_errors import save_error_text
 from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
+from centermanager.ui.unsaved_line import UnsavedLine
 
 logger = logging.getLogger(__name__)
 
@@ -93,6 +94,9 @@ class ParentDialog(QDialog):
 
         layout.addLayout(form)
 
+        self.unsaved_line = UnsavedLine(self)
+        layout.addWidget(self.unsaved_line)
+
         # Buttons
         btn_layout = QHBoxLayout()
         btn_layout.addStretch()
@@ -136,6 +140,7 @@ class ParentDialog(QDialog):
             self.reject()
 
     def _save(self) -> None:
+        self.unsaved_line.clear()
         name = self.name_edit.text().strip()
         relationship = self.relationship_combo.currentText().strip() or None
         phone = self.phone_edit.text().strip() or None
@@ -172,6 +177,7 @@ class ParentDialog(QDialog):
             QMessageBox.warning(self, "Validation Error", str(e))
         except Exception as e:
             logger.exception("Error saving parent")
+            self.unsaved_line.explain(e)
             if not shown_by_main_window(e):
                 QMessageBox.critical(
                     self, "Error", save_error_text(e, "An unexpected error occurred.")

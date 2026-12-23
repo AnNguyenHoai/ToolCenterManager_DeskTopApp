@@ -29,8 +29,11 @@ from centermanager.ui.design_system.components import SecondaryButton
 from centermanager.ui.edit_access import can, restrict
 from centermanager.ui.save_errors import save_error_text
 from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
+from centermanager.ui.unsaved_line import UnsavedLine
 
 logger = logging.getLogger(__name__)
+
+_NOT_COMPLETED = "Chưa hoàn tất buổi học"
 
 
 class SessionDetailDialog(QDialog):
@@ -98,6 +101,8 @@ class SessionDetailDialog(QDialog):
         completion_layout.addWidget(self.completion_title)
         completion_layout.addWidget(self.completion_description)
         completion_layout.addWidget(self.complete_session_btn)
+        self.unsaved_line = UnsavedLine(completion_card)
+        completion_layout.addWidget(self.unsaved_line)
         self.completion_card = completion_card
         main_layout.addWidget(completion_card)
 
@@ -136,6 +141,11 @@ class SessionDetailDialog(QDialog):
 
         # ----- Footer buttons -----
         footer = QHBoxLayout()
+        # The overview tab has no room to spare, and Save & Close is here.
+        unsaved = QVBoxLayout()
+        unsaved.addWidget(self.note_widget.unsaved_line)
+        unsaved.addWidget(self.highlight_widget.unsaved_line)
+        footer.addLayout(unsaved, 1)
         footer.addStretch()
 
         self.edit_btn = QPushButton("Edit Session")
@@ -463,6 +473,7 @@ class SessionDetailDialog(QDialog):
 
     def _on_complete_session_clicked(self) -> None:
         """Explicit action, separate from Save Attendance and Edit Session."""
+        self.unsaved_line.clear()
         if self._historical_read_only or not self.attendance_widget._can_write():
             self.refresh_completion_controls()
             QMessageBox.warning(
@@ -474,6 +485,7 @@ class SessionDetailDialog(QDialog):
             current = self._session_service.get_session(self._session_id)
         except Exception as exc:
             logger.exception("Cannot refresh Session before explicit completion")
+            self.unsaved_line.explain(exc, _NOT_COMPLETED)
             if not shown_by_main_window(exc):
                 QMessageBox.warning(self, "Không thể kiểm tra buổi học", str(exc))
             return
@@ -494,6 +506,7 @@ class SessionDetailDialog(QDialog):
             )
         except Exception as exc:
             logger.exception("Cannot verify attendance coverage before completion")
+            self.unsaved_line.explain(exc, _NOT_COMPLETED)
             if not shown_by_main_window(exc):
                 QMessageBox.warning(
                     self, "Chưa xác minh điểm danh",
@@ -531,6 +544,7 @@ class SessionDetailDialog(QDialog):
             self._session = self._session_service.complete_scheduled_session(self._session_id)
         except Exception as exc:
             logger.exception("Explicit completion from Session Detail failed")
+            self.unsaved_line.explain(exc, _NOT_COMPLETED)
             if not shown_by_main_window(exc):
                 QMessageBox.warning(
                     self, "Chưa hoàn tất Session",
@@ -634,10 +648,12 @@ class SessionDetailDialog(QDialog):
         if not self.attendance_widget.isEnabled() or not self.attendance_widget._can_write():
             QMessageBox.warning(self, "READ mode", "WRITE authority is no longer available.")
             return
+        self.unsaved_line.clear()
         try:
             self._session = self._session_service.complete_scheduled_session(self._session_id)
         except Exception as exc:
             logger.exception("Explicit session completion failed")
+            self.unsaved_line.explain(exc, _NOT_COMPLETED)
             if not shown_by_main_window(exc):
                 QMessageBox.warning(
                     self, "Chưa hoàn tất buổi học",
