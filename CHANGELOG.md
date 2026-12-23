@@ -5,6 +5,7 @@
 ## [Unreleased]
 
 ### Changed
+- 2026-12-23 — TECH-105d2 (phần 2/2): service của màn hình Admin dựng ở `app.py`, là tham số bắt buộc; architecture test cấm `ui/` dùng session/repository/SQLAlchemy hoặc tự tạo service. (Issue #28, PR #28)
 - 2026-12-23 — TECH-104b: `python -m centermanager_migrate load` nạp bản sao đóng băng SQLite/SQLCipher vào PostgreSQL rỗng trong một transaction, đặt lại sequence, kiểm SHA-256 nguồn; preflight thêm kiểm độ dài chuỗi, NUL, NULL, ngày hỏng; CI có bước chạy riêng trên PostgreSQL. (Issue #31, PR #40)
 - 2026-12-23 — TECH-105d2 (phần 1/2): màn hình Lớp, Nhân viên, Tài chính và `UIPermissionHelper` nhận service từ `app.py`; `FinancialSettlementService.calculate` mở public. (Issue #28, PR #41)
 - 2026-12-22 — TECH-104a: `python -m centermanager_migrate preflight` kiểm DB nguồn chỉ đọc (FK, unique, tiền, revision). Kiểm tiền theo nullable và precision/scale của từng cột. (Issue #30, PR #38, sửa ở PR #39)
