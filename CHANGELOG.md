@@ -5,6 +5,7 @@
 ## [Unreleased]
 
 ### Changed
+- 2026-12-23 — TECH-105d2 (phần 1/2): màn hình Lớp, Nhân viên, Tài chính và `UIPermissionHelper` nhận service từ `app.py`; `FinancialSettlementService.calculate` mở public. (Issue #28, PR #41)
 - 2026-12-22 — TECH-104a: `python -m centermanager_migrate preflight` kiểm DB nguồn chỉ đọc (FK, unique, tiền, revision). Kiểm tiền theo nullable và precision/scale của từng cột. (Issue #30, PR #38, sửa ở PR #39)
 - 2026-12-22 — TECH-105d1: màn hình Tài chính và Học viên nhận service từ `app.py`, không tự mở DB; có architecture test. (Issue #27, PR #37)
 - 2026-12-22 — TECH-105e: thu hồi phiên trong cùng transaction khi đổi/đặt lại mật khẩu, vô hiệu hóa user, đổi role; access token gắn `sid` (family) và bị chặn ngay khi family bị thu hồi; `POST /api/v1/auth/change-password`; 5 method quản trị qua RPC có `Requires`; khóa tạm do sai mật khẩu không đá phiên đang dùng. CI: server 86 passed. (Issue #29, PR #36)
