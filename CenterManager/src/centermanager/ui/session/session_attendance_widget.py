@@ -20,6 +20,7 @@ from centermanager.ui.design_system.tokens import COLORS, SPACING
 from centermanager.ui.edit_access import can, restrict
 from centermanager.ui.save_errors import save_error_text
 from centermanager.ui.remote_errors import shown_by_main_window
+from centermanager.ui.unsaved_line import UnsavedLine
 
 logger = logging.getLogger(__name__)
 
@@ -91,6 +92,9 @@ class SessionAttendanceWidget(QWidget):
         toolbar_layout.addWidget(self.save_btn)
 
         layout.addWidget(toolbar)
+
+        self.unsaved_line = UnsavedLine(self)
+        layout.addWidget(self.unsaved_line)
 
         # Table
         self.table = QTableWidget()
@@ -179,6 +183,7 @@ class SessionAttendanceWidget(QWidget):
         """Set the session and load attendance data."""
         self._session_id = session_id
         self._class_id = class_id
+        self.unsaved_line.clear()
         try:
             self._session_lifecycle_allows_write = (
                 self._attendance_service.can_edit_session_attendance(session_id)
@@ -306,6 +311,7 @@ class SessionAttendanceWidget(QWidget):
                 combo.setCurrentIndex(idx)
 
     def _save_attendance(self) -> None:
+        self.unsaved_line.clear()
         # Runtime guard and Session lifecycle are authoritative even if visual state became stale.
         if not self._can_write():
             self._apply_write_state()
@@ -358,6 +364,7 @@ class SessionAttendanceWidget(QWidget):
                 QMessageBox.critical(self, "Error", "No attendance records were saved.")
         except Exception as e:
             logger.exception("Failed to save attendance")
+            self.unsaved_line.explain(e)
             if not shown_by_main_window(e):
                 QMessageBox.critical(self, "Error", save_error_text(e, str(e)))
 

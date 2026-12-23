@@ -41,6 +41,7 @@ from centermanager.ui.design_system.tokens import (
 )
 from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
 from centermanager.ui.save_errors import save_error_text
+from centermanager.ui.unsaved_line import UnsavedLine
 
 logger = logging.getLogger(__name__)
 
@@ -143,6 +144,9 @@ class StudentFormDialog(QDialog):
 
         btn_layout = QHBoxLayout()
         btn_layout.setSpacing(SPACING["sm"])
+        # The form is as high as a small screen, so the line must not make it higher.
+        self.unsaved_line = UnsavedLine(self, instead_of=self.description_label)
+        btn_layout.addWidget(self.unsaved_line, 1)
         btn_layout.addStretch()
         self.cancel_btn = Button("Cancel", variant=ButtonVariant.SECONDARY)
         self.save_btn = Button("Save", variant=ButtonVariant.PRIMARY)
@@ -270,6 +274,7 @@ class StudentFormDialog(QDialog):
         notes = self.notes_edit.toPlainText().strip() or None
         self.full_name_field.clear_error()
         self._clear_status()
+        self.unsaved_line.clear()
 
         if not self._feedback.begin_save(self._save_operation_id):
             self._show_status("Another operation is still running. Try again when it finishes.", "warning")
@@ -321,6 +326,7 @@ class StudentFormDialog(QDialog):
                 message="The student could not be saved. Check the form and try again.",
                 key="student-save",
             )
+            self.unsaved_line.explain(exc)
             if not shown_by_main_window(exc):
                 self._show_status(
                     save_error_text(exc, "The student could not be saved. Please try again."), "danger"

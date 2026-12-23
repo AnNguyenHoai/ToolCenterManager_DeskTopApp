@@ -28,6 +28,7 @@ from centermanager.core.clock import get_clock
 from centermanager.services.class_service import ClassService, ClassValidationError
 from centermanager.ui.design_system.feedback import FeedbackController, FeedbackHost
 from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
+from centermanager.ui.unsaved_line import UnsavedLine
 
 
 logger = logging.getLogger(__name__)
@@ -155,6 +156,9 @@ class ClassFormDialog(QDialog):
         form.addRow("Status", self.status_combo)
         layout.addLayout(form)
 
+        self.unsaved_line = UnsavedLine(self)
+        layout.addWidget(self.unsaved_line)
+
         btn_layout = QHBoxLayout()
         btn_layout.addStretch()
         self.save_btn = QPushButton("Save")
@@ -267,6 +271,7 @@ class ClassFormDialog(QDialog):
         return True
 
     def _save(self) -> None:
+        self.unsaved_line.clear()
         if not self._validate_form_contract():
             return
 
@@ -312,6 +317,7 @@ class ClassFormDialog(QDialog):
             )
         except Exception as exc:
             logger.exception("Error saving class")
+            self.unsaved_line.explain(exc)
             self._feedback.system_error(
                 exc,
                 message="We couldn't save the class. Please review the details and try again.",

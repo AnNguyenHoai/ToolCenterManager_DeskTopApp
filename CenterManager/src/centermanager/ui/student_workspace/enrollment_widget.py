@@ -469,13 +469,18 @@ class EnrollmentWidget(QWidget):
             self._feedback.info("Select a class before enrolling the student.", key="student-enrollment")
             return
         pricing = EnrollmentPricingDialog(self._enrollment_service, int(class_id), parent=self)
-        if pricing.exec() != QDialog.DialogCode.Accepted:
-            return
+        # Terms that could not be saved are offered again as the user left them.
+        while pricing.exec() == QDialog.DialogCode.Accepted:
+            if not self._enroll_with(pricing, int(class_id)):
+                return
+
+    def _enroll_with(self, pricing: EnrollmentPricingDialog, class_id: int) -> bool:
+        """Save the accepted terms; True asks to open them again."""
         operation_id = "student-enrollment-create"
         if not self._feedback.begin_operation(operation_id, "Enrolling student…"):
-            return
+            return False
         try:
-            self._enrollment_service.enroll(self._student_id, int(class_id), **pricing.enrollment_kwargs())
+            self._enrollment_service.enroll(self._student_id, class_id, **pricing.enrollment_kwargs())
             self.refresh()
             self.enrollment_changed.emit()
             self._feedback.finish_operation(operation_id)
@@ -486,6 +491,8 @@ class EnrollmentWidget(QWidget):
         except Exception as exc:
             self._feedback.finish_operation(operation_id)
             self._feedback.system_error(exc, message="The student could not be enrolled.", key="student-enrollment")
+            return pricing.unsaved_line.explain(exc)
+        return False
 
     def _transition(self, enrollment_id: int, action: str) -> None:
         if not self._require_write():

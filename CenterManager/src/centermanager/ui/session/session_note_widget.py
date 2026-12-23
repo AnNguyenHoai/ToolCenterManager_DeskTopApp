@@ -18,6 +18,7 @@ from centermanager.services.session_note_service import SessionNoteService, Sess
 from centermanager.ui.edit_access import can, restrict
 from centermanager.ui.save_errors import save_error_text
 from centermanager.ui.remote_errors import shown_by_main_window
+from centermanager.ui.unsaved_line import UnsavedLine
 
 logger = logging.getLogger(__name__)
 
@@ -82,6 +83,8 @@ class SessionNoteWidget(QWidget):
         self.save_status.setWordWrap(True)
         self.save_status.setVisible(False)
         main_layout.addWidget(self.save_status)
+        # The dialog around this widget places it in its footer, where there is room.
+        self.unsaved_line = UnsavedLine(self)
 
         # ---- Content area (stacked: empty / form) ----
         self.stacked = QStackedWidget()
@@ -169,6 +172,7 @@ class SessionNoteWidget(QWidget):
             self._set_save_status("Unsaved changes — close to save or discard explicitly")
             return
         self._populating = True
+        self.unsaved_line.clear()
         try:
             self._note = self._service.get_note(self._session_id)
             if self._note:
@@ -269,6 +273,7 @@ class SessionNoteWidget(QWidget):
         atmosphere = self.atmosphere_combo.currentText()
         self._save_in_progress = True
         self.save_error = None
+        self.unsaved_line.clear()
         try:
             if self._is_edit_mode and self._note:
                 saved_note = self._service.update_note(
@@ -302,7 +307,9 @@ class SessionNoteWidget(QWidget):
             logger.exception("Teaching Note could not be saved")
             self.save_error = exc
             self._dirty = True
+            # One line is enough: the status would repeat or contradict it.
             self._set_save_status(
+                "" if self.unsaved_line.explain(exc) else
                 save_error_text(exc, "Not saved — check WRITE, then Save & Close again")
             )
             if interactive:
@@ -325,6 +332,7 @@ class SessionNoteWidget(QWidget):
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
         )
         if reply == QMessageBox.StandardButton.Yes:
+            self.unsaved_line.clear()
             try:
                 self._service.delete_note(self._session_id)
                 self._note = None
@@ -337,6 +345,7 @@ class SessionNoteWidget(QWidget):
                 self.note_deleted.emit()
             except Exception as e:
                 logger.exception("Error deleting note")
+                self.unsaved_line.explain(e, "Chưa xóa")
                 if not shown_by_main_window(e):
                     QMessageBox.critical(
                         self, "Error", save_error_text(e, "Could not delete teaching note.")

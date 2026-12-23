@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 from centermanager.models.session import SessionStatus
 from centermanager.services.session_service import SessionService, SessionValidationError
 from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
+from centermanager.ui.unsaved_line import UnsavedLine
 
 logger = logging.getLogger(__name__)
 
@@ -100,6 +101,9 @@ class SessionDialog(QDialog):
 
         layout.addLayout(form)
 
+        self.unsaved_line = UnsavedLine(self)
+        layout.addWidget(self.unsaved_line)
+
         # Buttons
         btn_layout = QHBoxLayout()
         btn_layout.addStretch()
@@ -143,6 +147,7 @@ class SessionDialog(QDialog):
             self.reject()
 
     def _save(self) -> None:
+        self.unsaved_line.clear()
         title = self.title_edit.text().strip()
         topic = self.topic_edit.text().strip() or None
         scheduled_date = self.date_edit.date().toPython()
@@ -192,5 +197,6 @@ class SessionDialog(QDialog):
             QMessageBox.warning(self, "Validation Error", str(e))
         except Exception as e:
             logger.exception("Error saving session")
+            self.unsaved_line.explain(e)
             if not shown_by_main_window(e):
                 QMessageBox.critical(self, "Error", f"An unexpected error occurred: {str(e)}")
