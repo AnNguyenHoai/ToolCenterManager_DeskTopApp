@@ -85,10 +85,14 @@ def _unmapped_attributes(cls: type) -> tuple[str, ...]:
     return getattr(cls, "__wire_attributes__", ())
 
 
+# A mapped class, or one to-one relationship as (class, name), with the attributes to send.
+Limits = Mapping[type | tuple[type, str], Set[str]]
+
+
 class _Encoder:
-    def __init__(self, limited: Mapping[type, Set[str]] | None = None):
+    def __init__(self, limited: Limits | None = None):
         self.limited = limited or {}
-        self.orm_ids: dict[int, int] = {}
+        self.orm_ids: dict[tuple[int, Set[str] | None], int] = {}
         self.next_id = 1
 
     def encode(self, value: Any) -> Any:
@@ -137,8 +141,17 @@ class _Encoder:
             }
         raise WireEncodeError(f"Unsupported wire value: {type(value).__qualname__}.")
 
-    def _orm(self, value: Any, state: Any) -> dict[str, Any]:
-        identity = id(value)
+    def _related(self, owner: type, name: str, value: Any) -> Any:
+        allowed = self.limited.get((owner, name))
+        if allowed is None or value is None:
+            return self.encode(value)
+        return self._orm(value, sa_inspect(value), allowed)
+
+    def _orm(self, value: Any, state: Any, allowed: Set[str] | None = None) -> dict[str, Any]:
+        if allowed is None:
+            allowed = self.limited.get(state.mapper.class_)
+        # The same row may appear once in full and once limited.
+        identity = (id(value), None if allowed is None else frozenset(allowed))
         if identity in self.orm_ids:
             return {"$ref": self.orm_ids[identity]}
         object_id = self.next_id
@@ -148,7 +161,6 @@ class _Encoder:
         if not issubclass(mapper.class_, Base):
             raise WireEncodeError("Only CenterManager Base-mapped models are supported.")
         loaded = state.dict
-        allowed = self.limited.get(mapper.class_)
         if allowed is not None:
             loaded = {key: value for key, value in loaded.items() if key in allowed}
         columns = {
@@ -160,7 +172,7 @@ class _Encoder:
             if name in value.__dict__ and (allowed is None or name in allowed):
                 columns[name] = self.encode(value.__dict__[name])
         relations = {
-            rel.key: self.encode(loaded[rel.key])
+            rel.key: self._related(mapper.class_, rel.key, loaded[rel.key])
             for rel in mapper.relationships
             if rel.key in loaded and rel.key not in state.unloaded
         }
@@ -289,11 +301,12 @@ class _Decoder:
             raise WireDecodeError(f"Unable to create detached ORM object {data['$orm']}.") from exc
 
 
-def encode(value: Any, *, limited: Mapping[type, Set[str]] | None = None) -> Any:
+def encode(value: Any, *, limited: Limits | None = None) -> Any:
     """Encode supported values as JSON-compatible primitives and tagged objects.
 
-    ``limited`` names, for a mapped class, the only attributes to send at any
-    depth. The others reach the client as not loaded, never as empty.
+    ``limited`` names, for a mapped class or for the row a to-one relationship
+    names, the only attributes to send at any depth. The others reach the client as
+    not loaded, never as empty.
     """
     return _Encoder(limited).encode(value)
 

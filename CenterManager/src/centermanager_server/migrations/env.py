@@ -11,6 +11,7 @@ from sqlalchemy import create_engine, pool
 from centermanager.database.base import Base
 import centermanager.models  # noqa: F401 — register every mapped table
 import centermanager_server.auth.models  # noqa: F401 — register server auth tables
+import centermanager_server.center.models  # noqa: F401 — register the center settings
 
 config = context.config
 target_metadata = Base.metadata

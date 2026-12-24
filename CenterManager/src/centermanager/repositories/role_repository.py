@@ -31,7 +31,7 @@ class RoleRepository(BaseRepository[Role]):
         return self._session.query(Role).options(
             joinedload(Role.permissions),
             joinedload(Role.users)
-        ).all()
+        ).order_by(Role.id).all()
 
     def count_users(self, role_id: int) -> int:
         """Count users assigned to a role."""

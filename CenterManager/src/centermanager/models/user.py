@@ -6,12 +6,13 @@ Now includes user management fields.
 """
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Optional, List, Set, TYPE_CHECKING
 
 from sqlalchemy import String, Text, Boolean, ForeignKey, UniqueConstraint, DateTime, Integer
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from centermanager.core.clock import get_clock
 from centermanager.database.base import CREDENTIAL, Base
 from centermanager.models.mixins import TimestampMixin
 
@@ -22,6 +23,8 @@ if TYPE_CHECKING:
 
 class User(Base, TimestampMixin):
     __tablename__ = "users"
+    # Set only on the account returned by its creation; sent once, never stored.
+    __wire_attributes__ = ("_temporary_password",)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     username: Mapped[str] = mapped_column(String(50), nullable=False, unique=True)
@@ -96,7 +99,7 @@ class User(Base, TimestampMixin):
     def is_locked(self) -> bool:
         if self.locked_until is None:
             return False
-        return datetime.now() < self.locked_until
+        return get_clock().now() < self.locked_until
 
     def reset_login_attempts(self) -> None:
         self.login_attempts = 0
@@ -105,5 +108,4 @@ class User(Base, TimestampMixin):
     def increment_login_attempts(self, max_attempts: int = 5, lock_duration_minutes: int = 15) -> None:
         self.login_attempts += 1
         if self.login_attempts >= max_attempts:
-            from datetime import timedelta
-            self.locked_until = datetime.now() + timedelta(minutes=lock_duration_minutes)
+            self.locked_until = get_clock().now() + timedelta(minutes=lock_duration_minutes)

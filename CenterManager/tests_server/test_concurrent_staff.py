@@ -83,7 +83,7 @@ def test_teachers_added_at_the_same_time_get_their_own_codes(env) -> None:
 
 
 def test_employees_added_at_the_same_time_get_their_own_codes(env) -> None:
-    """Both ways to add one; neither is exposed over RPC before TECH-107b."""
+    """Both ways to add one share the lock, though only the first is exposed over RPC."""
     permissions = env.client.app.state.permission_service
     service = EmployeeService(env.factory)
     admin = permissions.get_user(permissions.get_user_by_username("admin").id)

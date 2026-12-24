@@ -356,6 +356,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 2. Reviewer sees submitted registration, checks overlap/eligibility and records approval/rejection with actor and timestamp.
 3. Approved registration may inform schedule/working time as the owning service defines; do not implicitly create payroll or cash Expense from an unapproved registration.
 4. Corrections/reversals retain audit/history.
+5. In client-server mode the reviewer is shown by name only, without contact data (HR-005).
 
 **[VERIFY]** Exact state machine/approval permissions depend on current `work_registration` implementation and may be stricter than this conceptual flow. **Code:** `ui/employee_workspace/`; relevant registration service/repository.
 
@@ -373,12 +374,13 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 
 ### WF-27 — Admin users, roles, permissions, configuration, audit
 
-**Actors:** authorized Admin. **Requirements:** ADM-001..004, SYS-004/005.
+**Actors:** authorized Admin. **Requirements:** ADM-001..006, SYS-004/005.
 
 1. Open Administration → Users/Roles; view/create/change account and capabilities via permission service with audit.
 2. Change approved application/platform settings, including Git provisioning, only through authorized screens/tools.
 3. Access Audit and Diagnostics according to explicit capabilities; do not treat Admin role name as an unconditional bypass of source/service security.
 4. Restrict credential/key exposure and preserve source of truth when changing configuration.
+5. In client-server mode accounts, roles, the audit log and the center’s settings go through the server (ADM-005/006); tools for one computer or the whole database do not.
 
 **Exceptions:** role conflict, locked user, missing capability, credential/key mismatch, denied WRITE. **Code:** `ui/admin_workspace/`, `services/permission_service.py`, audit/security services.
 

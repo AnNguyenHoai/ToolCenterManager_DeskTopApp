@@ -31,6 +31,11 @@ class AllocationLock(IntEnum):
     FINANCE_PERIOD_SETUP = 1202
     # Owner: the first day of the period, as an ordinal.
     FINANCE_PERIOD = 1203
+    # Accounts and roles: their names, the last administrator, the users of a role.
+    # Taken before the row lock of an account and before EMPLOYEE_CODE.
+    ACCOUNTS = 1301
+    # The center's one row of settings.
+    CENTER_SETTINGS = 1302
 
 
 def has_advisory_locks(session: Session) -> bool:
