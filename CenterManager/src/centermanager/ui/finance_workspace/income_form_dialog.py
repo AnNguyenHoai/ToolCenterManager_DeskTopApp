@@ -29,7 +29,12 @@ from centermanager.services.income_service import IncomeService, IncomeValidatio
 from centermanager.services.tuition_adjustment_service import TuitionAdjustmentValidationError
 from centermanager.services.student_service import StudentService
 from centermanager.ui.design_system.components import AutoClearDoubleSpinBox
+from centermanager.ui.edit_access import server_mode
+from centermanager.ui.finance_workspace.action_state import locked_vouchers_line
 from centermanager.ui.finance_workspace.tuition_enrollment_picker import TuitionEnrollmentPicker
+from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
+from centermanager.ui.save_errors import already_recorded_text
+from centermanager.ui.unsaved_line import UnsavedLine
 
 logger = logging.getLogger(__name__)
 
@@ -61,13 +66,16 @@ class IncomeFormDialog(QDialog):
         self._credit_only_command_key = f"tuition-credit-only:{uuid4()}"
         self._submission_key = f"income:{uuid4()}"
         self._saved_income_id = None  # primary posting may precede voucher retry
+        self._choices_missing = False
 
         self.setWindowTitle("Sửa khoản thu" if self._is_edit else "Thêm khoản thu")
         self.setMinimumWidth(620)
         self.setModal(True)
 
         self._setup_ui()
-        if self._is_edit:
+        if self._choices_missing or self.tuition_picker.not_loaded:
+            close_unloaded(self)
+        elif self._is_edit:
             self._load_income()
 
     def _setup_ui(self) -> None:
@@ -186,6 +194,11 @@ class IncomeFormDialog(QDialog):
                 self._attachment_service, "INCOME", self._income_id, parent=self
             )
             layout.addWidget(self.voucher_widget)
+        elif server_mode():
+            layout.addWidget(locked_vouchers_line(self))
+
+        self.unsaved_line = UnsavedLine(self)
+        layout.addWidget(self.unsaved_line)
 
         btn_layout = QHBoxLayout()
         btn_layout.addStretch()
@@ -284,10 +297,9 @@ class IncomeFormDialog(QDialog):
 
     def _load_students(self) -> None:
         try:
-            students = (
-                self._student_service.list_students()
-                if self._is_edit
-                else self._student_service.list_active_non_archived_students()
+            # Names only: the finance role may not open student or class records.
+            students = self._income_service.list_student_choices(
+                include_archived=self._is_edit
             )
             previous = self.student_combo.blockSignals(True)
             try:
@@ -303,12 +315,13 @@ class IncomeFormDialog(QDialog):
                     )
             finally:
                 self.student_combo.blockSignals(previous)
-        except Exception:
+        except Exception as exc:
             logger.exception("Error loading students")
+            self._choices_missing = self._choices_missing or shown_by_main_window(exc)
 
     def _load_classes(self) -> None:
         try:
-            classes = self._class_service.list_classes()
+            classes = self._income_service.list_class_choices()
             previous = self.class_combo.blockSignals(True)
             try:
                 self.class_combo.clear()
@@ -321,8 +334,9 @@ class IncomeFormDialog(QDialog):
                     )
             finally:
                 self.class_combo.blockSignals(previous)
-        except Exception:
+        except Exception as exc:
             logger.exception("Error loading classes")
+            self._choices_missing = self._choices_missing or shown_by_main_window(exc)
 
     @staticmethod
     def _enrollment_label(enrollment) -> str:
@@ -374,8 +388,9 @@ class IncomeFormDialog(QDialog):
             if len(enrollments) == 1:
                 self.enrollment_combo.setCurrentIndex(0)
             self._restore_enrollment_identity()
-        except Exception:
+        except Exception as exc:
             logger.exception("Error loading Tuition enrollment choices")
+            self._choices_missing = self._choices_missing or shown_by_main_window(exc)
             self.enrollment_combo.addItem("Không thể tải Enrollment", None)
             self._restore_enrollment_identity()
 
@@ -413,7 +428,8 @@ class IncomeFormDialog(QDialog):
                 name = (f"{linked.full_name} ({linked.student_code})"
                         if label == "Student" else linked.name)
                 suffix = f" [{status}]" if status else ""
-                if getattr(linked, "deleted_at", None) is not None:
+                # Not every role receives this column, so it may be absent.
+                if vars(linked).get("deleted_at") is not None:
                     suffix += " [archived]"
                 combo.addItem(f"{name} · {label} #{identity_id}{suffix}", identity_id)
             else:
@@ -544,8 +560,12 @@ class IncomeFormDialog(QDialog):
             }
         except Exception as exc:
             logger.exception("Error loading income %s for edit", self._income_id)
-            QMessageBox.critical(self, "Lỗi", f"Không thể tải dữ liệu thu nhập: {exc}")
-            self.reject()
+            if not shown_by_main_window(exc):
+                QMessageBox.critical(self, "Lỗi", f"Không thể tải dữ liệu thu nhập: {exc}")
+            close_unloaded(self)
+            return
+        if self._choices_missing:
+            close_unloaded(self)
 
     def _create_identity_payload(self):
         source_type = self.source_combo.currentText()
@@ -613,6 +633,7 @@ class IncomeFormDialog(QDialog):
                 "Mở lại khoản thu hoặc dùng quy trình đối soát được cấp quyền."
             )
             return
+        self.unsaved_line.clear()
         amount = self.amount_spin.value()
         is_credit_only = self._is_credit_only_request(
             amount=amount,
@@ -679,7 +700,7 @@ class IncomeFormDialog(QDialog):
                         )
                     if is_credit_only:
                         # No Income, wallet movement or imaginary receipt.
-                        self._income_service.create_tuition_credit_only(
+                        credit = self._income_service.create_tuition_credit_only(
                             student_id=int(student_id),
                             class_id=int(class_id),
                             enrollment_id=int(enrollment_id),
@@ -688,6 +709,10 @@ class IncomeFormDialog(QDialog):
                             adjustment_date=payment_date,
                             idempotency_key=self._credit_only_command_key,
                         )
+                        if getattr(credit, "already_recorded", False) is True:
+                            QMessageBox.information(
+                                self, "Đã lưu trước đó", already_recorded_text(credit)
+                            )
                         self.accept()
                         return
                     created = self._income_service.create_tuition_payment_with_credit(
@@ -726,9 +751,10 @@ class IncomeFormDialog(QDialog):
             self.accept()
         except (IncomeValidationError, TuitionAdjustmentValidationError) as exc:
             QMessageBox.warning(self, "Lỗi xác thực", str(exc))
-        except Exception:
+        except Exception as exc:
             logger.exception("Error saving income")
-            QMessageBox.critical(self, "Lỗi", "Đã xảy ra lỗi không mong muốn.")
+            if not self.unsaved_line.explain(exc):
+                QMessageBox.critical(self, "Lỗi", "Đã xảy ra lỗi không mong muốn.")
 
     def _commit_vouchers(self, income_id) -> None:
         if self.voucher_widget is None or income_id is None:

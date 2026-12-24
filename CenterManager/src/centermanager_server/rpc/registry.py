@@ -71,8 +71,9 @@ _CLASS_STATUS = (("status", ("ACTIVE", "INACTIVE")),)
 # StudentService.set_profile_image and document upload/delete (TECH-110), and
 # two compatibility aliases no screen calls: ClassService.remove_student and
 # AttendanceService.create_or_update_attendance.
-# Deliberately absent (TECH-108a): CSV and ZIP exports (TECH-108c) and vouchers
-# (TECH-110).
+# Deliberately absent: vouchers and the ZIP exports that contain them (TECH-110),
+# and ExpenseService.export_expenses_csv, which takes a file path. The CSV
+# exports here return the content; the client writes the file (TECH-108c).
 # Deliberately absent (TECH-108b): IncomeService.reconcile_tuition_enrollment,
 # which no screen calls.
 RPC_METHODS: Mapping[str, Mapping[str, Requires | ServiceEnforced]] = MappingProxyType({
@@ -330,6 +331,7 @@ RPC_METHODS: Mapping[str, Mapping[str, Requires | ServiceEnforced]] = MappingPro
         "get_student_summary",
         "get_outstanding_page",
         "list_outstanding_classes",
+        "export_outstanding_csv",
     )),
     "IncomeService": MappingProxyType({
         **_reads(
@@ -341,6 +343,7 @@ RPC_METHODS: Mapping[str, Mapping[str, Requires | ServiceEnforced]] = MappingPro
             "list_tuition_enrollments",
             "list_student_choices",
             "list_class_choices",
+            "export_incomes_csv",
         ),
         **_finance_writes(
             Capability.FINANCE_INCOME_CREATE,
@@ -357,6 +360,7 @@ RPC_METHODS: Mapping[str, Mapping[str, Requires | ServiceEnforced]] = MappingPro
             "get_expense",
             "list_expenses",
             "sum_expenses",
+            "export_expenses_csv_text",
         ),
         **_finance_writes(Capability.FINANCE_EXPENSE_CREATE, "create_expense"),
         **_finance_writes(
@@ -379,6 +383,7 @@ RPC_METHODS: Mapping[str, Mapping[str, Requires | ServiceEnforced]] = MappingPro
     "FinanceDiagnosticsService": MappingProxyType(_reads(
         Capability.FINANCE_VIEW,
         "get_findings",
+        "export_findings_csv",
     )),
     "FinancePeriodService": MappingProxyType({
         **_reads(

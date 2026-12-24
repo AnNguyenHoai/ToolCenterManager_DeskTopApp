@@ -280,6 +280,9 @@ class FinanceDashboardPage(QWidget):
         if 0 <= row < len(self._expense_ids):
             self.expense_selected.emit(self._expense_ids[row])
 
+    def show_not_loaded(self) -> None:
+        self._show_error()
+
     def _show_error(self) -> None:
         self._income_ids = []
         self._expense_ids = []

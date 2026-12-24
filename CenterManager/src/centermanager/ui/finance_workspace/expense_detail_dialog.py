@@ -10,6 +10,7 @@ from centermanager.services.expense_service import ExpenseService
 from centermanager.ui.design_system.form_detail import DetailSection
 from centermanager.ui.design_system.foundation import Button, ButtonVariant, ComponentSize
 from centermanager.ui.design_system.tokens import SPACING
+from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
 
 logger = logging.getLogger(__name__)
 
@@ -99,7 +100,8 @@ class ExpenseDetailDialog(QDialog):
             self.paid_by_label.setText(exp.paid_by or "-")
             self.status_label.setText(exp.status or "-")
             self.note_label.setText(exp.note or "-")
-        except Exception:
+        except Exception as exc:
             logger.exception("Load detail error")
-            QMessageBox.critical(self, "Error", "Could not load expense")
-            self.reject()
+            if not shown_by_main_window(exc):
+                QMessageBox.critical(self, "Error", "Could not load expense")
+            close_unloaded(self)

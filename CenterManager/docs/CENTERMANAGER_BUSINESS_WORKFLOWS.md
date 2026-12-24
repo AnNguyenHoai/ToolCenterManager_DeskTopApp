@@ -204,7 +204,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 
 ### WF-14 — Collect tuition or other Income
 
-**Actors:** receptionist/finance user. **Requirements:** TUI-005..008, FIN-001..004/009/016/017.
+**Actors:** receptionist/finance user. **Requirements:** TUI-005..008, FIN-001..004/009/016..018.
 
 1. Select accounting FinancePeriod and Income action. If student tuition, search and select **exact Enrollment** (including old debt if appropriate), not just a Student name.
 2. Verify Enrollment balance/identity, payment date, wallet/method, amount, receiver and attachment rights.
@@ -224,7 +224,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 3. Select Open Receivables, Course Balances or Period Activity deliberately; period accounting movements must never be renamed as the entire course obligation.
 4. For refund/credit/fee adjustment, preserve original reference and adjustment type, authorize and audit; classify Wallet effect separately from academic credit effect.
 5. Archived Student, archived Class, withdrawn/completed and re-enrolled histories remain traceable; do not lose old debt when operational default is Active.
-6. If the outcome of a refund or credit is unknown (“Chưa chắc đã lưu”), entering the same content again repeats the same command and never pays twice.
+6. If the outcome of a refund or credit is unknown (“Chưa chắc đã lưu”), entering the same content again repeats the same command and never pays twice; the app then says that the earlier attempt had been saved.
 
 **Exceptions:** voided payment, already refunded credit, duplicate Enrollment, fee-history ambiguity, historical discount mismatch; do not silently apply credits across different enrollments. **Code:** `services/outstanding_service.py`, `tuition_adjustment_service.py`, `income_service.py`, `ui/finance_workspace/outstanding_list_page.py`.
 
@@ -243,13 +243,13 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 
 ### WF-17 — FinancePeriod selection and Dashboard
 
-**Actors:** finance reader/manager. **Requirements:** FIN-001/007/008.
+**Actors:** finance reader/manager. **Requirements:** FIN-001/007/008/015/018.
 
 1. Open Finance workspace; resolve currently valid canonical FinancePeriod by effective date, exact start/end and configuration.
 2. Navigate Dashboard, Income, Expense, Outstanding, Settlement and Diagnostics with shared period context.
 3. Read Cash/Bank realized results and relevant finance projections; these are **accounting** totals, not fresh per-period tuition repricing.
 4. Change period to an actual configured period; refresh all dependent panels/exports and indicate closed/no-configuration state.
-5. In client-server mode the current period, “today” and default dates follow the center’s time zone (COL-017), and each Finance read is checked against its permission on the server (FIN-015).
+5. In client-server mode the current period, “today” and default dates follow the center’s time zone (COL-017), and each Finance read is checked against its permission on the server (FIN-015). The workspace opens for `finance.view`, also for a user without Student or Class access; only the visible page is read, and there is no Start Editing (FIN-018).
 
 **Exceptions:** no covering FinancePeriod → explicit “not configured” and restrict operations needing a period, without fabricating one. **Code:** `ui/finance_workspace/finance_workspace_shell.py`, `finance_period_service.py`, `finance_dashboard_service.py`.
 
@@ -279,13 +279,15 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 
 ### WF-20 — CSV export (metadata-only) and ZIP export (real documents)
 
-**Actors:** user with `finance.view`. **Requirements:** FIN-009..014.
+**Actors:** user with `finance.view`. **Requirements:** FIN-009..014/018.
 
 **Normal CSV:**
 1. Open Income or Expense page; choose exact accounting period/date range/status and search/sort.
 2. Click “Xuất CSV”; export **all qualifying transactions**, not only visible page.
 3. Include **Transaction ID**, transaction fields, **Voucher Count**, **Voucher Filenames**, **Voucher SHA256**; no absolute machine paths or binary bytes.
 4. Represent 0, 1 and many vouchers; sanitize spreadsheet-formula-leading filenames. Read-only export never acquires WRITE.
+
+5. In client-server mode the server sends the content and the desktop writes the file; it equals the local file byte for byte. The ZIP below and vouchers are locked until TECH-110 (FIN-018).
 
 **Portable ZIP with actual attachments:**
 1. Click “Xuất ZIP + chứng từ” in Income/Expense page, same filtering.
@@ -298,13 +300,14 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 
 ### WF-21 — Wallet balance, Settlement draft/confirm/reopen
 
-**Actors:** finance role; confirmation/reopen needs the stronger configured capability/admin rule. **Requirements:** FIN-001..007/016.
+**Actors:** finance role; confirmation/reopen needs the stronger configured capability/admin rule. **Requirements:** FIN-001..007/016/018.
 
 1. Select exact FinancePeriod. Compute complete starting balances and realized CASH/BANK Income/Expense from repositories.
 2. Show expected closing balances and enter actual physical Cash/Bank closing amounts; compute differences and require reason where difference nonzero.
 3. Save draft without closing ledger.
 4. Confirm Settlement with domain permission, audit and atomic snapshot; period then closes normal realized Income/Expense changes. On the server, confirming waits for entries being saved in the period; an entry that arrives later is refused, so the snapshot equals the ledger.
 5. Read/export confirmed history; administrative reopen requires explicit reason, audit and authorized guard; re-evaluate period state.
+6. After a draft, confirmation, reopening or period configuration the open page reads itself again. If a save fails because the connection is lost, the counted amounts and the comment stay on the page until they are saved (client-server mode, COL-016).
 
 **Exceptions:** incomplete period, wrong wallet aliases, future transactions, nonmatching dates, another writer, unapproved reopen. Reopen may affect downstream period carry-forward and must be tested. **Code:** `wallet_service.py`, `financial_settlement_service.py`, `finance_period_service.py`.
 

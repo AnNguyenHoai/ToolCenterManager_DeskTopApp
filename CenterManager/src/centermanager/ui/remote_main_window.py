@@ -97,7 +97,7 @@ class ConnectionBanner(QFrame):
 
 
 class RemoteMainWindow(MainWindow):
-    """Student and Class workspaces on the server; everything else is locked.
+    """Student, Class and Finance workspaces on the server; the others are locked.
 
     There is no transaction, poller, sync service or platform context here, and
     the services of the locked workspaces are not passed in at all.
@@ -149,7 +149,15 @@ class RemoteMainWindow(MainWindow):
         self.teacher_workspace = self._add_locked("Giáo viên")
 
     def _setup_finance_workspace(self) -> None:
-        self.finance_workspace = self._add_locked("Tài chính")
+        if can("FinanceDashboardService.get_dashboard_data"):
+            super()._setup_finance_workspace()
+        else:
+            self.finance_workspace = self._add_locked("Tài chính", NOT_PERMITTED_TEXT)
+
+    def _show_student_from_finance(self, student_id: int) -> None:
+        # The finance role may not open student records, so it stays where it is.
+        if self._can_view_students():
+            super()._show_student_from_finance(student_id)
 
     def _setup_employee_workspace(self) -> None:
         self.employee_workspace = self._add_locked("Nhân sự")

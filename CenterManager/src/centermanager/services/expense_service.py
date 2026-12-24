@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 import csv
+import io
 import logging
 import os
 import tempfile
@@ -405,13 +406,19 @@ class ExpenseService:
             )
 
     @require_permission("finance.view")
-    def export_expenses_csv(self, destination: str, category: Optional[str] = None,
-                            payment_method: Optional[str] = None, status: Optional[str] = None,
-                            date_from: Optional[date] = None, date_to: Optional[date] = None,
-                            search_text: Optional[str] = None, finance_period_start: Optional[date] = None,
-                            sort_by: str = "payment_date", ascending: bool = False) -> int:
-        if not destination.lower().endswith(".csv"):
-            destination += ".csv"
+    def export_expenses_csv(self, destination: str, **filters) -> int:
+        """Write the filtered expenses to a file on this computer; return their number."""
+        csv_text, count = self.export_expenses_csv_text(**filters)
+        self.write_csv_file(destination, csv_text)
+        return count
+
+    @require_permission("finance.view")
+    def export_expenses_csv_text(self, category: Optional[str] = None,
+                                 payment_method: Optional[str] = None, status: Optional[str] = None,
+                                 date_from: Optional[date] = None, date_to: Optional[date] = None,
+                                 search_text: Optional[str] = None, finance_period_start: Optional[date] = None,
+                                 sort_by: str = "payment_date", ascending: bool = False) -> Tuple[str, int]:
+        """Content of the CSV export and its number of expenses, without any file."""
         with self._session_factory() as session:
             repo = self._repository_provider.expenses(session)
             kwargs = dict(category=category, payment_method=payment_method, status=status,
@@ -424,48 +431,46 @@ class ExpenseService:
                 session
             ).list_active_for("EXPENSE", (row.id for row in rows))
         from centermanager.services.finance_csv_vouchers import voucher_csv_fields
+        output = io.StringIO(newline="")
+        writer = csv.writer(output)
+        writer.writerow(["Transaction ID", "Date", "Category", "Description", "Amount", "Payment Method", "Paid By", "Status", "Note", "Voucher Count", "Voucher Filenames", "Voucher SHA256"])
+        for expense in rows:
+            writer.writerow([expense.id, expense.payment_date.isoformat(), expense.category, expense.description or "",
+                             f"{expense.amount:.2f}", expense.payment_method, expense.paid_by or "",
+                             expense.status, expense.note or "",
+                             *voucher_csv_fields(vouchers_by_id.get(expense.id, []))])
+        return output.getvalue(), total
+
+    @staticmethod
+    def write_csv_file(destination: str, csv_text: str) -> None:
+        """Replace the file only once the whole content is written."""
+        if not destination.lower().endswith(".csv"):
+            destination += ".csv"
         directory = os.path.dirname(os.path.abspath(destination))
         fd, temp_path = tempfile.mkstemp(prefix=".expense_export_", suffix=".csv", dir=directory)
         try:
             with os.fdopen(fd, "w", encoding="utf-8-sig", newline="") as handle:
-                writer = csv.writer(handle)
-                writer.writerow(["Transaction ID", "Date", "Category", "Description", "Amount", "Payment Method", "Paid By", "Status", "Note", "Voucher Count", "Voucher Filenames", "Voucher SHA256"])
-                for expense in rows:
-                    writer.writerow([expense.id, expense.payment_date.isoformat(), expense.category, expense.description or "",
-                                     f"{expense.amount:.2f}", expense.payment_method, expense.paid_by or "",
-                                     expense.status, expense.note or "",
-                                     *voucher_csv_fields(vouchers_by_id.get(expense.id, []))])
+                handle.write(csv_text)
             os.replace(temp_path, destination)
         except Exception:
             try: os.unlink(temp_path)
             except OSError: pass
             raise
-        return total
 
     @require_permission("finance.view")
     def export_expenses_zip(self, destination: str, **filters) -> int:
         """Export Expense CSV and verified original vouchers into one portable ZIP."""
-        import csv as _csv
-        import io as _io
         from centermanager.services.finance_csv_vouchers import (
             csv_transaction_ids, write_voucher_zip,
         )
-        fd, temporary_csv = tempfile.mkstemp(prefix=".expense_zip_source_", suffix=".csv")
-        os.close(fd)
-        try:
-            count = self.export_expenses_csv(temporary_csv, **filters)
-            with open(temporary_csv, encoding="utf-8-sig", newline="") as handle:
-                csv_text = handle.read()
-            ids = csv_transaction_ids(csv_text)
-            with self._session_factory() as session:
-                vouchers = self._repository_provider.finance_attachments(
-                    session
-                ).list_active_for("EXPENSE", ids)
-            write_voucher_zip(destination, csv_text, "EXPENSE", vouchers)
-            return count
-        finally:
-            if os.path.exists(temporary_csv):
-                os.unlink(temporary_csv)
+        csv_text, count = self.export_expenses_csv_text(**filters)
+        ids = csv_transaction_ids(csv_text)
+        with self._session_factory() as session:
+            vouchers = self._repository_provider.finance_attachments(
+                session
+            ).list_active_for("EXPENSE", ids)
+        write_voucher_zip(destination, csv_text, "EXPENSE", vouchers)
+        return count
 
     @require_permission("finance.expense.update")
     def update_expense(self, expense_id: int, category: Optional[str] = None, description: Optional[str] = None,

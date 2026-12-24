@@ -20,6 +20,7 @@ from centermanager.services.authorization_service import AuthorizationService
 from centermanager.services.finance_diagnostics_service import FinanceDiagnosticsService
 from centermanager.ui.design_system import SecondaryButton
 from centermanager.ui.design_system.tokens import COLORS, SPACING
+from centermanager.ui.edit_access import restrict, server_mode
 from centermanager.ui.shared import DataTable, TableDensity
 
 
@@ -107,6 +108,7 @@ class FinanceDiagnosticsPage(QWidget):
         self.refresh_btn = SecondaryButton("Refresh")
         controls.addWidget(self.refresh_btn)
         self.export_btn = SecondaryButton("Export CSV")
+        restrict(self.export_btn, "FinanceDiagnosticsService.export_findings_csv")
         controls.addWidget(self.export_btn)
         controls.addStretch()
         layout.addWidget(toolbar)
@@ -169,7 +171,12 @@ class FinanceDiagnosticsPage(QWidget):
         task = _ReadTask(generation, kind, self._service, principal, kwargs)
         task.signals.finished.connect(self._finished)
         self._tasks.add(task)
-        self._pool.start(task)
+        if server_mode():
+            # Like every call to the server: its session and its error messages
+            # belong to the GUI thread, and an outage stops the calls that follow.
+            task.run()
+        else:
+            self._pool.start(task)
 
     def refresh(self, **_context):
         self._start("page", {**self._scope(), "page": self._page, "per_page": self._page_size})

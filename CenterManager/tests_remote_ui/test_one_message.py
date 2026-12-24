@@ -13,6 +13,8 @@ from PySide6.QtWidgets import QApplication, QDialog, QInputDialog, QListWidgetIt
 from centermanager.ui.assessment.assessment_dialog import AssessmentDialog
 from centermanager.ui.class_workspace.class_enrollment_dialog import ClassEnrollmentDialog
 from centermanager.ui.class_workspace.class_form_dialog import ClassFormDialog
+from centermanager.ui.finance_workspace.expense_form_dialog import ExpenseFormDialog
+from centermanager.ui.finance_workspace.income_form_dialog import IncomeFormDialog
 from centermanager.ui.parents.parent_dialog import ParentDialog
 from centermanager.ui.remote_errors import CONNECTION_LOST_TEXT, SESSION_EXPIRED_TEXT
 from centermanager.ui.save_errors import OUTCOME_UNKNOWN_TEXT
@@ -38,13 +40,33 @@ SCREENS = {
     "one session": lambda d: d.class_.detail_page.schedule_widget._open_session_detail(
         d.ids.session
     ),
+    **{
+        f"finance {page}": lambda d, page=page: d.open_finance(page)
+        for page in (
+            "dashboard", "income", "expense", "outstanding", "settlement", "diagnostics",
+        )
+    },
+    "finance: period selector": lambda d: d.finance.period_combo.setCurrentIndex(1),
+    "finance: one income": lambda d: d.finance.income_page._show_detail_dialog(d.ids.income),
+    "finance: one expense": lambda d: d.finance.expense_page._show_detail_dialog(d.ids.expense),
+    "finance: one tuition": lambda d: d.finance.outstanding_page._on_row_double_clicked(0),
+    "finance: tuition movement": lambda d: d.finance.outstanding_page._open_movement_report(),
+    "finance: period settings": lambda d: d.finance._open_period_config(),
 }
+
+
+def _prepare(broken, screen: str) -> None:
+    if screen == "one session":
+        broken.open_class(broken.ids.class_)
+    elif screen in ("finance: one tuition", "finance: tuition movement"):
+        broken.open_finance("outstanding", broken.ids.lesson_day)
+    elif screen.startswith("finance: "):
+        broken.open_finance("income")
 
 
 @pytest.mark.parametrize("screen", SCREENS)
 def test_lost_connection_is_only_the_banner(broken, screen) -> None:
-    if screen == "one session":
-        broken.open_class(broken.ids.class_)
+    _prepare(broken, screen)
     broken.lose_connection()
     SCREENS[screen](broken)
     QApplication.processEvents()
@@ -58,8 +80,7 @@ def test_lost_connection_is_only_the_banner(broken, screen) -> None:
 
 @pytest.mark.parametrize("screen", SCREENS)
 def test_expired_session_is_only_the_sign_in(broken, screen) -> None:
-    if screen == "one session":
-        broken.open_class(broken.ids.class_)
+    _prepare(broken, screen)
     broken.expire_session()
     SCREENS[screen](broken)
     QApplication.processEvents()
@@ -101,6 +122,19 @@ def _fill_session(dialog) -> None:
     dialog._save()
 
 
+def _fill_income(dialog) -> None:
+    dialog.source_combo.setCurrentIndex(1)
+    dialog.other_source_edit.setText("Book fair")
+    dialog.amount_spin.setValue(50_000)
+    dialog._save()
+
+
+def _fill_expense(dialog) -> None:
+    dialog.desc_edit.setPlainText("Whiteboard pens")
+    dialog.amount_spin.setValue(50_000)
+    dialog._save()
+
+
 def _open_student(desktop):
     return desktop.open_student(desktop.ids.student)
 
@@ -126,6 +160,14 @@ SAVES = {
     AssessmentDialog: (
         lambda dialog: dialog._save(), _open_student,
         lambda page: page._on_add_assessment(), "AssessmentService.create_assessment",
+    ),
+    IncomeFormDialog: (
+        _fill_income, lambda d: d.open_finance("income"),
+        lambda page: page._show_add_dialog(), "IncomeService.create_income",
+    ),
+    ExpenseFormDialog: (
+        _fill_expense, lambda d: d.open_finance("expense"),
+        lambda page: page._show_add_dialog(), "ExpenseService.create_expense",
     ),
     ClassFormDialog: (
         _fill_class, lambda d: d.class_.list_page,

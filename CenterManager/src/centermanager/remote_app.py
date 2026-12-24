@@ -22,6 +22,7 @@ from centermanager.core.config import Config
 from centermanager.core.version import APPLICATION_VERSION
 from centermanager.events.event_bus import EventBus
 from centermanager.platform.notification import NotificationService
+from centermanager.services.expense_service import ExpenseService
 from centermanager.services.finance_period_service import FinancePeriodService
 from centermanager.ui.edit_access import use_server_permissions
 from centermanager.ui.remote_errors import RemoteErrorPresenter
@@ -56,6 +57,11 @@ _SERVER_SERVICES = {
     "enrollment_transfer_service": "EnrollmentTransferService",
     "student_overview_service": "StudentOverviewService",
     "monthly_attendance_exception_service": "MonthlyAttendanceExceptionService",
+    "finance_dashboard_service": "FinanceDashboardService",
+    "settlement_service": "FinancialSettlementService",
+    "diagnostics_service": "FinanceDiagnosticsService",
+    "tuition_period_movement_service": "TuitionPeriodMovementService",
+    "tuition_detail_service": "TuitionDetailService",
 }
 
 # Used only by screens and buttons that server mode locks. They stay None, so a
@@ -76,13 +82,7 @@ _LOCKED_SERVICES = (
     "employee_working_time_service",
     "employee_work_registration_service",
     "employee_admin_management_service",
-    "expense_service",
-    "finance_dashboard_service",
-    "settlement_service",
-    "diagnostics_service",
     "attachment_service",
-    "tuition_period_movement_service",
-    "tuition_detail_service",
     "audit_service",
     "system_operations_service",
     "admin_data_reset_service",
@@ -94,18 +94,31 @@ _LOCKED_SERVICES = (
 
 
 class RemoteFinancePeriodService:
-    """The two period operations of the student Finance tab.
-
-    The server knows the open period; its bounds are plain date arithmetic.
-    """
+    """Periods on the server; the bounds of a period are plain date arithmetic."""
 
     get_period_bounds = staticmethod(FinancePeriodService.get_period_bounds)
 
     def __init__(self, backend: RemoteBackend) -> None:
         self._remote = backend.service("FinancePeriodService")
 
-    def get_active_period(self, on_date=None):
-        return self._remote.get_active_period(on_date)
+    def __getattr__(self, name: str):
+        return getattr(self.__dict__["_remote"], name)
+
+
+class RemoteExpenseService:
+    """Expenses on the server; the CSV file is written on this computer."""
+
+    def __init__(self, backend: RemoteBackend) -> None:
+        self._remote = backend.service("ExpenseService")
+
+    def export_expenses_csv(self, destination: str, **filters) -> int:
+        """The path stays here: the server only sends the content."""
+        csv_text, count = self._remote.export_expenses_csv_text(**filters)
+        ExpenseService.write_csv_file(destination, csv_text)
+        return count
+
+    def __getattr__(self, name: str):
+        return getattr(self.__dict__["_remote"], name)
 
 
 def create_main_window(
@@ -123,6 +136,7 @@ def create_main_window(
         **{name: backend.service(service) for name, service in _SERVER_SERVICES.items()},
         **dict.fromkeys(_LOCKED_SERVICES),
         finance_period_service=RemoteFinancePeriodService(backend),
+        expense_service=RemoteExpenseService(backend),
         permission_service=backend.permission_service,
         collaboration_manager=RemoteCollaborationAdapter(backend, event_bus),
         notification_service=NotificationService(),
@@ -181,4 +195,4 @@ def _sign_out(backend: RemoteBackend) -> None:
         logger.warning("Sign-out did not reach the server: %s", type(exc).__name__)
 
 
-__all__ = ["RemoteFinancePeriodService", "create_main_window", "run_remote_app"]
+__all__ = ["RemoteExpenseService", "RemoteFinancePeriodService", "create_main_window", "run_remote_app"]

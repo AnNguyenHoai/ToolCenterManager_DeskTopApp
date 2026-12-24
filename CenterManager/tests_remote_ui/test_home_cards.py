@@ -11,7 +11,10 @@ from centermanager.ui.remote_main_window import LockedWorkspacePage
 
 ROLES = ("admin", "manager", "teacher", "reception", "finance")
 # What the server lets the role read; every other workspace is a locked page.
-OPENS = {role: {"student", "class"} for role in ROLES if role != "finance"} | {"finance": set()}
+OPENS = {
+    "admin": {"student", "class", "finance"}, "manager": {"student", "class", "finance"},
+    "teacher": {"student", "class"}, "reception": {"student", "class"}, "finance": {"finance"},
+}
 
 
 @pytest.fixture
@@ -40,7 +43,7 @@ def test_every_home_card_opens_the_page_of_the_role(desktop, slot_errors, role) 
         if workspace_id in OPENS[role]:
             assert not isinstance(page, LockedWorkspacePage), workspace_id
         else:
-            locked_for_role = workspace_id in ("student", "class")
+            locked_for_role = workspace_id in ("student", "class", "finance")
             assert page.message == (
                 NOT_PERMITTED_TEXT if locked_for_role else UNSUPPORTED_TEXT
             ), workspace_id

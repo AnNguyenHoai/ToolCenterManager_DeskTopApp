@@ -80,6 +80,11 @@ def _resolve_type(name: Any, *, allow_import: bool = False) -> type:
     return cls
 
 
+def _unmapped_attributes(cls: type) -> tuple[str, ...]:
+    """Attributes a model sends although they are not stored; only when set."""
+    return getattr(cls, "__wire_attributes__", ())
+
+
 class _Encoder:
     def __init__(self, limited: Mapping[type, Set[str]] | None = None):
         self.limited = limited or {}
@@ -151,6 +156,9 @@ class _Encoder:
             for prop in mapper.column_attrs
             if prop.key in loaded and prop.key not in state.unloaded and not is_credential(prop)
         }
+        for name in _unmapped_attributes(mapper.class_):
+            if name in value.__dict__ and (allowed is None or name in allowed):
+                columns[name] = self.encode(value.__dict__[name])
         relations = {
             rel.key: self.encode(loaded[rel.key])
             for rel in mapper.relationships
@@ -260,12 +268,16 @@ class _Decoder:
             mapper = sa_inspect(cls)
             obj = mapper.class_manager.new_instance()
             self.orm_objects[object_id] = obj
-            if not set(columns).issubset({p.key for p in mapper.column_attrs}):
+            unmapped = _unmapped_attributes(cls)
+            if not set(columns).issubset({p.key for p in mapper.column_attrs}.union(unmapped)):
                 raise WireDecodeError("Unknown ORM column.")
             if not set(relations).issubset({p.key for p in mapper.relationships}):
                 raise WireDecodeError("Unknown ORM relationship.")
             for key, value in columns.items():
-                attributes.set_committed_value(obj, key, self.decode(value))
+                if key in unmapped:
+                    setattr(obj, key, self.decode(value))
+                else:
+                    attributes.set_committed_value(obj, key, self.decode(value))
             for key, value in relations.items():
                 attributes.set_committed_value(obj, key, self.decode(value))
             make_transient_to_detached(obj)

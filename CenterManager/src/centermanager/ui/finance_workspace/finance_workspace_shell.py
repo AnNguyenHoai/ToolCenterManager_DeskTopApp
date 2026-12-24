@@ -21,6 +21,7 @@ from centermanager.events.event_bus import EventBus
 from centermanager.events.finance_events import FinanceDataChanged
 from centermanager.ui.workspace_navigation import WorkspaceNavigation
 from centermanager.ui.workspace_header import WorkspaceHeader
+from centermanager.ui.edit_access import restrict, server_mode
 from centermanager.ui.finance_workspace.action_state import has_capability
 from centermanager.ui.finance_workspace.finance_dashboard_page import FinanceDashboardPage
 from centermanager.ui.finance_workspace.finance_diagnostics_page import FinanceDiagnosticsPage
@@ -29,6 +30,7 @@ from centermanager.ui.finance_workspace.expense_list_page import ExpenseListPage
 from centermanager.ui.finance_workspace.outstanding_list_page import OutstandingListPage
 from centermanager.ui.finance_workspace.financial_settlement_page import FinancialSettlementPage
 from centermanager.ui.finance_workspace.finance_period_config_dialog import FinancePeriodConfigDialog
+from centermanager.ui.remote_errors import shown_by_main_window
 
 
 class FinanceWorkspaceShell(QWidget):
@@ -78,6 +80,8 @@ class FinanceWorkspaceShell(QWidget):
         self._authorized = False
         self._write_enabled = False
         self._period_selector_ready = False
+        # The server could not be asked for the periods; not the same as none.
+        self._periods_not_loaded = False
 
         self._finance_period_service = finance_period_service
         self._settlement_service = settlement_service
@@ -91,7 +95,10 @@ class FinanceWorkspaceShell(QWidget):
         self._event_bus.register(FinanceDataChanged, self._on_finance_data_changed)
 
         self._authorized = self._has_finance_access()
-        if self._authorized:
+        if self._authorized and server_mode():
+            # The first visit reads the periods, so signing in does not wait for them.
+            self._period_selector_ready = True
+        elif self._authorized:
             self._populate_period_selector()
             self._period_selector_ready = True
             self.navigate_to("dashboard")
@@ -218,19 +225,24 @@ class FinanceWorkspaceShell(QWidget):
         return bounds
 
     def _populate_period_selector(self, preserve_start: Optional[date] = None) -> None:
+        self._periods_not_loaded = False
         previous = self.period_combo.blockSignals(True)
         try:
             if preserve_start is None:
                 selected = self.period_combo.currentData()
                 preserve_start = getattr(selected, "period_start", None)
 
+            business_date = get_clock().today()
+            if server_mode():
+                # Read first: if the connection is lost, the selection stays.
+                periods = self._finance_period_service.list_resolved_periods(business_date)
             self.period_combo.clear()
             if self._finance_period_service is None:
                 self.period_label.setText("Finance period service unavailable")
                 return
 
-            business_date = get_clock().today()
-            periods = self._finance_period_service.list_resolved_periods(business_date)
+            if not server_mode():
+                periods = self._finance_period_service.list_resolved_periods(business_date)
             selected_index = -1
             current_index = -1
             for index, period in enumerate(periods):
@@ -252,6 +264,11 @@ class FinanceWorkspaceShell(QWidget):
             else:
                 self.period_label.setText("Finance period not configured")
         except Exception as exc:
+            if shown_by_main_window(exc):
+                if self.period_combo.count() == 0:
+                    self._periods_not_loaded = True
+                    self.period_label.setText("Chưa tải được danh sách kỳ")
+                return
             self.period_combo.clear()
             self.period_label.setText(f"Unable to enumerate Finance periods: {exc}")
         finally:
@@ -284,8 +301,9 @@ class FinanceWorkspaceShell(QWidget):
         if self._finance_period_service is not None:
             try:
                 closed = self._finance_period_service.is_period_closed(target_date)
-            except Exception:
-                closed = True
+            except Exception as exc:
+                # Not known while the server is away: "closed" would be a wrong reason.
+                closed = None if shown_by_main_window(exc) else True
         return target_date, period.period_start, period.period_end, True, closed
 
     def _period_context(self) -> dict:
@@ -299,12 +317,24 @@ class FinanceWorkspaceShell(QWidget):
         }
 
     def _refresh_pages(self, pages) -> None:
+        if self._periods_not_loaded:
+            for page in pages:
+                if page is self.diagnostics_page:  # independent of the period
+                    page.refresh()
+                else:
+                    page.show_not_loaded()
+            return
         context = self._period_context()
         for page in pages:
             page.refresh(**context)
 
     def _refresh_all_period_pages(self) -> None:
         if not self._has_finance_access():
+            return
+        if server_mode():
+            # Each read is a round trip, and a page is read again when it is opened.
+            if self.isVisible():
+                self._refresh_page(self.content_stack.currentWidget())
             return
         self._refresh_pages([
             self.dashboard_page,
@@ -336,12 +366,15 @@ class FinanceWorkspaceShell(QWidget):
 
         selected = self._selected_period()
         preserve_start = getattr(selected, "period_start", None)
-        FinancePeriodConfigDialog(
+        dialog = FinancePeriodConfigDialog(
             self._finance_period_service,
             self._collaboration_manager,
             self._notification_service,
             parent=self,
-        ).exec()
+        )
+        dialog.exec()
+        if server_mode() and not dialog.may_have_changed:
+            return  # nothing to read again, or nothing could be read at all
         self._populate_period_selector(preserve_start=preserve_start)
         self._refresh_all_period_pages()
 
@@ -388,6 +421,8 @@ class FinanceWorkspaceShell(QWidget):
         self.content_stack.setCurrentWidget(page)
         self.nav.set_active_page(page_id)
         self.header.set_context("Finance Workspace", title)
+        if server_mode() and self.period_combo.count() == 0:
+            self._populate_period_selector()
         self._refresh_page(page)
 
     def refresh(self) -> None:
@@ -400,6 +435,10 @@ class FinanceWorkspaceShell(QWidget):
         if current is not None:
             self._refresh_page(current)
 
+    def reload_current_page(self) -> None:
+        """Read the visible page again; the main window calls this in server mode."""
+        self.refresh()
+
     def set_write_enabled(self, enabled: bool) -> None:
         self._write_enabled = bool(enabled)
         self.income_page.set_write_enabled(enabled)
@@ -407,4 +446,9 @@ class FinanceWorkspaceShell(QWidget):
         self.settlement_page.set_write_enabled(enabled)
         self.period_config_btn.setEnabled(
             self._write_enabled and self._can_manage_periods()
+        )
+        restrict(
+            self.period_config_btn,
+            "FinancePeriodService.list_period_configurations",
+            "FinancePeriodService.configure",
         )

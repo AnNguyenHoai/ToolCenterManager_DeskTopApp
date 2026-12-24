@@ -19,6 +19,7 @@ from centermanager.models.employee import Employee
 from centermanager.models.parent import Parent, RelationshipType
 from centermanager.models.role import Role
 from centermanager.models.student import Student
+from centermanager.models.tuition_adjustment import TuitionAdjustment
 from centermanager.models.user import User
 from centermanager.services.exceptions import StudentNotFoundError
 from centermanager.services.finance_ledger_guard import FinancePeriodClosedError
@@ -95,6 +96,23 @@ def test_loaded_bidirectional_graph_and_repeated_instance_are_identity_preservin
         assert first.parents[0].name == "Wire Parent"
     finally:
         engine.dispose()
+
+
+def test_an_answer_says_that_the_command_was_recorded_before():
+    """Not a column, so only a repeated command carries it."""
+    first = TuitionAdjustment(id=1, amount=Decimal("1000.50"), kind="REFUND")
+    assert "already_recorded" not in str(encode(first))
+    assert decode(encode(first)).already_recorded is False
+    repeated = TuitionAdjustment(id=1, amount=Decimal("1000.50"), kind="REFUND")
+    repeated.already_recorded = True
+    received = decode(json.loads(json.dumps(encode(repeated))))
+    assert received.already_recorded is True and received.amount == Decimal("1000.50")
+    # Any other attribute set on a row stays behind, and is refused on arrival.
+    repeated.other = "value"
+    payload = encode(repeated)
+    assert "other" not in str(payload)
+    with pytest.raises(WireDecodeError):
+        decode(json.loads(json.dumps(payload).replace("already_recorded", "other")))
 
 
 def test_unloaded_relationship_stays_unloaded_on_detached_instance(test_db_path):

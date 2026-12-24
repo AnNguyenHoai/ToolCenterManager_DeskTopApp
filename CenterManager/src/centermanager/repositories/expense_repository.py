@@ -3,7 +3,7 @@ from datetime import date
 from decimal import Decimal
 from typing import List, Optional
 
-from sqlalchemy import asc, desc, func, or_, select
+from sqlalchemy import desc, func, or_, select
 from sqlalchemy.orm import Session
 
 from centermanager.core.clock import get_clock
@@ -11,6 +11,7 @@ from centermanager.core.wallet import WalletMappingError, wallet_aliases
 from centermanager.models.expense import Expense
 from centermanager.repositories.allocation_lock import has_advisory_locks, lock_submission
 from centermanager.repositories.base import BaseRepository
+from centermanager.repositories.sort_order import sort_order
 
 
 class ExpenseRepository(BaseRepository[Expense]):
@@ -148,7 +149,7 @@ class ExpenseRepository(BaseRepository[Expense]):
             realized_only=realized_only,
         )
         column = self.SORT_COLUMNS.get(sort_by, Expense.payment_date)
-        ordering = asc(column) if ascending else desc(column)
+        ordering = sort_order(self._session, column, ascending)
         query = query.order_by(ordering, desc(Expense.created_at), desc(Expense.id))
         return query.offset(max(0, offset)).limit(max(1, limit)).all()
 

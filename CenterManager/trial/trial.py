@@ -27,7 +27,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PORT = 8765
 SERVER_URL = f"http://127.0.0.1:{PORT}"
 CONFIG = {"backend": {"mode": "remote", "server_url": SERVER_URL}}
-ACCOUNTS = ("admin", "quanly", "giaovien", "letan")
+ACCOUNTS = ("admin", "quanly", "giaovien", "letan", "ketoan")
 
 
 class TrialError(Exception):
@@ -72,21 +72,23 @@ class Trial:
         if self.environment_file.exists():
             return
         self.private.mkdir(parents=True, exist_ok=True)
-        password = secrets.token_urlsafe(9)
+        descriptor = os.open(self.environment_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with open(descriptor, "w", encoding="utf-8") as file:
+            file.write(
+                f"TRIAL_DATABASE_PASSWORD={secrets.token_hex(24)}\n"
+                f"TRIAL_JWT_SECRET={secrets.token_hex(32)}\n"
+                f"TRIAL_USER_PASSWORD={secrets.token_urlsafe(9)}\n"
+                f"TRIAL_PORT={PORT}\n"
+            )
+
+    def write_accounts(self, password: str) -> None:
+        """Written at every start: a newer version may bring another account."""
         self.accounts_file.write_text(
             "Tài khoản chạy thử (dữ liệu giả), dùng chung một mật khẩu:\n"
             f"  Tên đăng nhập: {', '.join(ACCOUNTS)}\n"
             f"  Mật khẩu:      {password}\n",
             encoding="utf-8",
         )
-        descriptor = os.open(self.environment_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        with open(descriptor, "w", encoding="utf-8") as file:
-            file.write(
-                f"TRIAL_DATABASE_PASSWORD={secrets.token_hex(24)}\n"
-                f"TRIAL_JWT_SECRET={secrets.token_hex(32)}\n"
-                f"TRIAL_USER_PASSWORD={password}\n"
-                f"TRIAL_PORT={PORT}\n"
-            )
 
     def compose(self, *arguments: str) -> None:
         if shutil.which("docker") is None:
@@ -109,6 +111,7 @@ class Trial:
             for line in self.environment_file.read_text(encoding="utf-8").splitlines()
             if line.startswith("TRIAL_USER_PASSWORD=")
         )
+        self.write_accounts(password)
         os.environ["TRIAL_USER_PASSWORD"] = password
         self.compose(
             "exec", "-T", "-e", "TRIAL_USER_PASSWORD", "server", "python", "trial/fake_data.py"
