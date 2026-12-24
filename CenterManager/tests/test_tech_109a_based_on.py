@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 from datetime import datetime
@@ -59,4 +60,4 @@ def test_the_module_needs_neither_qt_nor_the_client() -> None:
         "assert not [m for m in sys.modules if m.startswith(('centermanager.client', "
         "'centermanager_server', 'centermanager.ui'))]"
     )
-    subprocess.run([sys.executable, "-c", code], check=True, env={"PYTHONPATH": str(SRC)})
+    subprocess.run([sys.executable, "-c", code], check=True, env={**os.environ, "PYTHONPATH": str(SRC)})
