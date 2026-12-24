@@ -122,6 +122,8 @@ CenterManager/src/
 
 ### AD-08 — Ghi đồng thời: optimistic locking
 
+> **Thay bằng D-017 (2026-12-24):** client gửi `updated_at` của dòng mà form đang hiện, server so trong cùng transaction. Không thêm cột `version_id`. Chi tiết ở #75, #76; phần idempotency key bên dưới giữ nguyên.
+
 - Thêm cột `version_id INTEGER NOT NULL DEFAULT 1` + `__mapper_args__ = {"version_id_col": ...}` cho: `students`, `parents`, `classes`, `enrollments`, `sessions`, `attendances`, `incomes`, `expenses`, `financial_settlements`, `finance_periods`, `employees`, `teachers`, `users`, `roles`.
 - `StaleDataError` → exception domain mới `ConcurrentModificationError` (trong allowlist lỗi) → UI hiện "Dữ liệu đã được người khác thay đổi, vui lòng tải lại" và làm mới màn hình.
 - Idempotency key hiện có của Income/Expense giữ nguyên; client tự sinh key cho mỗi lần bấm lưu và gửi lại cùng key khi retry mạng.
@@ -134,6 +136,8 @@ CenterManager/src/
 - Server cài `fonts-dejavu` cho PDF tiếng Việt.
 
 ### AD-10 — Làm mới giữa các máy: WebSocket
+
+> **Thay bằng D-018 (2026-12-24):** client hỏi `GET /api/v1/changes` mỗi 5 giây, server chỉ trả tên vùng dữ liệu đã đổi. Không dùng WebSocket. Chi tiết ở #77, #78; quy tắc 1 worker bên dưới giữ nguyên.
 
 - Server dùng event bus thuần Python (`events/dispatcher.py`, tách từ `event_bus.py`); adapter Qt (`events/qt_bridge.py`) chỉ dùng ở client.
 - Sau commit, event được đẩy tới `GET /api/v1/events` (WebSocket, xác thực bằng access token) dưới dạng `$dc` của codec.

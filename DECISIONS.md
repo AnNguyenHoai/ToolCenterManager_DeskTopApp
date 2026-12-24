@@ -110,15 +110,15 @@
 - **Phạm vi:** TECH-106g (#50). App ở `backend.mode=local` không đổi.
 
 ## D-017 — Chống ghi đè: client gửi bản dữ liệu mà người dùng đang nhìn
-- **Ngày:** 2026-12-24 · **Trạng thái:** PROPOSED (chờ PO)
+- **Ngày:** 2026-12-24 · **Trạng thái:** ACCEPTED (PO, 2026-12-24)
 - **Bối cảnh:** AD-08 dùng `version_id_col`, chỉ bắt được hai lệnh lưu trùng nhau trong một lời gọi. Đo trên `main` @ `f3c61cc`: hai người mở cùng một form rồi lần lượt lưu, người sau xóa mất thay đổi của người trước mà không ai được báo.
-- **Đề xuất:** mỗi lệnh sửa gửi kèm `updated_at` của dòng mà form đang hiện; server so trong cùng transaction và từ chối nếu đã khác. Dùng cột `updated_at` có sẵn thay cho cột `version_id` mới, nên không có migration và app local không đổi.
+- **Quyết định:** mỗi lệnh sửa gửi kèm `updated_at` của dòng mà form đang hiện; server so trong cùng transaction và từ chối nếu đã khác. Dùng cột `updated_at` có sẵn thay cho cột `version_id` mới, nên không có migration và app local không đổi.
 - **Người dùng thấy:** người lưu sau được báo dữ liệu đã thay đổi, nội dung đang nhập còn nguyên, bấm "Tải bản mới" rồi sửa lại. Không có nút ghi đè.
 - **Thực hiện:** TECH-109a (#75), TECH-109b (#76).
 
 ## D-018 — Báo thay đổi giữa các máy: hỏi server mỗi 5 giây thay cho WebSocket
-- **Ngày:** 2026-12-24 · **Trạng thái:** PROPOSED (chờ PO)
+- **Ngày:** 2026-12-24 · **Trạng thái:** ACCEPTED (PO, 2026-12-24)
 - **Bối cảnh:** AD-10 dùng WebSocket và gửi nguyên event. Nhiều lệnh ghi không phát event, còn event hiện có mang dữ liệu cá nhân.
-- **Đề xuất:** client hỏi server mỗi 5 giây "có gì đổi không"; server chỉ trả tên vùng dữ liệu đã đổi, không kèm nội dung. Client tự đọc lại trang đang mở theo quyền của người dùng.
+- **Quyết định:** client hỏi server mỗi 5 giây "có gì đổi không"; server chỉ trả tên vùng dữ liệu đã đổi, không kèm nội dung. Client tự đọc lại trang đang mở theo quyền của người dùng.
 - **Đánh đổi:** cập nhật chậm tối đa khoảng 5 giây thay vì tức thì. Đổi lại không thêm thư viện, không phải giữ kết nối mở, dễ phục hồi khi mất mạng hay server khởi động lại; tải nhỏ với 5–10 người dùng.
 - **Thực hiện:** TECH-109c (#77), TECH-109d (#78).
