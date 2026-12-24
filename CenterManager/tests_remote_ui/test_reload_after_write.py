@@ -388,6 +388,10 @@ def test_attendance_of_an_employee(desktop, monkeypatch) -> None:
         ).update({"start_time": time(0)})
     widget.checkout.click()
     assert [row for row in _cells(widget.table) if "OPEN" in row] == []
+    with window.factory.begin() as db:  # or it overlaps the booking when run after 22:00
+        db.query(EmployeeWorkingTimeEntry).filter_by(
+            employee_id=window.ids.employee, start_time=time(0)
+        ).update({"end_time": time(1)})
 
     _answer(monkeypatch, WorkingTimeBookingDialog, _hours(22, 23, TODAY))
     widget.add.click()
