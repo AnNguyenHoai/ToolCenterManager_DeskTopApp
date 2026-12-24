@@ -25,8 +25,11 @@ from PySide6.QtWidgets import (
 )
 
 from centermanager.client import WriteOutcomeUnknown
+from centermanager.core.based_on import RowVersion, based_on
 from centermanager.core.capabilities import Capability
 from centermanager.core.clock import get_clock
+from centermanager.models.financial_settlement import FinancialSettlement
+from centermanager.services.exceptions import ConcurrentModificationError
 from centermanager.services.financial_settlement_service import FinancialSettlementService
 from centermanager.ui.design_system.tokens import (
     COLORS,
@@ -134,6 +137,8 @@ class FinancialSettlementPage(QWidget):
         self._write_enabled = False
         self._loaded_status = "DRAFT"
         self._loaded_id = None
+        # The draft that the form is based on; None if the period had none.
+        self._version: RowVersion | FinancialSettlement | None = None
         self._target_date = get_clock().today()
         # Only ledger totals returned by the last successful period preview
         # may be used for a local, unsaved projection.
@@ -309,10 +314,12 @@ class FinancialSettlementPage(QWidget):
             layout.setSpacing(SPACING["sm"])
             outer.addLayout(layout)
 
-        self.unsaved_line = UnsavedLine(self)
+        self.unsaved_line = UnsavedLine(self, reload=self._reload)
         layout.addWidget(self.unsaved_line)
         # What the user typed and the server did not save, with its period.
         self._unsaved: Optional[dict] = None
+        # Not saved because somebody else has changed the draft.
+        self._outdated = False
 
         buttons = QHBoxLayout()
         buttons.setSpacing(SPACING["sm"])
@@ -497,6 +504,8 @@ class FinancialSettlementPage(QWidget):
         if not has_capability(Capability.FINANCE_SETTLEMENT_VIEW):
             self._clear_projection("Settlement access restricted")
             return
+        if self._outdated and self._holds_unsaved():
+            return  # The form stays as it is until the user asks for the new version.
         try:
             data = self._settlement_service.get_preview(target_date=self._target_date)
         except Exception as exc:
@@ -505,7 +514,14 @@ class FinancialSettlementPage(QWidget):
             elif not self._holds_unsaved():
                 self.show_not_loaded()
             return
+        self._show_preview(data)
 
+    def _reload(self) -> None:
+        data = self._settlement_service.get_preview(target_date=self._target_date)
+        self._forget_unsaved()
+        self._show_preview(data)
+
+    def _show_preview(self, data: dict) -> None:
         # Suppress transient calculations during programmatic repopulation.
         self._projection_totals = None
         self.period_label.setText(data["period_label"])
@@ -534,8 +550,15 @@ class FinancialSettlementPage(QWidget):
             key: Decimal(str(data[key]))
             for key in ("income_cash", "income_bank", "expense_cash", "expense_bank")
         }
-        self._restore_unsaved()
+        if not self._restore_unsaved():
+            self._version = self._version_of(data)
         self._apply_write_state()
+
+    @staticmethod
+    def _version_of(data: dict) -> Optional[RowVersion]:
+        if data.get("id") is None or data.get("updated_at") is None:
+            return None
+        return RowVersion(FinancialSettlement.__tablename__, data["id"], data["updated_at"])
 
     def _request_payload(self) -> dict:
         return {
@@ -550,8 +573,12 @@ class FinancialSettlementPage(QWidget):
     def _holds_unsaved(self) -> bool:
         return self._unsaved is not None and self._unsaved["target_date"] == self._target_date
 
-    def _restore_unsaved(self) -> None:
-        """Keep what a lost connection left unsaved when the page reads again."""
+    def _restore_unsaved(self) -> bool:
+        """Keep what a lost connection left unsaved when the page reads again.
+
+        It is still based on the version read before: somebody may have changed
+        the draft in the meantime.
+        """
         if self._holds_unsaved() and self._loaded_status == "DRAFT":
             self.opening_cash.set_money_value(self._unsaved["opening_cash"])
             self.opening_bank.set_money_value(self._unsaved["opening_bank"])
@@ -559,11 +586,13 @@ class FinancialSettlementPage(QWidget):
             self._set_optional_money(self.actual_bank, self._unsaved["actual_closing_bank"])
             self.comment_edit.setPlainText(self._unsaved["comment"])
             self._update_live_projection()
-        else:
-            self._forget_unsaved()
+            return True
+        self._forget_unsaved()
+        return False
 
     def _forget_unsaved(self) -> None:
         self._unsaved = None
+        self._outdated = False
         self.unsaved_line.clear()
 
     def _write_failed(self, exc: Exception, action: Optional[str], payload: Optional[dict]) -> None:
@@ -572,13 +601,15 @@ class FinancialSettlementPage(QWidget):
         elif not isinstance(exc, WriteOutcomeUnknown):
             # After an unknown outcome the page must show what the server has.
             self._unsaved = payload
+            self._outdated = isinstance(exc, ConcurrentModificationError)
 
     def _save_draft(self) -> None:
         self._forget_unsaved()
         payload = None
         try:
             payload = self._request_payload()
-            self._settlement_service.save_draft(**payload)
+            with based_on(self._version):
+                self._version = self._settlement_service.save_draft(**payload)
         except Exception as exc:
             self._write_failed(exc, None, payload)
             return
@@ -598,7 +629,8 @@ class FinancialSettlementPage(QWidget):
             )
             if answer != QMessageBox.StandardButton.Yes:
                 return
-            self._settlement_service.confirm(**payload)
+            with based_on(self._version):
+                self._version = self._settlement_service.confirm(**payload)
         except Exception as exc:
             self._write_failed(exc, "Chưa chốt sổ", payload)
             return

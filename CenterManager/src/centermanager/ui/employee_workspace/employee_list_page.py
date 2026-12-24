@@ -17,6 +17,7 @@ from centermanager.services.employee_admin_management_service import (
     EmployeeAdminManagementValidationError,
 )
 from centermanager.models.role import RoleDefinitions
+from centermanager.core.based_on import based_on
 from centermanager.core.clock import get_clock
 from centermanager.core.current_user import get_current_user
 from centermanager.ui.design_system.foundation import Button, ButtonVariant, ComponentSize, Tabs, Toolbar
@@ -88,7 +89,7 @@ class EmployeeProfileDialog(QDialog):
 
         self.tabs = Tabs(self)
         root.addWidget(self.tabs, 1)
-        self.unsaved_line = UnsavedLine(self)
+        self.unsaved_line = UnsavedLine(self, reload=self._reload)
         root.addWidget(self.unsaved_line)
 
         self._build_overview_tab()
@@ -309,6 +310,10 @@ class EmployeeProfileDialog(QDialog):
             self.working_time_widget.employee = e
             self.working_time_widget.refresh()
 
+    def _reload(self):
+        self.employee = self.s.get_employee(self.employee.id)
+        self._load()
+
     def _apply_edit_state(self):
         personal_widgets = (
             self.name, self.dob, self.gender, self.phone, self.email, self.address
@@ -385,7 +390,8 @@ class EmployeeProfileDialog(QDialog):
                 self.buttons.setEnabled(False)
             if hasattr(self, "save_btn"):
                 self.save_btn.setEnabled(False)
-            saved = self.s.update_employee(self.employee.id, **self._payload())
+            with based_on(self.employee):
+                saved = self.s.update_employee(self.employee.id, **self._payload())
             # The form shows the saved values, not the ones it was opened with.
             self.employee = saved or self.employee
             if self.embedded:

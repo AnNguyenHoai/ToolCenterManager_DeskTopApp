@@ -26,6 +26,7 @@ from centermanager.client import (
     WriteOutcomeUnknown,
 )
 from centermanager.core.capabilities import LEGACY_CAPABILITY_ALIASES, Capability
+from centermanager.core.based_on import based_on
 from centermanager.core.current_user import get_current_user, set_current_user
 from centermanager.database.base import Base
 from centermanager.database.seed import seed_roles_and_permissions
@@ -353,9 +354,11 @@ def test_saved_write_with_lost_answer_is_unknown_and_not_repeated(server) -> Non
     backend.login(server.add_user("admin").username, PASSWORD)
     students = backend.service("StudentService")
     transport = backend.auth.transport
+    shown = students.get_student(student_id)
+    transport.paths.clear()
 
     transport.lose_answer_of[RPC] = httpx.ReadTimeout("slow")
-    with pytest.raises(WriteOutcomeUnknown):
+    with pytest.raises(WriteOutcomeUnknown), based_on(shown):
         students.update_student(student_id, full_name="After")
     assert transport.paths.count(RPC) == 1 and seen == []
     with pytest.raises(ServerUnavailable):
@@ -363,8 +366,10 @@ def test_saved_write_with_lost_answer_is_unknown_and_not_repeated(server) -> Non
     assert transport.paths.count(RPC) == 2
 
     transport.lose_answer_of.clear()
-    assert students.get_student(student_id).full_name == "After"
-    students.update_student(student_id, full_name="Again")
+    stored = students.get_student(student_id)
+    assert stored.full_name == "After"
+    with based_on(stored):
+        students.update_student(student_id, full_name="Again")
     assert [(event.student_id, event.student_name) for event in seen] == [(student_id, "Again")]
 
 

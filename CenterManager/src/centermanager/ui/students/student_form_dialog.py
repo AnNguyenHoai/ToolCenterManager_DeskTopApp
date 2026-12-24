@@ -17,7 +17,13 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from centermanager.services.exceptions import StudentNotFoundError, StudentValidationError
+from centermanager.core.based_on import based_on
+from centermanager.models.student import Student
+from centermanager.services.exceptions import (
+    ConcurrentModificationError,
+    StudentNotFoundError,
+    StudentValidationError,
+)
 from centermanager.services.student_service import StudentService
 from centermanager.ui.design_system import (
     Button,
@@ -60,6 +66,7 @@ class StudentFormDialog(QDialog):
         self._service = student_service
         self._student_id = student_id
         self._is_edit = student_id is not None
+        self._student: Optional[Student] = None
         self._dob_null = True
         self._suppress_date_changed = False
         self._feedback = feedback_controller or FeedbackController(self)
@@ -145,7 +152,9 @@ class StudentFormDialog(QDialog):
         btn_layout = QHBoxLayout()
         btn_layout.setSpacing(SPACING["sm"])
         # The form is as high as a small screen, so the line must not make it higher.
-        self.unsaved_line = UnsavedLine(self, instead_of=self.description_label)
+        self.unsaved_line = UnsavedLine(
+            self, instead_of=self.description_label, reload=self._reload
+        )
         btn_layout.addWidget(self.unsaved_line, 1)
         btn_layout.addStretch()
         self.cancel_btn = Button("Cancel", variant=ButtonVariant.SECONDARY)
@@ -235,11 +244,10 @@ class StudentFormDialog(QDialog):
 
     def _load_student(self) -> None:
         try:
-            student = self._service.get_student(self._student_id)
+            self._reload()
         except StudentNotFoundError:
             self._feedback.warning("Student not found.", title="Student unavailable", key="student-form-load")
             self.reject()
-            return
         except Exception as exc:
             logger.exception("Error loading student")
             self._feedback.system_error(exc, message="The student profile could not be loaded.", key="student-form-load")
@@ -247,21 +255,23 @@ class StudentFormDialog(QDialog):
                 close_unloaded(self)
             else:
                 self.reject()
-            return
 
+    def _reload(self) -> None:
+        self._show_student(self._service.get_student(self._student_id))
+
+    def _show_student(self, student: Student) -> None:
+        self._student = student
         self.full_name_edit.setText(student.full_name)
         self.preferred_name_edit.setText(student.preferred_name or "")
         if student.date_of_birth:
             self._dob_null = False
             self.dob_edit.setDate(QDate(student.date_of_birth.year, student.date_of_birth.month, student.date_of_birth.day))
         else:
-            self._dob_null = True
-            self.dob_edit.setDate(QDate(2000, 1, 1))
+            self._clear_dob()
         self._update_dob_ui()
 
         gender_index = self.gender_combo.findText(student.gender or "", Qt.MatchFlag.MatchFixedString)
-        if gender_index >= 0:
-            self.gender_combo.setCurrentIndex(gender_index)
+        self.gender_combo.setCurrentIndex(max(gender_index, 0))
         self.level_edit.setText(student.current_level or "")
         self.notes_edit.setPlainText(student.notes or "")
 
@@ -284,15 +294,16 @@ class StudentFormDialog(QDialog):
         self.save_btn.setText("Saving…")
         try:
             if self._is_edit:
-                self._service.update_student(
-                    student_id=self._student_id,
-                    full_name=full_name,
-                    preferred_name=preferred_name,
-                    date_of_birth=dob,
-                    gender=gender,
-                    current_level=level,
-                    notes=notes,
-                )
+                with based_on(self._student):
+                    self._service.update_student(
+                        student_id=self._student_id,
+                        full_name=full_name,
+                        preferred_name=preferred_name,
+                        date_of_birth=dob,
+                        gender=gender,
+                        current_level=level,
+                        notes=notes,
+                    )
                 logger.info("Updated student %s", self._student_id)
             else:
                 self._service.create_student(
@@ -318,6 +329,9 @@ class StudentFormDialog(QDialog):
             self.full_name_edit.setFocus()
             self._show_status(message, "warning")
             self._feedback.warning(message, title="Check student information", key="student-save")
+        except ConcurrentModificationError as exc:
+            self._feedback.finish_operation(self._save_operation_id)
+            self.unsaved_line.explain(exc)
         except Exception as exc:
             logger.exception("Unexpected error saving student")
             self._feedback.save_failed(

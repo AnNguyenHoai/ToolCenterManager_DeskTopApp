@@ -50,6 +50,19 @@ Nếu script báo bản clone đã được dùng cho app local, nó dừng ngay
 - Mất kết nối: mở cửa sổ lệnh ở thư mục `CenterManager`, chạy `py -3 trial\trial.py stop` khi app đang mở, rồi bấm sang màn hình khác. App chỉ hiện **một** thông báo màu ở đầu cửa sổ. Chạy `py -3 trial\trial.py server` rồi bấm "Thử lại".
 - Mất kết nối khi đang mở form: mở "Add student", nhập tên, dừng server như trên rồi bấm Save. Form vẫn mở, nội dung còn nguyên và có **một dòng** "Chưa lưu: mất kết nối tới máy chủ..." ngay trong form. Chạy lại server rồi bấm Save lần nữa: học sinh được lưu và dòng đó biến mất. Nếu mất mạng đúng lúc chờ máy chủ trả lời, app hiện hộp "Chưa chắc đã lưu" và dòng trong form cũng nói như vậy.
 
+### Hai người cùng sửa một dữ liệu
+
+Khi app đang mở, mở thêm một cửa sổ lệnh ở thư mục `CenterManager` và chạy `py -3 trial\trial.py app` để có cửa sổ app thứ hai. Cửa sổ A đăng nhập `admin`, cửa sổ B đăng nhập `quanly`.
+
+Hai cửa sổ trên cùng một máy dùng chung chỗ nhớ phiên đăng nhập của Windows. Vì vậy hãy thử trong khoảng 10 phút sau khi đăng nhập; để lâu hơn thì đóng cả hai cửa sổ rồi đăng nhập lại. Dùng hai máy khác nhau không có giới hạn này.
+
+1. **Cùng một học sinh:** ở cả hai cửa sổ mở cùng một học sinh rồi bấm sửa. Ở B đổi tên rồi bấm Save. Ở A sửa phần ghi chú rồi bấm Save: form A vẫn mở, nội dung còn nguyên và có dòng "Chưa lưu: dữ liệu đã được người khác thay đổi." cùng nút "Tải bản mới". Tên do B lưu không bị mất.
+2. **Tải bản mới:** nút này hỏi lại trước khi thay nội dung. Chọn No thì form giữ nguyên, để bạn kịp chép lại phần đã nhập. Chọn Yes thì form hiện tên mới của B; nhập lại ghi chú rồi Save là lưu được.
+3. **Cùng một khoản thu:** làm tương tự với một khoản thu của kỳ chưa chốt.
+4. **Chốt sổ:** đăng nhập `ketoan` ở B, `admin` ở A, cùng mở Settlement của một kỳ. B bấm "Save Draft" với số mới, sau đó A bấm "Confirm Settlement": kỳ chưa bị chốt và A thấy "Chưa chốt sổ: dữ liệu đã được người khác thay đổi."
+
+App không có nút ghi đè. Đó là chủ ý.
+
 ### Tài chính
 
 Đăng nhập `ketoan`, mở Tài chính. Không cần bấm Start Editing.

@@ -24,8 +24,11 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from centermanager.core.based_on import based_on
 from centermanager.core.clock import get_clock
+from centermanager.models.class_ import Class
 from centermanager.services.class_service import ClassService, ClassValidationError
+from centermanager.services.exceptions import ConcurrentModificationError
 from centermanager.ui.design_system.feedback import FeedbackController, FeedbackHost
 from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
 from centermanager.ui.unsaved_line import UnsavedLine
@@ -72,6 +75,7 @@ class ClassFormDialog(QDialog):
         self._service = class_service
         self._class_id = class_id
         self._is_edit = class_id is not None
+        self._class: Optional[Class] = None
         self._loaded_contract_complete = False
         self._loaded_course_fee: Optional[int] = None
         self._feedback = FeedbackController(self)
@@ -156,7 +160,7 @@ class ClassFormDialog(QDialog):
         form.addRow("Status", self.status_combo)
         layout.addLayout(form)
 
-        self.unsaved_line = UnsavedLine(self)
+        self.unsaved_line = UnsavedLine(self, reload=self._reload)
         layout.addWidget(self.unsaved_line)
 
         btn_layout = QHBoxLayout()
@@ -179,28 +183,7 @@ class ClassFormDialog(QDialog):
 
     def _load_class(self) -> None:
         try:
-            class_obj = self._service.get_class(self._class_id)
-            self.name_edit.setText(class_obj.name)
-            self.course_edit.setText(class_obj.course or "")
-            self._loaded_contract_complete = class_obj.has_course_contract
-            self._loaded_course_fee = class_obj.course_fee
-            self.course_fee_spin.setValue(class_obj.course_fee or 0)
-            self.duration_months_spin.setValue(class_obj.duration_months or 0)
-            self.planned_sessions_spin.setValue(class_obj.planned_sessions or 0)
-            self.sessions_per_week_spin.setValue(class_obj.sessions_per_week or 0)
-            if class_obj.start_date:
-                self.start_date_edit.setDate(
-                    QDate(
-                        class_obj.start_date.year,
-                        class_obj.start_date.month,
-                        class_obj.start_date.day,
-                    )
-                )
-            self.capacity_spin.setValue(class_obj.capacity or 0)
-            status_idx = self.status_combo.findText(class_obj.status or "ACTIVE")
-            if status_idx >= 0:
-                self.status_combo.setCurrentIndex(status_idx)
-            self._refresh_course_preview()
+            self._reload()
         except Exception as exc:
             logger.exception("Error loading class")
             if shown_by_main_window(exc):
@@ -208,6 +191,27 @@ class ClassFormDialog(QDialog):
                 return
             QMessageBox.critical(self, "Error", "Could not load class data.")
             self.reject()
+
+    def _reload(self) -> None:
+        self._show_class(self._service.get_class(self._class_id))
+
+    def _show_class(self, class_obj: Class) -> None:
+        self._class = class_obj
+        self.name_edit.setText(class_obj.name)
+        self.course_edit.setText(class_obj.course or "")
+        self._loaded_contract_complete = class_obj.has_course_contract
+        self._loaded_course_fee = class_obj.course_fee
+        self.course_fee_spin.setValue(class_obj.course_fee or 0)
+        self.duration_months_spin.setValue(class_obj.duration_months or 0)
+        self.planned_sessions_spin.setValue(class_obj.planned_sessions or 0)
+        self.sessions_per_week_spin.setValue(class_obj.sessions_per_week or 0)
+        start = class_obj.start_date or get_clock().today()
+        self.start_date_edit.setDate(QDate(start.year, start.month, start.day))
+        self.capacity_spin.setValue(class_obj.capacity or 0)
+        self.status_combo.setCurrentIndex(
+            max(self.status_combo.findText(class_obj.status or "ACTIVE"), 0)
+        )
+        self._refresh_course_preview()
 
     def _course_contract_is_complete(self) -> bool:
         return (
@@ -305,7 +309,8 @@ class ClassFormDialog(QDialog):
 
         try:
             if self._is_edit:
-                self._service.update_class(class_id=self._class_id, **kwargs)
+                with based_on(self._class):
+                    self._service.update_class(class_id=self._class_id, **kwargs)
             else:
                 self._service.create_class(**kwargs)
             self.accept()
@@ -315,6 +320,8 @@ class ClassFormDialog(QDialog):
                 title="Check class details",
                 key="class-validation",
             )
+        except ConcurrentModificationError as exc:
+            self.unsaved_line.explain(exc)
         except Exception as exc:
             logger.exception("Error saving class")
             self.unsaved_line.explain(exc)

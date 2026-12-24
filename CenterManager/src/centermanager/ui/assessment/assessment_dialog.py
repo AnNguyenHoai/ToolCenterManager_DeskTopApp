@@ -13,7 +13,8 @@ from PySide6.QtWidgets import (
     QMessageBox, QLabel, QWidget
 )
 
-from centermanager.models.assessment import AssessmentType
+from centermanager.core.based_on import based_on
+from centermanager.models.assessment import Assessment, AssessmentType
 from centermanager.services.assessment_service import AssessmentService, AssessmentValidationError
 from centermanager.ui.assessment.rating_widget import RatingWidget
 from centermanager.ui.save_errors import save_error_text
@@ -36,6 +37,7 @@ class AssessmentDialog(QDialog):
         self._student_id = student_id
         self._assessment_id = assessment_id
         self._is_edit = assessment_id is not None
+        self._assessment: Optional[Assessment] = None
 
         self.setWindowTitle("Edit Assessment" if self._is_edit else "Add Assessment")
         self.setMinimumWidth(500)
@@ -96,7 +98,7 @@ class AssessmentDialog(QDialog):
 
         layout.addLayout(form)
 
-        self.unsaved_line = UnsavedLine(self)
+        self.unsaved_line = UnsavedLine(self, reload=self._reload)
         layout.addWidget(self.unsaved_line)
 
         # Buttons
@@ -115,18 +117,7 @@ class AssessmentDialog(QDialog):
 
     def _load_assessment(self) -> None:
         try:
-            assessment = self._service.get_assessment(self._assessment_id)
-            if assessment.assessment_date:
-                qdate = QDate(assessment.assessment_date.year, assessment.assessment_date.month, assessment.assessment_date.day)
-                self.date_edit.setDate(qdate)
-            idx = self.type_combo.findText(assessment.assessment_type or "")
-            if idx >= 0:
-                self.type_combo.setCurrentIndex(idx)
-            self.rating_widget.set_value(assessment.overall_score or 0)
-            self.strengths_edit.setPlainText(assessment.strengths or "")
-            self.improvements_edit.setPlainText(assessment.improvements or "")
-            self.next_goal_edit.setPlainText(assessment.next_goal or "")
-            self.comment_edit.setPlainText(assessment.teacher_comment or "")
+            self._reload()
         except Exception as e:
             logger.exception("Error loading assessment")
             if shown_by_main_window(e):
@@ -134,6 +125,23 @@ class AssessmentDialog(QDialog):
                 return
             QMessageBox.critical(self, "Error", "Could not load assessment data.")
             self.reject()
+
+    def _reload(self) -> None:
+        self._show_assessment(self._service.get_assessment(self._assessment_id))
+
+    def _show_assessment(self, assessment: Assessment) -> None:
+        self._assessment = assessment
+        if assessment.assessment_date:
+            qdate = QDate(assessment.assessment_date.year, assessment.assessment_date.month, assessment.assessment_date.day)
+            self.date_edit.setDate(qdate)
+        self.type_combo.setCurrentIndex(
+            max(self.type_combo.findText(assessment.assessment_type or ""), 0)
+        )
+        self.rating_widget.set_value(assessment.overall_score or 0)
+        self.strengths_edit.setPlainText(assessment.strengths or "")
+        self.improvements_edit.setPlainText(assessment.improvements or "")
+        self.next_goal_edit.setPlainText(assessment.next_goal or "")
+        self.comment_edit.setPlainText(assessment.teacher_comment or "")
 
     def _save(self) -> None:
         self.unsaved_line.clear()
@@ -147,16 +155,17 @@ class AssessmentDialog(QDialog):
 
         try:
             if self._is_edit:
-                self._service.update_assessment(
-                    assessment_id=self._assessment_id,
-                    assessment_date=assessment_date,
-                    assessment_type=assessment_type,
-                    overall_score=overall_score,
-                    strengths=strengths,
-                    improvements=improvements,
-                    next_goal=next_goal,
-                    teacher_comment=teacher_comment,
-                )
+                with based_on(self._assessment):
+                    self._service.update_assessment(
+                        assessment_id=self._assessment_id,
+                        assessment_date=assessment_date,
+                        assessment_type=assessment_type,
+                        overall_score=overall_score,
+                        strengths=strengths,
+                        improvements=improvements,
+                        next_goal=next_goal,
+                        teacher_comment=teacher_comment,
+                    )
             else:
                 self._service.create_assessment(
                     student_id=self._student_id,
@@ -173,8 +182,7 @@ class AssessmentDialog(QDialog):
             QMessageBox.warning(self, "Validation Error", str(e))
         except Exception as e:
             logger.exception("Error saving assessment")
-            self.unsaved_line.explain(e)
-            if not shown_by_main_window(e):
+            if not self.unsaved_line.explain(e):
                 QMessageBox.critical(
                     self, "Error", save_error_text(e, "An unexpected error occurred.")
                 )

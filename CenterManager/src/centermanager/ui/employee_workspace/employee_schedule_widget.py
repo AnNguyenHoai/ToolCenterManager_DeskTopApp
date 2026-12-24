@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
     QTabWidget,
 )
 
+from centermanager.core.based_on import based_on
 from centermanager.core.clock import get_clock
 from centermanager.models.employee_schedule import (
     VALID_EXCEPTION_TYPES,
@@ -41,6 +42,7 @@ from centermanager.ui.employee_workspace.table_layout import (
 )
 
 from centermanager.ui.remote_errors import NOT_LOADED_TITLE, shown_by_main_window
+from centermanager.ui.unsaved_line import found
 
 logger = logging.getLogger(__name__)
 DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
@@ -70,7 +72,6 @@ EXCEPTION_COLUMNS = [
 class ScheduleRuleDialog(SavingDialog):
     def __init__(self, parent=None, rule=None):
         super().__init__(parent)
-        self.rule = rule
         self.setWindowTitle("Schedule Template Rule")
         self.setMinimumWidth(420)
         form = QFormLayout(self)
@@ -110,18 +111,20 @@ class ScheduleRuleDialog(SavingDialog):
         self.add_unsaved_line(form)
         form.addRow(buttons)
         if rule:
-            self.day.setCurrentIndex(rule.day_of_week)
-            self.start.setTime(QTime(rule.start_time.hour, rule.start_time.minute))
-            self.end.setTime(QTime(rule.end_time.hour, rule.end_time.minute))
-            self.frm.setDate(
-                QDate(rule.effective_from.year, rule.effective_from.month, rule.effective_from.day)
-            )
-            self.notes.setText(rule.notes or "")
-            if rule.effective_to:
-                self.to.setDate(
-                    QDate(rule.effective_to.year, rule.effective_to.month, rule.effective_to.day)
-                )
-                self.no_end.setChecked(False)
+            self.show_entry(rule)
+
+    def show_entry(self, rule):
+        self.entry = rule
+        self.day.setCurrentIndex(rule.day_of_week)
+        self.start.setTime(QTime(rule.start_time.hour, rule.start_time.minute))
+        self.end.setTime(QTime(rule.end_time.hour, rule.end_time.minute))
+        self.frm.setDate(
+            QDate(rule.effective_from.year, rule.effective_from.month, rule.effective_from.day)
+        )
+        self.notes.setText(rule.notes or "")
+        last = rule.effective_to or get_clock().today()
+        self.to.setDate(QDate(last.year, last.month, last.day))
+        self.no_end.setChecked(rule.effective_to is None)
 
     def values(self):
         return (
@@ -805,23 +808,27 @@ class EmployeeScheduleWidget(QWidget):
             return
         rule_id = self.rules.item(row, 0).data(Qt.ItemDataRole.UserRole)
 
+        def read():
+            rules = self.service.list_rules(self.employee.id)
+            return next((item for item in rules if item.id == rule_id), None)
+
         def action():
-            rule = next(item for item in self.service.list_rules(self.employee.id) if item.id == rule_id)
-            dialog = ScheduleRuleDialog(self, rule)
+            dialog = ScheduleRuleDialog(self, found(read()))
 
             def save():
                 values = dialog.values()
-                self.service.update_rule(
-                    rule_id,
-                    day_of_week=values[0],
-                    start_time=values[1],
-                    end_time=values[2],
-                    effective_from=values[3],
-                    effective_to=values[4],
-                    notes=values[5],
-                )
+                with based_on(dialog.entry):
+                    self.service.update_rule(
+                        rule_id,
+                        day_of_week=values[0],
+                        start_time=values[1],
+                        end_time=values[2],
+                        effective_from=values[3],
+                        effective_to=values[4],
+                        notes=values[5],
+                    )
 
-            if save_from_dialog(dialog, save):
+            if save_from_dialog(dialog, save, read):
                 self.refresh_template()
 
         execute_ui_operation(

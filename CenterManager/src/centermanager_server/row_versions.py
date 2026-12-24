@@ -99,15 +99,15 @@ def edit_based_on(
     *,
     is_rule_error: Callable[[Exception], bool],
 ) -> Iterator[None]:
-    """Check the edit made inside the block; without versions nothing is checked.
+    """Check the edit made inside the block; without a table nothing is checked.
 
     A business rule may refuse an old form because of what somebody else has changed
     (``is_rule_error``). The user is then told of the change, not of the rule.
     """
-    if table is None or versions is None:
+    if table is None:
         yield
         return
-    check = _EditCheck(table, versions)
+    check = _EditCheck(table, versions or {})
     token = _check.set(check)
     try:
         yield

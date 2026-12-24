@@ -143,7 +143,10 @@ def test_mixed_writes_around_closing_never_deadlock(env) -> None:  # noqa: F811
         def work() -> None:
             start.wait()
             for number in range(12):
-                response = step(number)
+                # Another edit may be saved after this one has read its rows. Then the
+                # user loads the new version and saves again.
+                while (response := step(number)).status_code == 409:
+                    pass
                 statuses[response.status_code] += 1
                 if response.status_code != 200:
                     assert response.status_code == 422, response.text

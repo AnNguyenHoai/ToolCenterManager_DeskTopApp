@@ -12,12 +12,14 @@ from PySide6.QtWidgets import (
     QPushButton, QHBoxLayout, QMessageBox, QLabel, QWidget
 )
 
+from centermanager.core.based_on import based_on
 from centermanager.models.role import RoleDefinitions
+from centermanager.models.user import User
 from centermanager.services.permission_service import PermissionService
 from centermanager.ui.admin_workspace.temporary_password_dialog import TemporaryPasswordDialog
 from centermanager.ui.edit_access import server_mode
 from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
-from centermanager.ui.unsaved_line import UnsavedLine
+from centermanager.ui.unsaved_line import UnsavedLine, found
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +35,7 @@ class UserFormDialog(QDialog):
         self._service = permission_service
         self._user_id = user_id
         self._is_edit = user_id is not None
+        self._user: Optional[User] = None
 
         self.setWindowTitle("Edit User" if self._is_edit else "Create User Account")
         self.setMinimumWidth(400)
@@ -104,7 +107,7 @@ class UserFormDialog(QDialog):
 
         layout.addLayout(form)
 
-        self.unsaved_line = UnsavedLine(self)
+        self.unsaved_line = UnsavedLine(self, reload=self._reload)
         layout.addWidget(self.unsaved_line)
 
         # Buttons
@@ -128,19 +131,27 @@ class UserFormDialog(QDialog):
                 QMessageBox.warning(self, "Error", "User not found.")
                 close_unloaded(self)
                 return
-            self.username_edit.setText(user.username)
-            self.full_name_edit.setText(user.full_name)
-            self.email_edit.setText(user.email or "")
-            self.phone_edit.setText(user.phone or "")
-            if user.role:
-                idx = self.role_combo.findData(user.role.name)
-                if idx >= 0:
-                    self.role_combo.setCurrentIndex(idx)
+            self._show_user(user)
         except Exception as e:
             logger.exception("Error loading user")
             if not shown_by_main_window(e):
                 QMessageBox.critical(self, "Error", "Could not load user data.")
             close_unloaded(self)
+
+    def _reload(self) -> None:
+        self._show_user(found(self._service.get_user(self._user_id)))
+
+    def _show_user(self, user: User) -> None:
+        self._user = user
+        self.username_edit.setText(user.username)
+        self.full_name_edit.setText(user.full_name)
+        self.email_edit.setText(user.email or "")
+        self.phone_edit.setText(user.phone or "")
+        if user.role and self.role_combo.findData(user.role.name) < 0:
+            # Created after this form was opened; another one must not take its place.
+            self.role_combo.addItem(user.role.display_name, user.role.name)
+        role_index = self.role_combo.findData(user.role.name) if user.role else 0
+        self.role_combo.setCurrentIndex(role_index)
 
     def _save(self) -> None:
         username = self.username_edit.text().strip()
@@ -162,13 +173,14 @@ class UserFormDialog(QDialog):
         self.unsaved_line.clear()
         try:
             if self._is_edit:
-                self._service.update_user(
-                    user_id=self._user_id,
-                    full_name=full_name,
-                    email=email,
-                    phone=phone,
-                    role_name=role_name
-                )
+                with based_on(self._user):
+                    self._service.update_user(
+                        user_id=self._user_id,
+                        full_name=full_name,
+                        email=email,
+                        phone=phone,
+                        role_name=role_name
+                    )
                 QMessageBox.information(self, "Success", "User updated successfully.")
             else:
                 temp_password = self.temp_password_edit.text().strip() or None

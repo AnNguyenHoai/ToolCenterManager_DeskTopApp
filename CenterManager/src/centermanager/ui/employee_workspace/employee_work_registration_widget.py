@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from centermanager.core.based_on import based_on
 from centermanager.core.clock import get_clock
 from centermanager.models.employee_work_registration import EmployeeWorkRegistration
 from centermanager.ui.employee_workspace.saving_dialog import SavingDialog, save_from_dialog
@@ -96,11 +97,15 @@ class WorkRegistrationDialog(SavingDialog):
         form.addRow(buttons)
 
         if entry:
-            self.day.setDate(QDate(entry.work_date.year, entry.work_date.month, entry.work_date.day))
-            self.start.setTime(QTime(entry.start_time.hour, entry.start_time.minute))
-            self.end.setTime(QTime(entry.end_time.hour, entry.end_time.minute))
-            self.typ.setCurrentText(entry.work_type)
-            self.notes.setText(entry.notes or "")
+            self.show_entry(entry)
+
+    def show_entry(self, entry):
+        self.entry = entry
+        self.day.setDate(QDate(entry.work_date.year, entry.work_date.month, entry.work_date.day))
+        self.start.setTime(QTime(entry.start_time.hour, entry.start_time.minute))
+        self.end.setTime(QTime(entry.end_time.hour, entry.end_time.minute))
+        self.typ.setCurrentText(entry.work_type)
+        self.notes.setText(entry.notes or "")
 
     def _accept_if_valid(self):
         if self.start.time() >= self.end.time():
@@ -116,6 +121,13 @@ class WorkRegistrationDialog(SavingDialog):
             self.typ.currentText(),
             self.notes.text().strip() or None,
         )
+
+
+def stored_block(service, employee_id, week_start, block_id):
+    """The block as it is stored now, or None if it is gone."""
+    registration = service.list_for_employee(employee_id, week_start)
+    blocks = registration.blocks if registration else ()
+    return next((block for block in blocks if block.id == block_id), None)
 
 
 class EmployeeWorkRegistrationWidget(QWidget):
@@ -318,8 +330,8 @@ class EmployeeWorkRegistrationWidget(QWidget):
             QMessageBox.warning(self, title, str(exc))
         self.refresh()
 
-    def _save_entered(self, dialog, save):
-        self._mutate(lambda: save_from_dialog(dialog, save), "Work Registration")
+    def _save_entered(self, dialog, save, read=None):
+        self._mutate(lambda: save_from_dialog(dialog, save, read), "Work Registration")
 
     def _add(self):
         start, end = self._range()
@@ -347,16 +359,19 @@ class EmployeeWorkRegistrationWidget(QWidget):
 
         def save():
             values = dialog.values()
-            self.service.update(
-                block.id,
-                work_date=values[0],
-                start_time=values[1],
-                end_time=values[2],
-                work_type=values[3],
-                notes=values[4],
-            )
+            with based_on(dialog.entry):
+                self.service.update(
+                    block.id,
+                    work_date=values[0],
+                    start_time=values[1],
+                    end_time=values[2],
+                    work_type=values[3],
+                    notes=values[4],
+                )
 
-        self._save_entered(dialog, save)
+        self._save_entered(
+            dialog, save, lambda: stored_block(self.service, self.employee.id, start, block.id)
+        )
 
     def _delete(self):
         block = self._selected()

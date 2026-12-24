@@ -13,12 +13,15 @@ from PySide6.QtWidgets import (
     QMessageBox, QPlainTextEdit, QWidget
 )
 
-from centermanager.models.session import SessionStatus
+from centermanager.core.based_on import based_on
+from centermanager.models.session import Session, SessionStatus
 from centermanager.services.session_service import SessionService, SessionValidationError
 from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
 from centermanager.ui.unsaved_line import UnsavedLine
 
 logger = logging.getLogger(__name__)
+
+_DEFAULT_START, _DEFAULT_END = QTime(8, 0), QTime(9, 0)
 
 
 class SessionDialog(QDialog):
@@ -34,6 +37,7 @@ class SessionDialog(QDialog):
         self._class_id = class_id
         self._session_id = session_id
         self._is_edit = session_id is not None
+        self._session: Optional[Session] = None
 
         self.setWindowTitle("Edit Session" if self._is_edit else "Add Session")
         self.setMinimumWidth(450)
@@ -70,13 +74,13 @@ class SessionDialog(QDialog):
         # Start Time
         self.start_time_edit = QTimeEdit()
         self.start_time_edit.setDisplayFormat("HH:mm")
-        self.start_time_edit.setTime(QTime(8, 0))
+        self.start_time_edit.setTime(_DEFAULT_START)
         form.addRow("Start Time", self.start_time_edit)
 
         # End Time
         self.end_time_edit = QTimeEdit()
         self.end_time_edit.setDisplayFormat("HH:mm")
-        self.end_time_edit.setTime(QTime(9, 0))
+        self.end_time_edit.setTime(_DEFAULT_END)
         form.addRow("End Time", self.end_time_edit)
 
         # Actual Date (optional)
@@ -101,7 +105,7 @@ class SessionDialog(QDialog):
 
         layout.addLayout(form)
 
-        self.unsaved_line = UnsavedLine(self)
+        self.unsaved_line = UnsavedLine(self, reload=self._reload)
         layout.addWidget(self.unsaved_line)
 
         # Buttons
@@ -120,24 +124,7 @@ class SessionDialog(QDialog):
 
     def _load_session(self) -> None:
         try:
-            session = self._service.get_session(self._session_id)
-            self.title_edit.setText(session.title)
-            self.topic_edit.setText(session.lesson_topic or "")
-            qdate = QDate(session.scheduled_date.year, session.scheduled_date.month, session.scheduled_date.day)
-            self.date_edit.setDate(qdate)
-            if session.start_time:
-                self.start_time_edit.setTime(QTime(session.start_time.hour, session.start_time.minute))
-            if session.end_time:
-                self.end_time_edit.setTime(QTime(session.end_time.hour, session.end_time.minute))
-            if session.actual_date:
-                qdate2 = QDate(session.actual_date.year, session.actual_date.month, session.actual_date.day)
-                self.actual_date_edit.setDate(qdate2)
-            else:
-                self.actual_date_edit.setDate(QDate(2000, 1, 1))
-            idx = self.status_combo.findText(session.status)
-            if idx >= 0:
-                self.status_combo.setCurrentIndex(idx)
-            self.note_edit.setPlainText(session.note or "")
+            self._reload()
         except Exception as e:
             logger.exception("Error loading session")
             if shown_by_main_window(e):
@@ -145,6 +132,26 @@ class SessionDialog(QDialog):
                 return
             QMessageBox.critical(self, "Error", "Could not load session data.")
             self.reject()
+
+    def _reload(self) -> None:
+        self._show_session(self._service.get_session(self._session_id))
+
+    def _show_session(self, session: Session) -> None:
+        self._session = session
+        self.title_edit.setText(session.title)
+        self.topic_edit.setText(session.lesson_topic or "")
+        qdate = QDate(session.scheduled_date.year, session.scheduled_date.month, session.scheduled_date.day)
+        self.date_edit.setDate(qdate)
+        start, end = session.start_time, session.end_time
+        self.start_time_edit.setTime(QTime(start.hour, start.minute) if start else _DEFAULT_START)
+        self.end_time_edit.setTime(QTime(end.hour, end.minute) if end else _DEFAULT_END)
+        if session.actual_date:
+            qdate2 = QDate(session.actual_date.year, session.actual_date.month, session.actual_date.day)
+            self.actual_date_edit.setDate(qdate2)
+        else:
+            self.actual_date_edit.setDate(QDate(2000, 1, 1))
+        self.status_combo.setCurrentIndex(max(self.status_combo.findText(session.status), 0))
+        self.note_edit.setPlainText(session.note or "")
 
     def _save(self) -> None:
         self.unsaved_line.clear()
@@ -169,17 +176,18 @@ class SessionDialog(QDialog):
 
         try:
             if self._is_edit:
-                self._service.update_session(
-                    session_id=self._session_id,
-                    title=title,
-                    lesson_topic=topic,
-                    scheduled_date=scheduled_date,
-                    start_time=start_time,
-                    end_time=end_time,
-                    actual_date=actual_date,
-                    status=status,
-                    note=note,
-                )
+                with based_on(self._session):
+                    self._service.update_session(
+                        session_id=self._session_id,
+                        title=title,
+                        lesson_topic=topic,
+                        scheduled_date=scheduled_date,
+                        start_time=start_time,
+                        end_time=end_time,
+                        actual_date=actual_date,
+                        status=status,
+                        note=note,
+                    )
             else:
                 self._service.create_session(
                     class_id=self._class_id,
@@ -197,6 +205,5 @@ class SessionDialog(QDialog):
             QMessageBox.warning(self, "Validation Error", str(e))
         except Exception as e:
             logger.exception("Error saving session")
-            self.unsaved_line.explain(e)
-            if not shown_by_main_window(e):
+            if not self.unsaved_line.explain(e):
                 QMessageBox.critical(self, "Error", f"An unexpected error occurred: {str(e)}")

@@ -702,7 +702,7 @@ class SessionDetailDialog(QDialog):
 
     def _save_before_closing(self) -> bool:
         if not self.note_widget.flush_pending():
-            if not shown_by_main_window(self.note_widget.save_error):
+            if not self.note_widget.save_error_explained:
                 QMessageBox.warning(
                     self, "Teaching Note not saved",
                     "The note was not saved. The dialog remains open and your "

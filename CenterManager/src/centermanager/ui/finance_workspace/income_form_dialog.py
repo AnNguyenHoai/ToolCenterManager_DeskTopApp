@@ -21,9 +21,11 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from centermanager.core.based_on import based_on
 from centermanager.core.clock import get_clock
 from centermanager.core.current_user import get_current_user
 from centermanager.core.wallet import WalletMappingError, resolve_wallet
+from centermanager.models.income import Income
 from centermanager.services.class_service import ClassService
 from centermanager.services.income_service import IncomeService, IncomeValidationError
 from centermanager.services.tuition_adjustment_service import TuitionAdjustmentValidationError
@@ -58,6 +60,7 @@ class IncomeFormDialog(QDialog):
         self._class_service = class_service
         self._income_id = income_id
         self._is_edit = income_id is not None
+        self._income: Optional[Income] = None
         self._initial_payment_date = initial_payment_date or get_clock().today()
         self._persisted_identity = None
         self._persisted_refs = None
@@ -197,7 +200,7 @@ class IncomeFormDialog(QDialog):
         elif server_mode():
             layout.addWidget(locked_vouchers_line(self))
 
-        self.unsaved_line = UnsavedLine(self)
+        self.unsaved_line = UnsavedLine(self, reload=self._reload)
         layout.addWidget(self.unsaved_line)
 
         btn_layout = QHBoxLayout()
@@ -466,106 +469,113 @@ class IncomeFormDialog(QDialog):
 
     def _load_income(self) -> None:
         try:
-            income = self._income_service.get_income(self._income_id)
-            self._persisted_identity = (
-                income.student_id, income.class_id,
-                getattr(income, "enrollment_id", None), income.income_type,
-            )
-            self._persisted_refs = (
-                getattr(income, "student", None), getattr(income, "class_", None),
-                getattr(income, "enrollment", None),
-            )
-            if income.student_id is not None:
-                self.source_combo.setCurrentIndex(0)
-                student_resolved = self._select_persisted_identity(
-                    self.student_combo, income.student_id, self._persisted_refs[0], "Student"
-                )
-                class_resolved = self._select_persisted_identity(
-                    self.class_combo, income.class_id, self._persisted_refs[1], "Class"
-                )
-            else:
-                self.source_combo.setCurrentIndex(1)
-                self.other_source_edit.setText(income.note or "")
-                student_resolved = class_resolved = True
-
-            type_index = self.type_combo.findText(income.income_type)
-            if type_index < 0:
-                self.type_combo.addItem(income.income_type)
-                type_index = self.type_combo.count() - 1
-            self.type_combo.setCurrentIndex(type_index)
-            self._reload_enrollments()
-
-            self.amount_spin.setValue(float(income.amount))  # Qt spin box is a presentation boundary
-            try:
-                wallet = resolve_wallet(income.payment_method).value
-                method_index = self.method_combo.findData(wallet)
-            except WalletMappingError:
-                self.method_combo.addItem(
-                    f"Legacy value requires selection: {income.payment_method}", None
-                )
-                method_index = self.method_combo.count() - 1
-            if method_index >= 0:
-                self.method_combo.setCurrentIndex(method_index)
-
-            self.date_edit.setDate(
-                QDate(income.payment_date.year, income.payment_date.month, income.payment_date.day)
-            )
-            if income.payment_period:
-                period_index = self.period_combo.findData(income.payment_period)
-                if period_index < 0:
-                    self.period_combo.addItem(income.payment_period, income.payment_period)
-                    period_index = self.period_combo.count() - 1
-                self.period_combo.setCurrentIndex(period_index)
-
-            self.received_by_edit.setText(income.received_by or "")
-            self.note_edit.setText(income.note or "")
-            self._on_source_changed(self.source_combo.currentIndex())
-            self._lock_identity_fields()
-            enrollment_id = self._persisted_identity[2]
-            enrollment_resolved = (
-                enrollment_id is None or
-                (self._persisted_refs[2] is not None
-                 and self._persisted_refs[2].id == enrollment_id)
-            )
-            self._identity_unresolved = not (
-                student_resolved and class_resolved and enrollment_resolved
-                and self._check_identity_display()
-            )
-            editable = (
-                getattr(income, "status", "ACTIVE") == "ACTIVE"
-                and getattr(income, "deleted_at", None) is None
-            )
-            self.save_btn.setEnabled(not self._identity_unresolved and editable)
-            identity = (
-                f"Student {self._identity_text(income.student_id)} · "
-                f"Class {self._identity_text(income.class_id)} · "
-                f"Enrollment {self._identity_text(enrollment_id)}"
-            )
-            if self._identity_unresolved:
-                identity += " — UNRESOLVED; không thể lưu. Xem lịch sử/đối soát trước."
-            elif not editable:
-                identity += " — Income không ACTIVE; chỉ xem."
-            elif income.income_type == "Tuition" and enrollment_id is None:
-                identity += " — Legacy chưa đối soát; không tự gán Enrollment."
-            else:
-                identity += " — Chỉ sửa nội dung giao dịch; đối soát identity qua quy trình riêng."
-            self.identity_label.setText(identity)
-            self._initial_edit_values = {
-                "amount": self.amount_spin.value(),
-                "payment_method": self.method_combo.currentData(),
-                "payment_date": self.date_edit.date().toPython(),
-                "payment_period": self.period_combo.currentData(),
-                "received_by": self.received_by_edit.text().strip(),
-                "note": self.note_edit.text().strip(),
-            }
+            self._reload()
         except Exception as exc:
             logger.exception("Error loading income %s for edit", self._income_id)
             if not shown_by_main_window(exc):
                 QMessageBox.critical(self, "Lỗi", f"Không thể tải dữ liệu thu nhập: {exc}")
             close_unloaded(self)
-            return
+
+    def _reload(self) -> None:
+        self._show_income(self._income_service.get_income(self._income_id))
         if self._choices_missing:
             close_unloaded(self)
+
+    def _show_income(self, income: Income) -> None:
+        self._income = income
+        self._persisted_identity = (
+            income.student_id, income.class_id,
+            getattr(income, "enrollment_id", None), income.income_type,
+        )
+        self._persisted_refs = (
+            getattr(income, "student", None), getattr(income, "class_", None),
+            getattr(income, "enrollment", None),
+        )
+        if income.student_id is not None:
+            self.source_combo.setCurrentIndex(0)
+            student_resolved = self._select_persisted_identity(
+                self.student_combo, income.student_id, self._persisted_refs[0], "Student"
+            )
+            class_resolved = self._select_persisted_identity(
+                self.class_combo, income.class_id, self._persisted_refs[1], "Class"
+            )
+        else:
+            self.source_combo.setCurrentIndex(1)
+            self.other_source_edit.setText(income.note or "")
+            student_resolved = class_resolved = True
+
+        type_index = self.type_combo.findText(income.income_type)
+        if type_index < 0:
+            self.type_combo.addItem(income.income_type)
+            type_index = self.type_combo.count() - 1
+        self.type_combo.setCurrentIndex(type_index)
+        self._reload_enrollments()
+
+        self.amount_spin.setValue(float(income.amount))  # Qt spin box is a presentation boundary
+        try:
+            wallet = resolve_wallet(income.payment_method).value
+            method_index = self.method_combo.findData(wallet)
+        except WalletMappingError:
+            legacy = f"Legacy value requires selection: {income.payment_method}"
+            if self.method_combo.findText(legacy) < 0:
+                self.method_combo.addItem(legacy, None)
+            method_index = self.method_combo.findText(legacy)
+        if method_index >= 0:
+            self.method_combo.setCurrentIndex(method_index)
+
+        self.date_edit.setDate(
+            QDate(income.payment_date.year, income.payment_date.month, income.payment_date.day)
+        )
+        if income.payment_period:
+            period_index = self.period_combo.findData(income.payment_period)
+            if period_index < 0:
+                self.period_combo.addItem(income.payment_period, income.payment_period)
+                period_index = self.period_combo.count() - 1
+            self.period_combo.setCurrentIndex(period_index)
+        else:
+            self.period_combo.setCurrentIndex(0)
+
+        self.received_by_edit.setText(income.received_by or "")
+        self.note_edit.setText(income.note or "")
+        self._on_source_changed(self.source_combo.currentIndex())
+        self._lock_identity_fields()
+        enrollment_id = self._persisted_identity[2]
+        enrollment_resolved = (
+            enrollment_id is None or
+            (self._persisted_refs[2] is not None
+             and self._persisted_refs[2].id == enrollment_id)
+        )
+        self._identity_unresolved = not (
+            student_resolved and class_resolved and enrollment_resolved
+            and self._check_identity_display()
+        )
+        editable = (
+            getattr(income, "status", "ACTIVE") == "ACTIVE"
+            and getattr(income, "deleted_at", None) is None
+        )
+        self.save_btn.setEnabled(not self._identity_unresolved and editable)
+        identity = (
+            f"Student {self._identity_text(income.student_id)} · "
+            f"Class {self._identity_text(income.class_id)} · "
+            f"Enrollment {self._identity_text(enrollment_id)}"
+        )
+        if self._identity_unresolved:
+            identity += " — UNRESOLVED; không thể lưu. Xem lịch sử/đối soát trước."
+        elif not editable:
+            identity += " — Income không ACTIVE; chỉ xem."
+        elif income.income_type == "Tuition" and enrollment_id is None:
+            identity += " — Legacy chưa đối soát; không tự gán Enrollment."
+        else:
+            identity += " — Chỉ sửa nội dung giao dịch; đối soát identity qua quy trình riêng."
+        self.identity_label.setText(identity)
+        self._initial_edit_values = {
+            "amount": self.amount_spin.value(),
+            "payment_method": self.method_combo.currentData(),
+            "payment_date": self.date_edit.date().toPython(),
+            "payment_period": self.period_combo.currentData(),
+            "received_by": self.received_by_edit.text().strip(),
+            "note": self.note_edit.text().strip(),
+        }
 
     def _create_identity_payload(self):
         source_type = self.source_combo.currentText()
@@ -678,7 +688,8 @@ class IncomeFormDialog(QDialog):
                     if value != self._initial_edit_values[key]
                 }
                 if changed:
-                    self._income_service.update_income(income_id=self._income_id, **changed)
+                    with based_on(self._income):
+                        self._income_service.update_income(income_id=self._income_id, **changed)
             else:
                 student_id, class_id, enrollment_id, income_type, create_note = (
                     self._create_identity_payload()

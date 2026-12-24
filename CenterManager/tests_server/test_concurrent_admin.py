@@ -171,13 +171,18 @@ def test_no_session_survives_a_refresh_or_sign_in_at_the_same_moment(env, change
 def test_settings_saved_at_the_same_time_lose_nothing(env) -> None:
     fields = ("center_name", "address", "phone", "academic_year")
     values = ("AnTech", "1 Street", "0901", "2026-2027")
-    responses = _together(*(
-        lambda field=field, value=value: env.rpc(
-            "admin", "CenterSettingsService.save", {field: value}
-        )
-        for field, value in zip(fields, values)
-    ))
-    assert [response.status_code for response in responses] == [200] * 4
+    # Over RPC all but one are refused as outdated, so this asks the service.
+    service = env.client.app.state.rpc_registry._services["CenterSettingsService"]
+    admin = env.client.app.state.permission_service.get_user_by_username("admin")
+
+    def save(field: str, value: str):
+        def call() -> dict:
+            with CurrentUserContext(admin):
+                return service.save({field: value})
+        return call
+
+    answers = _together(*(save(field, value) for field, value in zip(fields, values)))
+    assert [answer[field] for answer, field in zip(answers, fields)] == list(values)
     saved = env.result("admin", "CenterSettingsService.load")
     assert tuple(saved[field] for field in fields) == values
     with env.factory() as db:
