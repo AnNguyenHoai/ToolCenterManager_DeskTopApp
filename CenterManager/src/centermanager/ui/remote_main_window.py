@@ -16,10 +16,11 @@ from PySide6.QtWidgets import (
 )
 
 from centermanager.core.version import APPLICATION_VERSION
+from centermanager.models.permission import PermissionDefinitions
 from centermanager.services.employee_service import EmployeeService
 from centermanager.ui.design_system.foundation import Button, ButtonVariant, ComponentSize, EmptyState
 from centermanager.ui.design_system.tokens import COLORS, FONT_FAMILY, SPACING, TYPOGRAPHY
-from centermanager.ui.edit_access import NOT_PERMITTED_TEXT, UNSUPPORTED_TEXT, can
+from centermanager.ui.edit_access import NOT_PERMITTED_TEXT, can
 from centermanager.ui.main_window import MainWindow
 from centermanager.ui.remote_errors import SESSION_EXPIRED_TEXT
 from centermanager.ui.remote_login_dialog import RemoteLoginDialog
@@ -97,10 +98,10 @@ class ConnectionBanner(QFrame):
 
 
 class RemoteMainWindow(MainWindow):
-    """Student, Class and Finance workspaces on the server; the others are locked.
+    """Every workspace on the server, except the parts that need local files.
 
     There is no transaction, poller, sync service or platform context here, and
-    the services of the locked workspaces are not passed in at all.
+    the services of files, reports and this computer are not passed in at all.
     """
 
     def __init__(self, *, backend: RemoteBackend, server_name: str, **services) -> None:
@@ -146,7 +147,10 @@ class RemoteMainWindow(MainWindow):
             super()._refresh_student_list()
 
     def _setup_teacher_workspace(self) -> None:
-        self.teacher_workspace = self._add_locked("Giáo viên")
+        if can("TeacherService.list_teachers"):
+            super()._setup_teacher_workspace()
+        else:
+            self.teacher_workspace = self._add_locked("Giáo viên", NOT_PERMITTED_TEXT)
 
     def _setup_finance_workspace(self) -> None:
         if can("FinanceDashboardService.get_dashboard_data"):
@@ -160,12 +164,18 @@ class RemoteMainWindow(MainWindow):
             super()._show_student_from_finance(student_id)
 
     def _setup_employee_workspace(self) -> None:
-        self.employee_workspace = self._add_locked("Nhân sự")
+        if self._can_access_employee_workspace():
+            super()._setup_employee_workspace()
+        else:
+            self.employee_workspace = self._add_locked("Nhân sự", NOT_PERMITTED_TEXT)
 
     def _setup_admin_workspace(self) -> None:
-        self.admin_workspace = self._add_locked("Quản trị")
+        if self._permission_helper.has_permission(PermissionDefinitions.USER_MANAGE):
+            super()._setup_admin_workspace()
+        else:
+            self.admin_workspace = self._add_locked("Quản trị", NOT_PERMITTED_TEXT)
 
-    def _add_locked(self, name: str, message: str = UNSUPPORTED_TEXT) -> LockedWorkspacePage:
+    def _add_locked(self, name: str, message: str) -> LockedWorkspacePage:
         page = LockedWorkspacePage(name, message, self)
         self.central_stack.addWidget(page)
         return page
@@ -197,7 +207,8 @@ class RemoteMainWindow(MainWindow):
         return can("StudentService.search_students_page")
 
     def _employee_start_page(self) -> str:
-        return "profile"
+        view_all = self._permission_helper.has_permission(EmployeeService.VIEW_ALL)
+        return "employees" if view_all else "profile"
 
     # ===== Problems reported by RemoteErrorPresenter =====
 

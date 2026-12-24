@@ -8,11 +8,13 @@ from PySide6.QtCore import QDate, QTime, Qt
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QTableWidget,
     QPushButton, QComboBox, QDateEdit, QTimeEdit, QFormLayout, QLineEdit,
-    QMessageBox, QLabel, QDialog, QDialogButtonBox,
+    QMessageBox, QLabel, QDialogButtonBox,
 )
 
+from centermanager.core.clock import get_clock
 from centermanager.models.employee_working_time import EmployeeWorkingTimeEntry
 from centermanager.ui.employee_workspace.error_boundary import execute_ui_operation
+from centermanager.ui.employee_workspace.saving_dialog import SavingDialog, save_from_dialog
 from centermanager.ui.employee_workspace.table_layout import (
     CENTER,
     LEFT,
@@ -21,6 +23,8 @@ from centermanager.ui.employee_workspace.table_layout import (
     configure_employee_table,
     set_employee_row,
 )
+
+from centermanager.ui.remote_errors import NOT_LOADED_TITLE, shown_by_main_window
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +40,7 @@ WORKING_TIME_COLUMNS = [
 ]
 
 
-class WorkingTimeBookingDialog(QDialog):
+class WorkingTimeBookingDialog(SavingDialog):
     def __init__(self, parent=None, entry=None, default_date=None):
         super().__init__(parent)
         self.entry = entry
@@ -46,7 +50,7 @@ class WorkingTimeBookingDialog(QDialog):
         self.day = QDateEdit()
         self.day.setCalendarPopup(True)
         self.day.setDisplayFormat("dd/MM/yyyy")
-        d = default_date or date.today()
+        d = default_date or get_clock().today()
         self.day.setDate(QDate(d.year, d.month, d.day))
         self.start = QTimeEdit()
         self.start.setDisplayFormat("HH:mm")
@@ -66,6 +70,7 @@ class WorkingTimeBookingDialog(QDialog):
         buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
+        self.add_unsaved_line(form)
         form.addRow(buttons)
         if entry:
             self.day.setDate(QDate(entry.work_date.year, entry.work_date.month, entry.work_date.day))
@@ -107,7 +112,7 @@ class EmployeeWorkingTimeWidget(QWidget):
         self.month = QDateEdit()
         self.month.setCalendarPopup(True)
         self.month.setDisplayFormat("MM/yyyy")
-        self.month.setDate(QDate.currentDate())
+        self.month.setDate(get_clock().today())
         self.month.dateChanged.connect(self.refresh)
         controls.addWidget(QLabel("Month"))
         controls.addWidget(self.month)
@@ -162,6 +167,8 @@ class EmployeeWorkingTimeWidget(QWidget):
         return date(y, m, 1), date(y, m, monthrange(y, m)[1])
 
     def _handle_error(self, title, exc):
+        if shown_by_main_window(exc):
+            return
         QMessageBox.warning(
             self,
             title,
@@ -202,28 +209,33 @@ class EmployeeWorkingTimeWidget(QWidget):
                 f"Shortfall {summary['shortfall_minutes']/60:.2f}h"
             )
 
+        def on_error(exc):
+            # Nothing of another month may stay on the screen.
+            self.table.setRowCount(0)
+            self.summary.setText(NOT_LOADED_TITLE)
+            self._handle_error("Working Time", exc)
+
         execute_ui_operation(
             logger_obj=logger,
             operation="working_time.refresh",
             action=action,
-            on_error=lambda exc: self._handle_error("Working Time", exc),
+            on_error=on_error,
             employee_id=self.employee.id,
             capability="working_time.view",
         )
 
     def _add(self):
-        dialog = WorkingTimeBookingDialog(self, default_date=date.today())
-        if dialog.exec():
-            ok = execute_ui_operation(
-                logger_obj=logger,
-                operation="working_time.create_booking",
-                action=lambda: self.service.create_booking(self.employee.id, *dialog.values()),
-                on_error=lambda exc: self._handle_error("Working Time", exc),
-                employee_id=self.employee.id,
-                capability="working_time.manage",
-            )
-            if ok:
-                self.refresh()
+        dialog = WorkingTimeBookingDialog(self, default_date=get_clock().today())
+        execute_ui_operation(
+            logger_obj=logger,
+            operation="working_time.create_booking",
+            action=lambda: save_from_dialog(
+                dialog, lambda: self.service.create_booking(self.employee.id, *dialog.values())
+            ) and self.refresh(),
+            on_error=lambda exc: self._handle_error("Working Time", exc),
+            employee_id=self.employee.id,
+            capability="working_time.manage",
+        )
 
     def _edit(self):
         row = self.table.currentRow()
@@ -234,7 +246,8 @@ class EmployeeWorkingTimeWidget(QWidget):
         def action():
             entry = next(e for e in self.service.list_entries(self.employee.id) if e.id == entry_id)
             dialog = WorkingTimeBookingDialog(self, entry)
-            if dialog.exec():
+
+            def save():
                 values = dialog.values()
                 self.service.update_booking(
                     entry_id,
@@ -244,10 +257,11 @@ class EmployeeWorkingTimeWidget(QWidget):
                     work_type=values[3],
                     notes=values[4],
                 )
-                return True
-            return False
 
-        if execute_ui_operation(
+            if save_from_dialog(dialog, save):
+                self.refresh()
+
+        execute_ui_operation(
             logger_obj=logger,
             operation="working_time.update_booking",
             action=action,
@@ -255,8 +269,7 @@ class EmployeeWorkingTimeWidget(QWidget):
             employee_id=self.employee.id,
             record_id=entry_id,
             capability="working_time.manage",
-        ):
-            self.refresh()
+        )
 
     def _delete(self):
         row = self.table.currentRow()
@@ -292,7 +305,8 @@ class EmployeeWorkingTimeWidget(QWidget):
 
     def _check_out(self):
         def action():
-            rows = self.service.list_entries(self.employee.id, date.today(), date.today())
+            today = get_clock().today()
+            rows = self.service.list_entries(self.employee.id, today, today)
             open_rows = [e for e in rows if e.status == EmployeeWorkingTimeEntry.STATUS_OPEN]
             if not open_rows:
                 raise ValueError("No open working-time entry to check out.")

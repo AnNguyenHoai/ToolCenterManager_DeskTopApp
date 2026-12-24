@@ -15,9 +15,12 @@ from centermanager.services.permission_service import PermissionService, UserNot
 from centermanager.ui.design_system import SearchBar, PrimaryButton, SecondaryButton
 from centermanager.ui.design_system.tokens import COLORS, SPACING
 from centermanager.ui.shared import DataTable, LoadingWidget
+from centermanager.ui.admin_workspace.temporary_password_dialog import TemporaryPasswordDialog
 from centermanager.ui.admin_workspace.user_form_dialog import UserFormDialog
 from centermanager.platform.collaboration import CollaborationManager
 from centermanager.platform.notification import NotificationService
+from centermanager.ui.edit_access import server_mode
+from centermanager.ui.remote_errors import show_not_loaded, shown_by_main_window
 from centermanager.ui.admin_workspace.access import can_write, notify
 from centermanager.models.permission import PermissionDefinitions
 
@@ -40,7 +43,8 @@ class UserListPage(QWidget):
         self._filtered: List[User] = []
         self._roles = []
         self._setup_ui()
-        self.refresh()
+        if not server_mode():  # There a page loads when it is opened.
+            self.refresh()
 
     def _setup_ui(self) -> None:
         layout = QVBoxLayout(self)
@@ -88,8 +92,13 @@ class UserListPage(QWidget):
             for role in roles: self.role_filter.addItem(role.display_name, role.id)
             idx = self.role_filter.findData(current_role); self.role_filter.setCurrentIndex(max(0, idx)); self.role_filter.blockSignals(False)
             self._apply_filters()
-        except Exception:
-            logger.exception("Failed to refresh user list"); QMessageBox.critical(self, "Error", "Failed to load users.")
+        except Exception as exc:
+            logger.exception("Failed to refresh user list")
+            if shown_by_main_window(exc):
+                self._users = []; self._filtered = []
+                show_not_loaded(self.data_table)
+            else:
+                QMessageBox.critical(self, "Error", "Failed to load users.")
         finally:
             self.loading.setVisible(False)
 
@@ -113,6 +122,18 @@ class UserListPage(QWidget):
             data.append({"username": user.username, "full_name": user.full_name, "role": role_name, "status": status, "last_login": last_login,
                          "security": "Locked" if user.is_locked else ("Change password" if user.force_password_change else "OK"), "_id": user.id})
         self.data_table.set_data(data, len(data))
+
+    def _show_error(self, error: Exception) -> None:
+        if not shown_by_main_window(error):
+            QMessageBox.critical(self, "Error", str(error))
+
+    def _read_user(self, user_id: int) -> Optional[User]:
+        try:
+            return self._service.get_user(user_id)
+        except Exception as exc:
+            if not shown_by_main_window(exc):
+                raise
+            return None
 
     def _on_search(self, text: str) -> None: self._apply_filters()
 
@@ -145,7 +166,7 @@ class UserListPage(QWidget):
         menu.exec(pos)
 
     def _show_user_detail(self, user_id: int) -> None:
-        user = self._service.get_user(user_id)
+        user = self._read_user(user_id)
         if user is None: return
         role = user.role.display_name if user.role else "No role"; permissions = sorted(user.permissions)
         details = (f"Username: {user.username}\nName: {user.full_name}\nEmail: {user.email or '-'}\nPhone: {user.phone or '-'}\n\n"
@@ -174,10 +195,16 @@ class UserListPage(QWidget):
         if reply == QMessageBox.StandardButton.Yes:
             try:
                 new_password = self._service.reset_user_password(user_id)
-                QMessageBox.information(self, "Password Reset", f"Temporary password: {new_password}\n\nUser must change this password on next login.")
+                if server_mode():
+                    TemporaryPasswordDialog(
+                        "Password Reset", "User must change this password on next login.",
+                        new_password, self,
+                    ).exec()
+                else:
+                    QMessageBox.information(self, "Password Reset", f"Temporary password: {new_password}\n\nUser must change this password on next login.")
                 self.refresh()
             except Exception as e:
-                logger.exception("Reset password failed"); QMessageBox.critical(self, "Error", str(e))
+                logger.exception("Reset password failed"); self._show_error(e)
 
     def _toggle_active(self, user_id: int, active: bool) -> None:
         if not self._service.has_permission(PermissionDefinitions.USER_UPDATE): notify(self._notification_service, "Permission denied.", "warning"); return
@@ -187,14 +214,17 @@ class UserListPage(QWidget):
         if reply == QMessageBox.StandardButton.Yes:
             try: self._service.set_user_active(user_id, active); self.refresh()
             except UserLifecycleError as e: QMessageBox.warning(self, "Action blocked", str(e))
-            except Exception as e: logger.exception(f"{action} failed"); QMessageBox.critical(self, "Error", str(e))
+            except Exception as e: logger.exception(f"{action} failed"); self._show_error(e)
 
     def _delete_user(self, user_id: int) -> None:
         if not self._service.has_permission(PermissionDefinitions.USER_DELETE):
             notify(self._notification_service, "Only an administrator can permanently delete accounts.", "warning"); return
         if not can_write(self._collaboration_manager):
             notify(self._notification_service, "You must be in WRITE mode to delete an account.", "warning"); return
-        user = self._service.get_user(user_id)
+        try:
+            user = self._service.get_user(user_id)
+        except Exception as e:
+            logger.exception("Could not read the account to delete"); self._show_error(e); return
         if user is None:
             QMessageBox.warning(self, "Delete Account", "Account no longer exists."); self.refresh(); return
         warning = (
@@ -216,13 +246,13 @@ class UserListPage(QWidget):
         except UserNotFoundError:
             self.refresh(); QMessageBox.warning(self, "Delete Account", "Account no longer exists.")
         except Exception as e:
-            logger.exception("Delete account failed"); QMessageBox.critical(self, "Error", str(e))
+            logger.exception("Delete account failed"); self._show_error(e)
 
     def _unlock_user(self, user_id: int) -> None:
         if not self._service.has_permission(PermissionDefinitions.USER_UPDATE): notify(self._notification_service, "Permission denied.", "warning"); return
         if not can_write(self._collaboration_manager): notify(self._notification_service, "You must be in WRITE mode to unlock a user.", "warning"); return
         try: self._service.unlock_user(user_id); self.refresh(); QMessageBox.information(self, "Unlocked", "User account has been unlocked.")
-        except Exception as e: logger.exception("Unlock failed"); QMessageBox.critical(self, "Error", str(e))
+        except Exception as e: logger.exception("Unlock failed"); self._show_error(e)
 
     def set_write_enabled(self, enabled: bool) -> None:
         self._write_enabled = bool(enabled)

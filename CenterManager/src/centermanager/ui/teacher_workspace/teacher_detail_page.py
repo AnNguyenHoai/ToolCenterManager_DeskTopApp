@@ -27,10 +27,20 @@ from centermanager.ui.teacher_workspace.teacher_form_dialog import TeacherFormDi
 from centermanager.ui.teacher_workspace.teacher_assignment_dialog import TeacherAssignmentDialog
 from centermanager.ui.teacher_workspace.teacher_documents_widget import TeacherDocumentsWidget
 from centermanager.ui.timeline import TimelineWidget
+from centermanager.services.teacher_service import TeacherNotFoundError
+from centermanager.ui.edit_access import can, restrict, server_mode
+from centermanager.ui.remote_errors import shown_by_main_window
 from centermanager.platform.collaboration import CollaborationManager
 from centermanager.platform.notification import NotificationService
 
 logger = logging.getLogger(__name__)
+
+_ASSIGNMENT_METHODS = (
+    "TeacherAssignmentService.list_available_classes",
+    "TeacherAssignmentService.get_assigned_classes",
+    "TeacherAssignmentService.assign_teacher_to_class",
+    "TeacherAssignmentService.unassign_teacher_from_class",
+)
 
 
 class TeacherDetailPage(QWidget):
@@ -214,7 +224,9 @@ class TeacherDetailPage(QWidget):
         try:
             try:
                 teacher = self._teacher_service.get_teacher_with_details(teacher_id)
-            except Exception:
+            except Exception as exc:
+                if server_mode() and not isinstance(exc, TeacherNotFoundError):
+                    raise
                 teacher = self._teacher_service.get_archived_teacher(teacher_id)
             self._current_teacher_id = teacher.id
             self._current_teacher = teacher
@@ -239,6 +251,9 @@ class TeacherDetailPage(QWidget):
             and self.edit_btn.isEnabled()
             and self._can_manage_class_assignments()
         )
+        if server_mode():
+            # No edit session tells when to look at the buttons again.
+            self.set_write_enabled(True)
 
         # Professional info
         self._field_0.setText(teacher.join_date.strftime("%d/%m/%Y") if teacher.join_date else "-")
@@ -284,11 +299,14 @@ class TeacherDetailPage(QWidget):
                 }}
             """)
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            restrict(btn, "ClassService.get_class_with_details")
             btn.clicked.connect(lambda checked, cid=cls.id: self.class_clicked.emit(cid))
             self.classes_container_layout.addWidget(btn)
 
     def _can_manage_class_assignments(self) -> bool:
         """Only administrators and managers may change teacher assignments."""
+        if server_mode():
+            return can(*_ASSIGNMENT_METHODS)
         user = get_current_user()
         role_name = (
             getattr(getattr(user, "role", None), "name", None)
@@ -354,9 +372,10 @@ class TeacherDetailPage(QWidget):
             self.load_teacher(self._current_teacher_id)
             self.teacher_updated.emit()
             self._notification_service.notify("Teacher restored successfully.", "success")
-        except Exception:
+        except Exception as exc:
             logger.exception("Restore teacher failed")
-            QMessageBox.critical(self, "Error", "Failed to restore teacher.")
+            if not shown_by_main_window(exc):
+                QMessageBox.critical(self, "Error", "Failed to restore teacher.")
 
     def _on_edit(self) -> None:
         if self._current_teacher_id is None:
@@ -373,6 +392,11 @@ class TeacherDetailPage(QWidget):
         if self._current_teacher_id:
             self.load_teacher(self._current_teacher_id)
             self.teacher_updated.emit()
+
+    def _restrict_actions(self) -> None:
+        restrict(self.edit_btn, "TeacherService.update_teacher")
+        restrict(self.restore_btn, "TeacherService.restore_teacher")
+        restrict(self.manage_classes_btn, *_ASSIGNMENT_METHODS)
 
     def set_write_enabled(self, enabled: bool) -> None:
         if self._current_teacher is None:
@@ -392,6 +416,7 @@ class TeacherDetailPage(QWidget):
                     )
             if hasattr(self, "restore_btn"):
                 self.restore_btn.setEnabled(enabled and archived)
+        self._restrict_actions()
         # Documents upload button is inside documents_widget, need to propagate
         if hasattr(self.documents_widget, 'set_write_enabled'):
             self.documents_widget.set_write_enabled(enabled)

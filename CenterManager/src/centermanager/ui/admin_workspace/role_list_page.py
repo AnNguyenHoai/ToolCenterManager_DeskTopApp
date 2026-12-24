@@ -11,6 +11,8 @@ from centermanager.services.permission_service import PermissionService, RoleLif
 from centermanager.ui.design_system import SearchBar, PrimaryButton, SecondaryButton
 from centermanager.ui.shared import DataTable
 from centermanager.ui.admin_workspace.access import can_write, notify
+from centermanager.ui.edit_access import server_mode
+from centermanager.ui.remote_errors import show_not_loaded, shown_by_main_window
 from centermanager.ui.admin_workspace.role_form_dialog import RoleFormDialog
 
 
@@ -25,7 +27,8 @@ class RoleListPage(QWidget):
         self._write_enabled = can_write(collaboration_manager)
         self._roles: List[Role] = []
         self._filtered: List[Role] = []
-        self._setup_ui(); self.refresh()
+        self._setup_ui()
+        if not server_mode(): self.refresh()  # There a page loads when it is opened.
 
     def _setup_ui(self):
         layout = QVBoxLayout(self); layout.setContentsMargins(0, 0, 0, 0); layout.setSpacing(0)
@@ -48,7 +51,12 @@ class RoleListPage(QWidget):
         layout.addWidget(self.data_table)
 
     def refresh(self):
-        self._roles = self._service.get_all_roles(); self._apply_filters()
+        try:
+            self._roles = self._service.get_all_roles(); self._apply_filters()
+        except Exception as exc:
+            if not shown_by_main_window(exc): raise
+            self._roles = []; self._filtered = []
+            show_not_loaded(self.data_table)
 
     def _apply_filters(self):
         q = self.search_bar.text().strip().lower()
@@ -81,7 +89,8 @@ class RoleListPage(QWidget):
         if QMessageBox.question(self, "Delete Role", f"Delete role '{role.display_name}'?", QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes: return
         try: self._service.delete_role(role.id); self.refresh()
         except RoleLifecycleError as exc: QMessageBox.warning(self, "Role", str(exc))
-        except Exception as exc: QMessageBox.critical(self, "Error", str(exc))
+        except Exception as exc:
+            if not shown_by_main_window(exc): QMessageBox.critical(self, "Error", str(exc))
 
     def set_write_enabled(self, enabled: bool):
         self._write_enabled = bool(enabled); self.add_btn.setEnabled(self._write_enabled)

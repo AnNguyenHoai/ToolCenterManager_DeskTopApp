@@ -332,6 +332,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 2. Create/update teacher identity with role/service validation and authorized WRITE.
 3. Assign/remove teachers to Class via ClassService/assignment boundary.
 4. Teacher self-use reads permitted classes/sessions and records teaching activity under attendance/lesson permissions, not global center Finance administration.
+5. In client-server mode the buttons follow the server’s permissions, and teacher documents are locked until TECH-110 (HR-005).
 
 **Code:** `ui/teacher_workspace/`, teacher/assignment services, `class_service.py`.
 
@@ -344,7 +345,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 3. Open expected schedule; record/inspect working time or attendance through owning services.
 4. Preserve role separation: self-profile access ≠ other-employee edit; planned schedule ≠ worked time ≠ approved payroll.
 5. Lazy-loaded tabs must respect permission, refresh and correct employee identity when navigating.
-6. In client-server mode the server sets the acting user and the check-in/check-out time, and limits an employee to their own rows (HR-005).
+6. In client-server mode the server sets the acting user and the check-in/check-out time, and limits an employee to their own rows (HR-005). A form stays open with its content until the server has saved it (COL-016); employee documents are locked until TECH-110.
 
 **[VERIFY]** Payroll rate and overtime calculations require their separate current approved specification; do not invent rates from UI. **Code:** `ui/employee_workspace/`, `services/employee_service.py` and related schedule/working-time services.
 
@@ -380,7 +381,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 2. Change approved application/platform settings, including Git provisioning, only through authorized screens/tools.
 3. Access Audit and Diagnostics according to explicit capabilities; do not treat Admin role name as an unconditional bypass of source/service security.
 4. Restrict credential/key exposure and preserve source of truth when changing configuration.
-5. In client-server mode accounts, roles, the audit log and the center’s settings go through the server (ADM-005/006); tools for one computer or the whole database do not.
+5. In client-server mode accounts, roles, the audit log and the center’s settings go through the server (ADM-005/006); tools for one computer or the whole database do not, and their pages are absent. A temporary password is shown once, with a copy button.
 
 **Exceptions:** role conflict, locked user, missing capability, credential/key mismatch, denied WRITE. **Code:** `ui/admin_workspace/`, `services/permission_service.py`, audit/security services.
 

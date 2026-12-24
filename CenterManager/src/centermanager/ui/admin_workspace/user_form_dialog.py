@@ -14,6 +14,10 @@ from PySide6.QtWidgets import (
 
 from centermanager.models.role import RoleDefinitions
 from centermanager.services.permission_service import PermissionService
+from centermanager.ui.admin_workspace.temporary_password_dialog import TemporaryPasswordDialog
+from centermanager.ui.edit_access import server_mode
+from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
+from centermanager.ui.unsaved_line import UnsavedLine
 
 logger = logging.getLogger(__name__)
 
@@ -34,8 +38,11 @@ class UserFormDialog(QDialog):
         self.setMinimumWidth(400)
         self.setModal(True)
 
+        self._roles_loaded = False
         self._setup_ui()
-        if self._is_edit:
+        if server_mode() and not self._roles_loaded:
+            close_unloaded(self)
+        elif self._is_edit:
             self._load_user()
 
     def _setup_ui(self) -> None:
@@ -74,7 +81,9 @@ class UserFormDialog(QDialog):
             roles = self._service.get_all_roles()
             for role in roles:
                 self.role_combo.addItem(role.display_name, role.name)
+            self._roles_loaded = True
         except Exception:
+            logger.exception("Could not read the roles")
             self.role_combo.addItem("Reception", "reception")
         form.addRow("Role *", self.role_combo)
 
@@ -95,6 +104,9 @@ class UserFormDialog(QDialog):
 
         layout.addLayout(form)
 
+        self.unsaved_line = UnsavedLine(self)
+        layout.addWidget(self.unsaved_line)
+
         # Buttons
         btn_layout = QHBoxLayout()
         btn_layout.addStretch()
@@ -114,7 +126,7 @@ class UserFormDialog(QDialog):
             user = self._service.get_user(self._user_id)
             if user is None:
                 QMessageBox.warning(self, "Error", "User not found.")
-                self.reject()
+                close_unloaded(self)
                 return
             self.username_edit.setText(user.username)
             self.full_name_edit.setText(user.full_name)
@@ -126,8 +138,9 @@ class UserFormDialog(QDialog):
                     self.role_combo.setCurrentIndex(idx)
         except Exception as e:
             logger.exception("Error loading user")
-            QMessageBox.critical(self, "Error", "Could not load user data.")
-            self.reject()
+            if not shown_by_main_window(e):
+                QMessageBox.critical(self, "Error", "Could not load user data.")
+            close_unloaded(self)
 
     def _save(self) -> None:
         username = self.username_edit.text().strip()
@@ -146,6 +159,7 @@ class UserFormDialog(QDialog):
             QMessageBox.warning(self, "Validation", "Role is required.")
             return
 
+        self.unsaved_line.clear()
         try:
             if self._is_edit:
                 self._service.update_user(
@@ -166,7 +180,9 @@ class UserFormDialog(QDialog):
                     role_name=role_name,
                     temp_password=temp_password,
                 )
-                if temp_password is None:
+                if temp_password is None and server_mode():
+                    self._show_new_password(username, role_name, getattr(user, "_temporary_password", ""))
+                elif temp_password is None:
                     if role_name == RoleDefinitions.ADMIN:
                         message = (
                             f"Account {username} created as an Administrator.\n\n"
@@ -197,4 +213,16 @@ class UserFormDialog(QDialog):
             QMessageBox.warning(self, "Validation", str(e))
         except Exception as e:
             logger.exception("Error saving user")
-            QMessageBox.critical(self, "Error", f"An unexpected error occurred: {str(e)}")
+            if not self.unsaved_line.explain(e):
+                QMessageBox.critical(self, "Error", f"An unexpected error occurred: {str(e)}")
+
+    def _show_new_password(self, username: str, role_name: str, password: str) -> None:
+        if role_name == RoleDefinitions.ADMIN:
+            message = f"Account {username} created as an Administrator. No employee profile was created."
+        else:
+            message = (
+                f"Account {username} created with an employee profile. "
+                "Please provide this temporary password to the employee."
+            )
+        TemporaryPasswordDialog("User Created", message, password, self).exec()
+

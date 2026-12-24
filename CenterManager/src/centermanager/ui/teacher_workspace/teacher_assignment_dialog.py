@@ -15,6 +15,9 @@ from centermanager.platform.collaboration import CollaborationManager
 from centermanager.platform.notification import NotificationService
 from centermanager.core.current_user import get_current_user
 from centermanager.models.role import RoleDefinitions
+from centermanager.ui.edit_access import can, server_mode
+from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
+from centermanager.ui.unsaved_line import UnsavedLine
 
 
 class TeacherAssignmentDialog(QDialog):
@@ -70,12 +73,20 @@ class TeacherAssignmentDialog(QDialog):
         self.assigned_list.setSelectionMode(QListWidget.SelectionMode.MultiSelection)
         layout.addWidget(self.assigned_list)
 
+        self.unsaved_line = UnsavedLine(self)
+        layout.addWidget(self.unsaved_line)
+
         # Done
         done_btn = QPushButton("Done")
         done_btn.clicked.connect(self.accept)
         layout.addWidget(done_btn)
 
     def _can_manage_class_assignments(self) -> bool:
+        if server_mode():
+            return can(
+                "TeacherAssignmentService.assign_teacher_to_class",
+                "TeacherAssignmentService.unassign_teacher_from_class",
+            )
         user = get_current_user()
         role_name = (
             getattr(getattr(user, "role", None), "name", None)
@@ -111,12 +122,19 @@ class TeacherAssignmentDialog(QDialog):
         return False
 
     def _load_data(self) -> None:
-        self._all_classes = self._assignment_service.list_available_classes()
-        self._assigned_ids = self._assignment_service.get_assigned_classes(self._teacher_id)
+        try:
+            self._all_classes = self._assignment_service.list_available_classes()
+            self._assigned_ids = self._assignment_service.get_assigned_classes(self._teacher_id)
+        except Exception as exc:
+            if not shown_by_main_window(exc):
+                raise
+            close_unloaded(self)
+            return
 
         self._update_lists()
 
-    def _update_lists(self) -> None:
+    def _update_lists(self, selected=frozenset()) -> None:
+        """Show both lists; ``selected`` are the classes to try again."""
         self.available_list.clear()
         self.assigned_list.clear()
 
@@ -127,10 +145,12 @@ class TeacherAssignmentDialog(QDialog):
                 item = QListWidgetItem(cls.name)
                 item.setData(Qt.ItemDataRole.UserRole, cls.id)
                 self.assigned_list.addItem(item)
+                item.setSelected(cls.id in selected)
             else:
                 item = QListWidgetItem(cls.name)
                 item.setData(Qt.ItemDataRole.UserRole, cls.id)
                 self.available_list.addItem(item)
+                item.setSelected(cls.id in selected)
 
     def _assign_selected(self) -> None:
         if not self._can_manage_class_assignments():
@@ -146,16 +166,25 @@ class TeacherAssignmentDialog(QDialog):
             return
         if not self._ensure_write("assign classes"):
             return
+        changed, not_saved = False, set()
+        self.unsaved_line.clear()
         items = self.available_list.selectedItems()
         for item in items:
             class_id = item.data(Qt.ItemDataRole.UserRole)
             try:
                 self._assignment_service.assign_teacher_to_class(self._teacher_id, class_id)
                 self._assigned_ids.append(class_id)
-                self.assignments_changed.emit()
+                changed = True
             except Exception as e:
+                if self.unsaved_line.explain(e, "Chưa phân công lớp"):
+                    not_saved = {
+                        item.data(Qt.ItemDataRole.UserRole) for item in items
+                    } - set(self._assigned_ids)
+                    break
                 QMessageBox.warning(self, "Error", str(e))
-        self._update_lists()
+        self._update_lists(selected=not_saved)
+        if changed:
+            self.assignments_changed.emit()
 
     def _unassign_selected(self) -> None:
         if not self._can_manage_class_assignments():
@@ -166,13 +195,22 @@ class TeacherAssignmentDialog(QDialog):
             return
         if not self._ensure_write("unassign classes"):
             return
+        changed, not_saved = False, set()
+        self.unsaved_line.clear()
         items = self.assigned_list.selectedItems()
         for item in items:
             class_id = item.data(Qt.ItemDataRole.UserRole)
             try:
                 self._assignment_service.unassign_teacher_from_class(self._teacher_id, class_id)
                 self._assigned_ids.remove(class_id)
-                self.assignments_changed.emit()
+                changed = True
             except Exception as e:
+                if self.unsaved_line.explain(e, "Chưa gỡ lớp"):
+                    not_saved = {
+                        item.data(Qt.ItemDataRole.UserRole) for item in items
+                    } & set(self._assigned_ids)
+                    break
                 QMessageBox.warning(self, "Error", str(e))
-        self._update_lists()
+        self._update_lists(selected=not_saved)
+        if changed:
+            self.assignments_changed.emit()

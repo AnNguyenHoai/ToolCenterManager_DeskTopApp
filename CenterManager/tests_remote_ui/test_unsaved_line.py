@@ -8,7 +8,7 @@ again when the server is back.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import time, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Callable
@@ -19,11 +19,22 @@ from PySide6.QtWidgets import (
     QLabel, QLineEdit, QListWidget, QPlainTextEdit,
 )
 
+from centermanager.ui.admin_workspace.role_form_dialog import RoleFormDialog
+from centermanager.ui.admin_workspace.user_form_dialog import UserFormDialog
 from centermanager.ui.assessment.assessment_detail import AssessmentDetailDialog
 from centermanager.ui.assessment.assessment_dialog import AssessmentDialog
 from centermanager.ui.class_workspace.class_assignment_dialog import ClassAssignmentDialog
 from centermanager.ui.class_workspace.class_enrollment_dialog import ClassEnrollmentDialog
 from centermanager.ui.class_workspace.class_form_dialog import ClassFormDialog
+from centermanager.ui.employee_workspace.employee_schedule_widget import (
+    ScheduleExceptionDialog, ScheduleRuleDialog, WeeklyAssignmentDialog,
+)
+from centermanager.ui.employee_workspace.employee_work_registration_widget import (
+    WorkRegistrationDialog,
+)
+from centermanager.ui.employee_workspace.employee_working_time_widget import (
+    WorkingTimeBookingDialog,
+)
 from centermanager.ui.enrollment_transfer_dialog import EnrollmentTransferDialog
 from centermanager.ui.finance_workspace.expense_form_dialog import ExpenseFormDialog
 from centermanager.ui.finance_workspace.expense_reimburse_dialog import ExpenseReimburseDialog
@@ -38,6 +49,8 @@ from centermanager.ui.session.session_dialog import SessionDialog
 from centermanager.ui.student_workspace.enrollment_pricing_dialog import EnrollmentPricingDialog
 from centermanager.ui.student_workspace.notes_widget import NoteDialog, NoteEditDialog
 from centermanager.ui.students.student_form_dialog import StudentFormDialog
+from centermanager.ui.teacher_workspace.teacher_assignment_dialog import TeacherAssignmentDialog
+from centermanager.ui.teacher_workspace.teacher_form_dialog import TeacherFormDialog
 from centermanager.ui.unsaved_line import UnsavedLine
 from test_rpc_reads import CLOSED_MONTH, TODAY
 
@@ -365,6 +378,132 @@ FORMS = {
         lambda d: _session(d, d.ids.session), _show_overview,
         lambda f: f.highlight_widget._delete_highlight(f.highlight_widget._highlights[0].id),
         "StudentHighlightService.delete_highlight", "Chưa xóa", ("Confirm Delete",),
+    ),
+}
+
+
+def _week_block(dialog) -> None:
+    dialog.start.setTime(time(18, 0))
+    dialog.end.setTime(time(20, 0))
+
+
+def _press_dialog_save(dialog) -> None:
+    box = dialog.findChild(QDialogButtonBox)
+    box.button(QDialogButtonBox.StandardButton.Save).click()
+
+
+def _entry(dialog_class, save, *args) -> Callable:
+    """An entry dialog of the Employee workspace, as its screen opens it on a server."""
+    def build(d):
+        dialog = dialog_class(*(arg(d) for arg in args), d.window)
+        dialog.save_before_closing(lambda: save(d, dialog.values()))
+        return dialog
+    return build
+
+
+def _assign_dialog(d) -> TeacherAssignmentDialog:
+    w = d.window
+    return TeacherAssignmentDialog(
+        w._teacher_assignment_service, d.ids.teacher, w._collaboration_manager,
+        w._notification_service, parent=w,
+    )
+
+
+def _user_form(d, user_id=None) -> UserFormDialog:
+    return UserFormDialog(d.window._permission_service, user_id, d.window)
+
+
+def _fill_user(dialog) -> None:
+    dialog.username_edit.setText("newcomer")
+    dialog.full_name_edit.setText("New Comer")
+    # A chosen password, so that no second dialog shows it.
+    dialog.temp_password_edit.setText("Chosen-password-1")
+
+
+def _role_form(d, role_id=None) -> RoleFormDialog:
+    return RoleFormDialog(d.window._permission_service, role_id, d.window)
+
+
+def _fill_role(dialog) -> None:
+    if not dialog._is_edit:
+        dialog.name_edit.setText("assistant")
+    dialog.display_name_edit.setText("Assistant")
+    dialog._permission_checks["class.view"].setChecked(True)
+
+
+FORMS |= {
+    "add teacher": Form(
+        lambda d: TeacherFormDialog(d.window._teacher_service, parent=d.window),
+        lambda f: f.full_name_edit.setText("Teacher New"),
+        _press_save, "TeacherService.create_teacher",
+    ),
+    "edit teacher": Form(
+        lambda d: TeacherFormDialog(d.window._teacher_service, d.ids.teacher, parent=d.window),
+        lambda f: f.phone_edit.setText("0933333333"),
+        _press_save, "TeacherService.update_teacher",
+    ),
+    "assign class": Form(
+        _assign_dialog, lambda f: f.available_list.setCurrentRow(0),
+        lambda f: f.assign_btn.click(), "TeacherAssignmentService.assign_teacher_to_class",
+        "Chưa phân công lớp",
+    ),
+    "unassign class": Form(
+        _assign_dialog, lambda f: f.assigned_list.setCurrentRow(0),
+        lambda f: f.unassign_btn.click(), "TeacherAssignmentService.unassign_teacher_from_class",
+        "Chưa gỡ lớp",
+    ),
+    "schedule rule": Form(
+        _entry(ScheduleRuleDialog, lambda d, values: (
+            d.window._employee_schedule_service.add_rule(d.ids.employee, *values))),
+        _week_block, _press_dialog_save, "EmployeeScheduleService.add_rule",
+    ),
+    "schedule exception": Form(
+        _entry(ScheduleExceptionDialog, lambda d, values: (
+            d.window._employee_schedule_service.add_exception(d.ids.employee, *values))),
+        lambda f: f.notes.setText("Holiday"),
+        _press_dialog_save, "EmployeeScheduleService.add_exception",
+    ),
+    "work registration": Form(
+        _entry(WorkRegistrationDialog, lambda d, values: (
+            d.window._employee_work_registration_service.create(
+                d.ids.free_employee, d.ids.next_week, *values[1:], week_start=d.ids.next_week))),
+        _week_block, _press_dialog_save, "EmployeeWorkRegistrationService.create",
+    ),
+    "working time": Form(
+        _entry(WorkingTimeBookingDialog, lambda d, values: (
+            d.window._employee_working_time_service.create_booking(
+                d.ids.free_employee, d.ids.worked_day, *values[1:]))),
+        _week_block, _press_dialog_save, "EmployeeWorkingTimeService.create_booking",
+    ),
+    "weekly assignment": Form(
+        _entry(WeeklyAssignmentDialog, lambda d, values: (
+            d.window._employee_schedule_service.add_week_assignment(
+                d.ids.employee, *values[:3], week_start=d.ids.next_week)),
+            lambda d: d.ids.next_week),
+        lambda f: (f.start.setTime(time(13, 0)), f.end.setTime(time(15, 0))),
+        _press_dialog_save, "EmployeeScheduleService.add_week_assignment",
+    ),
+    "employee profile": Form(
+        lambda d: d.open_employee(d.ids.employee), lambda f: f.phone.setText("0955555555"),
+        _press_save, "EmployeeService.update_employee",
+    ),
+    "add user": Form(
+        _user_form, _fill_user, _press_save, "PermissionService.create_user_with_temp_password",
+    ),
+    "edit user": Form(
+        lambda d: _user_form(d, d.ids.target_user),
+        lambda f: f.full_name_edit.setText("User Renamed"),
+        _press_save, "PermissionService.update_user",
+    ),
+    "add role": Form(_role_form, _fill_role, _press_save, "PermissionService.create_role"),
+    "edit role": Form(
+        lambda d: _role_form(d, d.ids.custom_role), _fill_role,
+        _press_save, "PermissionService.update_role",
+    ),
+    "center settings": Form(
+        lambda d: d.open_page("admin", "settings"),
+        lambda f: f.center_name_edit.setText("AnTech Kids"),
+        _press_save, "CenterSettingsService.save",
     ),
 }
 
@@ -697,4 +836,6 @@ def test_every_dialog_of_the_open_form_rule_is_tested() -> None:
         "session_note_widget", "student_highlight_widget",
         "income_form_dialog", "expense_form_dialog", "expense_reimburse_dialog",
         "finance_period_config_dialog", "financial_settlement_page",
+        "teacher_form_dialog", "teacher_assignment_dialog", "saving_dialog",
+        "employee_list_page", "user_form_dialog", "role_form_dialog", "settings_page",
     }

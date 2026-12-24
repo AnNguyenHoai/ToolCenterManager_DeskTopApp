@@ -9,6 +9,8 @@ from PySide6.QtWidgets import (
 )
 
 from centermanager.services.permission_service import PermissionService, RoleLifecycleError
+from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
+from centermanager.ui.unsaved_line import UnsavedLine
 
 
 class RoleFormDialog(QDialog):
@@ -23,10 +25,15 @@ class RoleFormDialog(QDialog):
         self.setMinimumWidth(620)
         self.resize(720, 650)
         self._setup_ui()
-        if self._is_edit:
-            self._load_role()
-        else:
-            self._load_permissions(set())
+        try:
+            if self._is_edit:
+                self._load_role()
+            else:
+                self._load_permissions(set())
+        except Exception as exc:
+            if not shown_by_main_window(exc):
+                raise
+            close_unloaded(self)
 
     def _setup_ui(self):
         layout = QVBoxLayout(self)
@@ -50,6 +57,8 @@ class RoleFormDialog(QDialog):
         self.permissions_area.setWidget(self.permissions_container)
         layout.addWidget(self.permissions_area, 1)
 
+        self.unsaved_line = UnsavedLine(self)
+        layout.addWidget(self.unsaved_line)
         buttons = QHBoxLayout(); buttons.addStretch()
         self.save_btn = QPushButton("Save"); self.cancel_btn = QPushButton("Cancel")
         buttons.addWidget(self.save_btn); buttons.addWidget(self.cancel_btn); layout.addLayout(buttons)
@@ -58,7 +67,7 @@ class RoleFormDialog(QDialog):
     def _load_role(self):
         self._role = self._service.get_role(self._role_id)
         if self._role is None:
-            QMessageBox.warning(self, "Error", "Role not found."); self.reject(); return
+            QMessageBox.warning(self, "Error", "Role not found."); close_unloaded(self); return
         self.name_edit.setText(self._role.name); self.name_edit.setReadOnly(True)
         self.display_name_edit.setText(self._role.display_name)
         self.description_edit.setPlainText(self._role.description or "")
@@ -86,9 +95,11 @@ class RoleFormDialog(QDialog):
         name = self.name_edit.text().strip()
         display_name = self.display_name_edit.text().strip()
         description = self.description_edit.toPlainText().strip() or None
-        permissions = {name for name, check in self._permission_checks.items() if check.isChecked()}
+        # A list, because a set cannot be sent to a server.
+        permissions = sorted(name for name, check in self._permission_checks.items() if check.isChecked())
         if not name or not display_name:
             QMessageBox.warning(self, "Validation", "Role key and display name are required."); return
+        self.unsaved_line.clear()
         try:
             if self._is_edit:
                 self._service.update_role(self._role_id, display_name, description, permissions)
@@ -98,4 +109,5 @@ class RoleFormDialog(QDialog):
         except (ValueError, RoleLifecycleError) as exc:
             QMessageBox.warning(self, "Role", str(exc))
         except Exception as exc:
-            QMessageBox.critical(self, "Error", f"Could not save role: {exc}")
+            if not self.unsaved_line.explain(exc):
+                QMessageBox.critical(self, "Error", f"Could not save role: {exc}")

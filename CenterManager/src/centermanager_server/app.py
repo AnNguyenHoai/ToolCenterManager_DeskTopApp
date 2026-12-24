@@ -786,6 +786,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise RuntimeError("Current-user context was not bound for this request.")
         return {
             **_signed_in_user_payload(user),
+            # Business dates on the desktop follow the center, not the computer.
+            "timezone": config.timezone,
             "permissions": sorted(permission_service.get_user_permissions(user)),
         }
 

@@ -5,12 +5,25 @@ Each SILENT_WRITES entry of the server tests is done through its own screen.
 
 from __future__ import annotations
 
+from datetime import time
+
 import pytest
 from PySide6.QtWidgets import QDialog, QInputDialog, QLabel, QMessageBox
 
+from centermanager.models.employee_work_registration import EmployeeWorkRegistration
+from centermanager.models.employee_working_time import EmployeeWorkingTimeEntry
 from centermanager.models.session_note import SessionNote
 from centermanager.models.student_highlight import StudentHighlight
 from centermanager.ui.class_workspace.class_enrollment_dialog import ClassEnrollmentDialog
+from centermanager.ui.employee_workspace.employee_schedule_widget import (
+    ScheduleExceptionDialog, ScheduleRuleDialog, WeeklyAssignmentDialog,
+)
+from centermanager.ui.employee_workspace.employee_work_registration_widget import (
+    WorkRegistrationDialog,
+)
+from centermanager.ui.employee_workspace.employee_working_time_widget import (
+    WorkingTimeBookingDialog,
+)
 from centermanager.ui.enrollment_transfer_dialog import EnrollmentTransferDialog
 from centermanager.ui.finance_workspace.finance_period_config_dialog import (
     FinancePeriodConfigDialog,
@@ -25,9 +38,10 @@ from test_rpc_writes import SILENT_WRITES
 # No screen offers these, so there is nothing to reload.
 WITHOUT_SCREEN = {
     "StudentService.restore_student", "StudentHighlightService.update_highlight",
+    "EmployeeAdminManagementService.delete_registration",
+    # Finds or creates the own profile; every own page starts with it.
+    "EmployeeService.get_current_employee",
 }
-# The employee and administration screens do not work on the server before TECH-107c.
-LOCAL_ONLY_SCREENS = SERVICE_ENFORCED_WRITES | {"CenterSettingsService.save"}
 TESTED = {
     "StudentService.create_student", "StudentNoteService.create_note",
     "StudentNoteService.update_note", "StudentNoteService.delete_note",
@@ -36,12 +50,12 @@ TESTED = {
     "EnrollmentTransferService.transfer", "ClassService.mark_legacy_enrollment_legitimate",
     "FinancialSettlementService.save_draft", "FinancialSettlementService.confirm",
     "FinancialSettlementService.reopen", "FinancePeriodService.configure",
-    "FinancePeriodService.deactivate",
-}
+    "FinancePeriodService.deactivate", "CenterSettingsService.save",
+} | (SERVICE_ENFORCED_WRITES - WITHOUT_SCREEN)
 
 
 def test_every_silent_write_is_covered() -> None:
-    assert TESTED | WITHOUT_SCREEN | LOCAL_ONLY_SCREENS == SILENT_WRITES
+    assert TESTED | WITHOUT_SCREEN == SILENT_WRITES
 
 
 def _answer(monkeypatch, dialog_class, fill) -> None:
@@ -279,3 +293,189 @@ def test_finance_period_settings(desktop, monkeypatch) -> None:
     _answer(monkeypatch, FinancePeriodConfigDialog, deactivate)
     window.finance.period_config_btn.click()
     assert reads == ["periods"]
+
+
+# --- Employees and administration ----------------------------------------------------
+
+
+def _cells(table) -> list[list[str]]:
+    return [
+        [table.item(row, column).text() for column in range(table.columnCount())]
+        for row in range(table.rowCount())
+    ]
+
+
+def _hours(start: int, end: int, day=None):
+    def fill(dialog) -> None:
+        if day is not None:
+            dialog.day.setDate(day)
+        dialog.start.setTime(time(start))
+        dialog.end.setTime(time(end))
+        dialog.accept()
+    return fill
+
+
+def test_weekly_schedule(desktop, monkeypatch) -> None:
+    window = desktop("manager")
+    page = window.open_employee(window.ids.employee, "Schedule")
+    widget = page._schedule_widget
+    assert len(_cells(widget.weekly)) == 1
+
+    widget.weekly.selectRow(0)
+    widget.delete_assignment.click()
+    assert _cells(widget.weekly) == []
+    _answer(monkeypatch, WeeklyAssignmentDialog, _hours(13, 15))
+    widget.add_assignment.click()
+    assert [row[1] for row in _cells(widget.weekly)] == ["13:00 – 15:00"]
+    widget.weekly.selectRow(0)
+    widget.delete_assignment.click()
+    widget.seed_registration.click()
+    assert len(_cells(widget.weekly)) == 2, "the accepted days of next week"
+    before = len(_cells(widget.weekly))
+    widget.seed_template.click()
+    assert len(_cells(widget.weekly)) >= before
+
+    widget.publish_week.click()
+    assert "PUBLISHED" in widget.lifecycle_summary.text().upper()
+    assert not widget.add_assignment.isEnabled()
+    widget.freeze_week.click()
+    assert "FROZEN" in widget.lifecycle_summary.text().upper()
+    monkeypatch.setattr(QInputDialog, "getText", lambda *_args, **_kwargs: ("Sick", True))
+    monkeypatch.setattr(QInputDialog, "getMultiLineText", lambda *_a, **_k: ("Sick", True))
+    widget.override_week.click()
+    assert "DRAFT" in widget.lifecycle_summary.text().upper() and widget.add_assignment.isEnabled()
+
+
+def test_schedule_rules_and_exceptions(desktop, monkeypatch) -> None:
+    window = desktop("manager")
+    widget = window.open_employee(window.ids.employee, "Schedule")._schedule_widget
+    _answer(monkeypatch, ScheduleRuleDialog, _hours(18, 20))
+    widget.add_rule.click()
+    assert sorted(row[1] for row in _cells(widget.rules)) == ["09:00 – 11:00", "18:00 – 20:00"]
+    widget.rules.selectRow(0)
+    _answer(monkeypatch, ScheduleRuleDialog, _hours(6, 7))
+    widget.edit_rule.click()
+    assert "06:00 – 07:00" in [row[1] for row in _cells(widget.rules)]
+    widget.rules.selectRow(0)
+    widget.del_rule.click()
+    assert len(_cells(widget.rules)) == 1
+
+    def day_off(dialog) -> None:
+        dialog.notes.setText("Wedding")
+        dialog.accept()
+
+    _answer(monkeypatch, ScheduleExceptionDialog, day_off)
+    widget.add_ex.click()
+    assert "Wedding" in [row[3] for row in _cells(widget.exceptions)]
+    for left in (1, 0):
+        widget.exceptions.selectRow(0)
+        widget.del_ex.click()
+        assert len(_cells(widget.exceptions)) == left
+
+
+def test_attendance_of_an_employee(desktop, monkeypatch) -> None:
+    window = desktop("manager")
+    widget = window.open_employee(window.ids.employee, "Attendance")._working_time_widget
+    widget.month.setDate(TODAY)
+    before = len(_cells(widget.table))
+    widget.checkin.click()
+    assert len(_cells(widget.table)) == before + 1
+    opened = [row for row in _cells(widget.table) if "OPEN" in row]
+    assert len(opened) == 1
+    with window.factory.begin() as db:  # a shift has to last at least a minute
+        db.query(EmployeeWorkingTimeEntry).filter_by(
+            employee_id=window.ids.employee, status="OPEN"
+        ).update({"start_time": time(0)})
+    widget.checkout.click()
+    assert [row for row in _cells(widget.table) if "OPEN" in row] == []
+
+    _answer(monkeypatch, WorkingTimeBookingDialog, _hours(22, 23, TODAY))
+    widget.add.click()
+    assert len(_cells(widget.table)) == before + 2
+    row = next(n for n, cells in enumerate(_cells(widget.table)) if "22:00" in cells)
+    widget.table.selectRow(row)
+    _answer(monkeypatch, WorkingTimeBookingDialog, lambda dialog: (
+        dialog.typ.setCurrentText("MEETING"), dialog.accept()))
+    widget.edit.click()
+    assert any("MEETING" in cells for cells in _cells(widget.table))
+    widget.table.selectRow(next(
+        n for n, cells in enumerate(_cells(widget.table)) if "MEETING" in cells))
+    widget.delete.click()
+    assert len(_cells(widget.table)) == before + 1
+
+
+def test_own_registration(desktop, monkeypatch) -> None:
+    window = desktop("teacher")
+    widget = window.open_page("employee", "registration")
+    assert _cells(widget.table) == [] and not widget.submit.isEnabled()
+    _answer(monkeypatch, WorkRegistrationDialog, _hours(8, 11))
+    widget.add.click()
+    assert [row[1:3] for row in _cells(widget.table)] == [["08:00", "11:00"]]
+    widget.table.selectRow(0)
+    _answer(monkeypatch, WorkRegistrationDialog, _hours(9, 12))
+    widget.edit.click()
+    assert [row[1:3] for row in _cells(widget.table)] == [["09:00", "12:00"]]
+    widget.table.selectRow(0)
+    widget.delete.click()
+    assert _cells(widget.table) == []
+    _answer(monkeypatch, WorkRegistrationDialog, _hours(8, 11))
+    widget.add.click()
+    widget.submit.click()
+    assert widget.status.text() == "SUBMITTED" and not widget.add.isEnabled()
+
+
+def test_review_of_registrations(desktop, monkeypatch) -> None:
+    window = desktop("admin")
+    ids = window.ids
+    page = window.open_page("employee", "registrations")
+
+    def select(employee_id: int) -> None:
+        page.table.selectRow(next(
+            n for n, item in enumerate(page._filtered_rows) if item.employee_id == employee_id))
+
+    def status(employee_id: int) -> str:
+        return next(item.status for item in page._rows if item.employee_id == employee_id)
+
+    select(ids.submitted_employee)
+    page.accept_btn.click()
+    assert status(ids.submitted_employee) == "ACCEPTED"
+    select(ids.submitted_employee)
+    page.reopen_btn.click()
+    assert status(ids.submitted_employee) != "ACCEPTED"
+
+    # The week closes once every registration is accepted.
+    with window.factory.begin() as db:
+        db.query(EmployeeWorkRegistration).update({"status": "ACCEPTED"})
+    page.refresh_btn.click()
+    page.close_btn.click()
+    assert "Closed" in page.period_label.text()
+    for name in ("getText", "getMultiLineText"):
+        monkeypatch.setattr(QInputDialog, name, lambda *_a, **_k: ("Late change", True))
+    page.reopen_period_btn.click()
+    assert "Open" in page.period_label.text()
+
+
+def test_employee_profile_and_removal(desktop, monkeypatch) -> None:
+    window = desktop("admin")
+    page = window.open_employee(window.ids.free_employee)
+    page.position.setText("Lead")
+    page.save_btn.click()
+    assert "Lead" in page.subheader.text()
+    page.back_btn.click()
+    listing = window.window.employee_workspace.list_page
+    row = next(n for n, item in enumerate(listing.filtered)
+               if item["_id"] == window.ids.free_employee)
+    assert listing.filtered[row]["position"] == "Lead"
+    monkeypatch.setattr(QInputDialog, "getText", lambda *_args, **_kwargs: ("Added twice", True))
+    listing.table.table.selectRow(row)
+    listing.delete_btn.click()
+    assert window.ids.free_employee not in [item["_id"] for item in listing.filtered]
+
+
+def test_center_settings(desktop) -> None:
+    window = desktop("admin")
+    page = window.open_page("admin", "settings")
+    page.center_name_edit.setText("AnTech Kids")
+    page.save_btn.click()
+    window.open_page("admin", "users")
+    assert window.open_page("admin", "settings").center_name_edit.text() == "AnTech Kids"

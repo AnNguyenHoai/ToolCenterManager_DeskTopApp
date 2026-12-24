@@ -362,6 +362,8 @@ def build_executable() -> Path:
             "--add-data", f"{PROJECT_ROOT / 'migrations'}{os.pathsep}migrations"]
     for module in _pyinstaller_hidden_imports():
         args.extend(["--hidden-import", module])
+    # Windows has no time zone data, and server mode follows the center's clock.
+    args.extend(["--collect-all", "tzdata"])
     PyInstaller.__main__.run(args)
     executable = DIST_ROOT / f"{APP_NAME}.exe"
     if not executable.exists():

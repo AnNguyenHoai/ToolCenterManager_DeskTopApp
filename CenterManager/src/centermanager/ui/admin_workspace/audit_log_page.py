@@ -1,21 +1,59 @@
-from typing import Optional, List
+from typing import Optional
+from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QWidget,QVBoxLayout,QHBoxLayout,QComboBox
 from centermanager.ui.design_system import SearchBar, SecondaryButton
+from centermanager.ui.edit_access import server_mode
+from centermanager.ui.remote_errors import show_not_loaded, shown_by_main_window
 from centermanager.ui.shared import DataTable
 
 class AuditLogPage(QWidget):
+    """The audit trail: the latest 500 records locally, every record page by page on a server."""
+
     def __init__(self, audit_service, notification_service=None, parent: Optional[QWidget]=None):
-        super().__init__(parent); self._service=audit_service; self._logs=[]; self._setup_ui(); self.refresh()
+        super().__init__(parent); self._service=audit_service; self._logs=[]
+        # One call for a typed word instead of one for each letter.
+        self._search_debounce=QTimer(self); self._search_debounce.setSingleShot(True); self._search_debounce.setInterval(300)
+        self._search_debounce.timeout.connect(self._load_page)
+        self._setup_ui()
+        if server_mode(): self.data_table.page_requested.connect(self._load_page)
+        else: self.refresh()
     def _setup_ui(self):
         l=QVBoxLayout(self); l.setContentsMargins(0,0,0,0)
-        bar=QHBoxLayout(); self.search_bar=SearchBar('Search audit trail...'); self.search_bar.text_changed.connect(lambda _: self._apply())
-        self.module_filter=QComboBox(); self.module_filter.addItems(['All modules','admin','system']); self.module_filter.currentTextChanged.connect(lambda _: self._apply())
-        self.result_filter=QComboBox(); self.result_filter.addItems(['All results','success','failed']); self.result_filter.currentTextChanged.connect(lambda _: self._apply())
+        bar=QHBoxLayout(); self.search_bar=SearchBar('Search audit trail...'); self.search_bar.text_changed.connect(self._on_search)
+        self.module_filter=QComboBox(); self.module_filter.addItems(['All modules','admin','system']); self.module_filter.currentTextChanged.connect(self._on_filter)
+        self.result_filter=QComboBox(); self.result_filter.addItems(['All results','success','failed']); self.result_filter.currentTextChanged.connect(self._on_filter)
         self.refresh_btn=SecondaryButton('🔄 Refresh'); self.refresh_btn.clicked.connect(self.refresh)
         for w in (self.search_bar,self.module_filter,self.result_filter,self.refresh_btn): bar.addWidget(w)
         l.addLayout(bar)
         self.data_table=DataTable([{'key':'time','label':'Time','sortable':True},{'key':'actor','label':'Actor','sortable':True},{'key':'action','label':'Action','sortable':True},{'key':'module','label':'Module','sortable':True},{'key':'target','label':'Target','sortable':True},{'key':'result','label':'Result','sortable':True},{'key':'details','label':'Details','sortable':False}],page_size=50); l.addWidget(self.data_table)
-    def refresh(self): self._logs=self._service.list_logs(limit=500); self._apply()
+    def refresh(self):
+        if server_mode(): self._load_page()
+        else: self._logs=self._service.list_logs(limit=500); self._apply()
+    def _on_search(self, _text):
+        if server_mode(): self._search_debounce.start()
+        else: self._apply()
+    def _on_filter(self, _text):
+        if server_mode(): self._load_page()
+        else: self._apply()
+    def _load_page(self, page=1, page_size=None):
+        """Read one page of the records that match the filters; the server searches."""
+        self._search_debounce.stop()
+        module=self.module_filter.currentText(); result=self.result_filter.currentText()
+        size=page_size or self.data_table.page_size
+        try:
+            logs,total=self._service.search_logs_page(
+                search_text=self.search_bar.text().strip() or None,
+                module=None if module=='All modules' else module,
+                result=None if result=='All results' else result,
+                page=page, per_page=size,
+            )
+        except Exception as exc:
+            if not shown_by_main_window(exc): raise
+            show_not_loaded(self.data_table); return
+        self.data_table.set_server_data([self._row(x) for x in logs], total, page, size)
+    @staticmethod
+    def _row(x):
+        return {'time':x.created_at.strftime('%Y-%m-%d %H:%M:%S'),'actor':x.actor_name or 'System','action':x.action,'module':x.module,'target':x.target_name or x.target_id or '-','result':x.result,'details':x.details or '-'}
     def _apply(self):
         q=self.search_bar.text().strip().lower(); mod=self.module_filter.currentText(); res=self.result_filter.currentText(); rows=[]
         for x in self._logs:
@@ -23,5 +61,5 @@ class AuditLogPage(QWidget):
             if res!='All results' and x.result!=res: continue
             hay=' '.join(str(v or '') for v in [x.actor_name,x.action,x.module,x.target_name,x.details,x.target_id]).lower()
             if q and q not in hay: continue
-            rows.append({'time':x.created_at.strftime('%Y-%m-%d %H:%M:%S'),'actor':x.actor_name or 'System','action':x.action,'module':x.module,'target':x.target_name or x.target_id or '-','result':x.result,'details':x.details or '-'})
+            rows.append(self._row(x))
         self.data_table.set_data(rows,len(rows))

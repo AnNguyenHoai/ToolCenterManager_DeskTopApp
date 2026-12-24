@@ -57,9 +57,12 @@ class RemotePermissionService:
             raise
 
     def get_user(self, user_id: int) -> User | None:
-        """Read the signed-in user again; other accounts come from the server."""
+        """Read an account; users without that right can still read their own."""
         user = self._backend.user
-        if user is not None and user.id == user_id:
+        if user is not None and user.id == user_id and (
+            user.force_password_change
+            or not self._backend.can_call("PermissionService.get_user")
+        ):
             return self._backend.fetch_user()
         return self._remote.get_user(user_id)
 

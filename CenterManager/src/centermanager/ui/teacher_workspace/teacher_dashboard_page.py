@@ -15,6 +15,7 @@ from centermanager.services.teacher_service import TeacherService
 from centermanager.services.teacher_assignment_service import TeacherAssignmentService
 from centermanager.services.teacher_timeline_service import TeacherTimelineService
 from centermanager.ui.shared import StatisticGrid, SectionHeader, EmptyState, ActivityCard
+from centermanager.ui.edit_access import server_mode
 from centermanager.ui.design_system.tokens import COLORS, SPACING
 
 logger = logging.getLogger(__name__)
@@ -33,7 +34,6 @@ class TeacherDashboardPage(QWidget):
         self._assignment_service = assignment_service
         self._timeline_service = timeline_service
         self._setup_ui()
-        self.refresh()
 
     def _setup_ui(self) -> None:
         layout = QVBoxLayout(self)
@@ -108,10 +108,13 @@ class TeacherDashboardPage(QWidget):
 
         except Exception as e:
             logger.exception("Failed to refresh teacher dashboard")
+            # COL-016: a figure that could not be read is not zero.
+            unread = "—" if server_mode() else "0"
+            self.recent_list.clear()
             self.stats_grid.set_metrics([
-                {"icon": "teacher", "label": "Total Teachers", "value": "0", "tone": "primary"},
-                {"icon": "check", "label": "Active Teachers", "value": "0", "tone": "success"},
-                {"icon": "assignment", "label": "Total Assignments", "value": "0", "tone": "info"},
+                {"icon": "teacher", "label": "Total Teachers", "value": unread, "tone": "primary"},
+                {"icon": "check", "label": "Active Teachers", "value": unread, "tone": "success"},
+                {"icon": "assignment", "label": "Total Assignments", "value": unread, "tone": "info"},
             ])
 
     def _refresh_recent_activities(self) -> None:

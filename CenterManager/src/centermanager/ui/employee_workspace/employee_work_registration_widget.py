@@ -1,13 +1,12 @@
 from __future__ import annotations
 
 import logging
-from datetime import date, timedelta
+from datetime import timedelta
 
 from PySide6.QtCore import QDate, QTime, Qt
 from PySide6.QtWidgets import (
     QComboBox,
     QDateEdit,
-    QDialog,
     QDialogButtonBox,
     QFormLayout,
     QGridLayout,
@@ -23,7 +22,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from centermanager.core.clock import get_clock
 from centermanager.models.employee_work_registration import EmployeeWorkRegistration
+from centermanager.ui.employee_workspace.saving_dialog import SavingDialog, save_from_dialog
 from centermanager.ui.employee_workspace.table_layout import (
     CENTER,
     LEFT,
@@ -32,6 +33,8 @@ from centermanager.ui.employee_workspace.table_layout import (
     configure_employee_table,
     set_employee_row,
 )
+
+from centermanager.ui.remote_errors import NOT_LOADED_TITLE, shown_by_main_window
 
 logger = logging.getLogger(__name__)
 
@@ -46,7 +49,7 @@ REGISTRATION_COLUMNS = [
 ]
 
 
-class WorkRegistrationDialog(QDialog):
+class WorkRegistrationDialog(SavingDialog):
     def __init__(self, parent=None, entry=None, default_date=None, min_date=None, max_date=None):
         super().__init__(parent)
         self.setWindowTitle("Register Availability" if entry is None else "Edit Availability")
@@ -56,7 +59,7 @@ class WorkRegistrationDialog(QDialog):
         self.day = QDateEdit()
         self.day.setCalendarPopup(True)
         self.day.setDisplayFormat("dd/MM/yyyy")
-        d = default_date or date.today()
+        d = default_date or get_clock().today()
         self.day.setDate(QDate(d.year, d.month, d.day))
         if min_date:
             self.day.setMinimumDate(QDate(min_date.year, min_date.month, min_date.day))
@@ -89,6 +92,7 @@ class WorkRegistrationDialog(QDialog):
         )
         buttons.accepted.connect(self._accept_if_valid)
         buttons.rejected.connect(self.reject)
+        self.add_unsaved_line(form)
         form.addRow(buttons)
 
         if entry:
@@ -124,6 +128,7 @@ class EmployeeWorkRegistrationWidget(QWidget):
         self.editable = bool(editable)
         self.registration = None
         self._last_error = None
+        self._loaded = False
         self._setup()
         self.refresh()
 
@@ -220,7 +225,7 @@ class EmployeeWorkRegistrationWidget(QWidget):
         return next((block for block in self.registration.blocks if block.id == block_id), None)
 
     def _update_actions(self):
-        can_edit = self.editable and self._is_draft()
+        can_edit = self.editable and self._loaded and self._is_draft()
         selected = self._selected() is not None
         self.add.setEnabled(can_edit)
         self.edit.setEnabled(can_edit and selected)
@@ -286,20 +291,35 @@ class EmployeeWorkRegistrationWidget(QWidget):
                     "ACCEPTED": "Accepted by manager. This week's registration is locked.",
                 }.get(status, "")
             )
+            self._loaded = True
             self._update_actions()
         except Exception as exc:
             self.registration = None
-            self.message.setText(f"Could not load your work registration. {exc}")
+            self._loaded = False
+            self.table.setRowCount(0)
+            for label in (
+                self.status, self.blocks_summary, self.hours_summary, self.deadline_summary
+            ):
+                label.setText("—")
+            self.message.setText(
+                NOT_LOADED_TITLE if shown_by_main_window(exc)
+                else f"Could not load your work registration. {exc}"
+            )
             logger.exception("weekly registration refresh failed")
             self._update_actions()
 
     def _mutate(self, fn, title):
         try:
-            fn()
+            if fn() is False:
+                return  # The user cancelled the dialog.
         except Exception as exc:
+            if shown_by_main_window(exc):
+                return
             QMessageBox.warning(self, title, str(exc))
-        finally:
-            self.refresh()
+        self.refresh()
+
+    def _save_entered(self, dialog, save):
+        self._mutate(lambda: save_from_dialog(dialog, save), "Work Registration")
 
     def _add(self):
         start, end = self._range()
@@ -309,15 +329,14 @@ class EmployeeWorkRegistrationWidget(QWidget):
             min_date=start,
             max_date=end,
         )
-        if dialog.exec():
-            self._mutate(
-                lambda: self.service.create(
-                    self.employee.id,
-                    *dialog.values(),
-                    week_start=start,
-                ),
-                "Work Registration",
-            )
+        self._save_entered(
+            dialog,
+            lambda: self.service.create(
+                self.employee.id,
+                *dialog.values(),
+                week_start=start,
+            ),
+        )
 
     def _edit(self):
         block = self._selected()
@@ -325,19 +344,19 @@ class EmployeeWorkRegistrationWidget(QWidget):
             return
         start, end = self._range()
         dialog = WorkRegistrationDialog(self, block, min_date=start, max_date=end)
-        if dialog.exec():
+
+        def save():
             values = dialog.values()
-            self._mutate(
-                lambda: self.service.update(
-                    block.id,
-                    work_date=values[0],
-                    start_time=values[1],
-                    end_time=values[2],
-                    work_type=values[3],
-                    notes=values[4],
-                ),
-                "Work Registration",
+            self.service.update(
+                block.id,
+                work_date=values[0],
+                start_time=values[1],
+                end_time=values[2],
+                work_type=values[3],
+                notes=values[4],
             )
+
+        self._save_entered(dialog, save)
 
     def _delete(self):
         block = self._selected()

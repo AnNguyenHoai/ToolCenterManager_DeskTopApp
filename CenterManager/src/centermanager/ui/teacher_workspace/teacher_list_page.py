@@ -22,6 +22,8 @@ from centermanager.ui.shared import (
     BulkActionBar, DataTable, LoadingWidget, SearchToolbar, TableDensity
 )
 from centermanager.ui.teacher_workspace.teacher_form_dialog import TeacherFormDialog
+from centermanager.ui.edit_access import restrict, server_mode
+from centermanager.ui.remote_errors import show_not_loaded, shown_by_main_window
 from centermanager.platform.collaboration import CollaborationManager
 from centermanager.platform.notification import NotificationService
 
@@ -59,7 +61,6 @@ class TeacherListPage(QWidget):
         self._assignment_filter: str = "ALL"
 
         self._setup_ui()
-        self.refresh()
 
     def _setup_ui(self) -> None:
         layout = QVBoxLayout(self)
@@ -148,7 +149,12 @@ class TeacherListPage(QWidget):
             self._apply_filters_and_sort()
         except Exception as e:
             logger.exception("Failed to refresh teacher list")
-            QMessageBox.critical(self, "Error", "Failed to load teachers.")
+            if shown_by_main_window(e):
+                self._teachers = self._filtered = []
+                self._clear_selection()
+                show_not_loaded(self.data_table)
+            else:
+                QMessageBox.critical(self, "Error", "Failed to load teachers.")
         finally:
             self.loading.setVisible(False)
 
@@ -221,6 +227,7 @@ class TeacherListPage(QWidget):
         if assignment_control is not None:
             assignment_control.setEnabled(self._status_filter != "ARCHIVED")
         self.add_btn.setEnabled(self._status_filter != "ARCHIVED")
+        restrict(self.add_btn, "TeacherService.create_teacher")
         dataset_scope_changed = (
             previous_status in {"ARCHIVED", "ALL"}
             or self._status_filter in {"ARCHIVED", "ALL"}
@@ -275,7 +282,11 @@ class TeacherListPage(QWidget):
                 self.teacher_changed.emit()
             except Exception as e:
                 logger.exception("Bulk archive failed")
-                QMessageBox.critical(self, "Error", "Failed to archive teachers.")
+                if not shown_by_main_window(e):
+                    QMessageBox.critical(self, "Error", "Failed to archive teachers.")
+                    if server_mode():
+                        # Those before the refused one are archived.
+                        self.refresh()
 
     def _on_row_double_clicked(self, row: int) -> None:
         data_index = self.data_table.data_index_for_visible_row(row)
@@ -294,15 +305,18 @@ class TeacherListPage(QWidget):
 
         if teacher.deleted_at is not None:
             restore_action = QAction("Restore Teacher", self)
+            restrict(restore_action, "TeacherService.restore_teacher")
             restore_action.triggered.connect(lambda: self._restore_teacher(teacher.id))
             menu.addAction(restore_action)
         else:
             edit_action = QAction("Edit Teacher", self)
+            restrict(edit_action, "TeacherService.update_teacher")
             edit_action.triggered.connect(lambda: self._edit_teacher(teacher.id))
             menu.addAction(edit_action)
 
             menu.addSeparator()
             archive_action = QAction("Archive Teacher", self)
+            restrict(archive_action, "TeacherService.delete_teacher")
             archive_action.triggered.connect(lambda: self._archive_teacher(teacher.id))
             menu.addAction(archive_action)
 
@@ -327,9 +341,10 @@ class TeacherListPage(QWidget):
             self.refresh()
             self.teacher_changed.emit()
             self._notification_service.notify("Teacher restored successfully.", "success")
-        except Exception:
+        except Exception as exc:
             logger.exception("Restore teacher failed")
-            QMessageBox.critical(self, "Error", "Failed to restore teacher.")
+            if not shown_by_main_window(exc):
+                QMessageBox.critical(self, "Error", "Failed to restore teacher.")
 
     def _edit_teacher(self, teacher_id: int) -> None:
         if not self._collaboration_manager.ensure_write():
@@ -356,7 +371,8 @@ class TeacherListPage(QWidget):
                 self.teacher_changed.emit()
             except Exception as e:
                 logger.exception("Archive failed")
-                QMessageBox.critical(self, "Error", "Failed to archive teacher.")
+                if not shown_by_main_window(e):
+                    QMessageBox.critical(self, "Error", "Failed to archive teacher.")
 
     def show_add_dialog(self) -> None:
         if not self._collaboration_manager.ensure_write():
@@ -369,4 +385,6 @@ class TeacherListPage(QWidget):
 
     def set_write_enabled(self, enabled: bool) -> None:
         self.add_btn.setEnabled(enabled and self._status_filter != "ARCHIVED")
+        restrict(self.add_btn, "TeacherService.create_teacher")
         self.bulk_archive_btn.setEnabled(enabled and self._status_filter != "ARCHIVED")
+        restrict(self.bulk_archive_btn, "TeacherService.delete_teacher")

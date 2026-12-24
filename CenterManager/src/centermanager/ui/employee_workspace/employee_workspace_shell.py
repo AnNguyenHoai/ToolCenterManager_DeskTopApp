@@ -10,8 +10,11 @@ from PySide6.QtWidgets import (
     QFormLayout, QMessageBox, QPushButton
 )
 
+from centermanager.core.clock import get_clock
 from centermanager.core.current_user import get_current_user
 from centermanager.services.employee_service import EmployeeServiceError
+from centermanager.ui.edit_access import server_mode
+from centermanager.ui.remote_errors import NOT_LOADED_TITLE, shown_by_main_window
 from centermanager.ui.workspace_header import WorkspaceHeader
 from centermanager.ui.workspace_navigation import WorkspaceNavigation
 from .employee_list_page import EmployeeListPage, EmployeeProfileDialog
@@ -87,7 +90,7 @@ class LazyEmployeeProfileDialog(EmployeeProfileDialog):
         if e.hire_date:
             self.hire.setDate(QDate(e.hire_date.year, e.hire_date.month, e.hire_date.day))
         else:
-            self.hire.setDate(QDate.currentDate())
+            self.hire.setDate(get_clock().today())
         self._apply_edit_state()
         self._load_documents()
 
@@ -98,6 +101,24 @@ class LazyEmployeeProfileDialog(EmployeeProfileDialog):
         elif tab_text == "Attendance":
             self._ensure_working_time_widget()
 
+    def _schedule_editable(self):
+        return self.editable and not self.self_mode
+
+    def _working_time_editable(self):
+        return self.editable and not self.self_mode
+
+    def reload(self):
+        """Read the open tab again; entered but unsaved values stay in the form."""
+        widget = {
+            "Schedule": self._schedule_widget,
+            "Attendance": self._working_time_widget,
+        }.get(self.tabs.tabText(self.tabs.currentIndex()))
+        if widget is not None:
+            widget.refresh()
+        else:
+            self._load_documents()
+            self._on_tab_changed(self.tabs.currentIndex())
+
     def _ensure_schedule_widget(self):
         if self._schedule_widget is not None:
             return
@@ -106,7 +127,7 @@ class LazyEmployeeProfileDialog(EmployeeProfileDialog):
             self._schedule_widget = EmployeeScheduleWidget(
                 self.ss,
                 self.employee,
-                editable=self.editable and not self.self_mode,
+                editable=self._schedule_editable(),
                 parent=self.tabs.widget(self.tabs.indexOf(self._schedule_placeholder)) if self._schedule_placeholder else self,
             )
             layout = self._schedule_placeholder.parentWidget().layout()
@@ -127,7 +148,7 @@ class LazyEmployeeProfileDialog(EmployeeProfileDialog):
             self._working_time_widget = EmployeeWorkingTimeWidget(
                 self.wts,
                 self.employee,
-                editable=self.editable and not self.self_mode,
+                editable=self._working_time_editable(),
                 management=not self.self_mode,
                 parent=page,
             )
@@ -143,9 +164,9 @@ class LazyEmployeeProfileDialog(EmployeeProfileDialog):
     def _apply_edit_state(self):
         super()._apply_edit_state()
         if self._schedule_widget is not None:
-            self._schedule_widget.set_editable(self.editable and not self.self_mode)
+            self._schedule_widget.set_editable(self._schedule_editable())
         if self._working_time_widget is not None:
-            self._working_time_widget.set_editable(self.editable and not self.self_mode)
+            self._working_time_widget.set_editable(self._working_time_editable())
 
 
 class MyEmployeeProfilePage(QWidget):
@@ -204,8 +225,15 @@ class MyEmployeeProfilePage(QWidget):
             self.cv_label.setText("CV: -")
             self.edit_btn.setEnabled(False)
             return
-        except Exception:
+        except Exception as exc:
             logger.exception("Failed to load current employee profile")
+            if shown_by_main_window(exc):
+                self.employee = None
+                self.summary.setText(NOT_LOADED_TITLE)
+                for field in self.fields.values():
+                    field.setText("—")
+                self.cv_label.setText("CV: —")
+                self.edit_btn.setEnabled(False)
             return
         self.title.setText(employee.full_name or "My Employee Profile")
         self.summary.setText(
@@ -240,6 +268,8 @@ class MyEmployeeProfilePage(QWidget):
                 self.refresh()
         except Exception as exc:
             logger.exception("Failed to open self-service employee profile")
+            if shown_by_main_window(exc):
+                return
             QMessageBox.critical(self, "My Profile", f"Could not open profile.\n\nReason: {exc}")
 
 
@@ -270,13 +300,20 @@ class MyEmployeeSchedulePage(QWidget):
                 from centermanager.ui.employee_workspace.employee_schedule_widget import EmployeeScheduleWidget
                 self._widget = EmployeeScheduleWidget(self._ss, employee, editable=False, parent=self)
                 self.root.replaceWidget(self.body, self._widget)
+                self.body.hide()
                 self.body.deleteLater()
             else:
                 self._widget.employee = employee
                 self._widget.refresh()
         except Exception as exc:
             logger.exception("Failed to load self employee schedule")
-            self.body.setText(f"Could not load schedule.\n\n{exc}")
+            if self._widget is None:
+                self.body.setText(
+                    NOT_LOADED_TITLE if shown_by_main_window(exc)
+                    else f"Could not load schedule.\n\n{exc}"
+                )
+            elif server_mode():
+                self._widget.show_week_not_loaded()
 
 
 class EmployeeWorkspaceShell(QWidget):
@@ -374,6 +411,12 @@ class EmployeeWorkspaceShell(QWidget):
         body.addWidget(self.stack, 1)
         root.addLayout(body)
 
+    @staticmethod
+    def _explain_missing_page(placeholder, exc):
+        """In server mode the page itself says why it is empty."""
+        if server_mode():
+            placeholder.setText(NOT_LOADED_TITLE if shown_by_main_window(exc) else str(exc))
+
     def _ensure_management_list_page(self):
         if self.list_page is not None:
             return
@@ -416,8 +459,9 @@ class EmployeeWorkspaceShell(QWidget):
             return
         try:
             employee = self._es.get_current_employee()
-        except Exception:
+        except Exception as exc:
             logger.exception("Failed to resolve management user's employee identity")
+            self._explain_missing_page(self._management_placeholders["my_registration"], exc)
             return
         from centermanager.ui.employee_workspace.employee_work_registration_widget import EmployeeWorkRegistrationWidget
         self.management_self_registration = EmployeeWorkRegistrationWidget(
@@ -436,8 +480,9 @@ class EmployeeWorkspaceShell(QWidget):
             return
         try:
             employee = self._es.get_current_employee()
-        except Exception:
+        except Exception as exc:
             logger.exception("Failed to resolve current employee for work registration")
+            self._explain_missing_page(self._self_placeholders["registration"], exc)
             return
         from centermanager.ui.employee_workspace.employee_work_registration_widget import EmployeeWorkRegistrationWidget
         self.registration_page = EmployeeWorkRegistrationWidget(
@@ -470,6 +515,7 @@ class EmployeeWorkspaceShell(QWidget):
         except Exception as exc:
             logger.exception("Failed to lazy-load self attendance")
             self.attendance_page.setText(f"Could not load attendance.\n\n{exc}")
+            self._explain_missing_page(self.attendance_page, exc)
 
     def open_employee_profile(self, employee):
         if self.profile_page is not None:
@@ -479,11 +525,17 @@ class EmployeeWorkspaceShell(QWidget):
             self._es, self._ds, self._schedule_service, self._working_time_service,
             employee, self, self_mode=False, editable=self._write_enabled, embedded=True
         )
-        self.profile_page.profile_saved.connect(self.list_page.refresh)
+        self._refresh_list_after_saving(self.profile_page)
         self.profile_page.back_requested.connect(self._close_employee_profile)
         self.stack.addWidget(self.profile_page)
         self.stack.setCurrentWidget(self.profile_page)
         self.header.set_context("Employee Workspace", f"Employee Profile • {employee.employee_code}")
+
+    def _refresh_list_after_saving(self, profile_page):
+        # The list is hidden then and is read again when the user goes back to
+        # it. Over a network that is one call too many.
+        if self.list_page is not None and not server_mode():
+            profile_page.profile_saved.connect(self.list_page.refresh)
 
     def _close_employee_profile(self):
         if self.profile_page is not None:
@@ -527,33 +579,58 @@ class EmployeeWorkspaceShell(QWidget):
             self.header.set_context("Employee Workspace", "Work Registrations")
             self.registration_review_page.refresh()
 
+    def reload_current_page(self):
+        """Read the visible page again without leaving it."""
+        page = self.stack.currentWidget()
+        if page is self.profile_page or page is self.registration_detail_page:
+            if page is not None:
+                page.reload()
+        elif isinstance(page, QLabel):
+            placeholders = (
+                self._management_placeholders if self.management_mode else self._self_placeholders
+            )
+            for page_id, placeholder in placeholders.items():
+                if placeholder is page:
+                    self.navigate_to(page_id)
+                    break
+        elif hasattr(page, "refresh"):
+            page.refresh()
+
     def navigate_to(self, page_id):
         """Navigate only to capability-visible pages and lazy-load on first use."""
         if self.management_mode:
             if page_id == "employees" and self.capabilities.management:
+                created = self.list_page is None
                 self._ensure_management_list_page()
                 if self.list_page is not None:
                     self.stack.setCurrentWidget(self.list_page)
                     self.nav.set_active_page("employees")
                     self.header.set_context("Employee Workspace", "Employees")
-                    self.list_page.refresh()
+                    if not created:
+                        self.list_page.refresh()
                 return
             if page_id == "registrations" and self.capabilities.registration_all:
+                created = self.registration_review_page is None
                 self._ensure_registration_review_page()
                 if self.registration_review_page is not None:
                     self.stack.setCurrentWidget(self.registration_review_page)
                     self.nav.set_active_page("registrations")
                     self.header.set_context("Employee Workspace", "Work Registrations")
-                    self.registration_review_page.refresh()
+                    if not created:
+                        self.registration_review_page.refresh()
                 return
             if page_id == "my_registration" and self.capabilities.registration_self:
+                created = self.management_self_registration is None
                 self._ensure_management_self_registration()
                 if self.management_self_registration is not None and not isinstance(self.management_self_registration, QLabel):
                     self.stack.setCurrentWidget(self.management_self_registration)
                     self.nav.set_active_page("my_registration")
                     self.header.set_context("Employee Workspace", "My Work Registration")
-                    if hasattr(self.management_self_registration, "refresh"):
+                    if not created and hasattr(self.management_self_registration, "refresh"):
                         self.management_self_registration.refresh()
+                elif server_mode():
+                    self.stack.setCurrentWidget(self._management_placeholders["my_registration"])
+                    self.nav.set_active_page("my_registration")
                 return
             logger.warning("Blocked Employee Workspace navigation: page_id=%s", page_id)
             return
@@ -562,11 +639,12 @@ class EmployeeWorkspaceShell(QWidget):
             if not self.capabilities.attendance_self:
                 logger.warning("Blocked attendance navigation without working_time.view.self")
                 return
+            created = self._attendance_widget is None
             self._ensure_attendance_page()
             self.stack.setCurrentWidget(self.attendance_page)
             self.header.set_context("Employee Workspace", "Attendance")
             self.nav.set_active_page("attendance")
-            if hasattr(self.attendance_page, "refresh"):
+            if not created and hasattr(self.attendance_page, "refresh"):
                 self.attendance_page.refresh()
             return
 
@@ -574,13 +652,18 @@ class EmployeeWorkspaceShell(QWidget):
             if not self.capabilities.registration_self:
                 logger.warning("Blocked registration navigation without self capability")
                 return
+            created = isinstance(self.registration_page, QLabel)
             self._ensure_registration_page()
             if self.registration_page is not None and not isinstance(self.registration_page, QLabel):
                 self.stack.setCurrentWidget(self.registration_page)
                 self.header.set_context("Employee Workspace", "Work Registration")
                 self.nav.set_active_page("registration")
-                if hasattr(self.registration_page, "refresh"):
+                if not created and hasattr(self.registration_page, "refresh"):
                     self.registration_page.refresh()
+            elif server_mode():
+                self.stack.setCurrentWidget(self._self_placeholders["registration"])
+                self.header.set_context("Employee Workspace", "Work Registration")
+                self.nav.set_active_page("registration")
             return
 
         if page_id == "schedule":

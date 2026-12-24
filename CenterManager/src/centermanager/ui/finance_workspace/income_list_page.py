@@ -38,11 +38,10 @@ from centermanager.ui.finance_workspace.action_state import (
     PERIOD_CLOSED_TEXT,
     add_locked_vouchers,
     can_mutate,
-    show_not_loaded,
 )
 from centermanager.ui.finance_workspace.income_detail_dialog import IncomeDetailDialog
 from centermanager.ui.finance_workspace.income_form_dialog import IncomeFormDialog
-from centermanager.ui.remote_errors import shown_by_main_window
+from centermanager.ui.remote_errors import show_not_loaded, shown_by_main_window
 from centermanager.ui.shared import DataTable, FilterSummaryBar, LoadingWidget, SearchToolbar, TableDensity
 
 logger = logging.getLogger(__name__)

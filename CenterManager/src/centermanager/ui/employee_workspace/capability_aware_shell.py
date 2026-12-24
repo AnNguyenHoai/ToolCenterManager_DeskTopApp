@@ -49,41 +49,23 @@ class CapabilityAwareLazyEmployeeProfileDialog(_LazyEmployeeProfileDialog):
         )
         super()._apply_edit_state()
         if self._schedule_widget is not None:
-            self._schedule_widget.set_editable(
-                self._workspace_write_enabled
-                and capabilities.schedule_manage
-                and not self.self_mode
-            )
+            self._schedule_widget.set_editable(self._schedule_editable())
         if self._working_time_widget is not None:
-            self._working_time_widget.set_editable(
-                self._workspace_write_enabled
-                and (
-                    capabilities.attendance_create_self
-                    if self.self_mode
-                    else capabilities.attendance_manage
-                )
-            )
+            self._working_time_widget.set_editable(self._working_time_editable())
 
-    def _ensure_schedule_widget(self):
-        super()._ensure_schedule_widget()
-        if self._schedule_widget is not None:
-            self._schedule_widget.set_editable(
-                self._workspace_write_enabled
-                and self._workspace_capabilities.schedule_manage
-                and not self.self_mode
-            )
+    def _schedule_editable(self):
+        return (
+            self._workspace_write_enabled
+            and self._workspace_capabilities.schedule_manage
+            and not self.self_mode
+        )
 
-    def _ensure_working_time_widget(self):
-        super()._ensure_working_time_widget()
-        if self._working_time_widget is not None:
-            self._working_time_widget.set_editable(
-                self._workspace_write_enabled
-                and (
-                    self._workspace_capabilities.attendance_create_self
-                    if self.self_mode
-                    else self._workspace_capabilities.attendance_manage
-                )
-            )
+    def _working_time_editable(self):
+        return self._workspace_write_enabled and (
+            self._workspace_capabilities.attendance_create_self
+            if self.self_mode
+            else self._workspace_capabilities.attendance_manage
+        )
 
 
 class CapabilityAwareEmployeeWorkspaceShell(_EmployeeWorkspaceShell):
@@ -171,8 +153,7 @@ class CapabilityAwareEmployeeWorkspaceShell(_EmployeeWorkspaceShell):
             workspace_write_enabled=self._write_enabled,
             capabilities=self.capabilities,
         )
-        if self.list_page is not None:
-            self.profile_page.profile_saved.connect(self.list_page.refresh)
+        self._refresh_list_after_saving(self.profile_page)
         self.profile_page.back_requested.connect(self._close_employee_profile)
         self.stack.addWidget(self.profile_page)
         self.stack.setCurrentWidget(self.profile_page)

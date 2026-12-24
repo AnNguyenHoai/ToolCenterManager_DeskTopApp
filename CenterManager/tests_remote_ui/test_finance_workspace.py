@@ -143,7 +143,9 @@ def test_vouchers_wait_for_file_storage(desktop, monkeypatch) -> None:
 class _Clicker:
     """Presses whatever a role is offered, also in the dialogs that this opens."""
 
-    def __init__(self, desktop, monkeypatch, folder) -> None:
+    def __init__(
+        self, desktop, monkeypatch, folder, menus=(income_list_page, expense_list_page)
+    ) -> None:
         self.pressed: set[str] = set()
         self.dialogs: set[str] = set()
         self.errors: list[BaseException] = []
@@ -171,7 +173,7 @@ class _Clicker:
         monkeypatch.setattr(desktop.transport, "request", request)
         monkeypatch.setattr(sys, "excepthook", lambda _type, error, _trace: self.errors.append(error))
         monkeypatch.setattr(QDialog, "exec", lambda dialog: self._use_dialog(dialog))
-        for module in (income_list_page, expense_list_page):
+        for module in menus:
             monkeypatch.setattr(module, "QMenu", PressedMenu)
         monkeypatch.setattr(QFileDialog, "getSaveFileName", staticmethod(
             lambda *_args, **_kwargs: (str(folder / f"{next(files)}.csv"), "")))

@@ -114,6 +114,7 @@ def test_login_me_refresh_logout_full_flow(auth_client) -> None:
     assert me.status_code == 200
     assert me.json()["user"]["username"] == usernames[0]
     assert me.json()["permissions"] == []
+    assert me.json()["timezone"] == client.app.state.settings.timezone
 
     refreshed = client.post(
         "/api/v1/auth/refresh",

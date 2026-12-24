@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 from PySide6.QtCore import QTimer
-from PySide6.QtWidgets import QApplication, QDialog, QInputDialog, QListWidgetItem
+from PySide6.QtWidgets import QApplication, QDialog, QInputDialog, QLabel, QListWidgetItem
 
 from centermanager.ui.assessment.assessment_dialog import AssessmentDialog
 from centermanager.ui.class_workspace.class_enrollment_dialog import ClassEnrollmentDialog
@@ -16,7 +16,9 @@ from centermanager.ui.class_workspace.class_form_dialog import ClassFormDialog
 from centermanager.ui.finance_workspace.expense_form_dialog import ExpenseFormDialog
 from centermanager.ui.finance_workspace.income_form_dialog import IncomeFormDialog
 from centermanager.ui.parents.parent_dialog import ParentDialog
-from centermanager.ui.remote_errors import CONNECTION_LOST_TEXT, SESSION_EXPIRED_TEXT
+from centermanager.ui.remote_errors import (
+    CONNECTION_LOST_TEXT, NOT_LOADED_TITLE, SESSION_EXPIRED_TEXT,
+)
 from centermanager.ui.save_errors import OUTCOME_UNKNOWN_TEXT
 from centermanager.ui.session.session_detail_dialog import SessionDetailDialog
 from centermanager.ui.session.session_dialog import SessionDialog
@@ -52,6 +54,41 @@ SCREENS = {
     "finance: one tuition": lambda d: d.finance.outstanding_page._on_row_double_clicked(0),
     "finance: tuition movement": lambda d: d.finance.outstanding_page._open_movement_report(),
     "finance: period settings": lambda d: d.finance._open_period_config(),
+    **{
+        f"{workspace} {page}": lambda d, workspace=workspace, page=page: d.open_page(
+            workspace, page
+        )
+        for workspace, page in (
+            ("teacher", "dashboard"), ("teacher", "teachers"), ("employee", "employees"),
+            ("employee", "registrations"), ("admin", "users"), ("admin", "roles"),
+            ("admin", "audit"), ("admin", "settings"),
+        )
+    },
+    "staff: one teacher": lambda d: d.window.teacher_workspace._on_teacher_selected(d.ids.teacher),
+    "staff: edit teacher": lambda d: d.window.teacher_workspace.list_page._edit_teacher(
+        d.ids.teacher
+    ),
+    "staff: classes of a teacher": lambda d: (
+        d.window.teacher_workspace.detail_page._on_manage_classes()
+    ),
+    "staff: one employee": lambda d: d.window.employee_workspace.list_page.edit_selected(0),
+    "staff: schedule": lambda d: d.window.employee_workspace.profile_page.tabs.setCurrentIndex(1),
+    "staff: attendance": lambda d: d.window.employee_workspace.profile_page.tabs.setCurrentIndex(2),
+    "staff: next week": lambda d: (
+        d.window.employee_workspace.profile_page._schedule_widget.next_week.click()
+    ),
+    "admin: one user": lambda d: d.window.admin_workspace.users_page._show_user_detail(
+        d.ids.target_user
+    ),
+    "admin: edit user": lambda d: d.window.admin_workspace.users_page._show_edit_dialog(
+        d.ids.target_user
+    ),
+    "admin: new user": lambda d: d.window.admin_workspace.users_page.add_btn.click(),
+    "admin: delete user": lambda d: d.window.admin_workspace.users_page._delete_user(
+        d.ids.target_user
+    ),
+    "admin: edit role": lambda d: d.window.admin_workspace.roles_page._show_edit(d.ids.custom_role),
+    "admin: new role": lambda d: d.window.admin_workspace.roles_page.add_btn.click(),
 }
 
 
@@ -62,6 +99,18 @@ def _prepare(broken, screen: str) -> None:
         broken.open_finance("outstanding", broken.ids.lesson_day)
     elif screen.startswith("finance: "):
         broken.open_finance("income")
+    elif screen == "staff: classes of a teacher":
+        broken.open_teacher(broken.ids.teacher)
+    elif screen in ("staff: one teacher", "staff: edit teacher"):
+        broken.open_page("teacher", "teachers")
+    elif screen == "staff: one employee":
+        broken.open_page("employee", "employees")
+    elif screen == "staff: next week":
+        broken.open_employee(broken.ids.employee, "Schedule")
+    elif screen.startswith("staff: "):
+        broken.open_employee(broken.ids.employee)
+    elif screen.startswith("admin: "):
+        broken.open_page("admin", "roles" if "role" in screen else "users")
 
 
 @pytest.mark.parametrize("screen", SCREENS)
@@ -90,6 +139,29 @@ def test_expired_session_is_only_the_sign_in(broken, screen) -> None:
     # The sign-in was cancelled here, so the banner offers it again.
     banner = broken.window.connection_banner
     assert banner.isVisible() and banner.label.text() == SESSION_EXPIRED_TEXT
+
+
+@pytest.mark.parametrize("broken", ("staff_a",), indirect=True)
+@pytest.mark.parametrize("page_id", ("profile", "attendance", "registration", "schedule"))
+@pytest.mark.parametrize("opened_before", (False, True))
+def test_own_page_that_cannot_be_read_says_so(broken, page_id, opened_before) -> None:
+    broken.open_page("employee", page_id if opened_before else "profile")
+    broken.lose_connection()
+    page = broken.open_page("employee", page_id)
+    QApplication.processEvents()
+    assert broken.window.connection_banner.isVisible()
+    assert broken.messages == [] and len(broken.calls) == 1
+    labels = [page, *page.findChildren(QLabel)] if isinstance(page, QLabel) else page.findChildren(QLabel)
+    assert NOT_LOADED_TITLE in "\n".join(label.text() for label in labels if label.isVisible())
+
+    broken.restore_connection()
+    broken.window.connection_banner.retry_button.click()
+    QApplication.processEvents()
+    page = broken.window.employee_workspace.stack.currentWidget()
+    assert NOT_LOADED_TITLE not in "\n".join(
+        label.text() for label in page.findChildren(QLabel) if label.isVisible()
+    )
+    assert not isinstance(page, QLabel) and not broken.window.connection_banner.isVisible()
 
 
 def _fill_student(dialog) -> None:

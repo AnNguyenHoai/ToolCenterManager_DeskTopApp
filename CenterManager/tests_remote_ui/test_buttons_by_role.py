@@ -202,7 +202,7 @@ def test_class_assignment_dialog_follows_the_table(desktop, role) -> None:
     )
 
 
-def test_files_reports_and_other_workspaces_are_locked_even_for_admin(desktop) -> None:
+def test_files_and_reports_are_locked_even_for_admin(desktop) -> None:
     window = desktop("admin")
     student, class_ = window.student, window.class_
     page = window.open_student(window.ids.student)
@@ -221,15 +221,6 @@ def test_files_reports_and_other_workspaces_are_locked_even_for_admin(desktop) -
         assert not control.isEnabled(), control.text()
         assert control.toolTip() == UNSUPPORTED_TEXT, control.text()
     assert page.report_list_widget.list_widget.item(0).text() == UNSUPPORTED_TEXT
-
-    main = window.window
-    for target, shown in (
-        ("teacher", main.teacher_workspace), ("employee", main.employee_workspace),
-        ("admin", main.admin_workspace),
-    ):
-        main._on_workspace_selected(target)
-        assert main.central_stack.currentWidget() is shown
-        assert shown.message == UNSUPPORTED_TEXT
 
 
 def test_edit_session_controls_are_gone(desktop) -> None:
