@@ -5,6 +5,7 @@
 ## [Unreleased]
 
 ### Changed
+- 2026-12-24 — TECH-108c: màn hình Tài chính mở được ở chế độ server cho người có `finance.view`; xuất CSV thu, chi, công nợ, kiểm tra dữ liệu; mất kết nối vẫn giữ nội dung đang nhập, bấm lưu lại không ghi trùng. Bộ chạy thử có thêm tài khoản `ketoan` và 4 tháng thu chi giả, bản cũ nâng lên không cần `remove`. Chứng từ và ZIP còn khóa tới TECH-110. (Issue #65, PR #72)
 - 2026-12-24 — TECH-108b: server nhận ghi thu, chi, hoàn/giữ tiền học phí, kỳ và chốt sổ; khóa theo kỳ nên không khoản nào lọt vào sau khi chốt; gửi lại khi mất phản hồi không ghi trùng; người không có `student.view` chỉ thấy mã, họ tên, trạng thái học sinh trong dữ liệu tài chính. Màn hình Tài chính ở chế độ server vẫn khóa tới TECH-108c. (Issue #64, PR #71)
 - 2026-12-24 — TECH-108a: server trả dữ liệu đọc Tài chính khớp app local từng đồng; mọi ngày giờ nghiệp vụ trên server theo `CM_SERVER_TIMEZONE` (mặc định `Asia/Ho_Chi_Minh`). Cả app hiện tại: dashboard Tài chính tính bằng `Decimal`, danh sách chi có thứ tự cố định khi trùng ngày. (Issue #63, PR #69)
 - 2026-12-23 — BUG-011: khóa khi cấp mã học sinh và số buổi học trên PostgreSQL, nhiều người thêm cùng lúc không còn lỗi 500; SQLite không đổi. (Issue #59, PR #62)

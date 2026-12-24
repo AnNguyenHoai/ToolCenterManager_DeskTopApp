@@ -70,10 +70,10 @@
 | TECH-107a | Server: Giáo viên, Nhân sự; chặn client tự khai `user` | Feature | P2 | IN_REVIEW (#66, PR #70) | TECH-106, BUG-011 |
 | TECH-107b | Server: tài khoản, vai trò, nhật ký, cài đặt chung | Feature | P2 | ANALYZED (#67) | TECH-107a |
 | TECH-107c | Mở workspace Giáo viên, Nhân sự, Quản trị ở chế độ server | Feature | P2 | ANALYZED (#68) | TECH-107b, TECH-108c |
-| TECH-108 | API + chuyển workspace Tài chính (thu/chi, học phí, chốt sổ) | Feature | P1 | ANALYZED — tách 108a–c (#63–#65), 108a DONE, 108b chờ PO; đang mở: 108c (#65) | TECH-106 |
+| TECH-108 | API + chuyển workspace Tài chính (thu/chi, học phí, chốt sổ) | Feature | P1 | ANALYZED — tách 108a–c (#63–#65), 108a DONE, 108b và 108c đã merge, chờ PO | TECH-106 |
 | TECH-108a | Server: dữ liệu đọc Tài chính + giờ trung tâm (container UTC làm sai "hôm nay" từ 0:00–7:00) | Feature | P1 | DONE — PO accepted 2026-12-24 · (#63, PR #69, merge `a85838a`) | TECH-106 |
 | TECH-108b | Server: ghi thu/chi/học phí/chốt sổ, khóa theo kỳ, không ghi trùng khi mất phản hồi | Feature | P1 | WAITING_PO — merged (#64, PR #71, merge `a83af3c`) | TECH-108a |
-| TECH-108c | Mở workspace Tài chính ở chế độ server, xuất CSV, kiểm thử toàn tuyến | Feature | P1 | IN_REVIEW (#65, PR #72) | TECH-108b, BUG-012 |
+| TECH-108c | Mở workspace Tài chính ở chế độ server, xuất CSV, kiểm thử toàn tuyến | Feature | P1 | WAITING_PO — đã merge 2026-12-24 (#65, PR #72, merge `f43ea13`) | TECH-108b, BUG-012 |
 | TECH-109 | Optimistic locking + thông báo thay đổi qua WebSocket | Feature | P1 | NEW | TECH-106 |
 | TECH-110 | File đính kèm lưu trên server | Feature | P2 | NEW | TECH-106 |
 | TECH-111 | Backup PostgreSQL + WAL archiving ra ngoài VPS, diễn tập khôi phục | Maintenance | P1 | NEW | TECH-102 |
