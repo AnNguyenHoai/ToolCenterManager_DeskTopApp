@@ -19,7 +19,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, ValidationError
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -37,6 +37,7 @@ from centermanager_server.rpc.arguments import (
     bind_arguments,
     check_allowed_values,
     check_arguments,
+    check_based_on,
     is_argument_error,
 )
 from centermanager_server.rpc.events import collect_events
@@ -45,6 +46,7 @@ from centermanager_server.rpc.registry import RPCRegistry, Requires
 from centermanager_server.auth.tokens import InvalidToken, verify_access_token_session
 from centermanager_server.composition import build_auth_services
 from centermanager_server.db import create_database_engine, create_session_factory
+from centermanager_server.row_versions import edit_based_on
 from centermanager_server.settings import Settings
 
 logger = logging.getLogger(__name__)
@@ -61,6 +63,16 @@ _VERSION_RE = re.compile(
 
 
 
+class StatedVersion(BaseModel):
+    """A row the client's form shows, as it was when the form was filled."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    type: str = Field(min_length=1, max_length=64)
+    id: StrictInt
+    updated_at: datetime
+
+
 class RPCRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -73,6 +85,8 @@ class RPCRequest(BaseModel):
     # Positional args are wire-encoded as a tuple marker by the client.
     args: object = Field(default_factory=list)
     kwargs: object = Field(default_factory=dict)
+    # The rows an edit is based on (D-017); absent from older clients, then unchecked.
+    based_on: list[StatedVersion] | None = Field(default=None, max_length=1000)
     request_id: str | None = Field(
         default=None, max_length=128, pattern=r"^[A-Za-z0-9._:-]{1,128}$"
     )
@@ -105,6 +119,7 @@ def _rpc_error_status(exc: Exception) -> int | None:
         UserNotFoundError,
     )
     from centermanager.services.exceptions import (
+        ConcurrentModificationError,
         StudentAlreadyDeletedError,
         StudentNotDeletedError,
         StudentNotFoundError,
@@ -246,6 +261,7 @@ def _rpc_error_status(exc: Exception) -> int | None:
     if isinstance(
         exc,
         (
+            ConcurrentModificationError,
             StudentAlreadyDeletedError,
             StudentNotDeletedError,
             StudentServiceError,
@@ -561,6 +577,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 )
 
             policy = rpc_registry.policy_for(payload.service, payload.method)
+            edited_table = rpc_registry.edited_table(payload.service, payload.method)
 
             def invoke_service():
                 with CurrentUserContext(user):
@@ -575,7 +592,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                                 permission_service.require_permission(capability.value)
                         check_allowed_values(supplied, policy.allowed_values)
                     limited = limited_attributes(policy, permission_service)
-                    with collect_events() as published:
+                    versions = check_based_on(payload.based_on, edited_table)
+                    with (
+                        collect_events() as published,
+                        edit_based_on(
+                            session_factory, edited_table, versions,
+                            is_rule_error=lambda exc: _rpc_error_status(exc) in {409, 422},
+                        ),
+                    ):
                         return method(*args, **kwargs), published, limited
 
             try:

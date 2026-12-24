@@ -609,6 +609,39 @@ RPC_METHODS: Mapping[str, Mapping[str, Requires | ServiceEnforced]] = MappingPro
 })
 
 
+# The table of the rows that each editing method overwrites with the content of a form.
+# The client states the versions its form shows as ``based_on`` (D-017); an edit without
+# it is still accepted, until TECH-109b makes it mandatory. A write that is not listed
+# adds or removes a row, or moves it to another state, which its service checks itself.
+EDITED_TABLES: Mapping[str, str] = MappingProxyType({
+    "StudentService.update_student": "students",
+    "ParentService.update_parent": "parents",
+    "AssessmentService.update_assessment": "assessments",
+    "StudentNoteService.update_note": "notes",
+    "ClassService.update_class": "classes",
+    "SessionService.update_session": "sessions",
+    "SessionNoteService.update_note": "session_notes",
+    "StudentHighlightService.update_highlight": "student_highlights",
+    # Every row the sheet shows; none for a sheet that was not saved yet.
+    "AttendanceService.save_session_attendance": "attendances",
+    "AttendanceService.batch_update_attendance": "attendances",
+    "IncomeService.update_income": "incomes",
+    "ExpenseService.update_expense": "expenses",
+    # No row if the period had no draft yet.
+    "FinancialSettlementService.save_draft": "financial_settlements",
+    "TeacherService.update_teacher": "teachers",
+    "EmployeeService.update_employee": "employees",
+    "EmployeeWorkingTimeService.update_booking": "employee_working_time_entries",
+    "EmployeeScheduleService.update_rule": "employee_schedule_rules",
+    "EmployeeWorkRegistrationService.update": "employee_work_registration_blocks",
+    "PermissionService.update_user": "users",
+    "PermissionService.update_user_role": "users",
+    "PermissionService.update_role": "roles",
+    # No row until the settings are first saved.
+    "CenterSettingsService.save": "center_settings",
+})
+
+
 class RPCRegistry:
     """Resolve only explicitly declared RPC methods and authorization policies."""
 
@@ -624,6 +657,9 @@ class RPCRegistry:
         service = self._services.get(service_name)
         method = getattr(service, method_name, None)
         return method if callable(method) else None
+
+    def edited_table(self, service_name: str, method_name: str) -> str | None:
+        return EDITED_TABLES.get(f"{service_name}.{method_name}")
 
     def is_write(self, service_name: str, method_name: str) -> bool:
         policy = self.policy_for(service_name, method_name)
@@ -645,4 +681,4 @@ class RPCRegistry:
         return tuple(methods)
 
 
-__all__ = ["Requires", "ServiceEnforced", "RPC_METHODS", "RPCRegistry"]
+__all__ = ["EDITED_TABLES", "Requires", "ServiceEnforced", "RPC_METHODS", "RPCRegistry"]

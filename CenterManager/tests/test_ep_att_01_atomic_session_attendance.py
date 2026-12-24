@@ -53,6 +53,9 @@ class _AttendanceRepo:
         self.rows = list(existing or [])
         self.added = []
 
+    def lock_sheet(self, session_id):
+        pass
+
     def get_by_session(self, session_id):
         return [row for row in self.rows if row.session_id == session_id]
 

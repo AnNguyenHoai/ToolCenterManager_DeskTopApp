@@ -5,6 +5,8 @@ from __future__ import annotations
 from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import sessionmaker
 
+from centermanager_server.row_versions import watch_edits
+
 
 def create_database_engine(database_url: str) -> Engine:
     """Create the server PostgreSQL engine using the approved pool settings."""
@@ -20,9 +22,11 @@ def create_database_engine(database_url: str) -> Engine:
 
 def create_session_factory(engine: Engine) -> sessionmaker:
     """Create the session factory consumed by server-side service composition."""
-    return sessionmaker(
+    factory = sessionmaker(
         bind=engine,
         autocommit=False,
         autoflush=False,
         expire_on_commit=False,
     )
+    watch_edits(factory)
+    return factory

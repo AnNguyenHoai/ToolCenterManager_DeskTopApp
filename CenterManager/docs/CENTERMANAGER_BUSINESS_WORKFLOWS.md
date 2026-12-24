@@ -45,7 +45,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 4. After grant and revalidation, start durable edit session/recovery journal; UI projects WRITE state and relevant controls.
 5. For each save, service validates user's capability and domain-state rule; repository writes transactionally; durable audit/change evidence is recorded.
 
-**Client-server mode (COL-016):** Start and Finish Editing (WF-02, WF-03) and Recovery (WF-04) do not exist. A button is enabled only if the server offers its operation to the signed-in user, and a save is stored at once. If the answer to a save is lost, the app says “Chưa chắc đã lưu” and offers to reload; it never repeats the save by itself.
+**Client-server mode (COL-016):** Start and Finish Editing (WF-02, WF-03) and Recovery (WF-04) do not exist. A button is enabled only if the server offers its operation to the signed-in user, and a save is stored at once. If the answer to a save is lost, the app says “Chưa chắc đã lưu” and offers to reload; it never repeats the save by itself. An edit that states the version its form shows is refused if somebody has changed the data since, and nothing is stored (COL-018); the screens state it from Issue #76 on.
 
 **Success:** exactly one verified writer; READ users remain readers. **Exceptions:** stale/offline lock or unknown remote state never grants WRITE on a guess; role permission is independent of ownership; lock loss triggers safe state/recovery handling. **Code:** `services/write_transaction.py`, `platform/collaboration/`, `database/mutation_authority.py`.
 

@@ -24,6 +24,8 @@ class CenterSettingsService:
     """The "system" part of ConfigurationService, stored once for the center.
 
     The time zone is shown but belongs to the server (``CM_SERVER_TIMEZONE``).
+    The answers also carry ``updated_at``, None until the settings are first saved,
+    for the caller to name the version its form shows.
     """
 
     def __init__(self, session_factory: sessionmaker, *, timezone: str) -> None:
@@ -31,11 +33,11 @@ class CenterSettingsService:
         self._timezone = timezone
         self._audit_service = AuditService(session_factory)
 
-    def load(self) -> dict[str, str]:
+    def load(self) -> dict[str, str | datetime | None]:
         with self._session_factory() as db:
-            return self._values(db.get(CenterSettings, _ROW_ID))
+            return self._answer(db.get(CenterSettings, _ROW_ID))
 
-    def save(self, values: Mapping[str, str]) -> dict[str, str]:
+    def save(self, values: Mapping[str, str]) -> dict[str, str | datetime | None]:
         """Change the given fields and return all of them."""
         given = self._checked(values)
         with self._session_factory.begin() as db:
@@ -48,7 +50,7 @@ class CenterSettingsService:
                 raise ConfigurationValidationError(errors)
             changed = {key: {"old": old[key], "new": new[key]} for key in new if new[key] != old[key]}
             if not changed:
-                return old
+                return self._answer(row)
             if row is None:
                 row = CenterSettings(id=_ROW_ID)
                 db.add(row)
@@ -59,7 +61,10 @@ class CenterSettingsService:
                 db, "CENTER_SETTINGS_UPDATED", "system", "center_settings", _ROW_ID,
                 details=changed,
             )
-        return new
+        return self._answer(row)
+
+    def _answer(self, row: CenterSettings | None) -> dict[str, str | datetime | None]:
+        return {**self._values(row), "updated_at": None if row is None else row.updated_at}
 
     def _values(self, row: CenterSettings | None) -> dict[str, str]:
         defaults = ConfigurationService.SYSTEM_DEFAULTS

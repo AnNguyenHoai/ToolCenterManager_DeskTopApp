@@ -24,6 +24,8 @@ class AllocationLock(IntEnum):
     # Owner: the Monday of the week, as an ordinal, while its row is created.
     WORK_REGISTRATION_PERIOD = 1108
     SCHEDULE_WEEK = 1109
+    # Owner: the session whose attendance sheet is read and then written.
+    ATTENDANCE_SHEET = 1110
     # The finance locks are taken in this order, and before any row lock.
     # Owner: the submission key of the form, so its second copy finds the first.
     FINANCE_SUBMISSION = 1201

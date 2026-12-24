@@ -27,3 +27,10 @@ class StudentAlreadyDeletedError(StudentServiceError):
 class StudentNotDeletedError(StudentServiceError):
     """Raised when attempting to restore a Student that is not deleted."""
     pass
+
+
+class ConcurrentModificationError(Exception):
+    """Raised when an edit is based on data that somebody has changed since."""
+
+    def __init__(self, message: str = "Dữ liệu đã được người khác thay đổi, vui lòng tải lại."):
+        super().__init__(message)
