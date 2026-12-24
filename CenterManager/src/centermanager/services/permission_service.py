@@ -503,6 +503,7 @@ class PermissionService:
             if self._should_provision_employee(role_name):
                 from centermanager.models.employee import Employee
                 employee_repo = self._repository_provider.employees(session)
+                employee_repo.lock_employee_codes()
                 next_number = (employee_repo.get_highest_employee_number() or 0) + 1
                 employee = Employee(
                     employee_code=f"EMP-{next_number:05d}", full_name=full_name,

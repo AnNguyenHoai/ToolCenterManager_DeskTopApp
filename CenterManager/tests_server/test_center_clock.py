@@ -125,6 +125,11 @@ def test_no_exposed_service_or_repository_reads_the_time_of_the_computer() -> No
         for cls in type(service).__mro__
         if cls.__module__.startswith("centermanager")
     }
+    assert {
+        "teacher_service.py", "employee_service.py", "employee_working_time_service.py",
+        "employee_schedule_service.py", "employee_work_registration_service.py",
+        "employee_admin_management_service.py",
+    } <= {path.name for path in files}
     files |= set((Path(centermanager.__file__).parent / "repositories").glob("*.py"))
     found = {
         path.name: lines

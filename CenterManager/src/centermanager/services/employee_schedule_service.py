@@ -143,6 +143,7 @@ class EmployeeScheduleService:
         self._validate_rule(day_of_week, start_time, end_time, effective_from, effective_to)
         with self._sf() as s:
             repo = self._repository_provider.employee_schedules(s)
+            repo.lock_employee(employee_id)
             for r in repo.list_rules(employee_id):
                 if (
                     r.day_of_week == day_of_week
@@ -173,7 +174,7 @@ class EmployeeScheduleService:
         u = self._user(user)
         with self._sf() as s:
             repo = self._repository_provider.employee_schedules(s)
-            r = repo.get_rule(rule_id)
+            r = repo.get_rule_for_write(rule_id)
             if not r:
                 raise EmployeeScheduleValidationError(f"Schedule rule {rule_id} not found.")
             self._assert_manage_scope(r.employee_id, u)
@@ -208,7 +209,7 @@ class EmployeeScheduleService:
         u = self._user(user)
         with self._sf() as s:
             repo = self._repository_provider.employee_schedules(s)
-            r = repo.get_rule(rule_id)
+            r = repo.get_rule_for_write(rule_id)
             if not r:
                 return
             self._assert_manage_scope(r.employee_id, u)
@@ -232,6 +233,7 @@ class EmployeeScheduleService:
             start_time = end_time = None
         with self._sf() as s:
             repo = self._repository_provider.employee_schedules(s)
+            repo.lock_employee(employee_id)
             if any(x.schedule_date == schedule_date for x in repo.list_exceptions(employee_id)):
                 raise EmployeeScheduleValidationError("An exception already exists for this date.")
             x = EmployeeScheduleException(
@@ -256,7 +258,7 @@ class EmployeeScheduleService:
         u = self._user(user)
         with self._sf() as s:
             repo = self._repository_provider.employee_schedules(s)
-            x = repo.get_exception(exception_id)
+            x = repo.get_exception_for_write(exception_id)
             if not x:
                 return
             self._assert_manage_scope(x.employee_id, u)
@@ -480,6 +482,7 @@ class EmployeeScheduleService:
         ws = self._validate_assignment(work_date, start_time, end_time, week_start or work_date, source)
         with self._sf() as s:
             repo = self._repository_provider.employee_schedules(s)
+            repo.lock_employee(employee_id)
             week = self._require_draft(repo.get_or_create_week(ws))
             self._ensure_available(s, employee_id, ws, work_date, start_time, end_time)
             self._ensure_no_assignment_overlap(repo, employee_id, ws, work_date, start_time, end_time)
@@ -506,7 +509,7 @@ class EmployeeScheduleService:
         u = self._user(user)
         with self._sf() as s:
             repo = self._repository_provider.employee_schedules(s)
-            assignment = repo.get_assignment(assignment_id)
+            assignment = repo.get_assignment_for_write(assignment_id)
             if assignment is None:
                 return
             self._assert_manage_scope(assignment.employee_id, u)
@@ -526,6 +529,7 @@ class EmployeeScheduleService:
         ws = self.week_start(week_start)
         with self._sf() as s:
             repo = self._repository_provider.employee_schedules(s)
+            repo.lock_employee(employee_id)
             week = self._require_draft(repo.get_or_create_week(ws))
             registration = self._accepted_registration(s, employee_id, ws)
             if registration is None:
@@ -566,6 +570,7 @@ class EmployeeScheduleService:
         ws = self.week_start(week_start)
         with self._sf() as s:
             repo = self._repository_provider.employee_schedules(s)
+            repo.lock_employee(employee_id)
             week = self._require_draft(repo.get_or_create_week(ws))
             registration = self._accepted_registration(s, employee_id, ws)
             if registration is None:
@@ -611,7 +616,7 @@ class EmployeeScheduleService:
         ws = self.week_start(week_start)
         with self._sf() as s:
             repo = self._repository_provider.employee_schedules(s)
-            week = repo.get_week(ws)
+            week = repo.get_week_for_status_change(ws)
             if week is None:
                 raise EmployeeScheduleValidationError("Weekly schedule draft not found.")
             self._require_draft(week)
@@ -643,7 +648,7 @@ class EmployeeScheduleService:
         ws = self.week_start(week_start)
         with self._sf() as s:
             repo = self._repository_provider.employee_schedules(s)
-            week = repo.get_week(ws)
+            week = repo.get_week_for_status_change(ws)
             if week is None or week.status != EmployeeScheduleWeek.STATUS_PUBLISHED:
                 raise EmployeeScheduleValidationError("Only a published weekly schedule can be frozen.")
             week.status = EmployeeScheduleWeek.STATUS_FROZEN
@@ -672,7 +677,7 @@ class EmployeeScheduleService:
         ws = self.week_start(week_start)
         with self._sf() as s:
             repo = self._repository_provider.employee_schedules(s)
-            week = repo.get_week(ws)
+            week = repo.get_week_for_status_change(ws)
             if week is None or week.status not in {
                 EmployeeScheduleWeek.STATUS_PUBLISHED,
                 EmployeeScheduleWeek.STATUS_FROZEN,

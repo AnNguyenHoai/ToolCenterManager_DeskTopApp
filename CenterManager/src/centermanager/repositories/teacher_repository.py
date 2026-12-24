@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import desc, or_
 
 from centermanager.models.teacher import Teacher
+from centermanager.repositories.allocation_lock import AllocationLock, lock_allocation
 from centermanager.repositories.base import BaseRepository
 
 
@@ -44,6 +45,10 @@ class TeacherRepository(BaseRepository[Teacher]):
         return self._session.query(Teacher).filter(
             Teacher.deleted_at.is_not(None)
         ).order_by(desc(Teacher.deleted_at)).all()
+
+    def lock_teacher_codes(self) -> None:
+        """Hold the right to assign teacher codes until this transaction ends."""
+        lock_allocation(self._session, AllocationLock.TEACHER_CODE)
 
     def get_all_teacher_codes(self) -> List[str]:
         results = self._session.query(Teacher.teacher_code).all()

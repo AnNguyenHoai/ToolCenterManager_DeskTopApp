@@ -1,4 +1,6 @@
-"""Serialize allocation and period closing between server transactions (AD-07)."""
+"""Serialize allocation, check-then-write and period closing between server
+transactions (AD-07).
+"""
 from __future__ import annotations
 
 import zlib
@@ -13,6 +15,15 @@ class AllocationLock(IntEnum):
 
     STUDENT_CODE = 1101
     SESSION_NUMBER = 1102
+    TEACHER_CODE = 1103
+    EMPLOYEE_CODE = 1104
+    # Owner: the employee whose rows are checked and then written.
+    EMPLOYEE_WORKING_TIME = 1105
+    EMPLOYEE_SCHEDULE = 1106
+    EMPLOYEE_WORK_REGISTRATION = 1107
+    # Owner: the Monday of the week, as an ordinal, while its row is created.
+    WORK_REGISTRATION_PERIOD = 1108
+    SCHEDULE_WEEK = 1109
     # The finance locks are taken in this order, and before any row lock.
     # Owner: the submission key of the form, so its second copy finds the first.
     FINANCE_SUBMISSION = 1201
@@ -32,8 +43,9 @@ def lock_allocation(
 ) -> None:
     """Wait for other transactions holding the same lock, until commit or rollback.
 
-    Call it before reading the highest number, in the transaction that saves the
-    new row: under READ COMMITTED the read then sees every number already taken.
+    Call it before the read the write depends on (the highest number, the rows
+    that may overlap), in the transaction that saves the new row: under READ
+    COMMITTED the read then sees every row already saved.
     Holders of a ``shared`` lock wait only for an exclusive one, and it for them.
     """
     if not has_advisory_locks(session):

@@ -150,6 +150,32 @@ def _rpc_error_status(exc: Exception) -> int | None:
         SessionServiceError,
         SessionValidationError,
     )
+    from centermanager.services.employee_admin_management_service import (
+        EmployeeAdminManagementAccessDeniedError,
+        EmployeeAdminManagementValidationError,
+    )
+    from centermanager.services.employee_schedule_service import (
+        EmployeeScheduleAccessDeniedError,
+        EmployeeScheduleValidationError,
+    )
+    from centermanager.services.employee_service import (
+        EmployeeAccessDeniedError,
+        EmployeeNotFoundError,
+        EmployeeValidationError,
+    )
+    from centermanager.services.employee_work_registration_service import (
+        EmployeeWorkRegistrationAccessDeniedError,
+        EmployeeWorkRegistrationValidationError,
+    )
+    from centermanager.services.employee_working_time_service import (
+        EmployeeWorkingTimeAccessDeniedError,
+        EmployeeWorkingTimeValidationError,
+    )
+    from centermanager.services.teacher_service import (
+        TeacherNotFoundError,
+        TeacherServiceError,
+        TeacherValidationError,
+    )
     from centermanager.services.tuition_accrual_service import TuitionAccrualError
     from centermanager.services.tuition_adjustment_service import (
         TuitionAdjustmentError,
@@ -157,7 +183,17 @@ def _rpc_error_status(exc: Exception) -> int | None:
     )
     from centermanager.services.tuition_detail_service import TuitionDetailNotFoundError
 
-    if isinstance(exc, PermissionDeniedError):
+    if isinstance(
+        exc,
+        (
+            PermissionDeniedError,
+            EmployeeAccessDeniedError,
+            EmployeeAdminManagementAccessDeniedError,
+            EmployeeScheduleAccessDeniedError,
+            EmployeeWorkRegistrationAccessDeniedError,
+            EmployeeWorkingTimeAccessDeniedError,
+        ),
+    ):
         return 403
     if isinstance(
         exc,
@@ -169,6 +205,8 @@ def _rpc_error_status(exc: Exception) -> int | None:
             SessionNotFoundError,
             EnrollmentNotFoundError,
             SessionNoteNotFoundError,
+            TeacherNotFoundError,
+            EmployeeNotFoundError,
             IncomeNotFoundError,
             ExpenseNotFoundError,
             TuitionDetailNotFoundError,
@@ -188,6 +226,12 @@ def _rpc_error_status(exc: Exception) -> int | None:
             EnrollmentReconciliationValidationError,
             SessionNoteValidationError,
             TuitionAdjustmentValidationError,
+            TeacherValidationError,
+            EmployeeValidationError,
+            EmployeeAdminManagementValidationError,
+            EmployeeScheduleValidationError,
+            EmployeeWorkRegistrationValidationError,
+            EmployeeWorkingTimeValidationError,
             IncomeValidationError,
             ExpenseValidationError,
             ValueError,
@@ -209,6 +253,7 @@ def _rpc_error_status(exc: Exception) -> int | None:
             SessionNoteServiceError,
             TuitionAdjustmentError,
             TuitionAccrualError,
+            TeacherServiceError,
             IncomeServiceError,
         ),
     ):

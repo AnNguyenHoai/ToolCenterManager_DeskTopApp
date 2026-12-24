@@ -35,6 +35,15 @@ def build_rpc_services(
     from centermanager.services.assessment_service import AssessmentService
     from centermanager.services.attendance_service import AttendanceService
     from centermanager.services.class_timeline_service import ClassTimelineService
+    from centermanager.services.employee_admin_management_service import (
+        EmployeeAdminManagementService,
+    )
+    from centermanager.services.employee_schedule_service import EmployeeScheduleService
+    from centermanager.services.employee_service import EmployeeService
+    from centermanager.services.employee_work_registration_service import (
+        EmployeeWorkRegistrationService,
+    )
+    from centermanager.services.employee_working_time_service import EmployeeWorkingTimeService
     from centermanager.services.enrollment_service import EnrollmentService
     from centermanager.services.expense_service import ExpenseService
     from centermanager.services.expense_timeline_service import ExpenseTimelineService
@@ -58,6 +67,10 @@ def build_rpc_services(
     from centermanager.services.student_note_service import StudentNoteService
     from centermanager.services.student_service import StudentService
     from centermanager.services.student_summary_service import StudentSummaryService
+    from centermanager.services.teacher_assignment_service import TeacherAssignmentService
+    from centermanager.services.teacher_document_service import TeacherDocumentService
+    from centermanager.services.teacher_service import TeacherService
+    from centermanager.services.teacher_timeline_service import TeacherTimelineService
     from centermanager.services.tuition_detail_service import TuitionDetailService
     from centermanager.services.tuition_period_movement_service import (
         TuitionPeriodMovementService,
@@ -69,6 +82,7 @@ def build_rpc_services(
         FinanceScopedTimelineService,
         FinanceScopedTuitionAdjustmentService,
         PerRequestHomeDashboardService,
+        ProfileScopedEmployeeDocumentService,
     )
     from centermanager_server.rpc.events import RequestEventDispatcher
 
@@ -122,6 +136,9 @@ def build_rpc_services(
         report_service=None,
         event_bus=event_bus,
     )
+    teacher_timeline_service = TeacherTimelineService(session_factory)
+    employee_service = EmployeeService(session_factory)
+    employee_schedule_service = EmployeeScheduleService(session_factory)
     return {
         "PermissionService": permission_service,
         "StudentService": student_service,
@@ -165,6 +182,24 @@ def build_rpc_services(
             session_factory, permission_service, event_bus=event_bus
         ),
         "HomeDashboardService": PerRequestHomeDashboardService(session_factory),
+        "TeacherService": TeacherService(session_factory, teacher_timeline_service, event_bus),
+        "TeacherTimelineService": teacher_timeline_service,
+        "TeacherDocumentService": TeacherDocumentService(
+            session_factory, teacher_timeline_service, event_bus
+        ),
+        "TeacherAssignmentService": TeacherAssignmentService(
+            session_factory, teacher_timeline_service, event_bus
+        ),
+        "EmployeeService": employee_service,
+        "EmployeeDocumentService": ProfileScopedEmployeeDocumentService(
+            session_factory, employee_service
+        ),
+        "EmployeeWorkingTimeService": EmployeeWorkingTimeService(
+            session_factory, employee_schedule_service
+        ),
+        "EmployeeScheduleService": employee_schedule_service,
+        "EmployeeWorkRegistrationService": EmployeeWorkRegistrationService(session_factory),
+        "EmployeeAdminManagementService": EmployeeAdminManagementService(session_factory),
     }
 
 

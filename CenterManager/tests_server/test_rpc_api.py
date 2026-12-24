@@ -195,6 +195,15 @@ def test_rpc_domain_exception_is_encoded_and_maps_to_not_found(rpc_client) -> No
     assert isinstance(error, StudentNotFoundError)
 
 
+def _by_capability(methods: list[str]) -> list[str]:
+    """Without the methods listed for everyone because their service decides."""
+    def policy(name: str):
+        service, method = name.split(".")
+        return RPC_METHODS[service][method]
+
+    return [name for name in methods if not isinstance(policy(name), ServiceEnforced)]
+
+
 def test_rpc_manifest_requires_token_and_lists_only_read_methods(rpc_client) -> None:
     client, allowed_username, _, _ = rpc_client
     assert client.get("/api/v1/rpc/manifest").status_code == 401
@@ -208,7 +217,7 @@ def test_rpc_manifest_requires_token_and_lists_only_read_methods(rpc_client) -> 
     assert "StudentService.get_student" in methods
     assert "ParentService.get_parents_for_student" in methods
     assert "StudentSummaryService.get_summary" in methods
-    assert not any("delete" in method for method in methods)
+    assert not any("delete" in method for method in _by_capability(methods))
 
 
 def test_rpc_rejects_oversized_and_deep_json_bodies(rpc_client) -> None:
@@ -383,8 +392,9 @@ def test_rpc_manifest_filters_methods_without_required_capability(rpc_client) ->
         headers={"Authorization": f"Bearer {token}"},
     )
     assert response.status_code == 200
-    # The home summaries filter their own content per capability (ServiceEnforced).
-    assert response.json()["methods"] == ["HomeDashboardService.get_workspace_summaries"]
+    # ServiceEnforced methods are listed for everyone: their services decide per call.
+    assert _by_capability(response.json()["methods"]) == []
+    assert "HomeDashboardService.get_workspace_summaries" in response.json()["methods"]
 
 
 def test_remote_client_auth_proxy_round_trip_and_domain_exception(rpc_client) -> None:

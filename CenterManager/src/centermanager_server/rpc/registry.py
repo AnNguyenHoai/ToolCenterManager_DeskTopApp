@@ -40,6 +40,11 @@ def _reads(capability: Capability, *methods: str) -> dict[str, Requires]:
     return {method: Requires(capability) for method in methods}
 
 
+def _enforced(note: str, *methods: str, writes: bool = False) -> dict[str, ServiceEnforced]:
+    """Declare methods whose service checks the caller, all by the same rule."""
+    return {method: ServiceEnforced(note, writes=writes) for method in methods}
+
+
 def _writes(capability: Capability, *methods: str) -> dict[str, Requires]:
     """Declare write methods that share one capability.
 
@@ -71,6 +76,10 @@ _CLASS_STATUS = (("status", ("ACTIVE", "INACTIVE")),)
 # StudentService.set_profile_image and document upload/delete (TECH-110), and
 # two compatibility aliases no screen calls: ClassService.remove_student and
 # AttendanceService.create_or_update_attendance.
+# Deliberately absent (TECH-107a): opening, uploading and deleting documents
+# (TECH-110); creating accounts and employees (TECH-107b); methods no screen
+# calls (approve, lock_month, set_submission_deadline, ...); and checks and week
+# arithmetic the client runs locally (can_*, minutes, week_start, next_week).
 # Deliberately absent: vouchers and the ZIP exports that contain them (TECH-110),
 # and ExpenseService.export_expenses_csv, which takes a file path. The CSV
 # exports here return the content; the client writes the file (TECH-108c).
@@ -422,6 +431,144 @@ RPC_METHODS: Mapping[str, Mapping[str, Requires | ServiceEnforced]] = MappingPro
             "workspace's view capability; the student card is common to all users."
         ),
     }),
+    # Teachers: these services check nothing, so the policy is the only guard.
+    "TeacherService": MappingProxyType({
+        **_reads(
+            Capability.TEACHER_VIEW,
+            "get_teacher",
+            "get_teacher_with_details",
+            "get_archived_teacher",
+            "list_teachers",
+            "list_archived_teachers",
+        ),
+        **_writes(Capability.TEACHER_CREATE, "create_teacher"),
+        **_writes(Capability.TEACHER_UPDATE, "update_teacher"),
+        **_writes(Capability.TEACHER_DELETE, "delete_teacher", "restore_teacher"),
+    }),
+    "TeacherTimelineService": MappingProxyType(_reads(
+        Capability.TEACHER_VIEW,
+        "get_teacher_timeline",
+        "get_recent_events",
+    )),
+    "TeacherDocumentService": MappingProxyType(_reads(
+        Capability.TEACHER_VIEW,
+        "get_documents_for_teacher",
+    )),
+    "TeacherAssignmentService": MappingProxyType({
+        **_reads(
+            Capability.CLASS_TEACHER_ASSIGNMENT_MANAGE,
+            "list_available_classes",
+            "get_assigned_classes",
+        ),
+        **_writes(
+            Capability.CLASS_TEACHER_ASSIGNMENT_MANAGE,
+            "assign_teacher_to_class",
+            "unassign_teacher_from_class",
+        ),
+    }),
+    # Employees: "own" or "everyone's" depends on the row, so the services decide.
+    "EmployeeService": MappingProxyType({
+        **_enforced(
+            "employee.view.all sees everyone; employee.view.self only the own profile.",
+            "list_visible_employees",
+            "get_employee",
+        ),
+        # A write: it creates the profile of an old account that has none.
+        **_enforced(
+            "Always the caller's own profile; refused for administrator accounts.",
+            "get_current_employee",
+            writes=True,
+        ),
+        **_enforced(
+            "employee.update with employee.view.all changes anyone; employee.update.self "
+            "only the own contact details.",
+            "update_employee",
+            writes=True,
+        ),
+    }),
+    "EmployeeDocumentService": MappingProxyType(_enforced(
+        "Whoever may open the employee's profile; see rpc/adapters.py.",
+        "list_documents",
+    )),
+    "EmployeeWorkingTimeService": MappingProxyType({
+        **_enforced(
+            "working_time.view.all, or working_time.view.self for the own entries.",
+            "list_entries",
+            "monthly_summary",
+        ),
+        **_enforced(
+            "working_time.manage, or working_time.create.self for the own entries.",
+            "create_booking",
+            "check_in",
+            "check_out",
+            "update_booking",
+            "delete_entry",
+            writes=True,
+        ),
+    }),
+    "EmployeeScheduleService": MappingProxyType({
+        **_enforced(
+            "schedule.view.all or schedule.manage, or schedule.view.self for the own schedule.",
+            "list_rules",
+            "list_exceptions",
+            "list_official_employee_week",
+            "employee_week_state",
+        ),
+        # The service lets employees read their own week even as a draft, which
+        # employee_week_state hides; only the planning screen calls these.
+        **_reads(
+            Capability.SCHEDULE_MANAGE,
+            "list_employee_week",
+            "registered_vs_scheduled",
+        ),
+        **_enforced(
+            "schedule.manage.",
+            "add_rule",
+            "update_rule",
+            "delete_rule",
+            "add_exception",
+            "delete_exception",
+            "add_week_assignment",
+            "delete_week_assignment",
+            "seed_week_from_registration",
+            "seed_week_from_template",
+            "publish_week",
+            "freeze_week",
+            "reopen_week_for_override",
+            writes=True,
+        ),
+    }),
+    "EmployeeWorkRegistrationService": MappingProxyType({
+        **_enforced(
+            "work_registration.view.all, or work_registration.self for the own registration.",
+            "get_period",
+            "list_for_employee",
+        ),
+        **_enforced("work_registration.view.all.", "list_all"),
+        **_enforced(
+            "work_registration.self for the own registration, work_registration.view.all "
+            "for another employee's.",
+            "create",
+            "update",
+            "delete",
+            "submit_week",
+            writes=True,
+        ),
+        **_enforced(
+            "work_registration.manage.",
+            "accept",
+            "reopen",
+            "close_week",
+            writes=True,
+        ),
+    }),
+    "EmployeeAdminManagementService": MappingProxyType(_enforced(
+        "Administrators only, with a reason.",
+        "reopen_period",
+        "delete_registration",
+        "delete_employee",
+        writes=True,
+    )),
 })
 
 

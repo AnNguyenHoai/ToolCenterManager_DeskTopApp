@@ -36,6 +36,12 @@ class _ScheduleRepository:
         self.added_exceptions = []
         self.deleted_exceptions = []
 
+    def lock_employee(self, employee_id):
+        pass
+
+    def get_rule_for_write(self, rule_id):
+        return None
+
     def list_rules(self, employee_id):
         return []
 
