@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import re
 import uuid
+from contextlib import contextmanager
 from decimal import Decimal
 from pathlib import Path
 
@@ -20,6 +21,7 @@ from sqlalchemy.schema import UniqueConstraint
 from centermanager.database.base import Base
 import centermanager.models  # noqa: F401 — register all mapped tables
 import centermanager_server.auth.models  # noqa: F401 — register server auth tables
+import centermanager_server.center.models  # noqa: F401 — register the center settings
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -217,3 +219,74 @@ def test_postgresql_baseline_upgrade_schema_parity_and_clean_downgrade(
                     sql.Identifier(database_name)
                 )
             )
+
+
+@contextmanager
+def _empty_database(monkeypatch: pytest.MonkeyPatch):
+    configured_url = os.environ.get("CM_SERVER_DATABASE_URL")
+    if not configured_url:
+        pytest.fail("CM_SERVER_DATABASE_URL is required; run tests_server with PostgreSQL 16.")
+    name = "cm_migration_" + uuid.uuid4().hex[:12]
+    admin_dsn = make_url(configured_url).set(
+        database="postgres", drivername="postgresql"
+    ).render_as_string(hide_password=False)
+    with psycopg.connect(admin_dsn, autocommit=True) as connection:
+        connection.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
+    dsn = make_url(configured_url).set(database=name).render_as_string(hide_password=False)
+    monkeypatch.setenv("CM_SERVER_DATABASE_URL", dsn)
+    engine = create_engine(dsn)
+    try:
+        yield engine
+    finally:
+        engine.dispose()
+        with psycopg.connect(admin_dsn, autocommit=True) as connection:
+            connection.execute(
+                sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(name))
+            )
+
+
+def test_center_settings_migration_keeps_accounts_and_sessions(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config = Config(str(ROOT / "alembic_server.ini"))
+    sessions = text("SELECT id, user_id, refresh_token_hash FROM auth_sessions ORDER BY id")
+    users = text("SELECT id, username FROM users ORDER BY id")
+    with _empty_database(monkeypatch) as engine:
+        command.upgrade(config, "tech103b_auth_sessions")
+        with engine.begin() as connection:
+            connection.execute(text(
+                "INSERT INTO roles (id, name, display_name, is_system)"
+                " VALUES (1, 'teacher', 'Teacher', true)"
+            ))
+            connection.execute(text(
+                "INSERT INTO users (id, username, password_hash, full_name, role_id, is_active,"
+                " force_password_change, login_attempts)"
+                " VALUES (1, 'one', 'x', 'One', 1, true, false, 0),"
+                " (2, 'two', 'x', 'Two', 1, true, false, 0)"
+            ))
+            connection.execute(text(
+                "INSERT INTO auth_sessions (user_id, refresh_token_hash, family_id, created_at,"
+                " last_used_at, expires_at) VALUES (1, 'hash-1', 'a', now(), now(), now()),"
+                " (2, 'hash-2', 'b', now(), now(), now())"
+            ))
+            before = connection.execute(sessions).all(), connection.execute(users).all()
+
+        command.upgrade(config, "head")
+        with engine.begin() as connection:
+            assert (connection.execute(sessions).all(), connection.execute(users).all()) == before
+            connection.execute(text(
+                "INSERT INTO center_settings VALUES"
+                " (1, 'AnTech', '', '', '', 'VND', '2026-2027', now())"
+            ))
+
+        command.downgrade(config, "tech103b_auth_sessions")
+        assert "center_settings" not in inspect(engine).get_table_names()
+        with engine.connect() as connection:
+            assert (connection.execute(sessions).all(), connection.execute(users).all()) == before
+
+        command.upgrade(config, "head")
+        _assert_schema_matches_metadata(engine)
+        with engine.begin() as connection:
+            # Deleting an account ends its sessions and no others.
+            connection.execute(text("DELETE FROM users WHERE id = 1"))
+            assert [row.user_id for row in connection.execute(sessions)] == [2]

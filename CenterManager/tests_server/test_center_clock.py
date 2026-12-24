@@ -13,6 +13,7 @@ from sqlalchemy.orm import sessionmaker
 
 import centermanager
 from centermanager.core.clock import Clock, get_clock, set_clock, zoned_clock
+from centermanager.models.user import User
 from centermanager_server.app import create_app
 from centermanager_server.composition import build_auth_services, build_rpc_services
 from centermanager_server.settings import Settings
@@ -116,9 +117,7 @@ def test_the_scan_finds_calls_that_follow_the_computer() -> None:
 def test_no_exposed_service_or_repository_reads_the_time_of_the_computer() -> None:
     factory = sessionmaker()  # never opened
     permission_service, _ = build_auth_services(factory, _settings())
-    services = build_rpc_services(factory, permission_service)
-    # Signing in and account locks belong to authentication, not to the center's day.
-    del services["PermissionService"]
+    services = build_rpc_services(factory, permission_service, timezone="Asia/Ho_Chi_Minh")
     files = {
         Path(inspect.getfile(cls))
         for service in services.values()
@@ -128,8 +127,10 @@ def test_no_exposed_service_or_repository_reads_the_time_of_the_computer() -> No
     assert {
         "teacher_service.py", "employee_service.py", "employee_working_time_service.py",
         "employee_schedule_service.py", "employee_work_registration_service.py",
-        "employee_admin_management_service.py",
+        "employee_admin_management_service.py", "permission_service.py", "audit_service.py",
     } <= {path.name for path in files}
+    # Holds the end of an account lock.
+    files.add(Path(inspect.getfile(User)))
     files |= set((Path(centermanager.__file__).parent / "repositories").glob("*.py"))
     found = {
         path.name: lines

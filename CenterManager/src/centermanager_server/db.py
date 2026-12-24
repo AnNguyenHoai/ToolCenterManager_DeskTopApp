@@ -13,6 +13,8 @@ def create_database_engine(database_url: str) -> Engine:
         pool_size=10,
         max_overflow=5,
         pool_pre_ping=True,
+        # Logged database errors must not quote rows, such as a new password hash.
+        hide_parameters=True,
     )
 
 

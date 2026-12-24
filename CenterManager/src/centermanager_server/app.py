@@ -100,7 +100,10 @@ def _reject_json_constant(value: str) -> None:
 def _rpc_error_status(exc: Exception) -> int | None:
     # Import service exception classes only when an RPC actually fails. Keeping
     # these imports lazy preserves TECH-103a's headless app-import boundary.
-    from centermanager.services.permission_service import PermissionDeniedError
+    from centermanager.services.permission_service import (
+        PermissionDeniedError,
+        UserNotFoundError,
+    )
     from centermanager.services.exceptions import (
         StudentAlreadyDeletedError,
         StudentNotDeletedError,
@@ -210,6 +213,7 @@ def _rpc_error_status(exc: Exception) -> int | None:
             IncomeNotFoundError,
             ExpenseNotFoundError,
             TuitionDetailNotFoundError,
+            UserNotFoundError,
         ),
     ):
         return 404
@@ -426,7 +430,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     permission_service, session_service = build_auth_services(session_factory, config)
     from centermanager_server.composition import build_rpc_services
 
-    rpc_registry = RPCRegistry(build_rpc_services(session_factory, permission_service))
+    rpc_registry = RPCRegistry(build_rpc_services(
+        session_factory, permission_service, timezone=config.timezone
+    ))
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
@@ -706,7 +712,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         try:
             access_token, refresh_token = session_service.start(
-                user.id, client_version, ip
+                user.id, client_version, ip, password_hash=user.password_hash
             )
             refresh_expires_at = session_service.get_refresh_expires_at(refresh_token)
         except (InvalidToken, ValueError):

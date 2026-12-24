@@ -98,6 +98,7 @@ from centermanager.wire import decode, decode_exception, encode
 from centermanager_server.app import create_app
 from centermanager_server.rpc.registry import RPC_METHODS, Requires, ServiceEnforced
 from centermanager_server.settings import Settings
+import admin_cases
 import staff_cases
 
 PASSWORD = "Correct-Horse-123!"
@@ -216,6 +217,7 @@ EXPECTED_CAPABILITY = {
         "TuitionAdjustmentService.preview",
     },
     **staff_cases.EXPECTED_CAPABILITY,
+    **admin_cases.EXPECTED_CAPABILITY,
 }
 # Reads that need every capability listed (D-016, Issue #63).
 EXPECTED_SEVERAL = {
@@ -226,6 +228,7 @@ EXPECTED_SEVERAL = {
         Capability.FINANCE_SETTLEMENT_VIEW, Capability.FINANCE_VIEW
     ),
     "ClassService.preview_archive_class": (Capability.CLASS_DELETE, Capability.FINANCE_VIEW),
+    **admin_cases.EXPECTED_SEVERAL,
 }
 SERVICE_ENFORCED = {
     "HomeDashboardService.get_workspace_summaries", *staff_cases.SERVICE_ENFORCED_READS
@@ -374,6 +377,7 @@ PARITY_CASES = {
     ),
     "HomeDashboardService.get_workspace_summaries": lambda i: ((), {}),
     **staff_cases.PARITY_CASES,
+    **admin_cases.PARITY_CASES,
 }
 
 
@@ -558,6 +562,9 @@ def _seed(factory, existing_permissions: bool = False) -> SimpleNamespace:
         ids.session, ids.enrollment, ids.income = lessons[0].id, active.id, income.id
         ids.assessment, ids.note, ids.expense = assessment.id, note.id, expense.id
         staff_cases.seed_staff(db, ids, add_user, permissions, TODAY, BULK_STUDENTS)
+        admin_cases.seed_admin(db, ids, BULK_STUDENTS)
+        account = db.query(User).filter(User.username == "staff_a").one()
+        ids.some_user, ids.some_role = account.id, account.role_id
     return ids
 
 
@@ -612,6 +619,7 @@ def _desktop_services(factory) -> dict[str, object]:
         "TuitionAdjustmentService": TuitionAdjustmentService(factory, event_bus=bus),
         "HomeDashboardService": HomeDashboardService(factory, event_bus=bus),
         **staff_cases.desktop_staff_services(factory, bus),
+        **admin_cases.desktop_admin_services(factory),
     }
 
 
@@ -634,7 +642,7 @@ class _Env:
             self._tokens[username] = response.json()["access_token"]
         return self._tokens[username]
 
-    def rpc(self, username: str, name: str, *args, **kwargs):
+    def rpc(self, username: str, name: str, /, *args, **kwargs):
         service, method = name.split(".")
         return self.client.post(
             "/api/v1/rpc",
@@ -643,12 +651,12 @@ class _Env:
                   "args": encode(args), "kwargs": encode(kwargs)},
         )
 
-    def result(self, username: str, name: str, *args, **kwargs):
+    def result(self, username: str, name: str, /, *args, **kwargs):
         response = self.rpc(username, name, *args, **kwargs)
         assert response.status_code == 200, response.text
         return decode(response.json()["result"])
 
-    def direct(self, username: str, name: str, *args, **kwargs):
+    def direct(self, username: str, name: str, /, *args, **kwargs):
         service, method = name.split(".")
         permissions = PermissionService(self.factory)
         user = permissions.get_user(permissions.get_user_by_username(username).id)
@@ -707,6 +715,7 @@ def test_every_read_method_has_a_parity_case() -> None:
 @pytest.mark.parametrize("name", sorted(READ_METHODS))
 def test_read_over_http_equals_direct_service_call(env, name: str) -> None:
     args, kwargs = PARITY_CASES[name](env.ids)
+    env.token("all_reads")  # signing in changes the account, so do it before both calls
     expected = env.direct("all_reads", name, *args, **kwargs)
     assert expected not in (None, [], {}, ([], 0), 0), "fixture gives this method no data"
 
@@ -947,7 +956,18 @@ def _check_top_n(name: str, default: int):
     return check
 
 
+def _check_audit_log(env) -> None:
+    name = "AuditService.search_logs_page"
+    items, total = env.result("all_reads", name, search_text="bulk", per_page=20)
+    assert (len(items), total) == (20, BULK_STUDENTS)
+    rows, _ = _all_pages(env, name, 20, search_text="bulk")
+    assert [row.action for row in rows] == [
+        f"BULK_{number:02d}" for number in reversed(range(BULK_STUDENTS))
+    ]
+
+
 LIMIT_CHECKS = {
+    "AuditService.search_logs_page": _check_audit_log,
     "StudentService.search_students_page": _check_student_page,
     "IncomeService.list_incomes": _check_incomes,
     "IncomeService.search_tuition_enrollment_choices": _check_tuition_choices,

@@ -354,3 +354,18 @@ def test_wire_package_has_no_forbidden_imports():
             violations.extend(f"{path.name}: {name}" for name in names
                               if any(name == item or name.startswith(item + ".") for item in forbidden))
     assert not violations
+
+
+def test_a_limit_on_a_relationship_applies_to_that_relationship_only():
+    role = Role(id=3, name="teacher", display_name="Teacher")
+    user = User(id=7, username="an", full_name="An", email="an@example.com", role=role)
+    employee = Employee(id=9, employee_code="EMP-00009", full_name="An", user=user)
+    limits = {(Employee, "user"): frozenset({"id", "full_name"})}
+
+    for value in ([employee, user], [user, employee]):
+        rows = {type(row): row for row in decode(encode(value, limited=limits))}
+        named, full = rows[Employee].user, rows[User]
+        assert (named.id, named.full_name) == (7, "An")
+        assert {"email", "username", "role"} <= inspect(named).unloaded
+        assert (full.email, full.role.name) == ("an@example.com", "teacher")
+        assert named is not full

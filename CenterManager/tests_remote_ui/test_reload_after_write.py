@@ -26,8 +26,8 @@ from test_rpc_writes import SILENT_WRITES
 WITHOUT_SCREEN = {
     "StudentService.restore_student", "StudentHighlightService.update_highlight",
 }
-# The employee screens do not work on the server before TECH-107c.
-LOCAL_ONLY_SCREENS = SERVICE_ENFORCED_WRITES
+# The employee and administration screens do not work on the server before TECH-107c.
+LOCAL_ONLY_SCREENS = SERVICE_ENFORCED_WRITES | {"CenterSettingsService.save"}
 TESTED = {
     "StudentService.create_student", "StudentNoteService.create_note",
     "StudentNoteService.update_note", "StudentNoteService.delete_note",

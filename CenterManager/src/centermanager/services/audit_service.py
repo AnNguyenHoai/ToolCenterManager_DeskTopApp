@@ -1,5 +1,5 @@
 import json
-from typing import Optional, Any, List
+from typing import Optional, Any, List, Tuple
 
 from centermanager.models.audit_log import AuditLog
 from centermanager.core.current_user import get_current_user
@@ -72,6 +72,23 @@ class AuditService:
     def list_logs(self, **filters) -> List[AuditLog]:
         with self._session_factory() as session:
             return self._repository_provider.audit_logs(session).search(**filters)
+
+    def search_logs_page(
+        self,
+        search_text: Optional[str] = None,
+        module: Optional[str] = None,
+        result: Optional[str] = None,
+        page: int = 1,
+        per_page: int = 50,
+    ) -> Tuple[List[AuditLog], int]:
+        """One page of the matching records, newest first, and how many match."""
+        if page < 1 or per_page < 1:
+            raise ValueError("page and per_page must be at least 1.")
+        with self._session_factory() as session:
+            return self._repository_provider.audit_logs(session).search_page(
+                search_text=(search_text or "").strip() or None,
+                module=module, result=result, page=page, per_page=per_page,
+            )
 
     def log_user_action(self, action, user, details=None, **kwargs):
         return self.record(action, "admin", "user", getattr(user, "id", None),

@@ -24,6 +24,7 @@ from centermanager.events.handlers import HighlightTimelineHandler
 from centermanager.events.highlight_events import StudentHighlightCreated
 from centermanager.events.student_events import StudentUpdated
 from centermanager.models.audit_log import AuditLog
+from centermanager.models.employee_work_registration import EmployeeWorkRegistration
 from centermanager.models.enrollment import Enrollment
 from centermanager.models.enrollment_freeze import EnrollmentFreeze
 from centermanager.models.expense import Expense
@@ -74,6 +75,7 @@ from centermanager_server.app import create_app
 from centermanager_server.db import create_session_factory
 from centermanager_server.rpc.registry import RPC_METHODS, ServiceEnforced
 from centermanager_server.settings import Settings
+import admin_cases
 import staff_cases
 from test_rpc_reads import (
     CLOSED_MONTH,
@@ -160,13 +162,8 @@ ALLOWED_ROLES = {
     "FinancialSettlementService.reopen": {"admin"},
     "FinancePeriodService.configure": {"admin"},
     "FinancePeriodService.deactivate": {"admin"},
-    # Opened by TECH-105e.
-    "PermissionService.reset_user_password": {"admin"},
-    "PermissionService.set_user_active": {"admin"},
-    "PermissionService.update_user_role": {"admin"},
-    "PermissionService.update_user": {"admin"},
-    "PermissionService.update_role": MANAGEMENT,
     **staff_cases.ALLOWED_ROLES,
+    **admin_cases.ALLOWED_ROLES,
 }
 
 # name -> (ids -> (args, kwargs)): one valid call on the seeded data.
@@ -307,14 +304,8 @@ WRITE_CASES = {
     ),
     "FinancePeriodService.configure": lambda i: ((3, NEXT_YEAR), {}),
     "FinancePeriodService.deactivate": lambda i: ((i.period, TODAY), {}),
-    "PermissionService.reset_user_password": lambda i: ((i.target_user,), {}),
-    "PermissionService.set_user_active": lambda i: ((i.target_user, False), {}),
-    "PermissionService.update_user_role": lambda i: ((i.target_user, "teacher"), {}),
-    "PermissionService.update_user": lambda i: ((i.target_user,), {"full_name": "Renamed"}),
-    "PermissionService.update_role": lambda i: (
-        (i.custom_role, "Custom renamed", None, ["student.view"]), {}
-    ),
     **staff_cases.WRITE_CASES,
+    **admin_cases.WRITE_CASES,
 }
 
 # Writes that publish nothing in the services; the desktop app behaves the same.
@@ -332,6 +323,7 @@ SILENT_WRITES = {
     "StudentHighlightService.delete_highlight",
     "EnrollmentTransferService.transfer",
     *staff_cases.SILENT_WRITES,
+    *admin_cases.SILENT_WRITES,
     "FinancialSettlementService.save_draft",
     "FinancialSettlementService.confirm",
     "FinancialSettlementService.reopen",
@@ -403,6 +395,9 @@ def _seed_writes(factory):
         ids.highlight = db.scalars(select(StudentHighlight.id)).one()
         ids.target_user = db.scalars(select(User.id).where(User.username == "target")).one()
         ids.custom_role = custom.id
+        locked = db.query(User).filter(User.username == "staff_b").one()
+        locked.login_attempts, locked.locked_until = 5, datetime(2100, 1, 1)
+        ids.locked_user = locked.id
         ids.advance = advance.id
         ids.period = db.scalars(select(FinancePeriod.id)).one()
     return ids
@@ -534,7 +529,7 @@ class _WriteEnv(_Env):
     def write_case(self, name: str):
         return WRITE_CASES[name](self.ids)
 
-    def direct(self, username: str, name: str, *args, **kwargs):
+    def direct(self, username: str, name: str, /, *args, **kwargs):
         service, method = name.split(".")
         permissions = PermissionService(self.local.factory)
         user = permissions.get_user(permissions.get_user_by_username(username).id)
@@ -702,6 +697,10 @@ def test_write_over_http_equals_direct_service_call(env, at_center_time, name: s
     if name == "EnrollmentTransferService.transfer":
         actor = "manager"  # the amounts are withheld without finance.view
     # A finance user receives less of the student: see test_rpc_student_privacy.py.
+    limits = {}
+    if actor != "admin":
+        # Only the name of the person who accepted: see test_rpc_admin.py.
+        limits[EmployeeWorkRegistration, "accepted_by"] = frozenset({"id", "full_name"})
 
     expected = env.direct(actor, name, *args, **kwargs)
     expected_events = [_without_clock(event) for event in env.local_events]
@@ -709,7 +708,7 @@ def test_write_over_http_equals_direct_service_call(env, at_center_time, name: s
 
     assert response.status_code == 200, response.text
     body = response.json()
-    assert _comparable(body["result"]) == _comparable(encode(expected))
+    assert _comparable(body["result"]) == _comparable(encode(expected, limited=limits))
     assert encode(decode(body["result"])) == body["result"]
     assert env.remote.rows() == env.local.rows()
     events = [decode(event) for event in body["events"]]

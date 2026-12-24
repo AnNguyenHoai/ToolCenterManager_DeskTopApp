@@ -9,11 +9,11 @@ validation and transaction orchestration.
 import logging
 import secrets
 import string
-from datetime import datetime
 from typing import Optional, List, Set, Callable, Any, Sequence
 
 from centermanager.services.recovery_change_outbox import record_for_active_write, mirror_after_successful_commit
 from centermanager.core.capabilities import Capability
+from centermanager.core.clock import get_clock
 from centermanager.models.user import User
 from centermanager.models.role import Role, RoleDefinitions
 from centermanager.models.permission import Permission
@@ -175,6 +175,7 @@ class PermissionService:
         if not display_name:
             raise ValueError("Display name is required.")
         with self._session_factory() as session:
+            self._repository_provider.users(session).lock_accounts()
             repo = self._repository_provider.roles(session)
             if repo.get_by_name(name) is not None:
                 raise ValueError(f"Role '{name}' already exists.")
@@ -196,6 +197,7 @@ class PermissionService:
         if not display_name:
             raise ValueError("Display name is required.")
         with self._session_factory() as session:
+            self._repository_provider.users(session).lock_accounts()
             repo = self._repository_provider.roles(session)
             role = repo.get_by_id_with_permissions(role_id)
             if role is None:
@@ -220,6 +222,7 @@ class PermissionService:
 
     def delete_role(self, role_id: int) -> None:
         with self._session_factory() as session:
+            self._repository_provider.users(session).lock_accounts()
             repo = self._repository_provider.roles(session)
             role = repo.get_by_id_with_permissions(role_id)
             if role is None:
@@ -334,7 +337,7 @@ class PermissionService:
                 user.password_hash = hash_password(password)
                 logger.info("Upgraded legacy password hash for user: %s", username)
             user.reset_login_attempts()
-            user.last_login = datetime.now()
+            user.last_login = get_clock().now()
             session.commit()
             user_id = user.id
 
@@ -349,7 +352,7 @@ class PermissionService:
 
         with self._session_factory() as session:
             repo = self._repository_provider.users(session)
-            user = repo.get_by_id_with_role(user_id)
+            user = repo.get_for_change(user_id)
             if user is None:
                 raise UserNotFoundError(f"User {user_id} not found.")
             password_valid, _ = verify_password(current_password, user.password_hash)
@@ -380,6 +383,7 @@ class PermissionService:
                     role_name: str = RoleDefinitions.RECEPTION) -> User:
         with self._session_factory() as session:
             repo = self._repository_provider.users(session)
+            repo.lock_accounts()
             if repo.get_by_username(username) is not None:
                 raise ValueError(f"Username '{username}' already exists.")
             role_repo = self._repository_provider.roles(session)
@@ -401,7 +405,8 @@ class PermissionService:
     def update_user_role(self, user_id: int, role_name: str) -> User:
         with self._session_factory() as session:
             user_repo = self._repository_provider.users(session)
-            user = user_repo.get_by_id_with_role(user_id)
+            user_repo.lock_accounts()
+            user = user_repo.get_for_change(user_id)
             if user is None:
                 raise UserNotFoundError(f"User {user_id} not found.")
             role_repo = self._repository_provider.roles(session)
@@ -427,7 +432,8 @@ class PermissionService:
     def delete_user(self, user_id: int) -> None:
         with self._session_factory() as session:
             repo = self._repository_provider.users(session)
-            user = repo.get_by_id_with_role(user_id)
+            repo.lock_accounts()
+            user = repo.get_for_change(user_id)
             if user is None:
                 raise UserNotFoundError(f"User {user_id} not found.")
             self._ensure_not_current_user(user_id, "delete")
@@ -438,18 +444,26 @@ class PermissionService:
                     "This account is linked to employee "
                     f"{linked_employee.employee_code}. Deactivate the account instead of deleting it."
                 )
+            deleted_name = user.username
             repo.delete(user)
+            if not repo.flush_deletion():
+                raise UserLifecycleError(
+                    "This account is named in work schedules or registrations. "
+                    "Deactivate the account instead of deleting it."
+                )
             record_for_active_write(
                 session, module="security", action="DELETE_USER",
-                entity_type="User", entity_id=user.id, entity_object=user,
-                summary_args={"user_id": user.id},
+                entity_type="User", entity_id=user_id, entity_object=user,
+                summary_args={"user_id": user_id},
             )
             session.commit(); mirror_after_successful_commit(session)
+            self._audit("USER_DELETED", None, {"user_id": user_id, "username": deleted_name})
 
     def set_user_active(self, user_id: int, active: bool) -> User:
         with self._session_factory() as session:
             user_repo = self._repository_provider.users(session)
-            user = user_repo.get_by_id_with_role(user_id)
+            user_repo.lock_accounts()
+            user = user_repo.get_for_change(user_id)
             if user is None:
                 raise UserNotFoundError(f"User {user_id} not found.")
             if not active:
@@ -482,6 +496,7 @@ class PermissionService:
         from centermanager.security.password import hash_password
         with self._session_factory() as session:
             user_repo = self._repository_provider.users(session)
+            user_repo.lock_accounts()
             if user_repo.get_by_username(username) is not None:
                 raise ValueError(f"Username '{username}' already exists.")
             role_repo = self._repository_provider.roles(session)
@@ -537,7 +552,8 @@ class PermissionService:
         from centermanager.security.password import hash_password
         with self._session_factory() as session:
             user_repo = self._repository_provider.users(session)
-            user = user_repo.get_by_id_with_role(user_id)
+            user_repo.lock_accounts()
+            user = user_repo.get_for_change(user_id)
             if user is None:
                 raise UserNotFoundError(f"User {user_id} not found.")
             if temp_password is None:
@@ -563,7 +579,8 @@ class PermissionService:
                     role_name: Optional[str] = None) -> User:
         with self._session_factory() as session:
             user_repo = self._repository_provider.users(session)
-            user = user_repo.get_by_id_with_role(user_id)
+            user_repo.lock_accounts()
+            user = user_repo.get_for_change(user_id)
             if user is None:
                 raise UserNotFoundError(f"User {user_id} not found.")
 
@@ -599,7 +616,8 @@ class PermissionService:
     def unlock_user(self, user_id: int) -> User:
         with self._session_factory() as session:
             user_repo = self._repository_provider.users(session)
-            user = user_repo.get_by_id_with_role(user_id)
+            user_repo.lock_accounts()
+            user = user_repo.get_for_change(user_id)
             if user is None:
                 raise UserNotFoundError(f"User {user_id} not found.")
             user.login_attempts = 0
@@ -610,4 +628,5 @@ class PermissionService:
                 summary_args={"user_id": user.id},
             )
             session.commit(); mirror_after_successful_commit(session); user_repo.refresh(user)
+            self._audit("USER_UNLOCKED", user)
             return user

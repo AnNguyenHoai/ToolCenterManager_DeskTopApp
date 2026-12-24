@@ -8,7 +8,7 @@ import logging
 import os
 import time
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 
 import httpx
 import pytest
@@ -29,6 +29,7 @@ from centermanager.security.password import hash_password
 from centermanager.dto.student_summary_dto import StudentSummaryDTO
 from centermanager.services.exceptions import StudentNotFoundError
 from centermanager.core.capabilities import Capability
+from centermanager.core.clock import get_clock
 from centermanager_server.rpc.registry import RPC_METHODS, Requires, ServiceEnforced
 from centermanager.wire import decode, decode_exception, encode as wire_encode
 from centermanager_server.app import create_app
@@ -512,7 +513,7 @@ def test_temporary_lockout_preserves_existing_rpc_and_refresh_sessions(rpc_clien
     with client.app.state.session_factory() as db:
         with db.begin():
             user = db.query(User).filter(User.username == allowed_username).one()
-            user.locked_until = datetime.now(timezone.utc) + timedelta(minutes=15)
+            user.locked_until = get_clock().now() + timedelta(minutes=15)
 
     rpc_response = _rpc(
         client, data["access_token"], "StudentService", "get_student", student_id

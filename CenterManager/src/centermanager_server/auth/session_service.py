@@ -38,6 +38,17 @@ def _user_invalid_reason(user: User | None) -> str | None:
     return None
 
 
+def _locked_user(db: Session, user_id: int | None) -> User | None:
+    """Read the account and keep it unchanged until this transaction ends.
+
+    A session is then either revoked together with the account's change, or it
+    starts from the new state; it never slips past the revocation.
+    """
+    if user_id is None:
+        return None
+    return db.get(User, user_id, with_for_update={"read": True, "of": User})
+
+
 class SessionService:
     """Create, rotate and revoke refresh-token sessions.
 
@@ -54,8 +65,14 @@ class SessionService:
         user_id: int,
         client_version: str | None = None,
         ip: str | None = None,
+        *,
+        password_hash: str | None = None,
     ) -> tuple[str, str]:
-        """Start a refresh-token family with an absolute 12-hour lifetime."""
+        """Start a refresh-token family with an absolute 12-hour lifetime.
+
+        ``password_hash`` is the one the sign-in was checked against: if it was
+        replaced in the meantime, the old password must not open a session.
+        """
         if client_version is not None and len(client_version) > 32:
             raise ValueError("client_version must be at most 32 characters")
         if ip is not None and len(ip) > 45:
@@ -66,8 +83,10 @@ class SessionService:
         now = _utcnow()
         with self._session_factory() as db:
             with db.begin():
-                user = db.get(User, user_id)
-                if _user_invalid_reason(user) is not None:
+                user = _locked_user(db, user_id)
+                if _user_invalid_reason(user) is not None or (
+                    password_hash is not None and user.password_hash != password_hash
+                ):
                     raise InvalidToken("User is not allowed to start a session")
                 db.add(
                     AuthSession(
@@ -101,6 +120,11 @@ class SessionService:
 
         with self._session_factory() as db:
             with db.begin():
+                # The account first, as when it is locked, reset or deleted.
+                user = _locked_user(db, db.scalar(
+                    select(AuthSession.user_id)
+                    .where(AuthSession.refresh_token_hash == token_hash)
+                ))
                 current = db.scalar(
                     select(AuthSession)
                     .where(AuthSession.refresh_token_hash == token_hash)
@@ -124,7 +148,6 @@ class SessionService:
                     current.revoked_reason = "expired"
                     failure = "Refresh token has expired"
                 else:
-                    user = db.get(User, current.user_id)
                     # Temporary failed-login lockout must not revoke an
                     # existing family: otherwise an attacker can force logout
                     # by deliberately submitting bad passwords.

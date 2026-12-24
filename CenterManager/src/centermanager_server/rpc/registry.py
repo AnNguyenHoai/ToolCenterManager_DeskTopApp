@@ -65,6 +65,20 @@ def _finance_writes(capability: Capability, *methods: str) -> dict[str, Requires
     }
 
 
+def _administration(
+    capability: Capability, *methods: str, writes: bool = False
+) -> dict[str, Requires]:
+    """Declare methods on accounts and roles.
+
+    The desktop opens Administration only with user.manage, and PermissionService
+    checks nothing itself, so each method needs both (Issue #67).
+    """
+    return {
+        method: Requires(capability, writes=writes, also=(Capability.USER_MANAGE,))
+        for method in methods
+    }
+
+
 # ClassService stores any status text; archiving has its own method and permission.
 _CLASS_STATUS = (("status", ("ACTIVE", "INACTIVE")),)
 
@@ -77,7 +91,7 @@ _CLASS_STATUS = (("status", ("ACTIVE", "INACTIVE")),)
 # two compatibility aliases no screen calls: ClassService.remove_student and
 # AttendanceService.create_or_update_attendance.
 # Deliberately absent (TECH-107a): opening, uploading and deleting documents
-# (TECH-110); creating accounts and employees (TECH-107b); methods no screen
+# (TECH-110); creating or linking an employee without its account; methods no screen
 # calls (approve, lock_month, set_submission_deadline, ...); and checks and week
 # arithmetic the client runs locally (can_*, minutes, week_start, next_week).
 # Deliberately absent: vouchers and the ZIP exports that contain them (TECH-110),
@@ -85,13 +99,36 @@ _CLASS_STATUS = (("status", ("ACTIVE", "INACTIVE")),)
 # exports here return the content; the client writes the file (TECH-108c).
 # Deliberately absent (TECH-108b): IncomeService.reconcile_tuition_enrollment,
 # which no screen calls.
+# Deliberately absent (TECH-107b): Git, backup, system operations, diagnostics and
+# data reset, which act on one computer or on the whole database; and
+# PermissionService.create_user, which takes a ready password hash.
 RPC_METHODS: Mapping[str, Mapping[str, Requires | ServiceEnforced]] = MappingProxyType({
     "PermissionService": MappingProxyType({
-        **_writes(Capability.USER_RESET_PASSWORD, "reset_user_password"),
-        **_writes(
-            Capability.USER_UPDATE, "set_user_active", "update_user_role", "update_user"
+        **_administration(Capability.USER_VIEW, "get_all_users", "get_user"),
+        **_administration(
+            Capability.ROLE_VIEW, "get_all_roles", "get_role", "get_permissions_by_category"
         ),
-        **_writes(Capability.ROLE_MANAGE, "update_role"),
+        **_administration(
+            Capability.USER_CREATE, "create_user_with_temp_password", writes=True
+        ),
+        **_administration(
+            Capability.USER_UPDATE,
+            "set_user_active",
+            "unlock_user",
+            "update_user",
+            "update_user_role",
+            writes=True,
+        ),
+        **_administration(Capability.USER_RESET_PASSWORD, "reset_user_password", writes=True),
+        **_administration(Capability.USER_DELETE, "delete_user", writes=True),
+        **_administration(
+            Capability.ROLE_MANAGE, "create_role", "update_role", "delete_role", writes=True
+        ),
+    }),
+    "AuditService": MappingProxyType(_reads(Capability.AUDIT_VIEW, "search_logs_page")),
+    "CenterSettingsService": MappingProxyType({
+        **_reads(Capability.SETTING_UPDATE, "load"),
+        **_writes(Capability.SETTING_UPDATE, "save"),
     }),
     "StudentService": MappingProxyType({
         **_reads(

@@ -17,7 +17,8 @@ class AuthSession(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(
-        ForeignKey("users.id"), nullable=False, index=True
+        # Deleting an account ends its sessions with it.
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
     )
     refresh_token_hash: Mapped[str] = mapped_column(
         String(64), nullable=False, unique=True, info=CREDENTIAL

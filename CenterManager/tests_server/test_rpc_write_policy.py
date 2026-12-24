@@ -40,14 +40,13 @@ NOT_REMOTE = {
     # Authentication endpoints
     "PermissionService.authenticate_user",
     "PermissionService.change_password",
-    # Administration: TECH-107
-    "PermissionService.create_role",
-    "PermissionService.delete_role",
+    # Takes a ready password hash; screens use create_user_with_temp_password
     "PermissionService.create_user",
-    "PermissionService.create_user_with_temp_password",
-    "PermissionService.delete_user",
-    "PermissionService.unlock_user",
-    # Accounts and employees: TECH-107b
+    # Internal: written by the other services
+    "AuditService.record",
+    "AuditService.log_user_action",
+    "AuditService.log_role_action",
+    # No screen calls them; creating an account also creates its employee
     "EmployeeService.create_employee",
     "EmployeeService.create_employee_with_account",
     "EmployeeService.link_existing_user",
@@ -211,7 +210,7 @@ def services():
         jwt_secret="test-only-secret-with-at-least-32-characters",
     )
     permission_service, _ = build_auth_services(factory, settings)
-    return build_rpc_services(factory, permission_service)
+    return build_rpc_services(factory, permission_service, timezone="Asia/Ho_Chi_Minh")
 
 
 def test_no_allowlisted_method_commits_without_a_write_policy(services) -> None:
