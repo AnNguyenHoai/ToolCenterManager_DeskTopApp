@@ -12,7 +12,8 @@ from PySide6.QtWidgets import (
     QLineEdit, QMessageBox, QFrame, QSizePolicy
 )
 
-from centermanager.models.attendance import AttendanceStatus
+from centermanager.core.based_on import based_on
+from centermanager.models.attendance import Attendance, AttendanceStatus
 from centermanager.models.student import Student
 from centermanager.services.attendance_service import AttendanceService
 from centermanager.services.class_service import ClassService
@@ -44,6 +45,8 @@ class SessionAttendanceWidget(QWidget):
         self._session_id: Optional[int] = None
         self._class_id: Optional[int] = None
         self._students: List[Student] = []
+        # The saved rows that the sheet shows.
+        self._attendances: List[Attendance] = []
         self._status_combos: Dict[int, QComboBox] = {}
         self._time_edits: Dict[int, QLineEdit] = {}
         self._note_edits: Dict[int, QLineEdit] = {}
@@ -93,7 +96,7 @@ class SessionAttendanceWidget(QWidget):
 
         layout.addWidget(toolbar)
 
-        self.unsaved_line = UnsavedLine(self)
+        self.unsaved_line = UnsavedLine(self, reload=self._reload)
         layout.addWidget(self.unsaved_line)
 
         # Table
@@ -199,24 +202,27 @@ class SessionAttendanceWidget(QWidget):
             return
 
         try:
-            # Session owns Attendance. Roster eligibility is resolved by the
-            # Attendance service for the Session date, not by today's class roster.
-            self._students = self._attendance_service.get_roster_for_session(self._session_id)
-            if not self._students:
-                self._show_no_students()
-                return
-
-            # Load attendance for this session
-            attendances = self._attendance_service.get_attendance_for_session(self._session_id)
-            att_map = {a.student_id: a for a in attendances}
-            self._populate_table(att_map)
-            self._update_summary(attendances)
-
+            self._reload()
         except Exception as e:
             logger.exception("Failed to load attendance")
             self._show_empty()
             if not shown_by_main_window(e):
                 QMessageBox.warning(self, "Error", f"Could not load attendance: {str(e)}")
+
+    def _reload(self) -> None:
+        # Session owns Attendance. Roster eligibility is resolved by the
+        # Attendance service for the Session date, not by today's class roster.
+        students = self._attendance_service.get_roster_for_session(self._session_id)
+        attendances = (
+            self._attendance_service.get_attendance_for_session(self._session_id)
+            if students else []
+        )
+        self._students, self._attendances = students, attendances
+        if not students:
+            self._show_no_students()
+            return
+        self._populate_table({a.student_id: a for a in attendances})
+        self._update_summary(attendances)
 
     def _show_no_students(self) -> None:
         self.table.clearSpans()
@@ -350,10 +356,12 @@ class SessionAttendanceWidget(QWidget):
                 }
 
         try:
-            saved = self._attendance_service.save_session_attendance(
-                session_id=self._session_id,
-                attendance_rows=attendance_rows,
-            )
+            with based_on(*self._attendances):
+                saved = self._attendance_service.save_session_attendance(
+                    session_id=self._session_id,
+                    attendance_rows=attendance_rows,
+                )
+            self._attendances = saved
             success_count = len(saved)
             if success_count > 0:
                 QMessageBox.information(self, "Success", f"Saved attendance for {success_count} students.")
@@ -364,8 +372,7 @@ class SessionAttendanceWidget(QWidget):
                 QMessageBox.critical(self, "Error", "No attendance records were saved.")
         except Exception as e:
             logger.exception("Failed to save attendance")
-            self.unsaved_line.explain(e)
-            if not shown_by_main_window(e):
+            if not self.unsaved_line.explain(e):
                 QMessageBox.critical(self, "Error", save_error_text(e, str(e)))
 
     def refresh(self) -> None:

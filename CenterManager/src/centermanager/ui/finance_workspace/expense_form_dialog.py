@@ -10,8 +10,10 @@ from PySide6.QtWidgets import (
     QHBoxLayout, QMessageBox, QWidget, QLabel
 )
 
+from centermanager.core.based_on import based_on
 from centermanager.core.clock import get_clock
 from centermanager.core.wallet import WalletMappingError, resolve_wallet
+from centermanager.models.expense import Expense
 from centermanager.services.expense_service import ExpenseService, ExpenseValidationError
 from centermanager.ui.design_system.components import AutoClearDoubleSpinBox
 from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
@@ -34,6 +36,7 @@ class ExpenseFormDialog(QDialog):
         self._service = expense_service
         self._expense_id = expense_id
         self._is_edit = expense_id is not None
+        self._expense: Optional[Expense] = None
         self._submission_key = f"expense:{uuid4()}"
         self._saved_expense_id = None  # primary posting may precede voucher retry
         self._initial_payment_date = initial_payment_date or get_clock().today()
@@ -129,7 +132,7 @@ class ExpenseFormDialog(QDialog):
         elif server_mode():
             layout.addWidget(locked_vouchers_line(self))
 
-        self.unsaved_line = UnsavedLine(self)
+        self.unsaved_line = UnsavedLine(self, reload=self._reload)
         layout.addWidget(self.unsaved_line)
 
         btn_layout = QHBoxLayout()
@@ -181,56 +184,62 @@ class ExpenseFormDialog(QDialog):
 
     def _load_expense(self):
         try:
-            exp = self._service.get_expense(self._expense_id)
-            self._loaded_category = exp.category
-            self._loaded_description = exp.description
-
-            idx = self.category_combo.findText(exp.category)
-            if idx < 0:
-                self.category_combo.addItem(exp.category)
-                idx = self.category_combo.count() - 1
-            self.category_combo.setCurrentIndex(idx)
-
-            self.desc_edit.setPlainText(exp.description or "")
-            self.amount_spin.setValue(float(exp.amount))  # Qt spin box is a presentation boundary
-            self._loaded_funding = getattr(exp, "funding_source", None)
-            self.status_combo.setEnabled(self._loaded_funding is None)
-            try:
-                if ExpenseService.is_personal_method(exp.payment_method):
-                    idx2 = self.method_combo.findData("PERSONAL")
-                else:
-                    wallet = resolve_wallet(exp.payment_method).value
-                    idx2 = self.method_combo.findData(wallet)
-            except WalletMappingError:
-                self.method_combo.addItem(
-                    f"Legacy value requires selection: {exp.payment_method}",
-                    None,
-                )
-                idx2 = self.method_combo.count() - 1
-            if idx2 >= 0:
-                self.method_combo.setCurrentIndex(idx2)
-            qdate = QDate(exp.payment_date.year, exp.payment_date.month, exp.payment_date.day)
-            self.date_edit.setDate(qdate)
-            self.paid_by_edit.setText(exp.paid_by or "")
-            if self._loaded_funding is not None:
-                self._on_method_changed()
-            idx3 = self.status_combo.findData(self._canonical_status(exp.status))
-            if idx3 >= 0:
-                self.status_combo.setCurrentIndex(idx3)
-            if self._loaded_funding == "PERSONAL" and exp.status == "Pending":
-                # The company wallet is chosen only when reimbursing.
-                self.method_combo.setEnabled(False)
-            elif self._loaded_funding is not None:
-                # A classified row cannot switch between company and personal.
-                personal_index = self.method_combo.findData("PERSONAL")
-                if personal_index >= 0:
-                    self.method_combo.removeItem(personal_index)
-            self.note_edit.setPlainText(exp.note or "")
+            self._reload()
         except Exception as exc:
             logger.exception("Load expense error")
             if not shown_by_main_window(exc):
                 QMessageBox.critical(self, "Error", "Could not load expense")
             close_unloaded(self)
+
+    def _reload(self) -> None:
+        self._show_expense(self._service.get_expense(self._expense_id))
+
+    def _show_expense(self, exp: Expense) -> None:
+        self._expense = exp
+        self._loaded_category = exp.category
+        self._loaded_description = exp.description
+
+        idx = self.category_combo.findText(exp.category)
+        if idx < 0:
+            self.category_combo.addItem(exp.category)
+            idx = self.category_combo.count() - 1
+        self.category_combo.setCurrentIndex(idx)
+
+        self.desc_edit.setPlainText(exp.description or "")
+        self.amount_spin.setValue(float(exp.amount))  # Qt spin box is a presentation boundary
+        self._loaded_funding = getattr(exp, "funding_source", None)
+        self.status_combo.setEnabled(self._loaded_funding is None)
+        self.method_combo.setEnabled(True)
+        try:
+            if ExpenseService.is_personal_method(exp.payment_method):
+                idx2 = self.method_combo.findData("PERSONAL")
+            else:
+                wallet = resolve_wallet(exp.payment_method).value
+                idx2 = self.method_combo.findData(wallet)
+        except WalletMappingError:
+            legacy = f"Legacy value requires selection: {exp.payment_method}"
+            if self.method_combo.findText(legacy) < 0:
+                self.method_combo.addItem(legacy, None)
+            idx2 = self.method_combo.findText(legacy)
+        if idx2 >= 0:
+            self.method_combo.setCurrentIndex(idx2)
+        qdate = QDate(exp.payment_date.year, exp.payment_date.month, exp.payment_date.day)
+        self.date_edit.setDate(qdate)
+        self.paid_by_edit.setText(exp.paid_by or "")
+        if self._loaded_funding is not None:
+            self._on_method_changed()
+        idx3 = self.status_combo.findData(self._canonical_status(exp.status))
+        if idx3 >= 0:
+            self.status_combo.setCurrentIndex(idx3)
+        if self._loaded_funding == "PERSONAL" and exp.status == "Pending":
+            # The company wallet is chosen only when reimbursing.
+            self.method_combo.setEnabled(False)
+        elif self._loaded_funding is not None:
+            # A classified row cannot switch between company and personal.
+            personal_index = self.method_combo.findData("PERSONAL")
+            if personal_index >= 0:
+                self.method_combo.removeItem(personal_index)
+        self.note_edit.setPlainText(exp.note or "")
 
     def _save(self):
         # FIN-04: if cash was committed, retry only failed vouchers. Never
@@ -268,17 +277,18 @@ class ExpenseFormDialog(QDialog):
                 if self._loaded_description is None and not description:
                     description_update = None
 
-                self._service.update_expense(
-                    expense_id=self._expense_id,
-                    category=category_update,
-                    description=description_update,
-                    amount=amount,
-                    payment_method=payment_method,
-                    payment_date=payment_date,
-                    paid_by=paid_by,
-                    status=status,
-                    note=note,
-                )
+                with based_on(self._expense):
+                    self._service.update_expense(
+                        expense_id=self._expense_id,
+                        category=category_update,
+                        description=description_update,
+                        amount=amount,
+                        payment_method=payment_method,
+                        payment_date=payment_date,
+                        paid_by=paid_by,
+                        status=status,
+                        note=note,
+                    )
             else:
                 created = self._service.create_expense(
                     category=category,

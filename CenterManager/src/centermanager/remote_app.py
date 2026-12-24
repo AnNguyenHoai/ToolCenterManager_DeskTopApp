@@ -21,6 +21,7 @@ from centermanager.client import (
     RemoteBackend,
     RemoteCollaborationAdapter,
 )
+from centermanager.core.based_on import RowVersion
 from centermanager.core.clock import reset_clock, set_clock, zoned_clock
 from centermanager.core.config import Config
 from centermanager.core.version import APPLICATION_VERSION
@@ -172,17 +173,28 @@ class RemoteEmployeeWorkingTimeService:
 class RemoteConfigurationService:
     """The center's information on the server, for the Settings page.
 
-    The other settings of ConfigurationService belong to one computer.
+    The other settings of ConfigurationService belong to one computer. ``version``
+    is the one the values were read at, None if nobody has saved settings yet.
     """
+
+    # The server keeps the settings in the only row of this table.
+    _TABLE, _ROW_ID = "center_settings", 1
 
     def __init__(self, backend: RemoteBackend) -> None:
         self._remote = backend.service("CenterSettingsService")
 
     def load(self) -> dict[str, dict]:
-        return {"system": self._remote.load()}
+        return self._answer(self._remote.load())
 
     def save(self, settings: Mapping[str, dict]) -> dict:
-        return {"system": self._remote.save(settings["system"]), "restart_required": False}
+        saved = self._remote.save(settings["system"])
+        return {**self._answer(saved), "restart_required": False}
+
+    def _answer(self, values: Mapping) -> dict:
+        system = dict(values)
+        updated_at = system.pop("updated_at")
+        version = None if updated_at is None else RowVersion(self._TABLE, self._ROW_ID, updated_at)
+        return {"system": system, "version": version}
 
 
 def use_center_clock(timezone: Optional[str]) -> None:

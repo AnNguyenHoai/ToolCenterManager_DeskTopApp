@@ -8,9 +8,10 @@ from PySide6.QtWidgets import (
     QLabel
 )
 
+from centermanager.core.based_on import based_on
 from centermanager.services.permission_service import PermissionService, RoleLifecycleError
 from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
-from centermanager.ui.unsaved_line import UnsavedLine
+from centermanager.ui.unsaved_line import UnsavedLine, found
 
 
 class RoleFormDialog(QDialog):
@@ -57,7 +58,7 @@ class RoleFormDialog(QDialog):
         self.permissions_area.setWidget(self.permissions_container)
         layout.addWidget(self.permissions_area, 1)
 
-        self.unsaved_line = UnsavedLine(self)
+        self.unsaved_line = UnsavedLine(self, reload=self._reload)
         layout.addWidget(self.unsaved_line)
         buttons = QHBoxLayout(); buttons.addStretch()
         self.save_btn = QPushButton("Save"); self.cancel_btn = QPushButton("Cancel")
@@ -65,18 +66,27 @@ class RoleFormDialog(QDialog):
         self.save_btn.clicked.connect(self._save); self.cancel_btn.clicked.connect(self.reject)
 
     def _load_role(self):
-        self._role = self._service.get_role(self._role_id)
-        if self._role is None:
+        role = self._service.get_role(self._role_id)
+        if role is None:
             QMessageBox.warning(self, "Error", "Role not found."); close_unloaded(self); return
-        self.name_edit.setText(self._role.name); self.name_edit.setReadOnly(True)
-        self.display_name_edit.setText(self._role.display_name)
-        self.description_edit.setPlainText(self._role.description or "")
-        selected = set(self._role.permission_names)
-        self._load_permissions(selected)
+        self._load_permissions(set())
+        self._show_role(role)
         if self._role.is_system:
             self.system_notice.setText("This is a protected system role. Its role key and permissions cannot be changed.")
             self.system_notice.setVisible(True)
             for check in self._permission_checks.values(): check.setEnabled(False)
+
+    def _reload(self):
+        self._show_role(found(self._service.get_role(self._role_id)))
+
+    def _show_role(self, role):
+        self._role = role
+        self.name_edit.setText(role.name); self.name_edit.setReadOnly(True)
+        self.display_name_edit.setText(role.display_name)
+        self.description_edit.setPlainText(role.description or "")
+        selected = set(role.permission_names)
+        for name, check in self._permission_checks.items():
+            check.setChecked(name in selected)
 
     def _load_permissions(self, selected: Set[str]):
         for category, permissions in self._service.get_permissions_by_category().items():
@@ -102,7 +112,8 @@ class RoleFormDialog(QDialog):
         self.unsaved_line.clear()
         try:
             if self._is_edit:
-                self._service.update_role(self._role_id, display_name, description, permissions)
+                with based_on(self._role):
+                    self._service.update_role(self._role_id, display_name, description, permissions)
             else:
                 self._service.create_role(name, display_name, description, permissions)
             self.accept()

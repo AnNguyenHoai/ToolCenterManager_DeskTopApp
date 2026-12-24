@@ -13,7 +13,9 @@ from PySide6.QtWidgets import (
     QMessageBox, QWidget
 )
 
+from centermanager.core.based_on import based_on
 from centermanager.core.clock import get_clock
+from centermanager.models.teacher import Teacher
 from centermanager.services.teacher_service import TeacherService, TeacherValidationError
 from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
 from centermanager.ui.unsaved_line import UnsavedLine
@@ -33,6 +35,7 @@ class TeacherFormDialog(QDialog):
         self._service = teacher_service
         self._teacher_id = teacher_id
         self._is_edit = teacher_id is not None
+        self._teacher: Optional[Teacher] = None
 
         self.setWindowTitle("Edit Teacher" if self._is_edit else "Add Teacher")
         self.setMinimumWidth(450)
@@ -98,7 +101,7 @@ class TeacherFormDialog(QDialog):
 
         layout.addLayout(form)
 
-        self.unsaved_line = UnsavedLine(self)
+        self.unsaved_line = UnsavedLine(self, reload=self._reload)
         layout.addWidget(self.unsaved_line)
 
         btn_layout = QHBoxLayout()
@@ -116,28 +119,30 @@ class TeacherFormDialog(QDialog):
 
     def _load_teacher(self) -> None:
         try:
-            teacher = self._service.get_teacher(self._teacher_id)
-            self.full_name_edit.setText(teacher.full_name)
-            gender_idx = self.gender_combo.findText(teacher.gender or "")
-            if gender_idx >= 0:
-                self.gender_combo.setCurrentIndex(gender_idx)
-            if teacher.date_of_birth:
-                qdate = QDate(teacher.date_of_birth.year, teacher.date_of_birth.month, teacher.date_of_birth.day)
-                self.dob_edit.setDate(qdate)
-            self.phone_edit.setText(teacher.phone or "")
-            self.email_edit.setText(teacher.email or "")
-            self.address_edit.setPlainText(teacher.address or "")
-            if teacher.join_date:
-                qdate = QDate(teacher.join_date.year, teacher.join_date.month, teacher.join_date.day)
-                self.join_date_edit.setDate(qdate)
-            status_idx = self.status_combo.findText(teacher.status or "ACTIVE")
-            if status_idx >= 0:
-                self.status_combo.setCurrentIndex(status_idx)
+            self._reload()
         except Exception as e:
             logger.exception("Error loading teacher")
             if not shown_by_main_window(e):
                 QMessageBox.critical(self, "Error", "Could not load teacher data.")
             close_unloaded(self)
+
+    def _reload(self) -> None:
+        self._show_teacher(self._service.get_teacher(self._teacher_id))
+
+    def _show_teacher(self, teacher: Teacher) -> None:
+        self._teacher = teacher
+        self.full_name_edit.setText(teacher.full_name)
+        self.gender_combo.setCurrentIndex(
+            max(self.gender_combo.findText(teacher.gender or ""), 0)
+        )
+        self.dob_edit.setDate(teacher.date_of_birth or QDate(2000, 1, 1))
+        self.phone_edit.setText(teacher.phone or "")
+        self.email_edit.setText(teacher.email or "")
+        self.address_edit.setPlainText(teacher.address or "")
+        self.join_date_edit.setDate(teacher.join_date or get_clock().today())
+        self.status_combo.setCurrentIndex(
+            max(self.status_combo.findText(teacher.status or "ACTIVE"), 0)
+        )
 
     def _save(self) -> None:
         self.unsaved_line.clear()
@@ -152,17 +157,18 @@ class TeacherFormDialog(QDialog):
 
         try:
             if self._is_edit:
-                self._service.update_teacher(
-                    teacher_id=self._teacher_id,
-                    full_name=full_name,
-                    gender=gender,
-                    date_of_birth=dob,
-                    phone=phone,
-                    email=email,
-                    address=address,
-                    join_date=join_date,
-                    status=status,
-                )
+                with based_on(self._teacher):
+                    self._service.update_teacher(
+                        teacher_id=self._teacher_id,
+                        full_name=full_name,
+                        gender=gender,
+                        date_of_birth=dob,
+                        phone=phone,
+                        email=email,
+                        address=address,
+                        join_date=join_date,
+                        status=status,
+                    )
             else:
                 self._service.create_teacher(
                     full_name=full_name,

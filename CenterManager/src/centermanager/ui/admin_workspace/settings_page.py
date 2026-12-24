@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QTabWidget, QSpinBox, QCheckBox
 )
 
+from centermanager.core.based_on import RowVersion, based_on
 from centermanager.core.paths import get_paths
 from centermanager.platform.collaboration import CollaborationManager
 from centermanager.platform.notification import NotificationService
@@ -42,6 +43,8 @@ class SettingsPage(QWidget):
         self._configuration_service = configuration_service
         self._loading = True
         self._dirty = False
+        # The version that the page shows; None before the settings are first saved.
+        self._version: Optional[RowVersion] = None
         # On a server there is no Git, so nothing of the collaboration settings.
         self._center_only = server_mode()
         self._loaded = not self._center_only
@@ -97,7 +100,7 @@ class SettingsPage(QWidget):
             self.tab_widget.addTab(collab_tab, "Collaboration")
 
         container_layout.addWidget(self.tab_widget)
-        self.unsaved_line = UnsavedLine(self)
+        self.unsaved_line = UnsavedLine(self, reload=self._reload)
         container_layout.addWidget(self.unsaved_line)
 
         # Buttons
@@ -236,9 +239,24 @@ class SettingsPage(QWidget):
 
     def _load_settings(self) -> None:
         """Load the complete validated configuration lifecycle state."""
+        try:
+            self._reload()
+        except Exception as exc:
+            logger.exception("Error loading settings")
+            if self._center_only:
+                # Saving now would replace settings that nobody has seen.
+                self._loaded = False
+                self.status_label.setText(
+                    NOT_LOADED_TITLE if shown_by_main_window(exc) else str(exc)
+                )
+        finally:
+            if self._center_only:
+                self.set_write_enabled(self._write_enabled)
+
+    def _reload(self) -> None:
+        data = self._configuration_service.load()
         self._loading = True
         try:
-            data = self._configuration_service.load()
             settings = data["system"]
             self.center_name_edit.setText(settings.get("center_name", ""))
             self.address_edit.setText(settings.get("address", ""))
@@ -253,20 +271,11 @@ class SettingsPage(QWidget):
                 self.lock_timeout.setValue(collab.get("lock_timeout", 60))
                 self.retry_count.setValue(collab.get("retry_count", 3))
                 self.backup_before_publish.setChecked(collab.get("backup_before_publish", True))
+            self._version = data.get("version")
             self.status_label.setText("No unsaved changes")
             self._loaded, self._dirty = True, False
-        except Exception as exc:
-            logger.exception("Error loading settings")
-            if self._center_only:
-                # Saving now would replace settings that nobody has seen.
-                self._loaded = False
-                self.status_label.setText(
-                    NOT_LOADED_TITLE if shown_by_main_window(exc) else str(exc)
-                )
         finally:
             self._loading = False
-            if self._center_only:
-                self.set_write_enabled(self._write_enabled)
 
     def _load_collaboration_settings(self) -> None:
         # Compatibility hook; lifecycle loading is centralized in _load_settings.
@@ -300,7 +309,9 @@ class SettingsPage(QWidget):
             return
         self.unsaved_line.clear()
         try:
-            result = self._configuration_service.save(self._collect_settings())
+            with based_on(self._version):
+                result = self._configuration_service.save(self._collect_settings())
+            self._version = result.get("version")
             self._dirty = False
             self.status_label.setText("All changes saved")
             message = "Settings saved successfully."

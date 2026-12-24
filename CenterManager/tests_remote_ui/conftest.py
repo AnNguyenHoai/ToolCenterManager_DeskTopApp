@@ -69,6 +69,7 @@ class Desktop:
     def __init__(self, client: TestClient, database: _Database, username: str) -> None:
         self.ids = database.ids
         self.factory = database.factory
+        self.client, self.database = client, database
         limiter = client.app.state.login_rate_limiter
         limiter._by_ip.clear()
         limiter._by_username.clear()

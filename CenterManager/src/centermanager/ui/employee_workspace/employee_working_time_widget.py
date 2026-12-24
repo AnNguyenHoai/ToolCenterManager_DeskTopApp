@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QMessageBox, QLabel, QDialogButtonBox,
 )
 
+from centermanager.core.based_on import based_on
 from centermanager.core.clock import get_clock
 from centermanager.models.employee_working_time import EmployeeWorkingTimeEntry
 from centermanager.ui.employee_workspace.error_boundary import execute_ui_operation
@@ -25,6 +26,7 @@ from centermanager.ui.employee_workspace.table_layout import (
 )
 
 from centermanager.ui.remote_errors import NOT_LOADED_TITLE, shown_by_main_window
+from centermanager.ui.unsaved_line import found
 
 logger = logging.getLogger(__name__)
 
@@ -43,7 +45,6 @@ WORKING_TIME_COLUMNS = [
 class WorkingTimeBookingDialog(SavingDialog):
     def __init__(self, parent=None, entry=None, default_date=None):
         super().__init__(parent)
-        self.entry = entry
         self.setWindowTitle("Working Time")
         self.setMinimumWidth(420)
         form = QFormLayout(self)
@@ -73,12 +74,16 @@ class WorkingTimeBookingDialog(SavingDialog):
         self.add_unsaved_line(form)
         form.addRow(buttons)
         if entry:
-            self.day.setDate(QDate(entry.work_date.year, entry.work_date.month, entry.work_date.day))
-            self.start.setTime(QTime(entry.start_time.hour, entry.start_time.minute))
-            if entry.end_time:
-                self.end.setTime(QTime(entry.end_time.hour, entry.end_time.minute))
-            self.typ.setCurrentText(entry.work_type)
-            self.notes.setText(entry.notes or "")
+            self.show_entry(entry)
+
+    def show_entry(self, entry):
+        self.entry = entry
+        self.day.setDate(QDate(entry.work_date.year, entry.work_date.month, entry.work_date.day))
+        self.start.setTime(QTime(entry.start_time.hour, entry.start_time.minute))
+        end = entry.end_time
+        self.end.setTime(QTime(end.hour, end.minute) if end else QTime(17, 0))
+        self.typ.setCurrentText(entry.work_type)
+        self.notes.setText(entry.notes or "")
 
     def values(self):
         return (
@@ -243,22 +248,26 @@ class EmployeeWorkingTimeWidget(QWidget):
             return
         entry_id = self.table.item(row, 0).data(Qt.ItemDataRole.UserRole)
 
+        def read():
+            entries = self.service.list_entries(self.employee.id)
+            return next((e for e in entries if e.id == entry_id), None)
+
         def action():
-            entry = next(e for e in self.service.list_entries(self.employee.id) if e.id == entry_id)
-            dialog = WorkingTimeBookingDialog(self, entry)
+            dialog = WorkingTimeBookingDialog(self, found(read()))
 
             def save():
                 values = dialog.values()
-                self.service.update_booking(
-                    entry_id,
-                    work_date=values[0],
-                    start_time=values[1],
-                    end_time=values[2],
-                    work_type=values[3],
-                    notes=values[4],
-                )
+                with based_on(dialog.entry):
+                    self.service.update_booking(
+                        entry_id,
+                        work_date=values[0],
+                        start_time=values[1],
+                        end_time=values[2],
+                        work_type=values[3],
+                        notes=values[4],
+                    )
 
-            if save_from_dialog(dialog, save):
+            if save_from_dialog(dialog, save, read):
                 self.refresh()
 
         execute_ui_operation(

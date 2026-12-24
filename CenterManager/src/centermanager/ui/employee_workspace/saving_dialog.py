@@ -13,7 +13,7 @@ from typing import Callable, Optional
 from PySide6.QtWidgets import QDialog, QFormLayout, QMessageBox
 
 from centermanager.ui.edit_access import server_mode
-from centermanager.ui.unsaved_line import UnsavedLine
+from centermanager.ui.unsaved_line import UnsavedLine, found
 
 logger = logging.getLogger(__name__)
 
@@ -21,14 +21,26 @@ logger = logging.getLogger(__name__)
 class SavingDialog(QDialog):
     """A dialog that can save its content itself before it closes."""
 
+    # The saved row that the dialog shows, None for a new one.
+    entry: Optional[object] = None
     _save: Optional[Callable[[], object]] = None
+    _read: Optional[Callable[[], object]] = None
 
     def add_unsaved_line(self, form: QFormLayout) -> None:
-        self.unsaved_line = UnsavedLine(self)
+        self.unsaved_line = UnsavedLine(self, reload=self._reload)
         form.addRow(self.unsaved_line)
 
-    def save_before_closing(self, save: Callable[[], object]) -> None:
-        self._save = save
+    def show_entry(self, entry) -> None:
+        """Fill the dialog with a saved row, for a dialog that can edit one."""
+        raise NotImplementedError
+
+    def save_before_closing(
+        self, save: Callable[[], object], read: Optional[Callable[[], object]] = None
+    ) -> None:
+        self._save, self._read = save, read
+
+    def _reload(self) -> None:
+        self.show_entry(found(self._read()))
 
     def accept(self) -> None:
         if self._save is not None:
@@ -43,10 +55,17 @@ class SavingDialog(QDialog):
         super().accept()
 
 
-def save_from_dialog(dialog: SavingDialog, save: Callable[[], object]) -> bool:
-    """Open the dialog and save what was entered; False if the user cancelled."""
+def save_from_dialog(
+    dialog: SavingDialog,
+    save: Callable[[], object],
+    read: Optional[Callable[[], object]] = None,
+) -> bool:
+    """Open the dialog and save what was entered; False if the user cancelled.
+
+    ``read`` returns the edited row as it is stored now, or None if it is gone.
+    """
     if server_mode():
-        dialog.save_before_closing(save)
+        dialog.save_before_closing(save, read)
         return bool(dialog.exec())
     if not dialog.exec():
         return False

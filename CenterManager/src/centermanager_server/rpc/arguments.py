@@ -70,15 +70,18 @@ class StatedRow(Protocol):
 def check_based_on(
     rows: Sequence[StatedRow] | None, edited_table: str | None
 ) -> dict[int, datetime] | None:
-    """The stated version of each row, or None if the call states none.
+    """The stated version of each row, or None for a method that edits no form.
 
-    Only rows of the table the method edits are accepted: for others the caller
-    would wrongly believe that they are checked.
+    An edit must state its rows, or it could overwrite the change of somebody else
+    unnoticed. Only rows of the table the method edits are accepted: for others the
+    caller would wrongly believe that they are checked.
     """
-    if rows is None:
-        return None
     if edited_table is None:
+        if rows is None:
+            return None
         raise InvalidArguments("This method does not edit a row that a form shows.")
+    if rows is None:
+        raise InvalidArguments("An edit must state the version it is based on.")
     if any(row.type != edited_table for row in rows):
         raise InvalidArguments(f"This method edits only rows of {edited_table}.")
     versions = {row.id: row.updated_at for row in rows}

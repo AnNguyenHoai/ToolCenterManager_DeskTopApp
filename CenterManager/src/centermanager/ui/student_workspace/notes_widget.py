@@ -8,12 +8,13 @@ from PySide6.QtWidgets import (
     QDialog, QFormLayout, QDialogButtonBox
 )
 
+from centermanager.core.based_on import based_on
 from centermanager.models.note import Note, NoteType
 from centermanager.services.student_note_service import StudentNoteService
 from centermanager.ui.design_system.tokens import COLORS, TYPOGRAPHY, SPACING, BORDER_RADIUS
 from centermanager.ui.edit_access import restrict
 from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
-from centermanager.ui.unsaved_line import UnsavedLine
+from centermanager.ui.unsaved_line import UnsavedLine, found
 
 
 class NoteDetailDialog(QDialog):
@@ -87,7 +88,7 @@ class NoteEditDialog(QDialog):
 
         layout.addLayout(form)
 
-        self.unsaved_line = UnsavedLine(self)
+        self.unsaved_line = UnsavedLine(self, reload=self._reload)
         layout.addWidget(self.unsaved_line)
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
@@ -99,18 +100,23 @@ class NoteEditDialog(QDialog):
 
     def _load_note(self) -> None:
         try:
-            self._note = self._service.get_note_by_id(self._note_id)
-            if self._note:
-                idx = self.type_combo.findText(self._note.note_type)
-                if idx >= 0:
-                    self.type_combo.setCurrentIndex(idx)
-                self.content_edit.setPlainText(self._note.content)
+            note = self._service.get_note_by_id(self._note_id)
+            if note:
+                self._show_note(note)
         except Exception as e:
             if shown_by_main_window(e):
                 close_unloaded(self)
                 return
             QMessageBox.critical(self, "Error", str(e))
             self.reject()
+
+    def _reload(self) -> None:
+        self._show_note(found(self._service.get_note_by_id(self._note_id)))
+
+    def _show_note(self, note: Note) -> None:
+        self._note = note
+        self.type_combo.setCurrentIndex(max(self.type_combo.findText(note.note_type), 0))
+        self.content_edit.setPlainText(note.content)
 
     def _save(self) -> None:
         self.unsaved_line.clear()
@@ -120,11 +126,11 @@ class NoteEditDialog(QDialog):
             QMessageBox.warning(self, "Validation", "Content cannot be empty.")
             return
         try:
-            self._service.update_note(self._note_id, note_type, content)
+            with based_on(self._note):
+                self._service.update_note(self._note_id, note_type, content)
             self.accept()
         except Exception as e:
-            self.unsaved_line.explain(e)
-            if not shown_by_main_window(e):
+            if not self.unsaved_line.explain(e):
                 QMessageBox.critical(self, "Error", str(e))
 
 

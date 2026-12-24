@@ -610,9 +610,9 @@ RPC_METHODS: Mapping[str, Mapping[str, Requires | ServiceEnforced]] = MappingPro
 
 
 # The table of the rows that each editing method overwrites with the content of a form.
-# The client states the versions its form shows as ``based_on`` (D-017); an edit without
-# it is still accepted, until TECH-109b makes it mandatory. A write that is not listed
-# adds or removes a row, or moves it to another state, which its service checks itself.
+# The client must state the versions its form shows as ``based_on`` (D-017); an edit
+# without it is refused. A write that is not listed adds or removes a row, or moves it
+# to another state, which its service checks itself.
 EDITED_TABLES: Mapping[str, str] = MappingProxyType({
     "StudentService.update_student": "students",
     "ParentService.update_parent": "parents",
@@ -629,6 +629,8 @@ EDITED_TABLES: Mapping[str, str] = MappingProxyType({
     "ExpenseService.update_expense": "expenses",
     # No row if the period had no draft yet.
     "FinancialSettlementService.save_draft": "financial_settlements",
+    # It closes the period, but with the amounts and the note of the form.
+    "FinancialSettlementService.confirm": "financial_settlements",
     "TeacherService.update_teacher": "teachers",
     "EmployeeService.update_employee": "employees",
     "EmployeeWorkingTimeService.update_booking": "employee_working_time_entries",

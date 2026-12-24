@@ -10,11 +10,12 @@ from PySide6.QtWidgets import (
     QPushButton, QHBoxLayout, QMessageBox, QCheckBox, QPlainTextEdit
 )
 
-from centermanager.models.parent import RelationshipType
+from centermanager.core.based_on import based_on
+from centermanager.models.parent import Parent, RelationshipType
 from centermanager.services.parent_service import ParentService, ParentValidationError
 from centermanager.ui.save_errors import save_error_text
 from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
-from centermanager.ui.unsaved_line import UnsavedLine
+from centermanager.ui.unsaved_line import UnsavedLine, found
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +35,7 @@ class ParentDialog(QDialog):
         self._student_id = student_id
         self._parent_id = parent_id
         self._is_edit = parent_id is not None
+        self._parent: Optional[Parent] = None
 
         self.setWindowTitle("Edit Parent" if self._is_edit else "Add Parent")
         self.setMinimumWidth(400)
@@ -94,7 +96,7 @@ class ParentDialog(QDialog):
 
         layout.addLayout(form)
 
-        self.unsaved_line = UnsavedLine(self)
+        self.unsaved_line = UnsavedLine(self, reload=self._reload)
         layout.addWidget(self.unsaved_line)
 
         # Buttons
@@ -114,23 +116,12 @@ class ParentDialog(QDialog):
     def _load_parent(self) -> None:
         """Load parent data for editing."""
         try:
-            parents = self._service.get_parents_for_student(self._student_id)
-            parent = next((p for p in parents if p.id == self._parent_id), None)
+            parent = self._read_parent()
             if parent is None:
                 QMessageBox.warning(self, "Not Found", "Parent not found.")
                 self.reject()
                 return
-            self.name_edit.setText(parent.name or "")
-            # Set relationship combo
-            idx = self.relationship_combo.findText(parent.relation_type or "")
-            if idx >= 0:
-                self.relationship_combo.setCurrentIndex(idx)
-            self.phone_edit.setText(parent.phone or "")
-            self.email_edit.setText(parent.email or "")
-            self.occupation_edit.setText(parent.occupation or "")
-            self.address_edit.setText(parent.address or "")
-            self.notes_edit.setPlainText(parent.notes or "")
-            self.primary_check.setChecked(parent.is_primary_contact)
+            self._show_parent(parent)
         except Exception as e:
             logger.exception("Error loading parent")
             if shown_by_main_window(e):
@@ -138,6 +129,26 @@ class ParentDialog(QDialog):
                 return
             QMessageBox.critical(self, "Error", "Could not load parent data.")
             self.reject()
+
+    def _read_parent(self) -> Optional[Parent]:
+        parents = self._service.get_parents_for_student(self._student_id)
+        return next((p for p in parents if p.id == self._parent_id), None)
+
+    def _reload(self) -> None:
+        self._show_parent(found(self._read_parent()))
+
+    def _show_parent(self, parent: Parent) -> None:
+        self._parent = parent
+        self.name_edit.setText(parent.name or "")
+        self.relationship_combo.setCurrentIndex(
+            max(self.relationship_combo.findText(parent.relation_type or ""), 0)
+        )
+        self.phone_edit.setText(parent.phone or "")
+        self.email_edit.setText(parent.email or "")
+        self.occupation_edit.setText(parent.occupation or "")
+        self.address_edit.setText(parent.address or "")
+        self.notes_edit.setPlainText(parent.notes or "")
+        self.primary_check.setChecked(parent.is_primary_contact)
 
     def _save(self) -> None:
         self.unsaved_line.clear()
@@ -151,16 +162,17 @@ class ParentDialog(QDialog):
 
         try:
             if self._is_edit:
-                self._service.update_parent(
-                    parent_id=self._parent_id,
-                    name=name,
-                    relationship=relationship,
-                    phone=phone,
-                    email=email,
-                    occupation=occupation,
-                    notes=notes,
-                    is_primary_contact=is_primary,
-                )
+                with based_on(self._parent):
+                    self._service.update_parent(
+                        parent_id=self._parent_id,
+                        name=name,
+                        relationship=relationship,
+                        phone=phone,
+                        email=email,
+                        occupation=occupation,
+                        notes=notes,
+                        is_primary_contact=is_primary,
+                    )
             else:
                 self._service.create_parent(
                     student_id=self._student_id,
@@ -177,8 +189,7 @@ class ParentDialog(QDialog):
             QMessageBox.warning(self, "Validation Error", str(e))
         except Exception as e:
             logger.exception("Error saving parent")
-            self.unsaved_line.explain(e)
-            if not shown_by_main_window(e):
+            if not self.unsaved_line.explain(e):
                 QMessageBox.critical(
                     self, "Error", save_error_text(e, "An unexpected error occurred.")
                 )

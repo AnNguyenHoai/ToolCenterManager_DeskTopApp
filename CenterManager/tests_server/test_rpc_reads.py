@@ -100,6 +100,7 @@ from centermanager_server.rpc.registry import RPC_METHODS, Requires, ServiceEnfo
 from centermanager_server.settings import Settings
 import admin_cases
 import staff_cases
+from stated_versions import current_versions
 
 PASSWORD = "Correct-Horse-123!"
 # The server runs on the center's date, whatever the zone of the test computer.
@@ -643,12 +644,14 @@ class _Env:
         return self._tokens[username]
 
     def rpc(self, username: str, name: str, /, *args, **kwargs):
+        """Call the method; an edit states the rows as they are stored now."""
         service, method = name.split(".")
         return self.client.post(
             "/api/v1/rpc",
             headers={"Authorization": f"Bearer {self.token(username)}"},
             json={"service": service, "method": method,
-                  "args": encode(args), "kwargs": encode(kwargs)},
+                  "args": encode(args), "kwargs": encode(kwargs),
+                  **current_versions(self.factory, name, args)},
         )
 
     def result(self, username: str, name: str, /, *args, **kwargs):

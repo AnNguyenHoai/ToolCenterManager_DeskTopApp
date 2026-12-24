@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from centermanager.core.based_on import based_on
 from centermanager.models.employee_work_registration import EmployeeWorkRegistration
 from centermanager.models.employee_work_registration_period import EmployeeWorkRegistrationPeriod
 from centermanager.ui.employee_workspace.table_layout import (
@@ -258,7 +259,10 @@ class EmployeeWorkRegistrationDetailPage(QWidget):
         block = self._selected_block()
         if block is None or not self.edit_btn.isEnabled():
             return
-        from centermanager.ui.employee_workspace.employee_work_registration_widget import WorkRegistrationDialog
+        from centermanager.ui.employee_workspace.employee_work_registration_widget import (
+            WorkRegistrationDialog,
+            stored_block,
+        )
 
         period = self.registration.period
         min_date = period.week_start
@@ -272,17 +276,23 @@ class EmployeeWorkRegistrationDetailPage(QWidget):
 
         def save():
             work_date, start_time, end_time, work_type, notes = dialog.values()
-            self._rs.update(
-                block.id,
-                work_date=work_date,
-                start_time=start_time,
-                end_time=end_time,
-                work_type=work_type,
-                notes=notes,
+            with based_on(dialog.entry):
+                self._rs.update(
+                    block.id,
+                    work_date=work_date,
+                    start_time=start_time,
+                    end_time=end_time,
+                    work_type=work_type,
+                    notes=notes,
+                )
+
+        def read():
+            return stored_block(
+                self._rs, self.registration.employee_id, self._week_start(), block.id
             )
 
         try:
-            if save_from_dialog(dialog, save):
+            if save_from_dialog(dialog, save, read):
                 self._reload()
         except Exception as exc:
             if not shown_by_main_window(exc):
