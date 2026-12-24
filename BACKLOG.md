@@ -17,6 +17,7 @@
 | BUG-012 | Form không báo gì khi lưu lúc mất mạng; thanh báo bị form che. Sửa lại quy tắc "một thông báo" của COL-016 | Bug | P2 | DONE — PO accepted 2026-12-24 · (#60, PR #61, merge `4595ae1`) | — |
 | BUG-013 | Nhãn mã lớp `CLSnnn` trong dòng thời gian lặp lại (lớp không có mã được lưu); đề xuất bỏ nhãn này. Không ảnh hưởng dữ liệu | Bug | P3 | NEW | — |
 | BUG-014 | Dashboard Tài chính: số tiền trên thẻ bị cắt chữ ở cửa sổ 1366×768 ("1,800,000 VN"); số lớn hơn có thể mất cả chữ số (chưa kiểm). Lỗi có từ trước, thấy khi review PR #72 | Bug | P3 | NEW | — |
+| BUG-015 | Quản trị: mục "Roles & Permissions" ở thanh bên hiện thành "Roles_Permissions" vì dấu & bị hiểu là phím tắt. Có từ trước, thấy khi review PR #74 | Bug | P3 | NEW | — |
 | TECH-002 | Đưa dữ liệu runtime giả ra khỏi Git | Maintenance | P2 | WAITING_PO (#558, PR #559) | — |
 | TECH-008 | Dọn snapshot mồ côi trong `runtime/snapshots/` | Bug | P2 | WAITING_PO (#560, PR #561) | — |
 | TECH-003 | Làm sạch & cập nhật hệ thống tài liệu | Maintenance | P2 | WAITING_PO (#562, PR #563) | — |
@@ -69,7 +70,7 @@
 | TECH-107 | API + chuyển workspace Giáo viên/Nhân sự, Quản trị | Feature | P2 | ANALYZED — tách 107a–c (#66–#68), 107a, 107b DONE; đang mở: 107c (#68) | TECH-105 |
 | TECH-107a | Server: Giáo viên, Nhân sự; chặn client tự khai `user` | Feature | P2 | DONE — PO accepted 2026-12-24 · (#66, PR #70, merge `e576da6`) | TECH-106, BUG-011 |
 | TECH-107b | Server: tài khoản, vai trò, nhật ký, cài đặt chung | Feature | P2 | DONE — PO accepted 2026-12-24 · (#67, PR #73, merge `50690d5`) | TECH-107a |
-| TECH-107c | Mở workspace Giáo viên, Nhân sự, Quản trị ở chế độ server | Feature | P2 | READY (#68) | TECH-107b, TECH-108c |
+| TECH-107c | Mở workspace Giáo viên, Nhân sự, Quản trị ở chế độ server | Feature | P2 | IN_REVIEW (#68, PR #74) | TECH-107b, TECH-108c |
 | TECH-108 | API + chuyển workspace Tài chính (thu/chi, học phí, chốt sổ) | Feature | P1 | DONE — PO accepted 2026-12-24 · 108a–c (#63–#65) | TECH-106 |
 | TECH-108a | Server: dữ liệu đọc Tài chính + giờ trung tâm (container UTC làm sai "hôm nay" từ 0:00–7:00) | Feature | P1 | DONE — PO accepted 2026-12-24 · (#63, PR #69, merge `a85838a`) | TECH-106 |
 | TECH-108b | Server: ghi thu/chi/học phí/chốt sổ, khóa theo kỳ, không ghi trùng khi mất phản hồi | Feature | P1 | DONE — PO accepted 2026-12-24 · (#64, PR #71, merge `a83af3c`) | TECH-108a |
