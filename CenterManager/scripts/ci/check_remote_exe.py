@@ -6,8 +6,9 @@
 Starts CenterManager.exe with ``backend.mode=remote`` against a stand-in server
 on this computer, signs in through the real dialog and closes the window. The
 stand-in server knows one invented user and offers no data, so what is checked
-is the package itself: it reaches the sign-in dialog, opens the main window, and
-keeps the refresh token in the Windows Credential Manager until sign-out.
+is the package itself: it reaches the sign-in dialog, opens the main window,
+knows the center's time zone (Windows itself has no such data), and keeps the
+refresh token in the Windows Credential Manager until sign-out.
 """
 
 from __future__ import annotations
@@ -63,6 +64,7 @@ class StandInServer(BaseHTTPRequestHandler):
                     "id": 1, "name": "teacher", "display_name": "Teacher",
                     "description": None, "is_system": True, "permissions": [],
                 },
+                "timezone": "Asia/Ho_Chi_Minh",
                 "permissions": [],
             })
         elif self.path == "/api/v1/rpc/manifest":
@@ -138,6 +140,10 @@ def main(package: Path) -> None:
         assert "/api/v1/auth/logout" in StandInServer.seen, StandInServer.seen
         assert stored_token() is None, "the session is still stored after sign-out"
         assert not list(package.rglob("*.db")), "server mode created a local database"
+        logs = [path.read_text(encoding="utf-8", errors="replace") for path in package.rglob("*.log")]
+        assert any("MainWindow shown in server mode" in text for text in logs), "no log to check"
+        assert not any("time zone" in text for text in logs), "the package lacks time zone data"
+        print("OK: the time zone of the center is known", flush=True)
         print("OK: signed out, nothing left on this computer", flush=True)
     finally:
         if application.poll() is None:
