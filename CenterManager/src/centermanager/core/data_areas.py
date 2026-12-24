@@ -2,10 +2,10 @@
 """The parts of the center's data that a change is reported for (D-018)."""
 from __future__ import annotations
 
-from enum import StrEnum
+from enum import Enum
 
 
-class DataArea(StrEnum):
+class DataArea(str, Enum):
     """What was changed, never by whom or which row."""
 
     STUDENTS = "students"  # with parents, assessments, notes and the student history
