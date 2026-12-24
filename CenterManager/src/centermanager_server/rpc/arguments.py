@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import inspect
 from collections.abc import Callable, Mapping, Sequence
+from datetime import datetime
 from decimal import InvalidOperation
+from typing import Protocol
 
 from sqlalchemy.exc import DataError, DBAPIError, StatementError
 
@@ -59,6 +61,32 @@ def check_allowed_values(
             raise InvalidArguments(f"{name} must be one of {', '.join(map(str, values))}.")
 
 
+class StatedRow(Protocol):
+    type: str
+    id: int
+    updated_at: datetime
+
+
+def check_based_on(
+    rows: Sequence[StatedRow] | None, edited_table: str | None
+) -> dict[int, datetime] | None:
+    """The stated version of each row, or None if the call states none.
+
+    Only rows of the table the method edits are accepted: for others the caller
+    would wrongly believe that they are checked.
+    """
+    if rows is None:
+        return None
+    if edited_table is None:
+        raise InvalidArguments("This method does not edit a row that a form shows.")
+    if any(row.type != edited_table for row in rows):
+        raise InvalidArguments(f"This method edits only rows of {edited_table}.")
+    versions = {row.id: row.updated_at for row in rows}
+    if len(versions) != len(rows):
+        raise InvalidArguments("A row is stated twice.")
+    return versions
+
+
 def is_argument_error(exc: Exception) -> bool:
     """Whether a failure was caused by a value of the wrong type or range.
 
@@ -86,5 +114,6 @@ __all__ = [
     "bind_arguments",
     "check_allowed_values",
     "check_arguments",
+    "check_based_on",
     "is_argument_error",
 ]

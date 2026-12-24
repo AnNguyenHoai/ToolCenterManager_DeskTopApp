@@ -13,6 +13,7 @@ from centermanager.client.transport import (
     ServerUnavailable,
     WriteOutcomeUnknown,
 )
+from centermanager.core.based_on import based_on_nothing, stated_versions
 from centermanager.events.dispatcher import EventDispatcherProtocol
 from centermanager.events.event import Event
 from centermanager.wire import WireDecodeError, decode, decode_exception, encode
@@ -105,7 +106,8 @@ class RemoteServiceProxy:
                 self._report(exc)
                 raise
             self._report(None)
-            self._replay(events, name)
+            with based_on_nothing():
+                self._replay(events, name)
             return result
 
         def call(args: tuple, kwargs: dict) -> tuple[object, object]:
@@ -113,17 +115,19 @@ class RemoteServiceProxy:
                 # Not sent, so also a write is certainly not saved.
                 raise ServerUnavailable()
             writes = self._manifest().is_write(name)
-            response = self._auth.request(
-                "POST",
-                "/api/v1/rpc",
-                json={
-                    "service": self._service_name,
-                    "method": method_name,
-                    "args": encode(tuple(args)),
-                    "kwargs": encode(kwargs),
-                },
-                writes=writes,
-            )
+            body = {
+                "service": self._service_name,
+                "method": method_name,
+                "args": encode(tuple(args)),
+                "kwargs": encode(kwargs),
+            }
+            versions = stated_versions() if writes else None
+            if versions is not None:
+                body["based_on"] = [
+                    {"type": row.table, "id": row.id, "updated_at": row.updated_at.isoformat()}
+                    for row in versions
+                ]
+            response = self._auth.request("POST", "/api/v1/rpc", json=body, writes=writes)
             if response.status_code != 200:
                 raise _remote_error(response)
             try:

@@ -332,17 +332,23 @@ def test_the_log_is_filtered_and_paged_on_the_server(env) -> None:
 
 def test_settings_start_with_the_defaults_and_are_shared(env) -> None:
     defaults = ConfigurationService.SYSTEM_DEFAULTS
-    assert env.result("admin", f"{SETTINGS}.load") == defaults
+    # The version belongs to the answer, not to the settings: None until they are saved.
+    assert env.result("admin", f"{SETTINGS}.load") == {**defaults, "updated_at": None}
     saved = env.result("admin", f"{SETTINGS}.save", {
         **defaults, "center_name": " AnTech ", "currency": "usd", "academic_year": "2026-2027",
     })
+    version = saved["updated_at"]
     assert saved == {
         **defaults, "center_name": "AnTech", "currency": "USD", "academic_year": "2026-2027",
+        "updated_at": version,
     }
     assert env.result("admin", f"{SETTINGS}.load") == saved
     # Fields that are not given keep their value.
-    env.result("admin", f"{SETTINGS}.save", {"phone": "0901"})
-    assert env.result("admin", f"{SETTINGS}.load") == {**saved, "phone": "0901"}
+    again = env.result("admin", f"{SETTINGS}.save", {"phone": "0901"})
+    assert again["updated_at"] > version
+    assert env.result("admin", f"{SETTINGS}.load") == again == {
+        **saved, "phone": "0901", "updated_at": again["updated_at"],
+    }
 
 
 def test_a_change_of_settings_is_audited_once(env) -> None:

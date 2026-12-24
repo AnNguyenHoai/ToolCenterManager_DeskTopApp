@@ -5,12 +5,17 @@ from sqlalchemy import desc, func
 
 from centermanager.models.attendance import Attendance
 from centermanager.models.session import Session  # Import Session để dùng trong joinedload
+from centermanager.repositories.allocation_lock import AllocationLock, lock_allocation
 from centermanager.repositories.base import BaseRepository
 
 
 class AttendanceRepository(BaseRepository[Attendance]):
     def __init__(self, session: Session):
         super().__init__(session, Attendance)
+
+    def lock_sheet(self, session_id: int) -> None:
+        """Hold the right to save this session's sheet until this transaction ends."""
+        lock_allocation(self._session, AllocationLock.ATTENDANCE_SHEET, session_id)
 
     def list_for_session_ids(self, session_ids: list[int]) -> List[Attendance]:
         if not session_ids:

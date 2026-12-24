@@ -181,6 +181,7 @@ class FinancialSettlementService:
             "comment": row.comment or "",
             "status": row.status,
             "confirmed_at": row.confirmed_at,
+            "updated_at": row.updated_at,
         }
 
     def _record_transition_audit(
@@ -243,6 +244,7 @@ class FinancialSettlementService:
                 "comment": row.comment if row is not None and row.comment else "",
                 "status": row.status if row is not None else FinancialSettlement.STATUS_DRAFT,
                 "confirmed_at": None,
+                "updated_at": row.updated_at if row is not None else None,
             }
 
     def _save(

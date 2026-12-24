@@ -317,6 +317,7 @@ class AttendanceService:
             attendance_repo = self._repository_provider.attendance(session)
 
             try:
+                attendance_repo.lock_sheet(session_id)
                 session_obj = session_repo.get_by_id(session_id)
                 if not session_obj:
                     raise ValueError("Session not found.")

@@ -39,6 +39,9 @@ class _AttendanceRepo:
     def __init__(self, rows):
         self.rows = list(rows)
 
+    def lock_sheet(self, session_id):
+        pass
+
     def get_by_session(self, session_id):
         return [row for row in self.rows if row.session_id == session_id]
 

@@ -115,17 +115,23 @@ CenterManager/src/
 - Service giữ nguyên pattern `with session_factory() as session: ... commit`. Một lời gọi RPC = các transaction mà service đó tự mở, như hiện tại.
 - **Không chặn event loop:** endpoint/dependency `async def` không được gọi trực tiếp I/O đồng bộ (service, repository, SQLAlchemy). Dùng `await run_in_threadpool(...)`, hoặc khai báo endpoint là `def` thường. Dependency gắn user giữ `async def` để `ContextVar` được copy sang endpoint đồng bộ (đo trong review PR #23).
 - Isolation mặc định `READ COMMITTED`. Các thao tác cần tuần tự hóa (confirm/reopen Settlement, lưu điểm danh cả buổi, cấp mã học sinh/nhân viên) dùng `SELECT ... FOR UPDATE` hoặc `pg_advisory_xact_lock` trong repository — liệt kê cụ thể trong TECH-109.
+- Lưu điểm danh cả buổi (Issue #75): khóa giao dịch PostgreSQL theo buổi (`AllocationLock.ATTENDANCE_SHEET`), lấy trước khi đọc các dòng đang có; hai người lưu cùng buổi nối tiếp nhau.
 - Khóa sổ theo kỳ (Issue #64), đều là khóa giao dịch PostgreSQL, SQLite không đổi. Thứ tự: khóa mã lần bấm lưu → khóa cấu hình kỳ → khóa từng kỳ theo ngày → khóa dòng. Ghi sổ giữ khóa cấu hình và khóa kỳ ở dạng dùng chung; `save_draft`/`confirm`/`reopen` giữ khóa kỳ ở dạng độc quyền; đổi cấu hình kỳ giữ khóa cấu hình ở dạng độc quyền. Phải lấy khóa kỳ trước mọi khóa dòng, nếu không có thể deadlock.
 - `IncomeRepository.query_only()` trên PostgreSQL: `SET TRANSACTION READ ONLY` ở đầu transaction chẩn đoán.
 - Alembic PostgreSQL: **baseline mới** tạo từ model hiện tại + thay đổi D-011 (Numeric cho `incomes.amount`, `expenses.amount`). 49 migration SQLite cũ giữ lại cho client local/dev và cho tool migrate, không chạy trên PostgreSQL.
 - Tiền: `Numeric(14, 4)` thống nhất với `Enrollment.unit_fee`; model khai báo `Mapped[Decimal]`. Service đang nhận/trả float cho 2 cột này phải chuyển Decimal tại biên (TECH-104 liệt kê chỗ ảnh hưởng).
 
-### AD-08 — Ghi đồng thời: optimistic locking
+### AD-08 — Ghi đồng thời: so bản dữ liệu mà form đang hiện
 
-> **Thay bằng D-017 (2026-12-24):** client gửi `updated_at` của dòng mà form đang hiện, server so trong cùng transaction. Không thêm cột `version_id`. Chi tiết ở #75, #76; phần idempotency key bên dưới giữ nguyên.
+> **D-017 (2026-12-24)** thay cách làm cũ (`version_id_col`): cột đó chỉ so bản ghi trong một lời gọi, server không biết form được mở từ bản nào. Phần server làm ở TECH-109a (#75), giao diện ở TECH-109b (#76). Không có cột mới, không có migration.
 
-- Thêm cột `version_id INTEGER NOT NULL DEFAULT 1` + `__mapper_args__ = {"version_id_col": ...}` cho: `students`, `parents`, `classes`, `enrollments`, `sessions`, `attendances`, `incomes`, `expenses`, `financial_settlements`, `finance_periods`, `employees`, `teachers`, `users`, `roles`.
-- `StaleDataError` → exception domain mới `ConcurrentModificationError` (trong allowlist lỗi) → UI hiện "Dữ liệu đã được người khác thay đổi, vui lòng tải lại" và làm mới màn hình.
+- **Request:** thân `/api/v1/rpc` có thêm trường tùy chọn `based_on`: danh sách `{"type": <tên bảng>, "id": <số>, "updated_at": <ISO 8601>}` của các dòng form đang hiện. Danh sách rỗng nghĩa là lúc mở form chưa có dòng nào. Không gửi thì không kiểm; TECH-109b mới bắt buộc.
+- **Bảng nào:** `EDITED_TABLES` trong `rpc/registry.py` ghi mỗi method sửa ghi đè dòng của bảng nào. Method khác, bảng khác hoặc một dòng ghi hai lần thì trả 422, vì client sẽ tưởng là đã được kiểm. Nút chuyển trạng thái (lưu trữ, hủy, duyệt, chốt) không có trong bảng: service tự kiểm trạng thái.
+- **Kiểm ở đâu:** `centermanager_server/row_versions.py`, listener `before_flush` của mọi session server. Khóa dòng (`FOR NO KEY UPDATE`, theo thứ tự id) rồi so `updated_at`, trong cùng transaction với lệnh ghi. Một dòng được nêu đã khác hoặc đã mất, hay một dòng cùng bảng sắp bị ghi mà không được nêu, thì báo `ConcurrentModificationError` (HTTP 409) và không ghi gì.
+- Dòng do chính transaction đó vừa ghi không bị tính. Khi lệnh sửa đã commit, phần còn lại của lời gọi (timeline) không bị kiểm nữa.
+- Form cũ cũng nhận 409 khi service không thấy gì để sửa, hoặc khi một quy tắc nghiệp vụ (409/422) từ chối nó. Lỗi quyền (403) và không tìm thấy (404) giữ nguyên.
+- **`updated_at` đổi đúng khi nội dung form đổi:** đổi danh sách quyền của vai trò làm đổi `roles.updated_at`; đăng nhập, nhập sai mật khẩu và mở khóa không làm đổi `users.updated_at`.
+- **Client:** `with based_on(self._student): service.update_student(...)` (`centermanager/core/based_on.py`). Proxy chỉ gửi kèm ở lệnh ghi; ở local không có tác dụng. Dữ liệu tới form dạng `dict` (nháp chốt sổ, cài đặt trung tâm) có khóa `updated_at` để dựng `RowVersion`. Proxy không tự nhớ bản đọc gần nhất, vì lần tải lại ngầm sẽ làm form cũ trông như mới. Mỗi lần sửa một khối `with`: lần sau dùng dòng mà lần trước trả về.
 - Idempotency key hiện có của Income/Expense giữ nguyên; client tự sinh key cho mỗi lần bấm lưu và gửi lại cùng key khi retry mạng.
 
 ### AD-09 — File đính kèm và xuất file
