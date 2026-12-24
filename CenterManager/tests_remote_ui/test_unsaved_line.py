@@ -8,6 +8,8 @@ again when the server is back.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import timedelta
+from decimal import Decimal
 from pathlib import Path
 from typing import Callable
 
@@ -23,6 +25,12 @@ from centermanager.ui.class_workspace.class_assignment_dialog import ClassAssign
 from centermanager.ui.class_workspace.class_enrollment_dialog import ClassEnrollmentDialog
 from centermanager.ui.class_workspace.class_form_dialog import ClassFormDialog
 from centermanager.ui.enrollment_transfer_dialog import EnrollmentTransferDialog
+from centermanager.ui.finance_workspace.expense_form_dialog import ExpenseFormDialog
+from centermanager.ui.finance_workspace.expense_reimburse_dialog import ExpenseReimburseDialog
+from centermanager.ui.finance_workspace.finance_period_config_dialog import (
+    FinancePeriodConfigDialog,
+)
+from centermanager.ui.finance_workspace.income_form_dialog import IncomeFormDialog
 from centermanager.ui.parents.parent_dialog import ParentDialog
 from centermanager.ui.save_errors import OUTCOME_UNKNOWN_TEXT
 from centermanager.ui.session.session_detail_dialog import SessionDetailDialog
@@ -31,6 +39,7 @@ from centermanager.ui.student_workspace.enrollment_pricing_dialog import Enrollm
 from centermanager.ui.student_workspace.notes_widget import NoteDialog, NoteEditDialog
 from centermanager.ui.students.student_form_dialog import StudentFormDialog
 from centermanager.ui.unsaved_line import UnsavedLine
+from test_rpc_reads import CLOSED_MONTH, TODAY
 
 UI = Path(__file__).resolve().parents[1] / "src" / "centermanager" / "ui"
 NOT_SAVED = (
@@ -137,7 +146,123 @@ def _show_overview(dialog) -> None:
     dialog.tab_widget.setCurrentIndex(1)
 
 
+def _income_form(d, income_id=None) -> IncomeFormDialog:
+    w = d.window
+    return IncomeFormDialog(
+        w._income_service, w._student_service, w._class_service, income_id, parent=w
+    )
+
+
+def _fill_other_income(dialog) -> None:
+    dialog.source_combo.setCurrentIndex(1)
+    dialog.other_source_edit.setText("Book fair")
+    dialog.amount_spin.setValue(50_000)
+
+
+def _choose_contract(dialog) -> None:
+    results = dialog.tuition_picker.results
+    results.setCurrentRow(next(
+        row for row in range(results.count())
+        if results.item(row).data(0x0100).student_code == "HS-MAIN"
+    ))
+
+
+def _fill_tuition(dialog) -> None:
+    _choose_contract(dialog)
+    dialog.amount_spin.setValue(200_000)
+
+
+def _fill_credit(dialog, amount: int) -> None:
+    _choose_contract(dialog)
+    dialog.amount_spin.setValue(amount)
+    dialog.credit_enabled.setChecked(True)
+    dialog.credit_amount_spin.setValue(3_000)
+    dialog.credit_reason_edit.setText("Sibling")
+
+
+def _fill_expense(dialog) -> None:
+    dialog.desc_edit.setPlainText("Whiteboard pens")
+    dialog.amount_spin.setValue(50_000)
+
+
+def _reimburse_form(d) -> ExpenseReimburseDialog:
+    return ExpenseReimburseDialog(
+        d.window._expense_service, d.ids.advance, Decimal("60000.20"), d.ids.lesson_day,
+        parent=d.window,
+    )
+
+
+def _period_form(d) -> FinancePeriodConfigDialog:
+    return FinancePeriodConfigDialog(
+        d.window._finance_period_service, d.window._collaboration_manager,
+        d.window._notification_service, parent=d.window,
+    )
+
+
+def _fill_period(dialog) -> None:
+    dialog.effective_from.setDate(TODAY + timedelta(days=40))
+    dialog.duration.setValue(3)
+
+
+def _fill_settlement(page) -> None:
+    page.opening_cash.setText("1000000")
+    page.actual_cash.setText("1123456.78")
+    page.actual_bank.setText("0")
+    page.comment_edit.setPlainText("Counted twice")
+    page.opening_cash.editingFinished.emit()
+    page.actual_cash.editingFinished.emit()
+    page.actual_bank.editingFinished.emit()
+
+
 FORMS = {
+    "add income": Form(
+        _income_form, _fill_other_income, _press_save, "IncomeService.create_income",
+    ),
+    "add tuition": Form(
+        _income_form, _fill_tuition, _press_save, "IncomeService.create_income",
+    ),
+    "add tuition with credit": Form(
+        _income_form, lambda f: _fill_credit(f, 200_000), _press_save,
+        "IncomeService.create_tuition_payment_with_credit",
+    ),
+    "add tuition credit only": Form(
+        _income_form, lambda f: _fill_credit(f, 0), _press_save,
+        "IncomeService.create_tuition_credit_only",
+    ),
+    "edit income": Form(
+        lambda d: _income_form(d, d.ids.income), lambda f: f.amount_spin.setValue(654_321.25),
+        _press_save, "IncomeService.update_income",
+    ),
+    "add expense": Form(
+        lambda d: ExpenseFormDialog(d.window._expense_service, parent=d.window),
+        _fill_expense, _press_save, "ExpenseService.create_expense",
+    ),
+    "edit expense": Form(
+        lambda d: ExpenseFormDialog(d.window._expense_service, d.ids.expense, parent=d.window),
+        _fill_expense, _press_save, "ExpenseService.update_expense",
+    ),
+    "reimburse": Form(
+        _reimburse_form, lambda f: f.wallet_combo.setCurrentIndex(1),
+        lambda f: f.confirm_btn.click(), "ExpenseService.reimburse_expense", "Chưa hoàn trả",
+    ),
+    "new finance period": Form(
+        _period_form, _fill_period, lambda f: f.configure_btn.click(),
+        "FinancePeriodService.configure", "Chưa áp dụng cấu hình mới",
+    ),
+    "end finance period": Form(
+        _period_form, lambda f: f.table.setCurrentCell(0, 0),
+        lambda f: f.deactivate_btn.click(), "FinancePeriodService.deactivate",
+        "Chưa kết thúc cấu hình", ("Kết thúc Finance Period configuration",),
+    ),
+    "settlement draft": Form(
+        lambda d: d.open_finance("settlement", d.ids.lesson_day), _fill_settlement,
+        _press_save, "FinancialSettlementService.save_draft",
+    ),
+    "confirm settlement": Form(
+        lambda d: d.open_finance("settlement", d.ids.lesson_day), _fill_settlement,
+        lambda f: f.confirm_btn.click(), "FinancialSettlementService.confirm",
+        "Chưa chốt sổ", ("Confirm Settlement",),
+    ),
     "add student": Form(
         lambda d: StudentFormDialog(d.window._student_service, parent=d.window),
         lambda f: f.full_name_edit.setText("Zoe Newcomer"),
@@ -278,8 +403,9 @@ def _open(broken, name: str):
 def _dispose(dialog) -> None:
     if isinstance(dialog, SessionDetailDialog):
         dialog.note_widget._dirty = False
-    dialog.reject()
-    dialog.deleteLater()
+    if isinstance(dialog, QDialog):  # the settlement form is a page of the window
+        dialog.reject()
+        dialog.deleteLater()
 
 
 @pytest.mark.parametrize("name", FORMS)
@@ -365,6 +491,43 @@ def test_complete_session(broken) -> None:
     assert broken.saved == ["SessionService.complete_scheduled_session"]
     assert _lines(dialog) == []
     _dispose(dialog)
+
+
+def test_reopen_settlement(broken, monkeypatch) -> None:
+    monkeypatch.setattr(QInputDialog, "getText", lambda *_args, **_kwargs: ("Late invoice", True))
+    page = broken.open_finance("settlement", CLOSED_MONTH)
+    broken.lose_connection()
+    page.reopen_btn.click()
+    QApplication.processEvents()
+    assert _lines(page) == [
+        "Chưa mở lại kỳ: mất kết nối tới máy chủ. Hãy kiểm tra mạng rồi thử lại."
+    ]
+    assert broken.messages == [] and page.status_label.text() == "CONFIRMED"
+    broken.restore_connection()
+    page.reopen_btn.click()
+    QApplication.processEvents()
+    assert broken.saved == ["FinancialSettlementService.reopen"]
+    assert _lines(page) == [] and page.status_label.text() == "DRAFT"
+
+
+def test_settlement_figures_survive_the_retry_of_the_banner(broken) -> None:
+    """"Thử lại" reads the page again, which must not empty what the user counted."""
+    page = broken.open_finance("settlement", broken.ids.lesson_day)
+    _fill_settlement(page)
+    entered = _content(page)
+    broken.lose_connection()
+    page.save_btn.click()
+    QApplication.processEvents()
+    for _ in range(2):  # once while still offline, once online again
+        broken.window.connection_banner.retry_button.click()
+        QApplication.processEvents()
+        assert _content(page) == entered and len(_lines(page)) == 1
+        broken.restore_connection()
+    assert not broken.window.connection_banner.isVisible()
+
+    # Another period shows its own figures, not the ones of this form.
+    other = broken.open_finance("settlement", TODAY)
+    assert other.comment_edit.toPlainText() == "" and _lines(other) == []
 
 
 def _terms(dialog) -> tuple:
@@ -532,4 +695,6 @@ def test_every_dialog_of_the_open_form_rule_is_tested() -> None:
         "class_enrollment_dialog", "enrollment_transfer_dialog", "enrollment_pricing_dialog",
         "session_dialog", "session_detail_dialog", "session_attendance_widget",
         "session_note_widget", "student_highlight_widget",
+        "income_form_dialog", "expense_form_dialog", "expense_reimburse_dialog",
+        "finance_period_config_dialog", "financial_settlement_page",
     }

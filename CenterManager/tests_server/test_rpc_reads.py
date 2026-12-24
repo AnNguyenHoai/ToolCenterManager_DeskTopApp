@@ -192,6 +192,10 @@ EXPECTED_CAPABILITY = {
         "OutstandingService.get_student_summary",
         "OutstandingService.get_outstanding_page",
         "OutstandingService.list_outstanding_classes",
+        "OutstandingService.export_outstanding_csv",
+        "IncomeService.export_incomes_csv",
+        "ExpenseService.export_expenses_csv_text",
+        "FinanceDiagnosticsService.export_findings_csv",
         "IncomeService.get_income",
         "IncomeService.list_incomes",
         "IncomeService.sum_incomes",
@@ -331,6 +335,14 @@ PARITY_CASES = {
     ),
     "OutstandingService.list_outstanding_classes": lambda i: (
         (), {"view": "COURSE_BALANCES"}
+    ),
+    "OutstandingService.export_outstanding_csv": lambda i: (
+        (), {"view": "COURSE_BALANCES", "on_date": i.lesson_day, "as_of_date": i.lesson_day}
+    ),
+    "IncomeService.export_incomes_csv": lambda i: ((), {"student_id": i.student}),
+    "ExpenseService.export_expenses_csv_text": lambda i: ((), {"category": "Rent"}),
+    "FinanceDiagnosticsService.export_findings_csv": lambda i: (
+        (), {"as_of_date": i.lesson_day, "rule_id": "D02"}
     ),
     "IncomeService.get_income": lambda i: ((i.income,), {}),
     "IncomeService.list_incomes": lambda i: ((), {"student_id": i.student}),
@@ -771,14 +783,12 @@ def test_read_needs_all_of_its_capabilities(env, name: str) -> None:
     "MonthlyAttendanceExceptionService.to_csv",
     "StudentService.get_student_including_deleted",
     "StudentDocumentService.upload_document",
-    "IncomeService.export_incomes_csv",
     "IncomeService.export_incomes_zip",
+    "ExpenseService.export_expenses_zip",
     "SessionService.delete_session",
     "StudentService.set_profile_image",
     "StudentDocumentService.delete_document",
     "ExpenseService.export_expenses_csv",
-    "OutstandingService.export_outstanding_csv",
-    "FinanceDiagnosticsService.export_findings_csv",
     "IncomeService.reconcile_tuition_enrollment",
 ])
 def test_local_export_file_and_unopened_write_methods_stay_outside_the_allowlist(env, name: str) -> None:

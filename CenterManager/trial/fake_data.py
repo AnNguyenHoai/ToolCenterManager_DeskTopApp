@@ -1,6 +1,8 @@
-"""Fill the empty trial database with invented people. Runs in the server container.
+"""Fill the trial database with invented people and money. Runs in the server container.
 
-A database that already has users is left as it is.
+A database that is already filled keeps everything that was entered in it. One
+from a version without the Finance workspace gets only what that version lacks:
+the accountant and the bookkeeping.
 """
 
 from __future__ import annotations
@@ -10,7 +12,7 @@ import sys
 from datetime import date, time, timedelta
 from decimal import Decimal
 
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import Session as Database
 
 import centermanager.models  # noqa: F401 - registers every table
@@ -18,6 +20,7 @@ from centermanager.database.seed import seed_roles_and_permissions
 from centermanager.models.attendance import Attendance
 from centermanager.models.class_ import Class
 from centermanager.models.enrollment import Enrollment
+from centermanager.models.expense import Expense
 from centermanager.models.finance_period import FinancePeriod
 from centermanager.models.income import Income
 from centermanager.models.parent import Parent
@@ -33,6 +36,7 @@ USERS = {
     "quanly": ("manager", "Quản lý (thử)"),
     "giaovien": ("teacher", "Giáo viên (thử)"),
     "letan": ("reception", "Lễ tân (thử)"),
+    "ketoan": ("finance", "Kế toán (thử)"),
 }
 CLASSES = (
     ("Lớp thử Scratch", "Scratch", 1_200_000),
@@ -41,6 +45,14 @@ CLASSES = (
 )
 STUDENTS_PER_CLASS = 8
 PLANNED, TAUGHT = 12, 4
+# Every month: day, what, amount, wallet.
+MONTHLY_INCOMES = ((6, "Bán sách bài tập", 450_000, "CASH"), (18, "Bán bộ robot", 1_350_000, "BANK"))
+MONTHLY_EXPENSES = (
+    (3, "Office Rent", "Thuê phòng học", 3_000_000, "BANK"),
+    (8, "Electricity", "Tiền điện", 420_000, "CASH"),
+    (15, "Teacher Salary", "Lương giáo viên", 4_000_000, "BANK"),
+)
+MONTHS_OF_BOOKS = 4
 
 
 def add_roles(db: Database, password_hash: str) -> None:
@@ -54,7 +66,10 @@ def add_roles(db: Database, password_hash: str) -> None:
 
 def add_users(db: Database, password_hash: str) -> None:
     roles = dict(db.execute(select(Role.name, Role.id)).all())
+    present = set(db.scalars(select(User.username)))
     for username, (role, full_name) in USERS.items():
+        if username in present:
+            continue
         db.add(User(username=username, password_hash=password_hash, full_name=full_name,
                     role_id=roles[role], is_active=True, force_password_change=False))
 
@@ -124,22 +139,64 @@ def add_center(db: Database, today: date) -> None:
                 ))
 
 
+def add_books(db: Database, today: date) -> None:
+    """Income and expenses of this month and the ones before, none in the future."""
+    # The first version left the period of its tuition payments empty. The trial
+    # has periods of one month, so the period begins on the first of the month.
+    for income in db.scalars(select(Income).where(Income.finance_period_start.is_(None))):
+        income.finance_period_start = income.payment_date.replace(day=1)
+    month = today.replace(day=1)
+    for _ in range(MONTHS_OF_BOOKS):
+        for day, source, amount, wallet in MONTHLY_INCOMES:
+            db.add(Income(
+                amount=Decimal(amount), income_type="Other", payment_method=wallet,
+                payment_date=min(month.replace(day=day), today), finance_period_start=month,
+                received_by="Kế toán (thử)", note=f"Nguồn khác: {source}", status="ACTIVE",
+            ))
+        for day, category, description, amount, wallet in MONTHLY_EXPENSES:
+            db.add(Expense(
+                category=category, description=f"{description} {month:%m/%Y}",
+                amount=Decimal(amount), payment_method=wallet, status="Completed",
+                funding_source=Expense.FUNDING_COMPANY, paid_by="Kế toán (thử)",
+                payment_date=min(month.replace(day=day), today),
+            ))
+        month = (month - timedelta(days=1)).replace(day=1)
+    # Paid by a teacher and still to be repaid.
+    db.add(Expense(
+        category="Equipment", description="Giáo viên mua dây cáp", amount=Decimal(180_000),
+        payment_method="PERSONAL", funding_source=Expense.FUNDING_PERSONAL, status="Pending",
+        payment_date=today, incurred_date=today, paid_by="Giáo viên (thử)",
+    ))
+
+
+def fill(db: Database, password: str, today: date) -> str:
+    """Bring the database to the content of this version; says what was done."""
+    if db.scalar(select(User.id).where(User.username != "admin").limit(1)) is None:
+        password_hash = hash_password(password)
+        add_roles(db, password_hash)
+        add_center(db, today)
+        add_users(db, password_hash)
+        add_books(db, today)
+        return (f"Đã tạo {len(CLASSES)} lớp, {len(CLASSES) * STUDENTS_PER_CLASS} học sinh "
+                f"và {MONTHS_OF_BOOKS} tháng thu chi giả.")
+    if db.scalar(select(User.id).where(User.username == "ketoan")) is not None:
+        return "Dữ liệu đã có sẵn, giữ nguyên."
+    add_users(db, hash_password(password))
+    if db.scalar(select(func.count()).select_from(Expense)) == 0:
+        add_books(db, today)
+    return "Đã thêm tài khoản ketoan và thu chi giả. Dữ liệu cũ giữ nguyên."
+
+
 def main() -> int:
     password = os.environ["TRIAL_USER_PASSWORD"]
     engine = create_engine(os.environ["CM_SERVER_DATABASE_URL"])
     try:
         with Database(engine) as db:
-            if db.scalar(select(User.id).where(User.username != "admin").limit(1)) is not None:
-                print("Dữ liệu đã có sẵn, giữ nguyên.")
-                return 0
-            password_hash = hash_password(password)
-            add_roles(db, password_hash)
-            add_center(db, date.today())
-            add_users(db, password_hash)
+            done = fill(db, password, date.today())
             db.commit()
     finally:
         engine.dispose()
-    print(f"Đã tạo {len(CLASSES)} lớp và {len(CLASSES) * STUDENTS_PER_CLASS} học sinh giả.")
+    print(done)
     return 0
 
 

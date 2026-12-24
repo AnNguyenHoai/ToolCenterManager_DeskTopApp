@@ -20,6 +20,7 @@ from centermanager.services.income_service import IncomeService
 from centermanager.ui.design_system.form_detail import DetailSection
 from centermanager.ui.design_system.foundation import Button, ButtonVariant, ComponentSize
 from centermanager.ui.design_system.tokens import SPACING
+from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
 
 logger = logging.getLogger(__name__)
 
@@ -167,7 +168,8 @@ class IncomeDetailDialog(QDialog):
                 self.void_reason_label,
             ):
                 widget.setVisible(is_voided)
-        except Exception:
+        except Exception as exc:
             logger.exception("Error loading income detail")
-            QMessageBox.critical(self, "Lỗi", "Không thể tải dữ liệu thu nhập.")
-            self.reject()
+            if not shown_by_main_window(exc):
+                QMessageBox.critical(self, "Lỗi", "Không thể tải dữ liệu thu nhập.")
+            close_unloaded(self)

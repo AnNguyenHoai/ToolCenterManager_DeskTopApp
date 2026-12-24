@@ -132,6 +132,7 @@ class TuitionAdjustmentService:
             return None
         if not self._same_command(existing, **command):
             raise TuitionAdjustmentValidationError("Idempotency key is already used by a different adjustment command.")
+        existing.already_recorded = True
         return existing
 
     def _recover_integrity_conflict(self, exc: Exception, key: str, command: dict) -> TuitionAdjustment:

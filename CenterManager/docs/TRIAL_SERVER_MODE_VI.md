@@ -26,8 +26,20 @@ Dành cho PO, để thử app ở chế độ server ngay trên một máy. Mọ
 | `quanly` | Quản lý |
 | `giaovien` | Giáo viên |
 | `letan` | Lễ tân |
+| `ketoan` | Kế toán, chỉ vào được Tài chính |
 
 Những lần sau cũng bấm `start-trial.cmd`. Dữ liệu đã nhập thử vẫn còn.
+
+## Đã có bản chạy thử cũ
+
+Không cần chạy `remove`. Đăng xuất và đóng app thử, rồi lấy bản mới và chạy lại:
+
+```
+cd C:\CenterManager-Thu
+git pull
+```
+
+Sau đó bấm `start-trial.cmd`. Script giữ nguyên dữ liệu và mật khẩu cũ, chỉ thêm tài khoản `ketoan` và thu chi giả của 4 tháng gần nhất. Tài khoản `ketoan` dùng chung mật khẩu trong `trial\.local\accounts.txt`. Muốn làm lại từ đầu với dữ liệu mới thì chạy lệnh `remove` ở mục "Dọn dẹp" trước.
 
 Nếu script báo bản clone đã được dùng cho app local, nó dừng ngay và chưa thay đổi gì. Hãy clone vào một thư mục khác.
 
@@ -38,7 +50,18 @@ Nếu script báo bản clone đã được dùng cho app local, nó dừng ngay
 - Mất kết nối: mở cửa sổ lệnh ở thư mục `CenterManager`, chạy `py -3 trial\trial.py stop` khi app đang mở, rồi bấm sang màn hình khác. App chỉ hiện **một** thông báo màu ở đầu cửa sổ. Chạy `py -3 trial\trial.py server` rồi bấm "Thử lại".
 - Mất kết nối khi đang mở form: mở "Add student", nhập tên, dừng server như trên rồi bấm Save. Form vẫn mở, nội dung còn nguyên và có **một dòng** "Chưa lưu: mất kết nối tới máy chủ..." ngay trong form. Chạy lại server rồi bấm Save lần nữa: học sinh được lưu và dòng đó biến mất. Nếu mất mạng đúng lúc chờ máy chủ trả lời, app hiện hộp "Chưa chắc đã lưu" và dòng trong form cũng nói như vậy.
 
-Các phần ghi "Chưa hỗ trợ ở chế độ server" (nhân sự, tài chính, nhập/xuất file, báo cáo) bị khóa là đúng.
+### Tài chính
+
+Đăng nhập `ketoan`, mở Tài chính. Không cần bấm Start Editing.
+
+1. **Thu học phí:** ở trang Income bấm "Thêm thu nhập", tìm `HS003`, nhập số tiền rồi Lưu. Mở Outstanding: công nợ của học sinh này giảm đúng số vừa thu.
+2. **Chi:** ở trang Expense thêm một khoản chi. Dashboard và Settlement đổi theo ngay. Chọn khoản "Giáo viên mua dây cáp" rồi bấm "Hoàn trả khoản đã chọn".
+3. **Lưu nháp chốt sổ:** ở trên cùng chọn kỳ tháng trước, vào Settlement, nhập số dư thực tế và bấm "Save Draft". Nút "Confirm Settlement" bị khóa với kế toán là đúng.
+4. **Chốt sổ:** đăng nhập `admin`, chọn cùng kỳ đó rồi bấm "Confirm Settlement". Nút thêm thu, chi của kỳ này bị khóa, rê chuột vào nút sẽ thấy lý do. Bấm "Reopen Settlement" để mở lại kỳ.
+5. **Xuất CSV:** thử ở Income, Expense, Outstanding và Diagnostics. File được lưu ở nơi bạn chọn trên máy.
+6. **Mất mạng khi thu tiền:** dừng server khi form thu đang mở, bấm Lưu, chạy lại server rồi bấm Lưu lần nữa. Danh sách chỉ có **một** khoản thu.
+
+Các phần ghi "Chưa hỗ trợ ở chế độ server" (nhân sự, nhập file, xuất ZIP kèm chứng từ, chứng từ đính kèm, báo cáo PDF) bị khóa là đúng.
 
 ## Quay về app local
 

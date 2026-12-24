@@ -18,7 +18,7 @@ from centermanager.ui.session.session_detail_dialog import SessionDetailDialog
 from centermanager.ui.student_workspace import student_list_page
 from test_rpc_writes import ALLOWED_ROLES, ROLES
 
-# Finance has neither student.view nor class.view, so it cannot open a screen.
+# Finance has neither student.view nor class.view, so it opens only the Finance workspace.
 SCREEN_ROLES = tuple(role for role in ROLES if role != "finance")
 
 
@@ -213,7 +213,7 @@ def test_files_reports_and_other_workspaces_are_locked_even_for_admin(desktop) -
         student.list_page.bulk_export_btn, student.analytics_page.export_btn,
         page.quick_actions.upload_doc_btn, page.quick_actions.upload_photo_btn,
         page.quick_actions.export_pdf_btn, page.documents_widget.upload_btn,
-        page.financial_tab.open_finance_btn, class_.monthly_attendance_page.export_btn,
+        class_.monthly_attendance_page.export_btn,
         _by_text(schedule, "Export PDF"),
         page.documents_widget.container_layout.itemAt(0).widget().delete_btn,
     ]
@@ -224,8 +224,8 @@ def test_files_reports_and_other_workspaces_are_locked_even_for_admin(desktop) -
 
     main = window.window
     for target, shown in (
-        ("teacher", main.teacher_workspace), ("finance", main.finance_workspace),
-        ("employee", main.employee_workspace), ("admin", main.admin_workspace),
+        ("teacher", main.teacher_workspace), ("employee", main.employee_workspace),
+        ("admin", main.admin_workspace),
     ):
         main._on_workspace_selected(target)
         assert main.central_stack.currentWidget() is shown

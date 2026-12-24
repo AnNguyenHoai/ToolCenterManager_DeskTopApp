@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+from datetime import date, timedelta
 from pathlib import Path
 
 import httpx
@@ -54,10 +55,15 @@ def server():
     assert not (ROOT / "trial" / ".local").exists()
 
 
-def _students(username: str, password: str) -> int:
+def _sign_in(username: str, password: str) -> RemoteBackend:
     transport = HTTPTransport("http://127.0.0.1:8765", APPLICATION_VERSION)
     backend = RemoteBackend(AuthClient(transport, _Memory()), APPLICATION_VERSION)
     backend.login(username, password)
+    return backend
+
+
+def _students(username: str, password: str) -> int:
+    backend = _sign_in(username, password)
     _rows, total = backend.service("StudentService").search_students_page(
         search_text="Học Sinh Thử"
     )
@@ -69,6 +75,15 @@ def test_server_with_fake_data(server) -> None:
     password = server.split("Mật khẩu:")[1].split()[0]
     for username in ("admin", "quanly", "giaovien", "letan"):
         assert _students(username, password) == 24
+    accountant = _sign_in("ketoan", password)
+    assert not accountant.can_call("StudentService.search_students_page")
+    today = date.today()
+    figures = accountant.service("FinanceDashboardService").get_dashboard_data(
+        target_date=today, period_start=today.replace(day=1), period_configured=True,
+        period_end=(today.replace(day=1) + timedelta(days=32)).replace(day=1) - timedelta(days=1),
+    )
+    assert figures["revenue_period"] >= 1_800_000 and figures["expense_period"] == 7_420_000
+    accountant.logout()
     answer = httpx.post(
         "http://127.0.0.1:8765/api/v1/auth/login", trust_env=False,
         headers={"X-Client-Version": APPLICATION_VERSION},

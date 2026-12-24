@@ -365,7 +365,7 @@ def test_locked_services_are_absent_and_every_argument_is_decided(desktop) -> No
         assert getattr(window, name) is None
     decided = {
         *remote_app._SERVER_SERVICES, *remote_app._LOCKED_SERVICES,
-        "finance_period_service", "permission_service", "collaboration_manager",
+        "finance_period_service", "expense_service", "permission_service", "collaboration_manager",
         "notification_service", "event_bus", "platform_context", "sync_service",
         "transaction_manager", "poller", "parent", "self",
     }

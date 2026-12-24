@@ -6,10 +6,12 @@ from decimal import Decimal
 
 import pytest
 from PySide6.QtWidgets import QApplication, QInputDialog, QLabel
-from sqlalchemy import select
+from sqlalchemy import func, select
 
+from centermanager.models.income import Income
 from centermanager.models.parent import Parent
 from centermanager.models.tuition_adjustment import TuitionAdjustment
+from centermanager.ui.design_system.feedback import FeedbackTone
 from centermanager.ui.save_errors import OUTCOME_UNKNOWN_TEXT
 from centermanager.wire import WireEncodeError, encode
 from test_unsaved_line import _dispose, _lines, _open
@@ -90,12 +92,49 @@ def test_pressing_again_after_an_unknown_outcome_saves_once(
     press()
     assert len(broken.saved) == 1, "the server answered the second attempt"
     assert len(_adjustments(broken)) == 1
+    # Not "recorded": that would read as a second refund.
+    (told,) = broken.bands
+    assert told.tone is FeedbackTone.INFO
+    assert "đã được lưu ở lần bấm trước" in told.message and "1,000 VND" in told.message
+    broken.bands.clear()
 
     # Its outcome is known now, so the same content is a new command.
     press()
     entered["reason"] = "Another reason"
     press()
+    assert [band.tone for band in broken.bands] == [FeedbackTone.SUCCESS] * 2
     assert [reason for reason, _ in _adjustments(broken)] == [
         "Overpaid", "Overpaid", "Another reason"
     ]
     assert broken.messages == []
+
+
+def test_a_tuition_credit_saved_before_is_not_reported_as_a_second_one(broken) -> None:
+    form, dialog = _open(broken, "add tuition credit only")
+    broken.lose_answers_of_writes()
+    form.save(dialog)
+    QApplication.processEvents()
+    assert _lines(dialog) == [OUTCOME_UNKNOWN_TEXT] and dialog.isVisible()
+
+    broken.restore_connection()
+    form.save(dialog)
+    QApplication.processEvents()
+    ((title, text),) = broken.messages
+    assert title == "Đã lưu trước đó" and "đã được lưu ở lần bấm trước" in text
+    assert "3,000 VND" in text and not dialog.isVisible()
+    assert _adjustments(broken) == [("Sibling", Decimal("3000"))]
+
+
+def test_an_income_whose_answer_was_lost_is_saved_once(broken) -> None:
+    form, dialog = _open(broken, "add tuition")
+    with broken.factory() as db:
+        before = db.scalar(select(func.count()).select_from(Income))
+    broken.lose_answers_of_writes()
+    form.save(dialog)
+    QApplication.processEvents()
+    broken.restore_connection()
+    form.save(dialog)
+    QApplication.processEvents()
+    assert broken.saved == ["IncomeService.create_income"] and not dialog.isVisible()
+    with broken.factory() as db:
+        assert db.scalar(select(func.count()).select_from(Income)) == before + 1

@@ -125,9 +125,10 @@ def test_create_filters_archived_but_edit_keeps_legacy_identity_visibility():
     load_students = source.split("def _load_students", 1)[1].split(
         "def _load_classes", 1
     )[0]
-    assert "self._student_service.list_active_non_archived_students()" in load_students
-    assert "if self._is_edit" in load_students
-    assert "self._student_service.list_students()" in load_students
+    # Archived students are offered only when an existing income is edited.
+    assert "self._income_service.list_student_choices(" in load_students
+    assert "include_archived=self._is_edit" in load_students
+    assert "self._student_service" not in load_students
 
     reload = source.split("def _reload_enrollments", 1)[1].split(
         "def _lock_identity_fields", 1

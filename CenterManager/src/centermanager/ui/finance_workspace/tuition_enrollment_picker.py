@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 )
 
 from centermanager.services.income_service import IncomeService, TuitionEnrollmentChoice
+from centermanager.ui.remote_errors import shown_by_main_window
 
 
 class TuitionEnrollmentPicker(QWidget):
@@ -28,6 +29,8 @@ class TuitionEnrollmentPicker(QWidget):
         super().__init__(parent)
         self._income_service = income_service
         self._selected: Optional[TuitionEnrollmentChoice] = None
+        # The last search failed for a reason that the main window reports.
+        self.not_loaded = False
 
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
@@ -111,7 +114,12 @@ class TuitionEnrollmentPicker(QWidget):
                 limit=20,
             )
         except Exception as exc:
-            item = QListWidgetItem(f"Không thể tải Enrollment: {exc}")
+            self.not_loaded = shown_by_main_window(exc)
+            item = QListWidgetItem(
+                "Chưa tải được danh sách. Kiểm tra mạng rồi tìm lại."
+                if self.not_loaded
+                else f"Không thể tải Enrollment: {exc}"
+            )
             item.setData(Qt.ItemDataRole.UserRole, None)
             self.results.addItem(item)
             self.results.blockSignals(False)
@@ -119,6 +127,7 @@ class TuitionEnrollmentPicker(QWidget):
             self.selection_changed.emit()
             return
 
+        self.not_loaded = False
         selected_row = None
         for row, choice in enumerate(choices):
             item = QListWidgetItem(self._choice_label(choice))

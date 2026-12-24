@@ -90,5 +90,10 @@ class FilterSummaryBar(QFrame):
         value = Decimal(str(amount or 0))
         self.amount_value.setText(f"{value:,.0f} {self._currency}")
 
+    def set_unknown(self) -> None:
+        """The rows could not be read, so there is no count or amount; not zero."""
+        self.count_label.setText("—")
+        self.amount_value.setText("—")
+
 
 __all__ = ["FilterSummaryBar"]

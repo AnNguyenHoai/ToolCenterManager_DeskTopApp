@@ -23,6 +23,7 @@ from centermanager.ui.design_system.tokens import COLORS, FONT_WEIGHTS, SPACING,
 from centermanager.ui.student_workspace.enrollment_pricing_dialog import EnrollmentPricingDialog
 from centermanager.ui.enrollment_transfer_dialog import EnrollmentTransferDialog
 from centermanager.ui.edit_access import restrict
+from centermanager.ui.save_errors import already_recorded_text
 from centermanager.ui.submission_keys import SubmissionKeys
 
 
@@ -341,6 +342,13 @@ class EnrollmentWidget(QWidget):
             key="student-enrollment",
         )
 
+    def _report_recorded(self, adjustment, saved_text: str) -> None:
+        """Say whether this attempt recorded the money or an earlier one had."""
+        if getattr(adjustment, "already_recorded", False) is True:
+            self._feedback.info(already_recorded_text(adjustment), key="student-enrollment")
+        else:
+            self._feedback.success(saved_text, key="student-enrollment")
+
     def _refund(self, enrollment) -> None:
         if not self._require_write():
             return
@@ -368,7 +376,7 @@ class EnrollmentWidget(QWidget):
         command = ("ui-refund", enrollment.id, amount, str(wallet), reason.strip())
         key, effective_date = self._submission_keys.begin(*command)
         try:
-            self._adjustment_service.refund(
+            recorded = self._adjustment_service.refund(
                 enrollment.id,
                 amount,
                 str(wallet),
@@ -378,7 +386,7 @@ class EnrollmentWidget(QWidget):
             )
             self._submission_keys.settle(*command)
             self.enrollment_changed.emit()
-            self._feedback.success("Tuition refund recorded", key="student-enrollment")
+            self._report_recorded(recorded, "Tuition refund recorded")
         except TuitionAdjustmentValidationError as exc:
             self._submission_keys.settle(*command)
             self._feedback.warning(str(exc), title="Refund unavailable", key="student-enrollment")
@@ -399,7 +407,7 @@ class EnrollmentWidget(QWidget):
         command = ("ui-credit", enrollment.id, amount, reason.strip())
         key, effective_date = self._submission_keys.begin(*command)
         try:
-            self._adjustment_service.credit_adjustment(
+            recorded = self._adjustment_service.credit_adjustment(
                 enrollment.id,
                 amount,
                 effective_date,
@@ -408,7 +416,7 @@ class EnrollmentWidget(QWidget):
             )
             self._submission_keys.settle(*command)
             self.enrollment_changed.emit()
-            self._feedback.success("Tuition credit recorded", key="student-enrollment")
+            self._report_recorded(recorded, "Tuition credit recorded")
         except TuitionAdjustmentValidationError as exc:
             self._submission_keys.settle(*command)
             self._feedback.warning(str(exc), title="Tuition credit unavailable", key="student-enrollment")

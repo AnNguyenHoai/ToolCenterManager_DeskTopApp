@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
 
 from centermanager.core.clock import get_clock
 from centermanager.services.expense_service import ExpenseService, ExpenseValidationError
+from centermanager.ui.unsaved_line import UnsavedLine
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +62,9 @@ class ExpenseReimburseDialog(QDialog):
         form.addRow("Ngày hoàn trả *", self.date_edit)
         layout.addLayout(form)
 
+        self.unsaved_line = UnsavedLine(self)
+        layout.addWidget(self.unsaved_line)
+
         buttons = QHBoxLayout()
         buttons.addStretch()
         self.confirm_btn = QPushButton("Xác nhận hoàn trả", self)
@@ -72,6 +76,7 @@ class ExpenseReimburseDialog(QDialog):
         self.cancel_btn.clicked.connect(self.reject)
 
     def _confirm(self) -> None:
+        self.unsaved_line.clear()
         try:
             self._service.reimburse_expense(
                 self._expense_id,
@@ -83,4 +88,5 @@ class ExpenseReimburseDialog(QDialog):
             QMessageBox.warning(self, "Không thể hoàn trả", str(exc))
         except Exception as exc:
             logger.exception("Expense reimbursement failed")
-            QMessageBox.critical(self, "Lỗi", str(exc))
+            if not self.unsaved_line.explain(exc, "Chưa hoàn trả"):
+                QMessageBox.critical(self, "Lỗi", str(exc))

@@ -9,6 +9,11 @@ from PySide6.QtWidgets import (
     QPushButton, QTableWidget, QTableWidgetItem, QMessageBox, QHeaderView,
 )
 
+from centermanager.core.clock import get_clock
+from centermanager.ui.edit_access import restrict
+from centermanager.ui.remote_errors import close_unloaded
+from centermanager.ui.unsaved_line import UnsavedLine
+
 
 class FinancePeriodConfigDialog(QDialog):
     """Configure effective-dated FinancePeriod rules without inventing new states."""
@@ -20,10 +25,13 @@ class FinancePeriodConfigDialog(QDialog):
         self._collaboration_manager = collaboration_manager
         self._notification_service = notification_service
         self._periods = []
+        # Also after a failed attempt, whose outcome may be unknown.
+        self.may_have_changed = False
         self.setWindowTitle("Finance Period Configuration")
         self.resize(720, 420)
         self._setup_ui()
-        self._reload()
+        if not self._reload():
+            close_unloaded(self)
 
     def _setup_ui(self) -> None:
         layout = QVBoxLayout(self)
@@ -49,6 +57,7 @@ class FinancePeriodConfigDialog(QDialog):
         form.addWidget(self.duration)
         self.configure_btn = QPushButton("Áp dụng cấu hình mới")
         self.configure_btn.clicked.connect(self._configure)
+        restrict(self.configure_btn, "FinancePeriodService.configure")
         form.addWidget(self.configure_btn)
         layout.addLayout(form)
 
@@ -59,9 +68,13 @@ class FinancePeriodConfigDialog(QDialog):
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         layout.addWidget(self.table)
 
+        self.unsaved_line = UnsavedLine(self)
+        layout.addWidget(self.unsaved_line)
+
         actions = QHBoxLayout()
         self.deactivate_btn = QPushButton("Kết thúc cấu hình đã chọn")
         self.deactivate_btn.clicked.connect(self._deactivate)
+        restrict(self.deactivate_btn, "FinancePeriodService.deactivate")
         actions.addWidget(self.deactivate_btn)
         actions.addStretch()
         close_btn = QPushButton("Đóng")
@@ -81,7 +94,8 @@ class FinancePeriodConfigDialog(QDialog):
         if self._notification_service is not None and hasattr(self._notification_service, "notify"):
             self._notification_service.notify(message, level)
 
-    def _reload(self) -> None:
+    def _reload(self) -> bool:
+        """Read the configurations; False if the main window reports why not."""
         try:
             self._periods = self._service.list_period_configurations()
             self.table.setRowCount(len(self._periods))
@@ -96,13 +110,18 @@ class FinancePeriodConfigDialog(QDialog):
                 for column, value in enumerate(values):
                     self.table.setItem(row, column, QTableWidgetItem(value))
         except Exception as exc:
+            if self.unsaved_line.explain(exc, "Chưa tải lại được danh sách"):
+                return False
             QMessageBox.critical(self, "Finance Period", str(exc))
+        return True
 
     def _configure(self) -> None:
         if not self._ensure_write():
             return
+        self.unsaved_line.clear()
         try:
             qdate = self.effective_from.date()
+            self.may_have_changed = True
             self._service.configure(
                 duration_months=self.duration.value(),
                 effective_from=date(qdate.year(), qdate.month(), qdate.day()),
@@ -110,7 +129,8 @@ class FinancePeriodConfigDialog(QDialog):
             self._notify("Finance Period configuration updated.", "success")
             self._reload()
         except Exception as exc:
-            QMessageBox.warning(self, "Không thể cấu hình Finance Period", str(exc))
+            if not self.unsaved_line.explain(exc, "Chưa áp dụng cấu hình mới"):
+                QMessageBox.warning(self, "Không thể cấu hình Finance Period", str(exc))
 
     def _selected_period(self):
         row = self.table.currentRow()
@@ -132,9 +152,12 @@ class FinancePeriodConfigDialog(QDialog):
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
         ) != QMessageBox.StandardButton.Yes:
             return
+        self.unsaved_line.clear()
         try:
-            self._service.deactivate(period.id, effective_to=date.today())
+            self.may_have_changed = True
+            self._service.deactivate(period.id, effective_to=get_clock().today())
             self._notify("Finance Period configuration deactivated.", "success")
             self._reload()
         except Exception as exc:
-            QMessageBox.warning(self, "Không thể kết thúc Finance Period", str(exc))
+            if not self.unsaved_line.explain(exc, "Chưa kết thúc cấu hình"):
+                QMessageBox.warning(self, "Không thể kết thúc Finance Period", str(exc))

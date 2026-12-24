@@ -94,6 +94,23 @@ class Desktop:
     def class_(self):
         return self.window.class_workspace
 
+    @property
+    def finance(self):
+        return self.window.finance_workspace
+
+    def open_finance(self, page_id: str, day=None):
+        """The finance page, in the current period or in the period of ``day``."""
+        window, shell = self.window, self.finance
+        if window.central_stack.currentWidget() is not shell:
+            window._on_workspace_selected("finance")
+        if day is not None:
+            combo = shell.period_combo
+            combo.setCurrentIndex(next(
+                index for index in range(combo.count()) if combo.itemData(index).contains(day)
+            ))
+        shell.navigate_to(page_id)
+        return shell.content_stack.currentWidget()
+
     def open_student(self, student_id: int):
         self.window._on_workspace_selected("student")
         self.student.show_student(student_id)

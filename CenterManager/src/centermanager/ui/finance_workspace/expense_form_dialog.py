@@ -14,6 +14,10 @@ from centermanager.core.clock import get_clock
 from centermanager.core.wallet import WalletMappingError, resolve_wallet
 from centermanager.services.expense_service import ExpenseService, ExpenseValidationError
 from centermanager.ui.design_system.components import AutoClearDoubleSpinBox
+from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
+from centermanager.ui.edit_access import server_mode
+from centermanager.ui.finance_workspace.action_state import locked_vouchers_line
+from centermanager.ui.unsaved_line import UnsavedLine
 logger = logging.getLogger(__name__)
 
 
@@ -122,6 +126,11 @@ class ExpenseFormDialog(QDialog):
                 self._attachment_service, "EXPENSE", self._expense_id, parent=self
             )
             layout.addWidget(self.voucher_widget)
+        elif server_mode():
+            layout.addWidget(locked_vouchers_line(self))
+
+        self.unsaved_line = UnsavedLine(self)
+        layout.addWidget(self.unsaved_line)
 
         btn_layout = QHBoxLayout()
         btn_layout.addStretch()
@@ -217,10 +226,11 @@ class ExpenseFormDialog(QDialog):
                 if personal_index >= 0:
                     self.method_combo.removeItem(personal_index)
             self.note_edit.setPlainText(exp.note or "")
-        except Exception:
+        except Exception as exc:
             logger.exception("Load expense error")
-            QMessageBox.critical(self, "Error", "Could not load expense")
-            self.reject()
+            if not shown_by_main_window(exc):
+                QMessageBox.critical(self, "Error", "Could not load expense")
+            close_unloaded(self)
 
     def _save(self):
         # FIN-04: if cash was committed, retry only failed vouchers. Never
@@ -229,6 +239,7 @@ class ExpenseFormDialog(QDialog):
             if self._commit_vouchers(self._saved_expense_id):
                 self.accept()
             return
+        self.unsaved_line.clear()
         category = self.category_combo.currentText()
         description = self.desc_edit.toPlainText().strip()
         amount = self.amount_spin.value()
@@ -288,7 +299,8 @@ class ExpenseFormDialog(QDialog):
             QMessageBox.warning(self, "Validation Error", str(exc))
         except Exception as exc:
             logger.exception("Save expense error")
-            QMessageBox.critical(self, "Error", str(exc))
+            if not self.unsaved_line.explain(exc):
+                QMessageBox.critical(self, "Error", str(exc))
 
     def _commit_vouchers(self, expense_id) -> None:
         if self.voucher_widget is None or expense_id is None:

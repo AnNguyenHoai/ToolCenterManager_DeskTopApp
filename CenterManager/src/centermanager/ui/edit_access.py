@@ -45,17 +45,18 @@ def can(*methods: str, capability: str = "") -> bool:
     )
 
 
-def restrict(control, *methods: str, capability: str = "") -> None:
+def restrict(control, *methods: str, capability: str = "", unavailable: str = "") -> None:
     """Lock a button or menu action whose server methods the user may not call.
 
     The caller first sets the state that its screen wants; this only takes away.
+    ``unavailable`` says why a permitted user cannot use it now, if so.
     """
     if not server_mode():
         return
-    permitted = can(*methods, capability=capability)
-    if not permitted:
+    reason = unavailable if can(*methods, capability=capability) else NOT_PERMITTED_TEXT
+    if reason:
         control.setEnabled(False)
-    _explain(control, "" if permitted else NOT_PERMITTED_TEXT)
+    _explain(control, reason)
 
 
 def lock_local_only(control) -> None:
