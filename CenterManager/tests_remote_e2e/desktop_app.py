@@ -24,6 +24,7 @@ from centermanager.ui.remote_login_dialog import RemoteLoginDialog
 from centermanager.ui.remote_main_window import RemoteMainWindow
 
 RPC = "/api/v1/rpc"
+CHANGES = "/api/v1/changes"
 
 
 class MemoryTokenStore:
@@ -48,8 +49,13 @@ class CountingTransport(HTTPTransport):
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
         self.sent: list[str] = []
+        # Asked by a thread of its own at any moment, so not a part of a user action.
+        self.asked_for_changes = 0
 
     def request(self, method, path, **kwargs):
+        if path.startswith(CHANGES):
+            self.asked_for_changes += 1
+            return super().request(method, path, **kwargs)
         body = kwargs.get("json")
         self.sent.append(f"{body['service']}.{body['method']}" if path == RPC else path)
         return super().request(method, path, **kwargs)

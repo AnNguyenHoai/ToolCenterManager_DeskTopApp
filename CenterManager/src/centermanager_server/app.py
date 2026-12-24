@@ -44,6 +44,11 @@ from centermanager_server.rpc.events import collect_events
 from centermanager_server.rpc.privacy import limited_attributes
 from centermanager_server.rpc.registry import RPCRegistry, Requires
 from centermanager_server.auth.tokens import InvalidToken, verify_access_token_session
+from centermanager_server.changes import (
+    ChangeLog,
+    keep_change_requests_out_of_the_access_log,
+    notice_stored_rows,
+)
 from centermanager_server.composition import build_auth_services
 from centermanager_server.db import create_database_engine, create_session_factory
 from centermanager_server.row_versions import edit_based_on
@@ -465,6 +470,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.session_service = session_service
     app.state.rpc_registry = rpc_registry
     app.state.login_rate_limiter = LoginRateLimiter()
+    app.state.change_log = change_log = ChangeLog()
+    keep_change_requests_out_of_the_access_log()
 
     async def current_user(
         request: Request,
@@ -484,6 +491,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
         if user is None or not user.is_active or not family_active:
             raise _unauthorized_exception("Invalid or expired access token.")
+        request.state.session_id = family_id
         with CurrentUserContext(user):
             yield user
 
@@ -594,13 +602,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     limited = limited_attributes(policy, permission_service)
                     versions = check_based_on(payload.based_on, edited_table)
                     with (
+                        notice_stored_rows() as stored,
                         collect_events() as published,
                         edit_based_on(
                             session_factory, edited_table, versions,
                             is_rule_error=lambda exc: _rpc_error_status(exc) in {409, 422},
                         ),
                     ):
-                        return method(*args, **kwargs), published, limited
+                        value = method(*args, **kwargs)
+                    # Here and not after the answer is built: the data is saved now,
+                    # whatever happens to the answer or to the connection.
+                    if policy.writes and stored.anything:
+                        change_log.record(
+                            rpc_registry.changed_areas(payload.service, payload.method),
+                            request.state.session_id,
+                        )
+                    return value, published, limited
 
             try:
                 value, published, limited = await run_in_threadpool(invoke_service)
@@ -668,6 +685,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 user.id, service_method, request_id, elapsed_ms, outcome,
             )
 
+
+    @app.get("/api/v1/changes")
+    async def changes(
+        request: Request, since: str | None = None, _user: User = Depends(current_user)
+    ) -> dict:
+        """Which areas other sessions changed since a mark; open to every role (D-018)."""
+        mark, areas = change_log.since(since, request.state.session_id)
+        return {"mark": mark, "all": areas is None, "areas": sorted(areas or ())}
 
     @app.get("/api/v1/health")
     def health() -> JSONResponse:
@@ -812,6 +837,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             **_signed_in_user_payload(user),
             # Business dates on the desktop follow the center, not the computer.
             "timezone": config.timezone,
+            # The desktop asks for changes after this moment, before it reads any data.
+            "changes_mark": change_log.mark,
             "permissions": sorted(permission_service.get_user_permissions(user)),
         }
 

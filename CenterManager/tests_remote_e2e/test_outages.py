@@ -128,8 +128,8 @@ def test_lost_answer_to_a_save_is_not_sent_again(server, database, link) -> None
 def test_expired_access_token_is_renewed_unseen(app) -> None:
     def work(app) -> None:
         app.open_students()
-        _expire_access_token(app)
         app.start_action()
+        _expire_access_token(app)
         app.open_classes()
         assert app.transport.sent.count(REFRESH) == 1
         assert app.classes.list_page.data_table.table.rowCount() > 0

@@ -89,6 +89,10 @@ class AuthClient:
         self.token_store = token_store or KeyringTokenStore()
         self.on_session_expired = on_session_expired
         self._access_token: str | None = None
+        # Counts sign-ins and sign-outs. An answer to a call of an earlier session must
+        # not replace or end the present one: ChangePoller calls from its own thread.
+        self._session_number = 0
+        self._session_lock = threading.RLock()
         self._refresh_lock = threading.Lock()
         self.session_expired = threading.Event()
 
@@ -142,7 +146,8 @@ class AuthClient:
         ``writes`` tells whether the call may change data. A lost answer raises
         WriteOutcomeUnknown for a write and ServerUnavailable for a read.
         """
-        observed_token = self._access_token
+        with self._session_lock:
+            observed_token, session = self._access_token, self._session_number
         if not observed_token:
             raise SessionExpired("Please sign in to continue.")
         response = self._send(
@@ -151,7 +156,7 @@ class AuthClient:
         if response.status_code != 401:
             return response
 
-        self._refresh_single_flight(observed_token)
+        self._refresh_single_flight(observed_token, session)
         current_token = self._access_token
         if not current_token:
             raise SessionExpired("Session expired; please sign in again.")
@@ -160,7 +165,7 @@ class AuthClient:
             method, path, json=json, access_token=current_token, writes=writes
         )
         if retry.status_code == 401:
-            self._expire_session()
+            self._expire_session(session)
             raise SessionExpired("Session expired; please sign in again.")
         return retry
 
@@ -189,7 +194,7 @@ class AuthClient:
             raise ServerUnavailable(status_code=response.status_code)
         return response
 
-    def _refresh_single_flight(self, observed_token: str) -> None:
+    def _refresh_single_flight(self, observed_token: str, session: int) -> None:
         with self._refresh_lock:
             if self.session_expired.is_set():
                 raise SessionExpired("Session expired; please sign in again.")
@@ -213,10 +218,10 @@ class AuthClient:
                         "Refresh session expired; please sign in again."
                     )
             except SessionExpired:
-                self._expire_session()
+                self._expire_session(session)
                 raise
             except (TypeError, ValueError) as exc:
-                self._expire_session()
+                self._expire_session(session)
                 raise SessionExpired(
                     "Stored refresh session is invalid; sign in again."
                 ) from exc
@@ -231,7 +236,7 @@ class AuthClient:
                 raise ServerUnavailable() from exc
 
             if response.status_code in {400, 401, 403}:
-                self._expire_session()
+                self._expire_session(session)
                 raise SessionExpired(
                     "Refresh session is invalid or revoked; please sign in again."
                 )
@@ -247,14 +252,15 @@ class AuthClient:
 
             try:
                 payload = response.json()
-                self._accept_tokens(payload)
+                self._accept_tokens(payload, session)
             except (ValueError, TypeError, AttributeError, SessionExpired) as exc:
-                self._expire_session()
+                self._expire_session(session)
                 raise SessionExpired(
                     "Server returned an invalid authentication session."
                 ) from exc
 
-    def _accept_tokens(self, payload: dict) -> None:
+    def _accept_tokens(self, payload: dict, session: int | None = None) -> None:
+        """Keep the tokens of a sign-in, or those that renew ``session``."""
         access, refresh, expires_at = (
             payload.get("access_token"),
             payload.get("refresh_token"),
@@ -262,17 +268,27 @@ class AuthClient:
         )
         if not all(isinstance(value, str) and value for value in (access, refresh, expires_at)):
             raise SessionExpired("Server returned an invalid authentication session.")
-        self.token_store.save(refresh, expires_at)
-        self._access_token = access
+        with self._session_lock:
+            if session is None:
+                self._session_number += 1
+            elif session != self._session_number:
+                raise SessionExpired("The session has ended in the meantime.")
+            self.token_store.save(refresh, expires_at)
+            self._access_token = access
 
     def _clear_session(self) -> None:
-        self._access_token = None
-        self.token_store.clear()
+        with self._session_lock:
+            self._session_number += 1
+            self._access_token = None
+            self.token_store.clear()
 
-    def _expire_session(self) -> None:
-        self._clear_session()
-        first_notification = not self.session_expired.is_set()
-        self.session_expired.set()
+    def _expire_session(self, session: int) -> None:
+        with self._session_lock:
+            if session != self._session_number:
+                return
+            self._clear_session()
+            first_notification = not self.session_expired.is_set()
+            self.session_expired.set()
         if first_notification and self.on_session_expired is not None:
             try:
                 self.on_session_expired()

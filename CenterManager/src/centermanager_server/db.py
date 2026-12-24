@@ -5,6 +5,7 @@ from __future__ import annotations
 from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import sessionmaker
 
+from centermanager_server.changes import watch_stored_rows
 from centermanager_server.row_versions import watch_edits
 
 
@@ -29,4 +30,5 @@ def create_session_factory(engine: Engine) -> sessionmaker:
         expire_on_commit=False,
     )
     watch_edits(factory)
+    watch_stored_rows(factory)
     return factory

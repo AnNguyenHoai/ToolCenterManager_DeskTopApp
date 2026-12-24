@@ -4,6 +4,7 @@ from __future__ import annotations
 from itertools import count
 
 from centermanager.client.auth import AuthClient, SessionExpired
+from centermanager.client.changes import ChangePoller
 from centermanager.client.permissions import RemotePermissionService
 from centermanager.client.proxy import CallObserver, RemoteServiceProxy, RpcManifest
 from centermanager.client.transport import RemoteHTTPError
@@ -42,6 +43,8 @@ class RemoteBackend:
         self._user: User | None = None
         self._manifest: RpcManifest | None = None
         self._timezone: str | None = None
+        self._changes_mark: str | None = None
+        self._changes: ChangePoller | None = None
         self.permission_service = RemotePermissionService(self)
 
     @property
@@ -79,7 +82,7 @@ class RemoteBackend:
         """
         self.auth.login(username, password, self._client_version)
         try:
-            user = self.fetch_user()
+            user, self._changes_mark = self._read_me()
             manifest = RpcManifest.load(self.auth)
         except Exception:
             self.forget_session()
@@ -88,8 +91,20 @@ class RemoteBackend:
         set_current_user(None if user.force_password_change else user)
         return user
 
+    def watch_changes(self) -> None:
+        """Publish ServerDataChanged when others change data, from the last sign-in on.
+
+        It goes on when the user has to sign in again, and ends with logout().
+        """
+        self._changes = ChangePoller(
+            self.auth, self._event_dispatcher.publish, since=self._changes_mark
+        )
+        self._changes.start()
+
     def logout(self) -> None:
         """End the session; it is forgotten here even if the server is away."""
+        if self._changes is not None:
+            self._changes.stop()
         try:
             self.auth.logout()
         finally:
@@ -102,6 +117,10 @@ class RemoteBackend:
 
     def fetch_user(self) -> User:
         """Read the signed-in user from the server."""
+        return self._read_me()[0]
+
+    def _read_me(self) -> tuple[User, str | None]:
+        """The user, and the mark after which changes are news to this desktop."""
         response = self.auth.request("GET", "/api/v1/auth/me", writes=False)
         if response.status_code != 200:
             raise RemoteHTTPError(
@@ -115,7 +134,7 @@ class RemoteBackend:
                 500, "Server returned an invalid signed-in user."
             ) from exc
         self._timezone = payload.get("timezone")
-        return user
+        return user, payload.get("changes_mark")
 
     def _current_manifest(self) -> RpcManifest:
         if self._manifest is None:

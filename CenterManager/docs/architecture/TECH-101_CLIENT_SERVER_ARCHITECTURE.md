@@ -41,7 +41,7 @@ lại các điểm có mã **AD-xx** dưới đây; nếu gặp xung đột, pos
 CenterManager/src/
 ├── centermanager/              # hiện có: models, services, repositories, dto, core, ui, ...
 │   ├── wire/                   # MỚI — codec dùng chung client + server (không import Qt, không import SQLAlchemy engine)
-│   └── client/                 # MỚI — transport HTTPS/WebSocket, RemoteServiceProxy, token store
+│   └── client/                 # MỚI — transport HTTPS, RemoteServiceProxy, token store
 └── centermanager_server/       # MỚI — chỉ chạy trên server
     ├── app.py                  # FastAPI app factory
     ├── settings.py             # cấu hình từ biến môi trường
@@ -49,7 +49,7 @@ CenterManager/src/
     ├── auth/                   # login, token, refresh, logout, /me
     ├── rpc/                    # registry allowlist + endpoint /rpc
     ├── files/                  # upload/download chứng từ, tài liệu
-    ├── events/                 # WebSocket hub
+    ├── changes.py              # danh sách thay đổi gần nhất (AD-10)
     ├── composition.py          # dựng service giống app.py nhưng không có Qt/platform
     └── migrations/             # Alembic riêng cho PostgreSQL
 ```
@@ -142,15 +142,17 @@ CenterManager/src/
 - Xuất PDF/Excel: chạy trên server, trả bytes qua `GET /api/v1/exports/{job}`; client lưu vào nơi người dùng chọn. Service hiện ghi file ra đường dẫn cục bộ sẽ được tách "tạo bytes" và "ghi file" (TECH-107/108).
 - Server cài `fonts-dejavu` cho PDF tiếng Việt.
 
-### AD-10 — Làm mới giữa các máy: WebSocket
+### AD-10 — Báo thay đổi giữa các máy: hỏi server mỗi 5 giây
 
-> **Thay bằng D-018 (2026-12-24):** client hỏi `GET /api/v1/changes` mỗi 5 giây, server chỉ trả tên vùng dữ liệu đã đổi. Không dùng WebSocket. Chi tiết ở #77, #78; quy tắc 1 worker bên dưới giữ nguyên.
+> **D-018 (2026-12-24)** thay WebSocket của bản thiết kế đầu. Phần server và luồng hỏi làm ở TECH-109c (#77), màn hình tự đọc lại ở TECH-109d (#78).
 
-- Server dùng event bus thuần Python (`events/dispatcher.py`, tách từ `event_bus.py`); adapter Qt (`events/qt_bridge.py`) chỉ dùng ở client.
-- Sau commit, event được đẩy tới `GET /api/v1/events` (WebSocket, xác thực bằng access token) dưới dạng `$dc` của codec.
-- Client nhận event và phát lại vào event bus Qt cục bộ → các trang đang mở tự làm mới như hiện tại.
-- Event là tín hiệu làm mới, **không** phải nguồn dữ liệu: mất kết nối thì client tải lại khi kết nối lại.
-- v1 chạy **1 worker** uvicorn (đủ cho 5–10 người); khi cần nhiều worker dùng PostgreSQL `LISTEN/NOTIFY`, không thêm Redis.
+- **Vùng dữ liệu:** `DataArea` (`centermanager/core/data_areas.py`) gồm `students`, `classes`, `enrollments`, `sessions`, `finance`, `teachers`, `employees`, `administration`. `CHANGED_AREAS` trong `rpc/registry.py` khai báo mỗi method ghi làm đổi vùng nào, theo các bảng mà nó ghi dòng vào. Method ghi mới mà không khai báo, hoặc khai báo thiếu hay thừa so với bảng thật sự đổi, thì `tests_server/test_changes.py` đỏ. Nhật ký thao tác (`audit_logs`) không phải một vùng.
+- **Ghi nhận:** ngay sau khi service chạy xong, trước khi dựng câu trả lời, nên `WRITE_RESULT_LOST` và mất kết nối vẫn được ghi. Lệnh lỗi, bị từ chối, hoặc không lưu dòng nào thì không ghi (mở hồ sơ của mình là method ghi nhưng thường không có gì để lưu). Danh sách nằm trong bộ nhớ (`centermanager_server/changes.py`), giữ 1000 thay đổi gần nhất.
+- **`GET /api/v1/changes?since=<mốc>`:** cần đăng nhập, mọi role gọi được. Trả `{"mark": <mốc mới>, "all": <bool>, "areas": [<tên vùng>]}`, chỉ gồm thay đổi do **phiên khác** (`sid` của access token). Không có tên người, id hay nội dung. Mốc gồm mã lần chạy của server và số thứ tự. Mốc thiếu, lạ, quá cũ hoặc của lần chạy trước → `all: true`.
+- **Mốc đầu tiên** đến cùng `GET /api/v1/auth/me` (`changes_mark`) lúc đăng nhập, trước khi màn hình đọc dữ liệu, nên không có khoảng hở.
+- **Client:** `ChangePoller` (`centermanager/client/changes.py`), một luồng nền không dùng Qt, hỏi mỗi 5 giây và phát `ServerDataChanged(areas)`; `EventBus` chuyển event về luồng giao diện. Lỗi mạng: không banner, không hộp thoại, không đăng xuất; giãn nhịp tới 30 giây và hỏi lại bằng mốc cũ. Hết phiên thì ngừng gửi, đăng nhập lại thì hỏi tiếp từ mốc cũ. Đóng app không chờ câu hỏi đang dở.
+- Tín hiệu **không** phải nguồn dữ liệu: màn hình tự đọc lại theo quyền của người dùng.
+- **Ràng buộc: đúng 1 worker** uvicorn (đủ cho 5–10 người). Danh sách nằm trong bộ nhớ của tiến trình, nên với 2 worker mỗi tiến trình chỉ biết lệnh ghi của mình. Khi cần nhiều worker phải chuyển danh sách ra PostgreSQL (`LISTEN/NOTIFY` hoặc một bảng) trước, không thêm Redis.
 
 ### AD-11 — Triển khai trên VPS
 
@@ -276,7 +278,7 @@ Số đo dùng để tách (Claude, `main` @ `f80f856`, UI thật qua codec, 30 
 | TECH-106 | Allowlist + kiểm chứng remote cho Student, Class, Session, Attendance, Enrollment | Parity test; smoke UI remote; không lazy-load lỗi ở các màn hình chính | TECH-105 |
 | TECH-107 | Như trên cho Teacher/Employee, Admin (user/role/permission), xuất PDF/Excel qua server | Parity + smoke; xuất file từ server | TECH-105 |
 | TECH-108 | Như trên cho Finance: Income, Expense, Period, Wallet, Settlement, Tuition, Outstanding | Toàn bộ test Finance/Tuition pass trên PostgreSQL; parity số liệu | TECH-106 |
-| TECH-109 | Optimistic locking (AD-08), khóa tuần tự (AD-07), WebSocket events (AD-10) | Concurrency tests; client B tự làm mới khi client A lưu | TECH-106 |
+| TECH-109 | Optimistic locking (AD-08), khóa tuần tự (AD-07), báo thay đổi (AD-10) | Concurrency tests; client B tự làm mới khi client A lưu | TECH-106 |
 | TECH-110 | File API (AD-09) cho chứng từ, tài liệu HS/GV/NV | Upload/download có kiểm quyền; giới hạn 5 MB; dedupe SHA-256 | TECH-106 |
 | TECH-111 | Compose production, Caddy TLS, backup mã hóa + WAL, runbook khôi phục | Khôi phục thành công từ backup trên VPS thử | TECH-102 |
 | QA-101 | Chạy song song, đối soát định kỳ, UAT 3 vai trò, cutover | Đối soát = 0; PO accept UAT; diễn tập khôi phục đạt | TECH-104, TECH-108, TECH-111 |
