@@ -32,6 +32,7 @@ from centermanager.ui.employee_workspace.table_layout import (
     configure_employee_table,
     set_employee_row,
 )
+from centermanager.ui.remote_errors import NOT_LOADED_TITLE, shown_by_main_window
 
 logger = logging.getLogger(__name__)
 
@@ -192,6 +193,13 @@ class EmployeeWorkRegistrationReviewPage(QWidget):
             self._apply_filter()
         except Exception as exc:
             logger.exception("[WORK_REGISTRATION_ERROR] weekly review refresh failed")
+            if shown_by_main_window(exc):
+                self._rows = []
+                self.counters.setText(
+                    f"{NOT_LOADED_TITLE} • Total: — • Draft: — • Submitted: — • Accepted: —"
+                )
+                self._apply_filter()
+                return
             QMessageBox.warning(
                 self,
                 "Work Registrations",
@@ -330,7 +338,8 @@ class EmployeeWorkRegistrationReviewPage(QWidget):
             self._rs.accept(registration.employee_id, self._week_start)
             self.refresh()
         except Exception as exc:
-            QMessageBox.warning(self, "Accept Registration", str(exc))
+            if not shown_by_main_window(exc):
+                QMessageBox.warning(self, "Accept Registration", str(exc))
 
     def reopen_selected(self):
         registration = self._selected()
@@ -350,7 +359,8 @@ class EmployeeWorkRegistrationReviewPage(QWidget):
             self._rs.reopen(registration.employee_id, self._week_start)
             self.refresh()
         except Exception as exc:
-            QMessageBox.warning(self, "Reopen Registration", str(exc))
+            if not shown_by_main_window(exc):
+                QMessageBox.warning(self, "Reopen Registration", str(exc))
 
     def open_detail(self):
         registration = self._selected()
@@ -395,6 +405,8 @@ class EmployeeWorkRegistrationReviewPage(QWidget):
             QMessageBox.warning(self, "Re-open Registration Week", str(exc))
         except Exception as exc:
             logger.exception("[WORK_REGISTRATION_ERROR] weekly period reopen failed")
+            if shown_by_main_window(exc):
+                return
             QMessageBox.critical(
                 self,
                 "Re-open Registration Week",
@@ -417,4 +429,5 @@ class EmployeeWorkRegistrationReviewPage(QWidget):
             self._rs.close_week(self._week_start)
             self.refresh()
         except Exception as exc:
-            QMessageBox.warning(self, "Close Registration", str(exc))
+            if not shown_by_main_window(exc):
+                QMessageBox.warning(self, "Close Registration", str(exc))

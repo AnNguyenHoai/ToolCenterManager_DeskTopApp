@@ -23,6 +23,8 @@ from centermanager.ui.employee_workspace.table_layout import (
     configure_employee_table,
     set_employee_row,
 )
+from centermanager.ui.employee_workspace.saving_dialog import save_from_dialog
+from centermanager.ui.remote_errors import shown_by_main_window
 
 
 DETAIL_COLUMNS = [
@@ -203,6 +205,14 @@ class EmployeeWorkRegistrationDetailPage(QWidget):
             raise ValueError("Registration week is unavailable.")
         return week_start
 
+    def reload(self):
+        """Read the registration again; the shown one stays if that fails."""
+        try:
+            self._reload()
+        except Exception as exc:
+            if not shown_by_main_window(exc):
+                raise
+
     def _reload(self):
         week_start = self._week_start()
         self.registration = self._rs.list_for_employee(
@@ -218,7 +228,8 @@ class EmployeeWorkRegistrationDetailPage(QWidget):
             self._rs.accept(self.registration.employee_id, self._week_start())
             self._reload()
         except Exception as exc:
-            QMessageBox.warning(self, "Accept Registration", str(exc))
+            if not shown_by_main_window(exc):
+                QMessageBox.warning(self, "Accept Registration", str(exc))
 
     def _reopen(self):
         if not self._write_enabled:
@@ -227,7 +238,8 @@ class EmployeeWorkRegistrationDetailPage(QWidget):
             self._rs.reopen(self.registration.employee_id, self._week_start())
             self._reload()
         except Exception as exc:
-            QMessageBox.warning(self, "Reopen Registration", str(exc))
+            if not shown_by_main_window(exc):
+                QMessageBox.warning(self, "Reopen Registration", str(exc))
 
     def _selected_block(self):
         row = self.table.currentRow()
@@ -257,10 +269,9 @@ class EmployeeWorkRegistrationDetailPage(QWidget):
             min_date=min_date,
             max_date=max_date,
         )
-        if not dialog.exec():
-            return
-        work_date, start_time, end_time, work_type, notes = dialog.values()
-        try:
+
+        def save():
+            work_date, start_time, end_time, work_type, notes = dialog.values()
             self._rs.update(
                 block.id,
                 work_date=work_date,
@@ -269,9 +280,13 @@ class EmployeeWorkRegistrationDetailPage(QWidget):
                 work_type=work_type,
                 notes=notes,
             )
-            self._reload()
+
+        try:
+            if save_from_dialog(dialog, save):
+                self._reload()
         except Exception as exc:
-            QMessageBox.warning(self, "Edit Registration", str(exc))
+            if not shown_by_main_window(exc):
+                QMessageBox.warning(self, "Edit Registration", str(exc))
 
     def _delete_selected(self):
         block = self._selected_block()
@@ -303,9 +318,13 @@ class EmployeeWorkRegistrationDetailPage(QWidget):
             else:
                 self._back()
         except Exception as exc:
-            QMessageBox.warning(self, "Delete Availability", str(exc))
+            if not shown_by_main_window(exc):
+                QMessageBox.warning(self, "Delete Availability", str(exc))
 
     def _back(self):
+        # The page stack of the workspace is the direct parent.
         parent = self.parent()
-        if parent is not None and hasattr(parent, "close_registration_detail"):
+        while parent is not None and not hasattr(parent, "close_registration_detail"):
+            parent = parent.parent()
+        if parent is not None:
             parent.close_registration_detail()

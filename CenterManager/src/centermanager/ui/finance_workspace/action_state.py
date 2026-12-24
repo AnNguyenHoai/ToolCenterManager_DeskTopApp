@@ -33,17 +33,6 @@ def can_mutate(
     )
 
 
-def show_not_loaded(table) -> None:
-    """Empty a table whose rows could not be read; the main window says why.
-
-    Rows of the previous filter or period would pass for the ones asked for.
-    """
-    table.set_server_data([], 0, page=1)
-    table.set_error(
-        "Danh sách sẽ hiện lại khi kết nối được với máy chủ.", title="Chưa tải được dữ liệu"
-    )
-
-
 def add_locked_vouchers(menu: QMenu) -> None:
     """Server mode shows the voucher action, but locked: files come with TECH-110."""
     if server_mode():

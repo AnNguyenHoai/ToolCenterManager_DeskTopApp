@@ -26,7 +26,7 @@ Dành cho PO, để thử app ở chế độ server ngay trên một máy. Mọ
 | `quanly` | Quản lý |
 | `giaovien` | Giáo viên |
 | `letan` | Lễ tân |
-| `ketoan` | Kế toán, chỉ vào được Tài chính |
+| `ketoan` | Kế toán, vào được Tài chính và hồ sơ nhân viên của mình |
 
 Những lần sau cũng bấm `start-trial.cmd`. Dữ liệu đã nhập thử vẫn còn.
 
@@ -39,7 +39,7 @@ cd C:\CenterManager-Thu
 git pull
 ```
 
-Sau đó bấm `start-trial.cmd`. Script giữ nguyên dữ liệu và mật khẩu cũ, chỉ thêm tài khoản `ketoan` và thu chi giả của 4 tháng gần nhất. Tài khoản `ketoan` dùng chung mật khẩu trong `trial\.local\accounts.txt`. Muốn làm lại từ đầu với dữ liệu mới thì chạy lệnh `remove` ở mục "Dọn dẹp" trước.
+Sau đó bấm `start-trial.cmd`. Script giữ nguyên dữ liệu và mật khẩu cũ, chỉ thêm phần bản cũ chưa có: tài khoản `ketoan` với thu chi giả của 4 tháng gần nhất, và giáo viên, nhân viên, lịch làm, chấm công, đăng ký lịch giả. Các tài khoản có sẵn dùng chung mật khẩu trong `trial\.local\accounts.txt`. Muốn làm lại từ đầu với dữ liệu mới thì chạy lệnh `remove` ở mục "Dọn dẹp" trước.
 
 Nếu script báo bản clone đã được dùng cho app local, nó dừng ngay và chưa thay đổi gì. Hãy clone vào một thư mục khác.
 
@@ -61,7 +61,20 @@ Nếu script báo bản clone đã được dùng cho app local, nó dừng ngay
 5. **Xuất CSV:** thử ở Income, Expense, Outstanding và Diagnostics. File được lưu ở nơi bạn chọn trên máy.
 6. **Mất mạng khi thu tiền:** dừng server khi form thu đang mở, bấm Lưu, chạy lại server rồi bấm Lưu lần nữa. Danh sách chỉ có **một** khoản thu.
 
-Các phần ghi "Chưa hỗ trợ ở chế độ server" (nhân sự, nhập file, xuất ZIP kèm chứng từ, chứng từ đính kèm, báo cáo PDF) bị khóa là đúng.
+### Giáo viên, Nhân sự và Quản trị
+
+Không cần bấm Start Editing. Làm lần lượt để thấy cả một vòng:
+
+1. **Tạo tài khoản:** đăng nhập `admin`, mở Quản trị, ở trang Users bấm "Add User", chọn vai trò Teacher và để trống mật khẩu. Mật khẩu tạm hiện trong một hộp thoại, bấm "Chép mật khẩu" trước khi đóng vì nó chỉ hiện một lần.
+2. **Đăng ký lịch:** đăng nhập bằng tài khoản vừa tạo. App bắt đổi mật khẩu ngay. Mở Nhân sự, vào "Work Registration", bấm "+ Add Availability" vài lần rồi "Submit Week for Planning". Có thể làm tương tự với `giaovien`.
+3. **Duyệt và xếp lịch:** đăng nhập `quanly`, mở Nhân sự. Ở "Work Registrations" chọn từng người và bấm Accept; đăng ký của "Trợ Giảng Thử" đã có sẵn. Sang Employees, mở hồ sơ một người, vào tab Schedule, bấm "Use Approved Availability" rồi "Publish Entire Week".
+4. **Chấm công:** cũng trong hồ sơ đó, tab Attendance, bấm "Book Time".
+5. **Khóa tài khoản:** để tài khoản mới đăng nhập ở một máy hoặc cửa sổ app khác, đăng nhập `admin`, bấm chuột phải vào tài khoản đó trong Users và chọn "Deactivate Account". Thao tác tiếp theo của người kia bị dừng và app đòi đăng nhập lại.
+6. **Nhật ký và cài đặt:** trang Audit Log có các việc vừa làm. Trang Settings chỉ còn thông tin trung tâm.
+
+Quản trị ở chế độ server không có Git Config, Backup & Recovery, System Operations và Diagnostics. Đó là chủ ý, vì các phần này chỉ dành cho app local.
+
+Các phần ghi "Chưa hỗ trợ ở chế độ server" (tài liệu của giáo viên và nhân viên, nhập file, xuất ZIP kèm chứng từ, chứng từ đính kèm, báo cáo PDF) bị khóa là đúng.
 
 ## Quay về app local
 

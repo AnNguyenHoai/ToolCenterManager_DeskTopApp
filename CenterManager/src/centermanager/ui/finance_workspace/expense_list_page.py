@@ -18,9 +18,9 @@ from centermanager.ui.design_system import PrimaryButton, SecondaryButton
 from centermanager.ui.design_system.tokens import COLORS, SPACING
 from centermanager.ui.shared import DataTable, FilterSummaryBar, LoadingWidget, SearchToolbar, TableDensity
 from centermanager.ui.edit_access import lock_local_only, restrict
-from centermanager.ui.remote_errors import shown_by_main_window
+from centermanager.ui.remote_errors import show_not_loaded, shown_by_main_window
 from centermanager.ui.finance_workspace.action_state import (
-    PERIOD_CLOSED_TEXT, add_locked_vouchers, can_mutate, show_not_loaded,
+    PERIOD_CLOSED_TEXT, add_locked_vouchers, can_mutate,
 )
 from centermanager.ui.finance_workspace.expense_form_dialog import ExpenseFormDialog
 from centermanager.ui.finance_workspace.expense_detail_dialog import ExpenseDetailDialog

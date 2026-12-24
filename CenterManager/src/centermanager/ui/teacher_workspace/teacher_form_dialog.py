@@ -13,7 +13,10 @@ from PySide6.QtWidgets import (
     QMessageBox, QWidget
 )
 
+from centermanager.core.clock import get_clock
 from centermanager.services.teacher_service import TeacherService, TeacherValidationError
+from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
+from centermanager.ui.unsaved_line import UnsavedLine
 
 
 logger = logging.getLogger(__name__)
@@ -85,7 +88,7 @@ class TeacherFormDialog(QDialog):
         self.join_date_edit = QDateEdit()
         self.join_date_edit.setCalendarPopup(True)
         self.join_date_edit.setDisplayFormat("dd/MM/yyyy")
-        self.join_date_edit.setDate(QDate.currentDate())
+        self.join_date_edit.setDate(get_clock().today())
         form.addRow("Join Date *", self.join_date_edit)
 
         # Status
@@ -94,6 +97,9 @@ class TeacherFormDialog(QDialog):
         form.addRow("Status", self.status_combo)
 
         layout.addLayout(form)
+
+        self.unsaved_line = UnsavedLine(self)
+        layout.addWidget(self.unsaved_line)
 
         btn_layout = QHBoxLayout()
         btn_layout.addStretch()
@@ -129,10 +135,12 @@ class TeacherFormDialog(QDialog):
                 self.status_combo.setCurrentIndex(status_idx)
         except Exception as e:
             logger.exception("Error loading teacher")
-            QMessageBox.critical(self, "Error", "Could not load teacher data.")
-            self.reject()
+            if not shown_by_main_window(e):
+                QMessageBox.critical(self, "Error", "Could not load teacher data.")
+            close_unloaded(self)
 
     def _save(self) -> None:
+        self.unsaved_line.clear()
         full_name = self.full_name_edit.text().strip()
         gender = self.gender_combo.currentText().strip() or None
         dob = self.dob_edit.date().toPython() if self.dob_edit.date().isValid() else None
@@ -171,4 +179,5 @@ class TeacherFormDialog(QDialog):
             QMessageBox.warning(self, "Validation Error", str(e))
         except Exception as e:
             logger.exception("Error saving teacher")
-            QMessageBox.critical(self, "Error", "An unexpected error occurred.")
+            if not self.unsaved_line.explain(e):
+                QMessageBox.critical(self, "Error", "An unexpected error occurred.")

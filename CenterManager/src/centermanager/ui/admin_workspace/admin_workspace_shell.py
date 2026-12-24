@@ -5,6 +5,7 @@ from typing import Optional
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QStackedWidget, QFrame
 
+from centermanager.ui.edit_access import server_mode
 from centermanager.ui.workspace_navigation import WorkspaceNavigation
 from centermanager.ui.workspace_header import WorkspaceHeader
 from centermanager.ui.admin_workspace.user_list_page import UserListPage
@@ -17,6 +18,9 @@ from centermanager.models.permission import PermissionDefinitions
 from centermanager.core.current_user import get_current_user
 from centermanager.ui.admin_workspace.system_operations_page import SystemOperationsPage
 from centermanager.ui.admin_workspace.backup_recovery_page import BackupRecoveryPage
+
+
+_SERVER_PAGES = frozenset({"users", "roles", "audit", "settings"})
 
 
 class AdminWorkspaceShell(QWidget):
@@ -62,9 +66,17 @@ class AdminWorkspaceShell(QWidget):
             "backup": PermissionDefinitions.BACKUP_VIEW,
         }
 
+        self._on_server = server_mode()
+        self.system_operations_page = None
+        self.backup_page = None
+        self.git_settings_page = None
+        self.diagnostics_page = None
         self._setup_ui()
         self._connect_signals()
-        self.navigate_to("users")
+        if self._on_server:
+            self.nav.set_active_page("users")  # It loads when the workspace is opened.
+        else:
+            self.navigate_to("users")
 
     def _setup_ui(self) -> None:
         layout = QVBoxLayout(self)
@@ -89,6 +101,8 @@ class AdminWorkspaceShell(QWidget):
             {"id": "git", "icon": "🔐", "label": "Git Config"},
             {"id": "diagnostics", "icon": "🔍", "label": "Diagnostics"},
         ]
+        if self._on_server:
+            pages = [page for page in pages if page["id"] in _SERVER_PAGES]
         self.nav = WorkspaceNavigation("Admin Workspace", pages)
         self.nav.page_selected.connect(self.navigate_to)
         body.addWidget(self.nav)
@@ -120,6 +134,14 @@ class AdminWorkspaceShell(QWidget):
         )
         self.content_stack.addWidget(self.settings_page)
 
+        if not self._on_server:
+            self._add_local_pages()
+
+        body.addWidget(self.content_stack, 1)
+        layout.addLayout(body)
+
+    def _add_local_pages(self) -> None:
+        """Pages about this computer: its Git, backups, database and log."""
         self.system_operations_page = SystemOperationsPage(
             self.system_operations_service,
             data_reset_service=self.admin_data_reset_service,
@@ -145,9 +167,6 @@ class AdminWorkspaceShell(QWidget):
         self.diagnostics_page = DiagnosticsPage(self._collaboration_manager)
         self.content_stack.addWidget(self.diagnostics_page)
 
-        body.addWidget(self.content_stack, 1)
-        layout.addLayout(body)
-
     def _connect_signals(self) -> None:
         panel = getattr(self.system_operations_page, "data_management_panel", None)
         if panel is not None:
@@ -164,6 +183,8 @@ class AdminWorkspaceShell(QWidget):
         return bool(user is not None and user.is_admin)
 
     def navigate_to(self, page_id: str) -> None:
+        if self._on_server and page_id not in _SERVER_PAGES:
+            return
         if not self._has_page_permission(page_id):
             self._notification_service.notify(
                 f"Permission denied for {page_id}.", "warning"
@@ -188,6 +209,8 @@ class AdminWorkspaceShell(QWidget):
             self.content_stack.setCurrentWidget(self.settings_page)
             self.nav.set_active_page("settings")
             self.header.set_context("Admin Workspace", "Settings")
+            if self._on_server:
+                self.settings_page.refresh()
         elif page_id == "operations":
             self.content_stack.setCurrentWidget(self.system_operations_page)
             self.nav.set_active_page("operations")
@@ -208,6 +231,10 @@ class AdminWorkspaceShell(QWidget):
             self.nav.set_active_page("diagnostics")
             self.header.set_context("Admin Workspace", "Diagnostics")
             self.diagnostics_page.refresh()
+
+    def reload_current_page(self) -> None:
+        """Read the visible page again without leaving it."""
+        self.content_stack.currentWidget().refresh()
 
     def refresh(self) -> None:
         self.set_write_enabled(self._current_write_enabled())

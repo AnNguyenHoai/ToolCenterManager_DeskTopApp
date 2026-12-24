@@ -16,13 +16,33 @@ sys.path.insert(0, str(ROOT / "trial"))
 
 import fake_data  # noqa: E402
 from centermanager.database.base import Base  # noqa: E402
+from centermanager.models.employee import Employee  # noqa: E402
+from centermanager.models.employee_schedule import (  # noqa: E402
+    EmployeeScheduleAssignment,
+    EmployeeScheduleRule,
+    EmployeeScheduleWeek,
+)
+from centermanager.models.employee_work_registration import (  # noqa: E402
+    EmployeeWorkRegistration,
+    EmployeeWorkRegistrationBlock,
+)
+from centermanager.models.employee_work_registration_period import (  # noqa: E402
+    EmployeeWorkRegistrationPeriod,
+)
+from centermanager.models.employee_working_time import EmployeeWorkingTimeEntry  # noqa: E402
 from centermanager.models.expense import Expense  # noqa: E402
 from centermanager.models.income import Income  # noqa: E402
 from centermanager.models.role import Role  # noqa: E402
 from centermanager.models.student import Student  # noqa: E402
+from centermanager.models.teacher import Teacher  # noqa: E402
 from centermanager.models.user import User  # noqa: E402
 
 TODAY = date(2026, 12, 2)
+STAFF = (
+    EmployeeWorkRegistrationBlock, EmployeeWorkRegistration, EmployeeWorkRegistrationPeriod,
+    EmployeeWorkingTimeEntry, EmployeeScheduleAssignment, EmployeeScheduleWeek,
+    EmployeeScheduleRule, Employee,
+)
 
 
 @pytest.fixture
@@ -39,7 +59,7 @@ def _count(db, model) -> int:
 
 
 def _state(db) -> tuple:
-    return tuple(_count(db, model) for model in (User, Student, Income, Expense))
+    return tuple(_count(db, model) for model in (User, Student, Income, Expense, *STAFF))
 
 
 def test_a_new_trial_has_an_accountant_and_books_of_several_periods(db) -> None:
@@ -69,17 +89,56 @@ def test_an_older_trial_keeps_its_data_and_gets_the_books(db) -> None:
     db.query(Income).update({"finance_period_start": None})
     db.add(Student(student_code="PO1", full_name="Entered by the PO", status="ACTIVE"))
     db.commit()
-    users, students, tuition, _none = _state(db)
+    users, students, tuition, _none, *staff = _state(db)
     paid = db.scalar(select(func.sum(Income.amount)))
     hashes = dict(db.execute(select(User.username, User.password_hash)).all())
 
     fake_data.fill(db, "a password", TODAY)
     db.commit()
     books = fake_data.MONTHS_OF_BOOKS
-    assert _state(db) == (users + 1, students, tuition + 2 * books, 3 * books + 1)
+    assert _state(db) == (users + 1, students, tuition + 2 * books, 3 * books + 1, *staff)
     assert db.scalar(select(func.sum(Income.amount)).where(
         Income.income_type == "Tuition")) == paid > Decimal(0)
     assert db.scalar(select(func.count()).select_from(Income).where(
         Income.finance_period_start.is_(None))) == 0
     after = dict(db.execute(select(User.username, User.password_hash)).all())
     assert {name: after[name] for name in hashes} == hashes, "no password was changed"
+
+
+def test_a_new_trial_has_staff_with_a_week_to_plan(db) -> None:
+    fake_data.fill(db, "a password", TODAY)
+    db.commit()
+    accounts = db.scalars(select(User.username).join(Employee, Employee.user_id == User.id)).all()
+    assert sorted(accounts) == ["giaovien", "letan", "quanly"], "an administrator is no employee"
+    monday = date(2026, 11, 30)
+    assert set(db.scalars(select(EmployeeScheduleWeek.week_start))) == {date(2026, 11, 23), monday}
+    period = db.scalars(select(EmployeeWorkRegistrationPeriod)).one()
+    assert (period.week_start, period.status) == (date(2026, 12, 7), "OPEN")
+    registration = db.scalars(select(EmployeeWorkRegistration)).unique().one()
+    assert registration.status == "SUBMITTED"
+    assert db.get(Employee, registration.employee_id).user_id is None
+    hours = db.scalars(select(EmployeeWorkingTimeEntry)).all()
+    assert {item.status for item in hours} == {"BOOKED", "APPROVED"}
+    assert all(item.work_date < TODAY for item in hours)
+
+
+def test_a_trial_without_staff_gets_them_once(db) -> None:
+    fake_data.fill(db, "a password", TODAY)
+    complete = _state(db)
+    for model in STAFF:
+        db.query(model).delete()
+    db.query(Teacher).filter(Teacher.teacher_code == "GV002").delete()
+    # The server made this profile when the teacher first used the trial.
+    teacher = db.scalar(select(User).where(User.username == "giaovien"))
+    db.add(Employee(employee_code="EMP-00001", full_name="Changed by the PO", user_id=teacher.id))
+    db.commit()
+
+    message = fake_data.fill(db, "a password", TODAY)
+    db.commit()
+    assert "nhân viên" in message and "ketoan" not in message
+    assert _state(db) == complete
+    kept = db.scalars(select(Employee).where(Employee.user_id == teacher.id)).one()
+    assert kept.full_name == "Changed by the PO"
+    assert _count(db, Teacher) == 2
+    assert "giữ nguyên" in fake_data.fill(db, "a password", TODAY)
+    assert _state(db) == complete

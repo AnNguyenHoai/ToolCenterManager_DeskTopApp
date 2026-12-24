@@ -7,7 +7,10 @@ edit lease, poller or report generation, and no center.db is created or opened.
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
+from typing import Optional
 from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
 
 from PySide6.QtWidgets import QApplication, QMessageBox
 
@@ -18,10 +21,15 @@ from centermanager.client import (
     RemoteBackend,
     RemoteCollaborationAdapter,
 )
+from centermanager.core.clock import reset_clock, set_clock, zoned_clock
 from centermanager.core.config import Config
 from centermanager.core.version import APPLICATION_VERSION
 from centermanager.events.event_bus import EventBus
+from centermanager.models.user import User
 from centermanager.platform.notification import NotificationService
+from centermanager.services.employee_schedule_service import EmployeeScheduleService
+from centermanager.services.employee_work_registration_service import EmployeeWorkRegistrationService
+from centermanager.services.employee_working_time_service import EmployeeWorkingTimeService
 from centermanager.services.expense_service import ExpenseService
 from centermanager.services.finance_period_service import FinancePeriodService
 from centermanager.ui.edit_access import use_server_permissions
@@ -62,6 +70,15 @@ _SERVER_SERVICES = {
     "diagnostics_service": "FinanceDiagnosticsService",
     "tuition_period_movement_service": "TuitionPeriodMovementService",
     "tuition_detail_service": "TuitionDetailService",
+    "teacher_service": "TeacherService",
+    "teacher_assignment_service": "TeacherAssignmentService",
+    "teacher_assignment_service_for_class": "TeacherAssignmentService",
+    "teacher_document_service": "TeacherDocumentService",
+    "teacher_timeline_service": "TeacherTimelineService",
+    "employee_service": "EmployeeService",
+    "employee_document_service": "EmployeeDocumentService",
+    "employee_admin_management_service": "EmployeeAdminManagementService",
+    "audit_service": "AuditService",
 }
 
 # Used only by screens and buttons that server mode locks. They stay None, so a
@@ -71,23 +88,10 @@ _LOCKED_SERVICES = (
     "import_service",
     "report_service",
     "session_report_service",
-    "teacher_service",
-    "teacher_assignment_service",
-    "teacher_assignment_service_for_class",
-    "teacher_document_service",
-    "teacher_timeline_service",
-    "employee_service",
-    "employee_document_service",
-    "employee_schedule_service",
-    "employee_working_time_service",
-    "employee_work_registration_service",
-    "employee_admin_management_service",
     "attachment_service",
-    "audit_service",
     "system_operations_service",
     "admin_data_reset_service",
     "backup_operations_service",
-    "configuration_service",
     "git_config_service",
     "module_registry",
 )
@@ -121,6 +125,77 @@ class RemoteExpenseService:
         return getattr(self.__dict__["_remote"], name)
 
 
+class RemoteEmployeeScheduleService:
+    """Working schedules on the server; a week is plain date arithmetic."""
+
+    week_start = staticmethod(EmployeeScheduleService.week_start)
+    next_week = staticmethod(EmployeeScheduleService.next_week)
+
+    def __init__(self, backend: RemoteBackend) -> None:
+        self._remote = backend.service("EmployeeScheduleService")
+
+    def __getattr__(self, name: str):
+        return getattr(self.__dict__["_remote"], name)
+
+
+class RemoteEmployeeWorkRegistrationService:
+    """Work registrations on the server; weeks and permissions are known here."""
+
+    week_start = staticmethod(EmployeeWorkRegistrationService.week_start)
+    next_week = staticmethod(EmployeeWorkRegistrationService.next_week)
+
+    def __init__(self, backend: RemoteBackend) -> None:
+        self._remote = backend.service("EmployeeWorkRegistrationService")
+        self._permissions = backend.permission_service
+
+    def can_admin_override(self, user: Optional[User] = None) -> bool:
+        return self._permissions.has_permission(
+            EmployeeWorkRegistrationService.ADMIN_OVERRIDE_PERMISSION, user
+        )
+
+    def __getattr__(self, name: str):
+        return getattr(self.__dict__["_remote"], name)
+
+
+class RemoteEmployeeWorkingTimeService:
+    """Working time on the server; a duration is plain arithmetic."""
+
+    minutes = staticmethod(EmployeeWorkingTimeService.minutes)
+
+    def __init__(self, backend: RemoteBackend) -> None:
+        self._remote = backend.service("EmployeeWorkingTimeService")
+
+    def __getattr__(self, name: str):
+        return getattr(self.__dict__["_remote"], name)
+
+
+class RemoteConfigurationService:
+    """The center's information on the server, for the Settings page.
+
+    The other settings of ConfigurationService belong to one computer.
+    """
+
+    def __init__(self, backend: RemoteBackend) -> None:
+        self._remote = backend.service("CenterSettingsService")
+
+    def load(self) -> dict[str, dict]:
+        return {"system": self._remote.load()}
+
+    def save(self, settings: Mapping[str, dict]) -> dict:
+        return {"system": self._remote.save(settings["system"]), "restart_required": False}
+
+
+def use_center_clock(timezone: Optional[str]) -> None:
+    """Make "now" and "today" those of the center, whatever this computer shows."""
+    if not timezone:
+        logger.warning("[STARTUP] The server does not name its time zone; using this computer's")
+        return
+    try:
+        set_clock(zoned_clock(ZoneInfo(timezone)))
+    except (OSError, ValueError, LookupError):
+        logger.error("[STARTUP] Unknown time zone %r; using this computer's", timezone)
+
+
 def create_main_window(
     backend: RemoteBackend,
     event_bus: EventBus,
@@ -130,6 +205,7 @@ def create_main_window(
 ) -> RemoteMainWindow:
     """Build the window for the signed-in user."""
     use_server_permissions(backend)
+    use_center_clock(backend.center_timezone)
     window = RemoteMainWindow(
         backend=backend,
         server_name=server_name,
@@ -137,6 +213,10 @@ def create_main_window(
         **dict.fromkeys(_LOCKED_SERVICES),
         finance_period_service=RemoteFinancePeriodService(backend),
         expense_service=RemoteExpenseService(backend),
+        employee_schedule_service=RemoteEmployeeScheduleService(backend),
+        employee_work_registration_service=RemoteEmployeeWorkRegistrationService(backend),
+        employee_working_time_service=RemoteEmployeeWorkingTimeService(backend),
+        configuration_service=RemoteConfigurationService(backend),
         permission_service=backend.permission_service,
         collaboration_manager=RemoteCollaborationAdapter(backend, event_bus),
         notification_service=NotificationService(),
@@ -182,6 +262,7 @@ def run_remote_app(qapp: QApplication, config: Config) -> int:
         return qapp.exec()
     finally:
         use_server_permissions(None)
+        reset_clock()
         _sign_out(backend)
 
 
@@ -195,4 +276,9 @@ def _sign_out(backend: RemoteBackend) -> None:
         logger.warning("Sign-out did not reach the server: %s", type(exc).__name__)
 
 
-__all__ = ["RemoteExpenseService", "RemoteFinancePeriodService", "create_main_window", "run_remote_app"]
+__all__ = [
+    "RemoteConfigurationService", "RemoteEmployeeScheduleService",
+    "RemoteEmployeeWorkRegistrationService", "RemoteEmployeeWorkingTimeService",
+    "RemoteExpenseService", "RemoteFinancePeriodService", "create_main_window",
+    "run_remote_app", "use_center_clock",
+]

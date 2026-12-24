@@ -116,6 +116,30 @@ class Desktop:
         self.student.show_student(student_id)
         return self.student.detail_page
 
+    def open_page(self, workspace: str, page_id: str):
+        """A page of the Teacher, Employee or Administration workspace."""
+        shell = getattr(self.window, f"{workspace}_workspace")
+        if self.window.central_stack.currentWidget() is not shell:
+            self.window._on_workspace_selected(workspace)
+        shell.navigate_to(page_id)
+        return (shell.stack if workspace == "employee" else shell.content_stack).currentWidget()
+
+    def open_teacher(self, teacher_id: int):
+        self.open_page("teacher", "teachers")
+        self.window.teacher_workspace._on_teacher_selected(teacher_id)
+        return self.window.teacher_workspace.detail_page
+
+    def open_employee(self, employee_id: int, tab: str = "Overview"):
+        """The profile page of an employee with one tab in front."""
+        page = self.open_page("employee", "employees")
+        page.edit_selected(
+            next(n for n, row in enumerate(page.filtered) if row["_id"] == employee_id)
+        )
+        profile = self.window.employee_workspace.profile_page
+        tabs = profile.tabs
+        tabs.setCurrentIndex(next(n for n in range(tabs.count()) if tabs.tabText(n) == tab))
+        return profile
+
     def open_class(self, class_id: int):
         self.window._on_workspace_selected("class")
         self.class_.show_class(class_id)
@@ -158,16 +182,17 @@ def desktop(qapp, server, monkeypatch):
 
 
 @pytest.fixture
-def broken(desktop, monkeypatch):
-    """An open admin window and ways to break what is behind it."""
-    opened = desktop("admin")
+def broken(desktop, monkeypatch, request):
+    """An open window, of the administrator by default, and ways to break what is behind it."""
+    opened = desktop(getattr(request, "param", "admin"))
     opened.window._on_workspace_selected("student")
     opened.window._on_workspace_selected("class")
     QApplication.processEvents()
     send = opened.transport.request
     opened.saved = []
     opened.calls, opened.bands, opened.sign_ins, opened.unknown = [], [], [], []
-    opened.student.feedback_controller.feedback_requested.connect(opened.bands.append)
+    if hasattr(opened.student, "feedback_controller"):  # not every role may open students
+        opened.student.feedback_controller.feedback_requested.connect(opened.bands.append)
     monkeypatch.setattr(RemoteLoginDialog, "exec", lambda _d: opened.sign_ins.append(1) or 0)
     monkeypatch.setattr(
         type(opened.window), "show_outcome_unknown",

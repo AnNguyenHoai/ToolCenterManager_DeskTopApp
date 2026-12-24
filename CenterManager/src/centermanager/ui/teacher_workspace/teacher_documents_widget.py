@@ -19,6 +19,8 @@ from centermanager.models.teacher_document import TeacherDocument
 from centermanager.services.teacher_document_service import TeacherDocumentService
 from centermanager.services.teacher_service import TeacherService
 from centermanager.core.paths import get_paths
+from centermanager.ui.edit_access import UNSUPPORTED_TEXT, lock_local_only, server_mode
+from centermanager.ui.remote_errors import NOT_LOADED_TITLE
 from centermanager.ui.design_system.tokens import COLORS, SPACING
 
 
@@ -79,6 +81,9 @@ class TeacherDocumentCard(QFrame):
             parent._delete_document(self._doc.id)
 
     def mouseDoubleClickEvent(self, event) -> None:
+        if server_mode():
+            QMessageBox.information(self, "Documents", UNSUPPORTED_TEXT)
+            return
         file_path = get_paths().attachment_dir / self._doc.file_path
         if file_path.exists():
             try:
@@ -103,6 +108,7 @@ class TeacherDocumentsWidget(QWidget):
         self._teacher_id: Optional[int] = None
         self._documents: List[TeacherDocument] = []
         self._write_enabled = False
+        self._loaded = False
 
         self._setup_ui()
 
@@ -120,6 +126,7 @@ class TeacherDocumentsWidget(QWidget):
         self.upload_btn = QPushButton("+ Upload")
         self.upload_btn.setFixedHeight(32)
         self.upload_btn.clicked.connect(self._on_upload)
+        lock_local_only(self.upload_btn)
         header.addWidget(self.upload_btn)
         layout.addLayout(header)
 
@@ -148,14 +155,18 @@ class TeacherDocumentsWidget(QWidget):
             return
         try:
             self._documents = self._service.get_documents_for_teacher(self._teacher_id)
+            self._loaded = True
         except Exception:
             self._documents = []
+            self._loaded = False
         self._update_ui()
 
     def _update_ui(self) -> None:
         self._clear_container()
         if not self._documents:
-            empty = QLabel("No documents yet.")
+            empty = QLabel(
+                NOT_LOADED_TITLE if server_mode() and not self._loaded else "No documents yet."
+            )
             empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
             empty.setStyleSheet("color: #999; padding: 20px;")
             self.container_layout.addWidget(empty)
@@ -165,6 +176,7 @@ class TeacherDocumentsWidget(QWidget):
         for doc in self._documents:
             card = TeacherDocumentCard(doc)
             card.delete_btn.setEnabled(self._write_enabled)
+            lock_local_only(card.delete_btn)
             self.container_layout.addWidget(card)
         self.container_layout.addStretch()
 
@@ -177,6 +189,7 @@ class TeacherDocumentsWidget(QWidget):
     def set_write_enabled(self, enabled: bool) -> None:
         self._write_enabled = bool(enabled)
         self.upload_btn.setEnabled(self._write_enabled)
+        lock_local_only(self.upload_btn)
         self._update_ui()
 
     def _on_upload(self) -> None:

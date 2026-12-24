@@ -20,6 +20,9 @@ from centermanager.platform.collaboration import CollaborationManager
 from centermanager.platform.notification import NotificationService
 from centermanager.ui.admin_workspace.access import can_write, notify
 from centermanager.services.configuration_service import ConfigurationValidationError
+from centermanager.ui.edit_access import server_mode
+from centermanager.ui.remote_errors import NOT_LOADED_TITLE, shown_by_main_window
+from centermanager.ui.unsaved_line import UnsavedLine
 
 logger = logging.getLogger(__name__)
 
@@ -38,8 +41,13 @@ class SettingsPage(QWidget):
         self._write_enabled = can_write(self._collaboration_manager)
         self._configuration_service = configuration_service
         self._loading = True
+        self._dirty = False
+        # On a server there is no Git, so nothing of the collaboration settings.
+        self._center_only = server_mode()
+        self._loaded = not self._center_only
         self._setup_ui()
-        self._load_settings()
+        if not self._center_only:  # There the page loads when it is opened.
+            self._load_settings()
 
     def _setup_ui(self) -> None:
         layout = QVBoxLayout(self)
@@ -84,10 +92,13 @@ class SettingsPage(QWidget):
         self.tab_widget.addTab(general_tab, "General")
 
         # Collaboration tab
-        collab_tab = self._create_collaboration_tab()
-        self.tab_widget.addTab(collab_tab, "Collaboration")
+        if not self._center_only:
+            collab_tab = self._create_collaboration_tab()
+            self.tab_widget.addTab(collab_tab, "Collaboration")
 
         container_layout.addWidget(self.tab_widget)
+        self.unsaved_line = UnsavedLine(self)
+        container_layout.addWidget(self.unsaved_line)
 
         # Buttons
         btn_layout = QHBoxLayout()
@@ -142,6 +153,9 @@ class SettingsPage(QWidget):
 
         self.timezone_edit = QLineEdit()
         self.timezone_edit.setPlaceholderText("e.g., Asia/Ho_Chi_Minh")
+        if self._center_only:
+            self.timezone_edit.setReadOnly(True)
+            self.timezone_edit.setToolTip("Múi giờ được đặt trên máy chủ, không đổi ở đây.")
         form_layout.addRow("Timezone:", self.timezone_edit)
 
         self.academic_year_edit = QLineEdit()
@@ -204,13 +218,21 @@ class SettingsPage(QWidget):
             self.currency_edit, self.timezone_edit, self.academic_year_edit,
         ):
             widget.textChanged.connect(self._mark_dirty)
+        if self._center_only:
+            return
         for widget in (self.heartbeat_interval, self.lock_timeout, self.retry_count):
             widget.valueChanged.connect(self._mark_dirty)
         self.backup_before_publish.toggled.connect(self._mark_dirty)
 
     def _mark_dirty(self, *_args) -> None:
         if not self._loading:
+            self._dirty = True
             self.status_label.setText("Unsaved changes")
+
+    def refresh(self) -> None:
+        """Read the settings again, unless that would drop unsaved changes."""
+        if not (self._loaded and self._dirty):
+            self._load_settings()
 
     def _load_settings(self) -> None:
         """Load the complete validated configuration lifecycle state."""
@@ -218,7 +240,6 @@ class SettingsPage(QWidget):
         try:
             data = self._configuration_service.load()
             settings = data["system"]
-            collab = data["collaboration"]
             self.center_name_edit.setText(settings.get("center_name", ""))
             self.address_edit.setText(settings.get("address", ""))
             self.phone_edit.setText(settings.get("phone", ""))
@@ -226,22 +247,33 @@ class SettingsPage(QWidget):
             self.currency_edit.setText(settings.get("currency", "VND"))
             self.timezone_edit.setText(settings.get("timezone", "Asia/Ho_Chi_Minh"))
             self.academic_year_edit.setText(settings.get("academic_year", ""))
-            self.heartbeat_interval.setValue(collab.get("heartbeat_interval", 10))
-            self.lock_timeout.setValue(collab.get("lock_timeout", 60))
-            self.retry_count.setValue(collab.get("retry_count", 3))
-            self.backup_before_publish.setChecked(collab.get("backup_before_publish", True))
+            if not self._center_only:
+                collab = data["collaboration"]
+                self.heartbeat_interval.setValue(collab.get("heartbeat_interval", 10))
+                self.lock_timeout.setValue(collab.get("lock_timeout", 60))
+                self.retry_count.setValue(collab.get("retry_count", 3))
+                self.backup_before_publish.setChecked(collab.get("backup_before_publish", True))
             self.status_label.setText("No unsaved changes")
-        except Exception:
+            self._loaded, self._dirty = True, False
+        except Exception as exc:
             logger.exception("Error loading settings")
+            if self._center_only:
+                # Saving now would replace settings that nobody has seen.
+                self._loaded = False
+                self.status_label.setText(
+                    NOT_LOADED_TITLE if shown_by_main_window(exc) else str(exc)
+                )
         finally:
             self._loading = False
+            if self._center_only:
+                self.set_write_enabled(self._write_enabled)
 
     def _load_collaboration_settings(self) -> None:
         # Compatibility hook; lifecycle loading is centralized in _load_settings.
         return
 
     def _collect_settings(self) -> dict:
-        return {
+        settings = {
             "system": {
                 "center_name": self.center_name_edit.text().strip(),
                 "address": self.address_edit.text().strip(),
@@ -251,21 +283,25 @@ class SettingsPage(QWidget):
                 "timezone": self.timezone_edit.text().strip() or "Asia/Ho_Chi_Minh",
                 "academic_year": self.academic_year_edit.text().strip(),
             },
-            "collaboration": {
+        }
+        if not self._center_only:
+            settings["collaboration"] = {
                 "heartbeat_interval": self.heartbeat_interval.value(),
                 "lock_timeout": self.lock_timeout.value(),
                 "retry_count": self.retry_count.value(),
                 "backup_before_publish": self.backup_before_publish.isChecked(),
                 "auto_release": False,
-            },
-        }
+            }
+        return settings
 
     def _save_settings(self) -> None:
         if not can_write(self._collaboration_manager):
             notify(self._notification_service, "You must be in WRITE mode to save settings.", "warning")
             return
+        self.unsaved_line.clear()
         try:
             result = self._configuration_service.save(self._collect_settings())
+            self._dirty = False
             self.status_label.setText("All changes saved")
             message = "Settings saved successfully."
             if result.get("restart_required"):
@@ -278,9 +314,12 @@ class SettingsPage(QWidget):
             QMessageBox.warning(self, "Invalid settings", message)
         except Exception as e:
             logger.exception("Error saving settings")
-            QMessageBox.critical(self, "Error", f"Could not save settings: {str(e)}")
+            if not self.unsaved_line.explain(e):
+                QMessageBox.critical(self, "Error", f"Could not save settings: {str(e)}")
 
     def set_write_enabled(self, enabled: bool) -> None:
         """Enable/disable save button based on write mode."""
         self._write_enabled = enabled
         self.save_btn.setEnabled(enabled)
+        if not self._loaded:
+            self.save_btn.setEnabled(False)

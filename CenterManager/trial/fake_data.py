@@ -1,15 +1,15 @@
 """Fill the trial database with invented people and money. Runs in the server container.
 
 A database that is already filled keeps everything that was entered in it. One
-from a version without the Finance workspace gets only what that version lacks:
-the accountant and the bookkeeping.
+from an older version gets only what that version lacks: the accountant and the
+bookkeeping, the employees and their schedules.
 """
 
 from __future__ import annotations
 
 import os
 import sys
-from datetime import date, time, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
 from sqlalchemy import create_engine, func, select
@@ -19,6 +19,18 @@ import centermanager.models  # noqa: F401 - registers every table
 from centermanager.database.seed import seed_roles_and_permissions
 from centermanager.models.attendance import Attendance
 from centermanager.models.class_ import Class
+from centermanager.models.employee import Employee
+from centermanager.models.employee_schedule import (
+    EmployeeScheduleAssignment,
+    EmployeeScheduleRule,
+    EmployeeScheduleWeek,
+)
+from centermanager.models.employee_work_registration import (
+    EmployeeWorkRegistration,
+    EmployeeWorkRegistrationBlock,
+)
+from centermanager.models.employee_work_registration_period import EmployeeWorkRegistrationPeriod
+from centermanager.models.employee_working_time import EmployeeWorkingTimeEntry
 from centermanager.models.enrollment import Enrollment
 from centermanager.models.expense import Expense
 from centermanager.models.finance_period import FinancePeriod
@@ -38,6 +50,14 @@ USERS = {
     "letan": ("reception", "Lễ tân (thử)"),
     "ketoan": ("finance", "Kế toán (thử)"),
 }
+# Account (None: works here without one), name, department, position, first and last hour.
+EMPLOYEES = (
+    ("quanly", "Quản lý (thử)", "Văn phòng", "Quản lý", 8, 17),
+    ("letan", "Lễ tân (thử)", "Văn phòng", "Lễ tân", 8, 16),
+    ("giaovien", "Giáo viên (thử)", "Giảng dạy", "Giáo viên", 14, 20),
+    (None, "Trợ Giảng Thử", "Giảng dạy", "Trợ giảng", 16, 20),
+)
+WORK_DAYS = (0, 2, 4)  # Monday, Wednesday, Friday
 CLASSES = (
     ("Lớp thử Scratch", "Scratch", 1_200_000),
     ("Lớp thử Python", "Python", 1_800_000),
@@ -169,6 +189,63 @@ def add_books(db: Database, today: date) -> None:
     ))
 
 
+def add_staff(db: Database, today: date) -> None:
+    """A second teacher, employees, two published weeks, hours and next week's registration."""
+    if db.scalar(select(Teacher.id).where(Teacher.teacher_code == "GV002")) is None:
+        db.add(Teacher(teacher_code="GV002", full_name="Giáo Viên Thử Hai", status="ACTIVE",
+                       phone="0900000102", join_date=today - timedelta(days=200)))
+    accounts = dict(db.execute(select(User.username, User.id)).all())
+    last_week, this_week, next_week = (
+        today - timedelta(days=today.weekday()) + timedelta(days=days) for days in (-7, 0, 7))
+    period = EmployeeWorkRegistrationPeriod(week_start=next_week, status="OPEN")
+    weeks = [EmployeeScheduleWeek(week_start=start, status="PUBLISHED", published_at=datetime.now(),
+                                  published_by_user_id=accounts.get("quanly"))
+             for start in (last_week, this_week)]
+    db.add_all([period, *weeks])
+    db.flush()
+    number = 0
+    codes = set(db.scalars(select(Employee.employee_code)))
+    for username, full_name, department, position, first, last in EMPLOYEES:
+        user_id = accounts.get(username)
+        # The server gives an account a profile of its own when it needs one.
+        employee = user_id and db.scalar(select(Employee).where(Employee.user_id == user_id))
+        if not employee:
+            while f"EMP-{(number := number + 1):05d}" in codes:
+                pass
+            employee = Employee(
+                employee_code=f"EMP-{number:05d}", full_name=full_name, user_id=user_id,
+                department=department, position=position, hire_date=today - timedelta(days=200),
+                phone=f"09000002{number:02d}",
+            )
+            db.add(employee)
+            db.flush()
+        hours = {"start_time": time(first), "end_time": time(last)}
+        for day in WORK_DAYS:
+            db.add(EmployeeScheduleRule(employee_id=employee.id, day_of_week=day,
+                                        effective_from=last_week, **hours))
+            db.add_all(EmployeeScheduleAssignment(
+                schedule_week_id=week.id, employee_id=employee.id, source="TEMPLATE",
+                work_date=week.week_start + timedelta(days=day), **hours,
+            ) for week in weeks)
+            # The hours of Friday still wait for the manager.
+            db.add(EmployeeWorkingTimeEntry(
+                employee_id=employee.id, work_date=last_week + timedelta(days=day),
+                status="BOOKED" if day == WORK_DAYS[-1] else "APPROVED",
+                approved_by_user_id=None if day == WORK_DAYS[-1] else accounts.get("quanly"),
+                **hours,
+            ))
+    # The last one has registered for next week; "giaovien" is left to be tried.
+    registration = EmployeeWorkRegistration(
+        employee_id=employee.id, period_id=period.id, status="SUBMITTED",
+        submitted_at=datetime.now(),
+    )
+    db.add(registration)
+    db.flush()
+    db.add_all(EmployeeWorkRegistrationBlock(
+        registration_id=registration.id, work_date=next_week + timedelta(days=day), **hours,
+    ) for day in WORK_DAYS)
+
+
 def fill(db: Database, password: str, today: date) -> str:
     """Bring the database to the content of this version; says what was done."""
     if db.scalar(select(User.id).where(User.username != "admin").limit(1)) is None:
@@ -177,14 +254,22 @@ def fill(db: Database, password: str, today: date) -> str:
         add_center(db, today)
         add_users(db, password_hash)
         add_books(db, today)
-        return (f"Đã tạo {len(CLASSES)} lớp, {len(CLASSES) * STUDENTS_PER_CLASS} học sinh "
-                f"và {MONTHS_OF_BOOKS} tháng thu chi giả.")
-    if db.scalar(select(User.id).where(User.username == "ketoan")) is not None:
+        add_staff(db, today)
+        return (f"Đã tạo {len(CLASSES)} lớp, {len(CLASSES) * STUDENTS_PER_CLASS} học sinh, "
+                f"{len(EMPLOYEES)} nhân viên và {MONTHS_OF_BOOKS} tháng thu chi giả.")
+    added = []
+    if db.scalar(select(User.id).where(User.username == "ketoan")) is None:
+        add_users(db, hash_password(password))
+        if db.scalar(select(func.count()).select_from(Expense)) == 0:
+            add_books(db, today)
+        added.append("tài khoản ketoan và thu chi giả")
+    # No screen deletes a schedule week, so one shows that the staff are here.
+    if db.scalar(select(func.count()).select_from(EmployeeScheduleWeek)) == 0:
+        add_staff(db, today)
+        added.append("nhân viên, lịch làm và đăng ký lịch giả")
+    if not added:
         return "Dữ liệu đã có sẵn, giữ nguyên."
-    add_users(db, hash_password(password))
-    if db.scalar(select(func.count()).select_from(Expense)) == 0:
-        add_books(db, today)
-    return "Đã thêm tài khoản ketoan và thu chi giả. Dữ liệu cũ giữ nguyên."
+    return f"Đã thêm {', '.join(added)}. Dữ liệu cũ giữ nguyên."
 
 
 def main() -> int:

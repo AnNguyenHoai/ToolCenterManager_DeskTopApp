@@ -41,12 +41,18 @@ class RemoteBackend:
         self._observer = observer
         self._user: User | None = None
         self._manifest: RpcManifest | None = None
+        self._timezone: str | None = None
         self.permission_service = RemotePermissionService(self)
 
     @property
     def user(self) -> User | None:
         """The signed-in user, detached, with role and permissions loaded."""
         return self._user
+
+    @property
+    def center_timezone(self) -> str | None:
+        """The center's time zone; None if an older server does not name it."""
+        return self._timezone
 
     def service(self, service_name: str) -> RemoteServiceProxy:
         """Create a proxy without contacting the server."""
@@ -102,11 +108,14 @@ class RemoteBackend:
                 response.status_code, "Unable to load the signed-in user."
             )
         try:
-            return _detached_user(response.json())
+            payload = response.json()
+            user = _detached_user(payload)
         except (AttributeError, KeyError, TypeError, ValueError, WireDecodeError) as exc:
             raise RemoteHTTPError(
                 500, "Server returned an invalid signed-in user."
             ) from exc
+        self._timezone = payload.get("timezone")
+        return user
 
     def _current_manifest(self) -> RpcManifest:
         if self._manifest is None:

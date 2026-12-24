@@ -126,7 +126,7 @@ def test_profile_shell_resolves_qdate_for_missing_birth_and_hire_dates():
     assert "from PySide6.QtCore import QDate, Signal, Qt" in source
     assert "from PySide6.QtCore import QDate\n" not in source
     assert "self.dob.setDate(QDate(2000, 1, 1))" in source
-    assert "self.hire.setDate(QDate.currentDate())" in source
+    assert "self.hire.setDate(get_clock().today())" in source
 
 
 def test_shell_uses_capability_policy_for_navigation():

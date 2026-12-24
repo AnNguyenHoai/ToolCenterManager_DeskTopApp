@@ -233,6 +233,7 @@ def test_signed_in_user_is_detached_and_carries_no_credentials(server) -> None:
     assert sa_inspect(user).detached
     with pytest.raises(DetachedInstanceError):
         user.password_hash
+    assert backend.center_timezone == "Asia/Ho_Chi_Minh"
     raw = backend.auth.request("GET", ME, writes=False).text
     assert "password_hash" not in raw and expected.password_hash not in raw
 

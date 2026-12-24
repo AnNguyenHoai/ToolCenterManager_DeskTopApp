@@ -9,6 +9,7 @@ from __future__ import annotations
 import ast
 import inspect
 import json
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import httpx
@@ -28,6 +29,7 @@ from centermanager.client import (
     WriteOutcomeUnknown,
 )
 from centermanager.core.capabilities import Capability
+from centermanager.core.clock import get_clock, reset_clock
 from centermanager.core.config import Config
 from centermanager.core.current_user import set_current_user
 from centermanager.events.event_bus import EventBus
@@ -366,10 +368,28 @@ def test_locked_services_are_absent_and_every_argument_is_decided(desktop) -> No
     decided = {
         *remote_app._SERVER_SERVICES, *remote_app._LOCKED_SERVICES,
         "finance_period_service", "expense_service", "permission_service", "collaboration_manager",
+        "employee_schedule_service", "employee_working_time_service",
+        "employee_work_registration_service", "configuration_service",
         "notification_service", "event_bus", "platform_context", "sync_service",
         "transaction_manager", "poller", "parent", "self",
     }
     assert set(inspect.signature(MainWindow.__init__).parameters) == decided
+
+
+@pytest.mark.parametrize("zone, offset", [
+    ("Asia/Tokyo", 9), (None, None), ("Not/A_Zone", None),
+])
+def test_dates_follow_the_zone_that_the_server_names(zone, offset) -> None:
+    computer = get_clock()
+    try:
+        remote_app.use_center_clock(zone)
+        if offset is None:
+            assert get_clock() is computer, "an older or misconfigured server"
+        else:
+            now = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(hours=offset)
+            assert abs(get_clock().now() - now) < timedelta(minutes=1)
+    finally:
+        reset_clock()
 
 
 def test_adapter_lists_its_members_and_never_locks(desktop) -> None:

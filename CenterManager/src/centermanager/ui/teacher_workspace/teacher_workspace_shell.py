@@ -7,6 +7,7 @@ from PySide6.QtWidgets import (
     QFrame, QSizePolicy
 )
 
+from centermanager.ui.edit_access import server_mode
 from centermanager.ui.workspace_navigation import WorkspaceNavigation
 from centermanager.ui.workspace_header import WorkspaceHeader
 from centermanager.ui.teacher_workspace.teacher_list_page import TeacherListPage
@@ -44,8 +45,9 @@ class TeacherWorkspaceShell(QWidget):
         self._current_teacher_id: Optional[int] = None
         self._notification_service = _NullNotificationService()
 
+        # A page reads its data when it is opened, not while the window is built.
         self._setup_ui()
-        self.navigate_to("dashboard")
+        self.nav.set_active_page("dashboard")
 
     def _setup_ui(self) -> None:
         layout = QVBoxLayout(self)
@@ -129,8 +131,8 @@ class TeacherWorkspaceShell(QWidget):
         self.header.set_context("Teacher Workspace", "Teacher Detail")
 
     def _on_back_from_detail(self) -> None:
+        """``navigate_to`` reads ``list_page`` again, so its rows are current."""
         self.navigate_to("teachers")
-        self.list_page.refresh()
 
     def _on_teacher_updated(self) -> None:
         self._refresh_teacher_views()
@@ -138,7 +140,20 @@ class TeacherWorkspaceShell(QWidget):
     def _on_teacher_changed(self) -> None:
         self._refresh_teacher_views()
 
+    def reload_current_page(self) -> None:
+        """Read the visible page again without leaving it."""
+        page = self.content_stack.currentWidget()
+        if page is self.detail_page:
+            if self._current_teacher_id is not None:
+                page.load_teacher(self._current_teacher_id)
+        else:
+            page.refresh()
+
     def _refresh_teacher_views(self) -> None:
+        if server_mode():
+            # The page of the change has read its data again already, and the
+            # other pages do so when they are opened.
+            return
         # Mutations may originate from the list or detail page. Keep all
         # dependent read models synchronized without changing navigation.
         self.list_page.refresh()

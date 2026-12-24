@@ -26,6 +26,8 @@ UPDATE_REQUIRED_TEXT = (
     "Phiên bản CenterManager này đã cũ, máy chủ không còn hỗ trợ. "
     "Vui lòng cập nhật ứng dụng rồi mở lại."
 )
+NOT_LOADED_TITLE = "Chưa tải được dữ liệu"
+NOT_LOADED_TEXT = "Danh sách sẽ hiện lại khi kết nối được với máy chủ."
 UPGRADE_REQUIRED = 426
 
 
@@ -71,6 +73,15 @@ def close_unloaded(dialog: QDialog) -> None:
         dialog.reject()
     else:
         QTimer.singleShot(0, dialog.reject)
+
+
+def show_not_loaded(table) -> None:
+    """Empty a DataTable whose rows could not be read; the main window says why.
+
+    Rows of the previous filter or period would pass for the ones asked for.
+    """
+    table.set_server_data([], 0, page=1)
+    table.set_error(NOT_LOADED_TEXT, title=NOT_LOADED_TITLE)
 
 
 class RemoteErrorView(Protocol):
@@ -175,7 +186,8 @@ class RemoteErrorPresenter(QObject):
 
 
 __all__ = [
-    "CONNECTION_LOST_TEXT", "RemoteErrorPresenter", "RemoteErrorView",
+    "CONNECTION_LOST_TEXT", "NOT_LOADED_TEXT", "NOT_LOADED_TITLE", "RemoteErrorPresenter", "RemoteErrorView",
     "SESSION_EXPIRED_TEXT", "UPDATE_REQUIRED_TEXT", "UPGRADE_REQUIRED", "close_unloaded",
-    "connection_error_text", "server_error_text", "shown_by_main_window",
+    "connection_error_text", "server_error_text", "show_not_loaded",
+    "shown_by_main_window",
 ]

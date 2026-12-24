@@ -14,7 +14,7 @@ UI = Path(__file__).resolve().parents[1] / "src" / "centermanager" / "ui"
 BOXES = {"critical", "warning", "information", "question"}
 SCREENS = (
     "assessment", "class_workspace", "parents", "session", "student_workspace", "students",
-    "enrollment_transfer_dialog.py",
+    "enrollment_transfer_dialog.py", "teacher_workspace", "employee_workspace", "admin_workspace",
 )
 # Not offered in server mode, so they never meet a server error.
 LOCAL_ONLY = {
@@ -22,12 +22,23 @@ LOCAL_ONLY = {
     "student_workspace/report_list_widget.py",
     "student_workspace/reports_widget.py",
     "students/student_import_dialog.py",
+    # Pages of the Administration workspace about this computer.
+    "admin_workspace/admin_employee_work_data_page.py",
+    "admin_workspace/backup_recovery_page.py",
+    "admin_workspace/data_management_panel.py",
+    "admin_workspace/git_settings_page.py",
+    "admin_workspace/system_operations_page.py",
 }
 LOCAL_ONLY_ACTIONS = {
     ("class_workspace/class_schedule_widget.py", "_export_session_pdf"),
     ("class_workspace/monthly_attendance_exceptions_page.py", "export_csv"),
     ("student_workspace/documents_widget.py", "_on_upload"),
     ("student_workspace/documents_widget.py", "mouseDoubleClickEvent"),
+    ("teacher_workspace/teacher_documents_widget.py", "_on_upload"),
+    ("teacher_workspace/teacher_documents_widget.py", "mouseDoubleClickEvent"),
+    ("teacher_workspace/teacher_documents_widget.py", "_delete_document"),
+    ("employee_workspace/employee_list_page.py", "upload_cv"),
+    ("employee_workspace/employee_list_page.py", "open_selected"),
 }
 
 
@@ -53,8 +64,10 @@ def _opens_box(node: ast.AST) -> bool:
 
 
 def _asks(handler: ast.ExceptHandler) -> bool:
+    # UnsavedLine.explain asks the same question for an open form.
     return any(
         isinstance(item, ast.Name) and item.id == "shown_by_main_window"
+        or isinstance(item, ast.Attribute) and item.attr == "explain"
         for item in ast.walk(handler)
     )
 

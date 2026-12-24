@@ -33,10 +33,9 @@ from centermanager.services.tuition_detail_service import TuitionDetailService
 from centermanager.ui.design_system import SecondaryButton
 from centermanager.ui.design_system.tokens import COLORS, SPACING
 from centermanager.ui.edit_access import restrict, server_mode
-from centermanager.ui.finance_workspace.action_state import show_not_loaded
 from centermanager.ui.finance_workspace.tuition_detail_dialog import TuitionDetailDialog
 from centermanager.ui.finance_workspace.tuition_period_movement_dialog import TuitionPeriodMovementDialog
-from centermanager.ui.remote_errors import shown_by_main_window
+from centermanager.ui.remote_errors import show_not_loaded, shown_by_main_window
 from centermanager.ui.shared import DataTable, LoadingWidget, SearchToolbar, TableDensity
 
 logger = logging.getLogger(__name__)

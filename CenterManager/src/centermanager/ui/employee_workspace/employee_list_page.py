@@ -17,9 +17,15 @@ from centermanager.services.employee_admin_management_service import (
     EmployeeAdminManagementValidationError,
 )
 from centermanager.models.role import RoleDefinitions
+from centermanager.core.clock import get_clock
 from centermanager.core.current_user import get_current_user
 from centermanager.ui.design_system.foundation import Button, ButtonVariant, ComponentSize, Tabs, Toolbar
+from centermanager.ui.edit_access import lock_local_only, server_mode
+from centermanager.ui.remote_errors import (
+    NOT_LOADED_TITLE, show_not_loaded, shown_by_main_window,
+)
 from centermanager.ui.shared import DataTable, EntityHeader, SearchToolbar, TableDensity
+from centermanager.ui.unsaved_line import UnsavedLine
 
 logger = logging.getLogger(__name__)
 
@@ -82,6 +88,8 @@ class EmployeeProfileDialog(QDialog):
 
         self.tabs = Tabs(self)
         root.addWidget(self.tabs, 1)
+        self.unsaved_line = UnsavedLine(self)
+        root.addWidget(self.unsaved_line)
 
         self._build_overview_tab()
         self._build_schedule_tab()
@@ -291,7 +299,7 @@ class EmployeeProfileDialog(QDialog):
         if e.hire_date:
             self.hire.setDate(QDate(e.hire_date.year, e.hire_date.month, e.hire_date.day))
         else:
-            self.hire.setDate(QDate.currentDate())
+            self.hire.setDate(get_clock().today())
         self._apply_edit_state()
         self._load_documents()
         if hasattr(self, "schedule_widget"):
@@ -323,21 +331,32 @@ class EmployeeProfileDialog(QDialog):
 
         self.upload_btn.setEnabled(self.editable)
         self.open_btn.setEnabled(self.docs.count() > 0)
+        self._lock_files()
         if hasattr(self, "save_btn"):
             self.save_btn.setEnabled(self.editable)
             self.cancel_btn.setEnabled(True)
 
     def _load_documents(self):
         self.docs.clear()
+        unreadable = False
         try:
             for doc in self.ds.list_documents(self.employee.id):
                 item = QListWidgetItem()
                 item.setText(f"{doc.original_filename}\n{doc.document_type}")
                 item.setData(Qt.ItemDataRole.UserRole, doc.relative_path)
                 self.docs.addItem(item)
-        except Exception:
+        except Exception as exc:
             logger.exception("Failed to load employee documents: employee_id=%s", self.employee.id)
+            unreadable = shown_by_main_window(exc)
         self.open_btn.setEnabled(self.docs.count() > 0)
+        self._lock_files()
+        if unreadable:
+            self.docs.addItem(NOT_LOADED_TITLE)
+
+    def _lock_files(self):
+        """The files of a server are not on this computer."""
+        lock_local_only(self.upload_btn)
+        lock_local_only(self.open_btn)
 
     def _payload(self):
         data = {
@@ -360,12 +379,15 @@ class EmployeeProfileDialog(QDialog):
     def save(self):
         if not self.editable:
             return
+        self.unsaved_line.clear()
         try:
             if hasattr(self, "buttons"):
                 self.buttons.setEnabled(False)
             if hasattr(self, "save_btn"):
                 self.save_btn.setEnabled(False)
-            self.s.update_employee(self.employee.id, **self._payload())
+            saved = self.s.update_employee(self.employee.id, **self._payload())
+            # The form shows the saved values, not the ones it was opened with.
+            self.employee = saved or self.employee
             if self.embedded:
                 self.profile_saved.emit()
                 self._load()
@@ -373,17 +395,18 @@ class EmployeeProfileDialog(QDialog):
                 self.accept()
         except Exception as exc:
             logger.exception("Failed to save employee profile: employee_id=%s", self.employee.id)
-            QMessageBox.critical(
-                self, "Could not save employee",
-                f"The profile could not be saved.\n\nReason: {exc}\n\nSee application log for technical details."
-            )
+            if not self.unsaved_line.explain(exc):
+                QMessageBox.critical(
+                    self, "Could not save employee",
+                    f"The profile could not be saved.\n\nReason: {exc}\n\nSee application log for technical details."
+                )
             if hasattr(self, "buttons"):
                 self.buttons.setEnabled(True)
             if hasattr(self, "save_btn"):
                 self.save_btn.setEnabled(self.editable)
 
     def upload_cv(self):
-        if not self.editable:
+        if not self.editable or server_mode():
             return
         path, _ = QFileDialog.getOpenFileName(
             self, "Select CV", "", "Documents (*.pdf *.doc *.docx);;All files (*)"
@@ -399,7 +422,7 @@ class EmployeeProfileDialog(QDialog):
 
     def open_selected(self):
         item = self.docs.currentItem()
-        if not item:
+        if not item or server_mode():
             return
         relative_path = item.data(Qt.ItemDataRole.UserRole)
         try:
@@ -553,13 +576,21 @@ class EmployeeListPage(QWidget):
             QMessageBox.warning(self, "Delete Employee", str(exc))
         except Exception as exc:
             logger.exception("Failed to delete employee: employee_id=%s", employee_id)
+            if shown_by_main_window(exc):
+                return
             QMessageBox.critical(self, "Delete Employee", f"Could not delete employee.\n\nReason: {exc}")
 
     def refresh(self):
         try:
             self.rows = self.s.list_visible_employees()
-        except Exception:
+        except Exception as exc:
             logger.exception("Failed to load employee list")
+            if shown_by_main_window(exc):
+                self.rows = []
+                self.apply()
+                show_not_loaded(self.table)
+                self.count_label.setText("— employees")
+                return
             QMessageBox.critical(self, "Employee Workspace", "Could not load employee data. See application log.")
             self.rows = []
         self.apply()
@@ -598,6 +629,8 @@ class EmployeeListPage(QWidget):
             if dialog.exec(): self.refresh()
         except Exception as exc:
             logger.exception("Failed to open employee profile")
+            if shown_by_main_window(exc):
+                return
             QMessageBox.critical(self, "Employee Profile", f"Could not open profile.\n\nReason: {exc}")
 
     def set_write_enabled(self, enabled):

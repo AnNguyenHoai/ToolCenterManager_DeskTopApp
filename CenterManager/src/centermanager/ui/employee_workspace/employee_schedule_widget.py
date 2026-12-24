@@ -10,7 +10,6 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QTableWidget,
     QPushButton,
-    QDialog,
     QDialogButtonBox,
     QComboBox,
     QDateEdit,
@@ -25,12 +24,14 @@ from PySide6.QtWidgets import (
     QTabWidget,
 )
 
+from centermanager.core.clock import get_clock
 from centermanager.models.employee_schedule import (
     VALID_EXCEPTION_TYPES,
     EmployeeScheduleAssignment,
     EmployeeScheduleWeek,
 )
 from centermanager.ui.employee_workspace.error_boundary import execute_ui_operation
+from centermanager.ui.employee_workspace.saving_dialog import SavingDialog, save_from_dialog
 from centermanager.ui.employee_workspace.table_layout import (
     CENTER,
     LEFT,
@@ -38,6 +39,8 @@ from centermanager.ui.employee_workspace.table_layout import (
     configure_employee_table,
     set_employee_row,
 )
+
+from centermanager.ui.remote_errors import NOT_LOADED_TITLE, shown_by_main_window
 
 logger = logging.getLogger(__name__)
 DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
@@ -64,7 +67,7 @@ EXCEPTION_COLUMNS = [
 ]
 
 
-class ScheduleRuleDialog(QDialog):
+class ScheduleRuleDialog(SavingDialog):
     def __init__(self, parent=None, rule=None):
         super().__init__(parent)
         self.rule = rule
@@ -82,11 +85,11 @@ class ScheduleRuleDialog(QDialog):
         self.frm = QDateEdit()
         self.frm.setCalendarPopup(True)
         self.frm.setDisplayFormat("dd/MM/yyyy")
-        self.frm.setDate(QDate.currentDate())
+        self.frm.setDate(get_clock().today())
         self.to = QDateEdit()
         self.to.setCalendarPopup(True)
         self.to.setDisplayFormat("dd/MM/yyyy")
-        self.to.setDate(QDate.currentDate())
+        self.to.setDate(get_clock().today())
         self.no_end = QCheckBox("No end date")
         self.no_end.setChecked(True)
         self.notes = QLineEdit()
@@ -104,6 +107,7 @@ class ScheduleRuleDialog(QDialog):
         buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
+        self.add_unsaved_line(form)
         form.addRow(buttons)
         if rule:
             self.day.setCurrentIndex(rule.day_of_week)
@@ -130,7 +134,7 @@ class ScheduleRuleDialog(QDialog):
         )
 
 
-class ScheduleExceptionDialog(QDialog):
+class ScheduleExceptionDialog(SavingDialog):
     def __init__(self, parent=None, exception=None):
         super().__init__(parent)
         self.setWindowTitle("Schedule Template Exception")
@@ -139,7 +143,7 @@ class ScheduleExceptionDialog(QDialog):
         self.day = QDateEdit()
         self.day.setCalendarPopup(True)
         self.day.setDisplayFormat("dd/MM/yyyy")
-        self.day.setDate(QDate.currentDate())
+        self.day.setDate(get_clock().today())
         self.typ = QComboBox()
         self.typ.addItems(sorted(VALID_EXCEPTION_TYPES))
         self.start = QTimeEdit()
@@ -160,6 +164,7 @@ class ScheduleExceptionDialog(QDialog):
         buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
+        self.add_unsaved_line(form)
         form.addRow(buttons)
         self.typ.currentTextChanged.connect(self._toggle)
         if exception:
@@ -192,7 +197,7 @@ class ScheduleExceptionDialog(QDialog):
         )
 
 
-class WeeklyAssignmentDialog(QDialog):
+class WeeklyAssignmentDialog(SavingDialog):
     def __init__(self, week_start: date, parent=None):
         super().__init__(parent)
         self.week_start = week_start
@@ -224,6 +229,7 @@ class WeeklyAssignmentDialog(QDialog):
         buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
         buttons.accepted.connect(self._accept_if_valid)
         buttons.rejected.connect(self.reject)
+        self.add_unsaved_line(form)
         form.addRow(buttons)
 
     def _accept_if_valid(self):
@@ -252,6 +258,7 @@ class EmployeeScheduleWidget(QWidget):
         self._week_start = self.service.next_week()
         self._week_status = None
         self._week_version = None
+        self._week_loaded = False
         self._build()
         self.refresh()
 
@@ -432,12 +439,12 @@ class EmployeeScheduleWidget(QWidget):
 
     def _update_assignment_actions(self):
         draft = self._week_status in (None, EmployeeScheduleWeek.STATUS_DRAFT)
-        can_plan = self.editable and draft
+        can_plan = self.editable and self._week_loaded and draft
         self.seed_registration.setEnabled(can_plan)
         self.seed_template.setEnabled(can_plan)
         self.add_assignment.setEnabled(can_plan)
         self.delete_assignment.setEnabled(can_plan and self.weekly.currentRow() >= 0)
-        self.publish_week.setEnabled(self.editable and draft and self.weekly.rowCount() > 0)
+        self.publish_week.setEnabled(can_plan and self.weekly.rowCount() > 0)
         self.freeze_week.setEnabled(
             self.editable and self._week_status == EmployeeScheduleWeek.STATUS_PUBLISHED
         )
@@ -448,6 +455,8 @@ class EmployeeScheduleWidget(QWidget):
         )
 
     def _handle_error(self, title, exc):
+        if shown_by_main_window(exc):
+            return
         QMessageBox.warning(
             self,
             title,
@@ -458,9 +467,20 @@ class EmployeeScheduleWidget(QWidget):
         self._week_start += timedelta(days=days)
         self.refresh_weekly()
 
+    def show_week_not_loaded(self):
+        """Nothing of another week or employee may stay on the screen."""
+        self._week_loaded = False
+        self._week_status = self._week_version = None
+        self.weekly.setRowCount(0)
+        self.week_summary.setText(NOT_LOADED_TITLE)
+        self.lifecycle_summary.setText("—")
+        self._update_assignment_actions()
+
     def refresh_weekly(self):
         week_end = self._week_start + timedelta(days=6)
         self.week_label.setText(f"{self._week_start:%d/%m/%Y} – {week_end:%d/%m/%Y}")
+
+        self._week_loaded = False
 
         def action():
             state = self.service.employee_week_state(self.employee.id, self._week_start)
@@ -513,13 +533,18 @@ class EmployeeScheduleWidget(QWidget):
                     row_user_data=item.id,
                 )
             self.weekly.clearSelection()
+            self._week_loaded = True
             self._update_assignment_actions()
+
+        def on_error(exc):
+            self.show_week_not_loaded()
+            self._handle_error("Weekly Schedule", exc)
 
         execute_ui_operation(
             logger_obj=logger,
             operation="schedule.weekly.refresh",
             action=action,
-            on_error=lambda exc: self._handle_error("Weekly Schedule", exc),
+            on_error=on_error,
             employee_id=self.employee.id,
             capability="schedule.view",
         )
@@ -569,11 +594,16 @@ class EmployeeScheduleWidget(QWidget):
                     row_user_data=exception.id,
                 )
 
+        def on_error(exc):
+            self.rules.setRowCount(0)
+            self.exceptions.setRowCount(0)
+            self._handle_error("Schedule Template", exc)
+
         execute_ui_operation(
             logger_obj=logger,
             operation="schedule.template.refresh",
             action=action,
-            on_error=lambda exc: self._handle_error("Schedule Template", exc),
+            on_error=on_error,
             employee_id=self.employee.id,
             capability="schedule.view",
         )
@@ -631,24 +661,23 @@ class EmployeeScheduleWidget(QWidget):
         if not self.editable:
             return
         dialog = WeeklyAssignmentDialog(self._week_start, self)
-        if not dialog.exec():
-            return
-        work_date, start_time, end_time, note = dialog.values()
+
+        def save():
+            work_date, start_time, end_time, note = dialog.values()
+            self.service.add_week_assignment(
+                self.employee.id,
+                work_date,
+                start_time,
+                end_time,
+                week_start=self._week_start,
+                source=EmployeeScheduleAssignment.SOURCE_MANUAL,
+                note=note,
+            )
+
         execute_ui_operation(
             logger_obj=logger,
             operation="schedule.weekly.add_assignment",
-            action=lambda: (
-                self.service.add_week_assignment(
-                    self.employee.id,
-                    work_date,
-                    start_time,
-                    end_time,
-                    week_start=self._week_start,
-                    source=EmployeeScheduleAssignment.SOURCE_MANUAL,
-                    note=note,
-                ),
-                self.refresh_weekly(),
-            ),
+            action=lambda: save_from_dialog(dialog, save) and self.refresh_weekly(),
             on_error=lambda exc: self._handle_error("Weekly Schedule", exc),
             employee_id=self.employee.id,
             capability="schedule.manage",
@@ -757,18 +786,16 @@ class EmployeeScheduleWidget(QWidget):
         if not self.editable:
             return
         dialog = ScheduleRuleDialog(self)
-        if dialog.exec():
-            execute_ui_operation(
-                logger_obj=logger,
-                operation="schedule.add_rule",
-                action=lambda: (
-                    self.service.add_rule(self.employee.id, *dialog.values()),
-                    self.refresh_template(),
-                ),
-                on_error=lambda exc: self._handle_error("Schedule Template", exc),
-                employee_id=self.employee.id,
-                capability="schedule.manage",
-            )
+        execute_ui_operation(
+            logger_obj=logger,
+            operation="schedule.add_rule",
+            action=lambda: save_from_dialog(
+                dialog, lambda: self.service.add_rule(self.employee.id, *dialog.values())
+            ) and self.refresh_template(),
+            on_error=lambda exc: self._handle_error("Schedule Template", exc),
+            employee_id=self.employee.id,
+            capability="schedule.manage",
+        )
 
     def _edit_rule(self):
         if not self.editable:
@@ -781,7 +808,8 @@ class EmployeeScheduleWidget(QWidget):
         def action():
             rule = next(item for item in self.service.list_rules(self.employee.id) if item.id == rule_id)
             dialog = ScheduleRuleDialog(self, rule)
-            if dialog.exec():
+
+            def save():
                 values = dialog.values()
                 self.service.update_rule(
                     rule_id,
@@ -792,6 +820,8 @@ class EmployeeScheduleWidget(QWidget):
                     effective_to=values[4],
                     notes=values[5],
                 )
+
+            if save_from_dialog(dialog, save):
                 self.refresh_template()
 
         execute_ui_operation(
@@ -833,18 +863,16 @@ class EmployeeScheduleWidget(QWidget):
         if not self.editable:
             return
         dialog = ScheduleExceptionDialog(self)
-        if dialog.exec():
-            execute_ui_operation(
-                logger_obj=logger,
-                operation="schedule.add_exception",
-                action=lambda: (
-                    self.service.add_exception(self.employee.id, *dialog.values()),
-                    self.refresh_template(),
-                ),
-                on_error=lambda exc: self._handle_error("Schedule Template", exc),
-                employee_id=self.employee.id,
-                capability="schedule.manage",
-            )
+        execute_ui_operation(
+            logger_obj=logger,
+            operation="schedule.add_exception",
+            action=lambda: save_from_dialog(
+                dialog, lambda: self.service.add_exception(self.employee.id, *dialog.values())
+            ) and self.refresh_template(),
+            on_error=lambda exc: self._handle_error("Schedule Template", exc),
+            employee_id=self.employee.id,
+            capability="schedule.manage",
+        )
 
     def _delete_exception(self):
         if not self.editable:
