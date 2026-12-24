@@ -18,6 +18,8 @@
 | BUG-013 | Nhãn mã lớp `CLSnnn` trong dòng thời gian lặp lại (lớp không có mã được lưu); đề xuất bỏ nhãn này. Không ảnh hưởng dữ liệu | Bug | P3 | NEW | — |
 | BUG-014 | Dashboard Tài chính: số tiền trên thẻ bị cắt chữ ở cửa sổ 1366×768 ("1,800,000 VN"); số lớn hơn có thể mất cả chữ số (chưa kiểm). Lỗi có từ trước, thấy khi review PR #72 | Bug | P3 | NEW | — |
 | BUG-015 | Quản trị: mục "Roles & Permissions" ở thanh bên hiện thành "Roles_Permissions" vì dấu & bị hiểu là phím tắt. Có từ trước, thấy khi review PR #74 | Bug | P3 | NEW | — |
+| BUG-016 | Form phụ huynh có ô Địa chỉ nhưng không lưu, cả khi thêm mới lẫn khi sửa, và không báo gì. Có từ trước, thấy khi review PR #80 | Bug | P2 | NEW | — |
+| BUG-017 | Chế độ server: hai cửa sổ app trên cùng một tài khoản Windows dùng chung phiên đăng nhập đã lưu; sau khoảng 15 phút một cửa sổ có thể tiếp tục với tài khoản của cửa sổ kia (Developer báo ở PR #80, chưa đo lại) | Bug | P2 | NEW | — |
 | TECH-002 | Đưa dữ liệu runtime giả ra khỏi Git | Maintenance | P2 | WAITING_PO (#558, PR #559) | — |
 | TECH-008 | Dọn snapshot mồ côi trong `runtime/snapshots/` | Bug | P2 | WAITING_PO (#560, PR #561) | — |
 | TECH-003 | Làm sạch & cập nhật hệ thống tài liệu | Maintenance | P2 | WAITING_PO (#562, PR #563) | — |
@@ -77,7 +79,7 @@
 | TECH-108c | Mở workspace Tài chính ở chế độ server, xuất CSV, kiểm thử toàn tuyến | Feature | P1 | DONE — PO accepted 2026-12-24 · (#65, PR #72, merge `f43ea13`) | TECH-108b, BUG-012 |
 | TECH-109 | Chống ghi đè khi nhiều người sửa + màn hình tự cập nhật | Feature | P1 | ANALYZED — tách 109a–d (#75–#78), 109a DONE; đang mở: 109b (#76), 109c (#77) | TECH-106 |
 | TECH-109a | Server từ chối lệnh sửa dựa trên bản dữ liệu cũ | Feature | P1 | DONE — PO accepted 2026-12-24 · (#75, PR #79, merge `1ac3851`) | TECH-107c, D-017 |
-| TECH-109b | Form sửa gửi bản đang xem, xử lý xung đột không mất nội dung | Feature | P1 | READY (#76) | TECH-109a |
+| TECH-109b | Form sửa gửi bản đang xem, xử lý xung đột không mất nội dung | Feature | P1 | IN_REVIEW (#76, PR #80) | TECH-109a |
 | TECH-109c | Server báo cho client biết phần nào vừa thay đổi | Feature | P1 | READY (#77) | TECH-109a, D-018 |
 | TECH-109d | Màn hình tự cập nhật khi người khác thay đổi | Feature | P1 | ANALYZED (#78) | TECH-109b, TECH-109c |
 | TECH-110 | File đính kèm lưu trên server | Feature | P2 | NEW | TECH-106 |
