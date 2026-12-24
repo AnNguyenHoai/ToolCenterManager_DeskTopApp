@@ -75,10 +75,10 @@
 | TECH-108a | Server: dữ liệu đọc Tài chính + giờ trung tâm (container UTC làm sai "hôm nay" từ 0:00–7:00) | Feature | P1 | DONE — PO accepted 2026-12-24 · (#63, PR #69, merge `a85838a`) | TECH-106 |
 | TECH-108b | Server: ghi thu/chi/học phí/chốt sổ, khóa theo kỳ, không ghi trùng khi mất phản hồi | Feature | P1 | DONE — PO accepted 2026-12-24 · (#64, PR #71, merge `a83af3c`) | TECH-108a |
 | TECH-108c | Mở workspace Tài chính ở chế độ server, xuất CSV, kiểm thử toàn tuyến | Feature | P1 | DONE — PO accepted 2026-12-24 · (#65, PR #72, merge `f43ea13`) | TECH-108b, BUG-012 |
-| TECH-109 | Chống ghi đè khi nhiều người sửa + màn hình tự cập nhật | Feature | P1 | ANALYZED — tách 109a–d (#75–#78); đang mở: 109a (#75) | TECH-106 |
-| TECH-109a | Server từ chối lệnh sửa dựa trên bản dữ liệu cũ | Feature | P1 | IN_REVIEW (#75, PR #79) | TECH-107c, D-017 |
-| TECH-109b | Form sửa gửi bản đang xem, xử lý xung đột không mất nội dung | Feature | P1 | ANALYZED (#76) | TECH-109a |
-| TECH-109c | Server báo cho client biết phần nào vừa thay đổi | Feature | P1 | ANALYZED (#77) | TECH-109a, D-018 |
+| TECH-109 | Chống ghi đè khi nhiều người sửa + màn hình tự cập nhật | Feature | P1 | ANALYZED — tách 109a–d (#75–#78), 109a chờ PO; đang mở: 109b (#76), 109c (#77) | TECH-106 |
+| TECH-109a | Server từ chối lệnh sửa dựa trên bản dữ liệu cũ | Feature | P1 | WAITING_PO — đã merge 2026-12-24 (#75, PR #79, merge `1ac3851`) | TECH-107c, D-017 |
+| TECH-109b | Form sửa gửi bản đang xem, xử lý xung đột không mất nội dung | Feature | P1 | READY (#76) | TECH-109a |
+| TECH-109c | Server báo cho client biết phần nào vừa thay đổi | Feature | P1 | READY (#77) | TECH-109a, D-018 |
 | TECH-109d | Màn hình tự cập nhật khi người khác thay đổi | Feature | P1 | ANALYZED (#78) | TECH-109b, TECH-109c |
 | TECH-110 | File đính kèm lưu trên server | Feature | P2 | NEW | TECH-106 |
 | TECH-111 | Backup PostgreSQL + WAL archiving ra ngoài VPS, diễn tập khôi phục | Maintenance | P1 | NEW | TECH-102 |
