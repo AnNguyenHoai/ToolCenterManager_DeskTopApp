@@ -76,7 +76,7 @@
 | TECH-108b | Server: ghi thu/chi/học phí/chốt sổ, khóa theo kỳ, không ghi trùng khi mất phản hồi | Feature | P1 | DONE — PO accepted 2026-12-24 · (#64, PR #71, merge `a83af3c`) | TECH-108a |
 | TECH-108c | Mở workspace Tài chính ở chế độ server, xuất CSV, kiểm thử toàn tuyến | Feature | P1 | DONE — PO accepted 2026-12-24 · (#65, PR #72, merge `f43ea13`) | TECH-108b, BUG-012 |
 | TECH-109 | Chống ghi đè khi nhiều người sửa + màn hình tự cập nhật | Feature | P1 | ANALYZED — tách 109a–d (#75–#78); đang mở: 109a (#75) | TECH-106 |
-| TECH-109a | Server từ chối lệnh sửa dựa trên bản dữ liệu cũ | Feature | P1 | READY (#75) | TECH-107c, D-017 |
+| TECH-109a | Server từ chối lệnh sửa dựa trên bản dữ liệu cũ | Feature | P1 | IN_REVIEW (#75, PR #79) | TECH-107c, D-017 |
 | TECH-109b | Form sửa gửi bản đang xem, xử lý xung đột không mất nội dung | Feature | P1 | ANALYZED (#76) | TECH-109a |
 | TECH-109c | Server báo cho client biết phần nào vừa thay đổi | Feature | P1 | ANALYZED (#77) | TECH-109a, D-018 |
 | TECH-109d | Màn hình tự cập nhật khi người khác thay đổi | Feature | P1 | ANALYZED (#78) | TECH-109b, TECH-109c |
