@@ -20,6 +20,7 @@
 | BUG-015 | Quản trị: mục "Roles & Permissions" ở thanh bên hiện thành "Roles_Permissions" vì dấu & bị hiểu là phím tắt. Có từ trước, thấy khi review PR #74 | Bug | P3 | NEW | — |
 | BUG-016 | Form phụ huynh có ô Địa chỉ nhưng không lưu, cả khi thêm mới lẫn khi sửa, và không báo gì. Có từ trước, thấy khi review PR #80 | Bug | P2 | NEW | — |
 | BUG-017 | Chế độ server: hai cửa sổ app trên cùng một tài khoản Windows dùng chung phiên đăng nhập đã lưu; sau khoảng 15 phút một cửa sổ có thể tiếp tục với tài khoản của cửa sổ kia (Developer báo ở PR #80, chưa đo lại) | Bug | P2 | NEW | — |
+| QA-102 | Test `check_out` trong `tests_server` đỏ khi lượt CI chạy qua 0 giờ Việt Nam (dữ liệu mẫu "vào làm" thuộc ngày trước); phải không phụ thuộc giờ chạy. Thấy ở CI `14c8819` | QA | P3 | NEW | — |
 | TECH-002 | Đưa dữ liệu runtime giả ra khỏi Git | Maintenance | P2 | WAITING_PO (#558, PR #559) | — |
 | TECH-008 | Dọn snapshot mồ côi trong `runtime/snapshots/` | Bug | P2 | WAITING_PO (#560, PR #561) | — |
 | TECH-003 | Làm sạch & cập nhật hệ thống tài liệu | Maintenance | P2 | WAITING_PO (#562, PR #563) | — |
