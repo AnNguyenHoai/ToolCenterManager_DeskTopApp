@@ -288,63 +288,84 @@ class PermissionService:
         with self._session_factory() as session:
             return self._repository_provider.users(session).list_all()
 
+    @staticmethod
+    def _ensure_may_sign_in(user: Optional[User]) -> None:
+        if user is None:
+            raise AuthenticationError("Invalid username or password.")
+        if not user.is_active:
+            raise AuthenticationError("Account is deactivated.")
+        if user.is_locked:
+            raise AuthenticationError("Account is locked. Please try again later.")
+
     def authenticate_user(self, username: str, password: str) -> User:
-        """Authenticate a user and persist login-attempt state in the service layer."""
+        """Authenticate a user and persist login-attempt state in the service layer.
+
+        The password is verified without holding the account, because hashing is
+        slow. The result is stored only if the account still has the verified hash;
+        otherwise the password is checked once more, against the new one. The
+        returned user carries the hash that this sign-in verified or wrote.
+        """
         from centermanager.security.password import verify_password, hash_password
 
-        with self._session_factory() as session:
-            repo = self._repository_provider.users(session)
-            user = repo.get_by_username(username)
-            if user is None:
+        for replaced in (False, True):
+            with self._session_factory() as session:
+                user = self._repository_provider.users(session).get_by_username(username)
+                self._ensure_may_sign_in(user)
+                user_id, verified_hash = user.id, user.password_hash
+                password_valid, needs_upgrade = verify_password(password, verified_hash)
+                # Login precedes WRITE identity. Runtime authentication must be SQL
+                # read-only; a local encrypted throttle preserves the operational
+                # lockout without producing unaccepted shared account edits.
+                from centermanager.database.mutation_authority import authentication_activity_policy
+                protected, login_key = authentication_activity_policy(session)
+                if protected:
+                    from centermanager.security.local_login_state import LocalLoginState
+                    local = LocalLoginState(user, key=login_key)
+                    try:
+                        local.assert_unlocked()
+                    except ValueError as exc:
+                        raise AuthenticationError(str(exc)) from exc
+                    attempts = local.record(password_valid)
+                    if not password_valid:
+                        remaining = 5 - attempts
+                        raise AuthenticationError(f"Invalid username or password. {remaining} attempts remaining."
+                                                  if remaining > 0 else "Account locked due to too many failed attempts.")
+                    # Password hash upgrades are deferred to an authorized password
+                    # change; login never changes shared credentials or journal state.
+                    return user
+
+            if replaced and not password_valid:
+                # Typed for the password that was just replaced: not a wrong guess
+                # at the new one, so it does not count against the account.
                 raise AuthenticationError("Invalid username or password.")
-            if not user.is_active:
-                raise AuthenticationError("Account is deactivated.")
-            if user.is_locked:
-                raise AuthenticationError("Account is locked. Please try again later.")
+            new_hash = hash_password(password) if needs_upgrade else verified_hash
 
-            password_valid, needs_upgrade = verify_password(password, user.password_hash)
-            # Login precedes WRITE identity. Runtime authentication must be SQL
-            # read-only; a local encrypted throttle preserves the operational
-            # lockout without producing unaccepted shared account edits.
-            from centermanager.database.mutation_authority import authentication_activity_policy
-            protected, login_key = authentication_activity_policy(session)
-            if protected:
-                from centermanager.security.local_login_state import LocalLoginState
-                local = LocalLoginState(user, key=login_key)
-                try:
-                    local.assert_unlocked()
-                except ValueError as exc:
-                    raise AuthenticationError(str(exc)) from exc
-                attempts = local.record(password_valid)
+            with self._session_factory() as session:
+                user = self._repository_provider.users(session).get_for_change(user_id)
+                self._ensure_may_sign_in(user)
+                if user.password_hash != verified_hash:
+                    continue
                 if not password_valid:
-                    remaining = 5 - attempts
-                    raise AuthenticationError(f"Invalid username or password. {remaining} attempts remaining."
-                                              if remaining > 0 else "Account locked due to too many failed attempts.")
-                # Password hash upgrades are deferred to an authorized password
-                # change; login never changes shared credentials or journal state.
-                return user
-            if not password_valid:
-                user.increment_login_attempts()
+                    user.increment_login_attempts()
+                    remaining = 5 - user.login_attempts
+                    session.commit()
+                    if remaining > 0:
+                        raise AuthenticationError(
+                            f"Invalid username or password. {remaining} attempts remaining."
+                        )
+                    raise AuthenticationError("Account locked due to too many failed attempts.")
+                if needs_upgrade:
+                    user.password_hash = new_hash
+                    logger.info("Upgraded legacy password hash for user: %s", username)
+                user.reset_login_attempts()
+                user.last_login = get_clock().now()
                 session.commit()
-                remaining = 5 - user.login_attempts
-                if remaining > 0:
-                    raise AuthenticationError(
-                        f"Invalid username or password. {remaining} attempts remaining."
-                    )
-                raise AuthenticationError("Account locked due to too many failed attempts.")
 
-            if needs_upgrade:
-                user.password_hash = hash_password(password)
-                logger.info("Upgraded legacy password hash for user: %s", username)
-            user.reset_login_attempts()
-            user.last_login = get_clock().now()
-            session.commit()
-            user_id = user.id
-
-        authenticated = self.get_user(user_id)
-        if authenticated is None:
-            raise AuthenticationError("User not found after login.")
-        return authenticated
+            authenticated = self.get_user(user_id)
+            if authenticated is None or authenticated.password_hash != new_hash:
+                raise AuthenticationError("Invalid username or password.")
+            return authenticated
+        raise AuthenticationError("Invalid username or password.")
 
     def change_password(self, user_id: int, current_password: str, new_password: str) -> User:
         """Validate and persist a user password change behind the service boundary."""
