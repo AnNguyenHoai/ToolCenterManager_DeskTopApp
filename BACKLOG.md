@@ -66,9 +66,9 @@
 | TECH-106e | Gom lời gọi khi mở Lớp/Học sinh (đo: 46–52 lần gọi) | Improvement | P1 | DONE — PO accepted 2026-12-23 · (#46, PR #53, merge `bb48120`) | TECH-106a |
 | TECH-106g | Ẩn số tiền đã thu/công nợ/số dư với user không có `finance.view` (D-016) | Feature | P2 | DONE — PO accepted 2026-12-23 · (#50, PR #53, merge `bb48120`) | TECH-106b |
 | TECH-106f | Kiểm thử đầu-cuối remote + bản chạy thử cho PO | QA | P1 | DONE — PO accepted 2026-12-23 sau khi tự chạy thử trên Windows · (#47, PR #57, merge `8821e36`) | TECH-106d, TECH-106e, BUG-009 |
-| TECH-107 | API + chuyển workspace Giáo viên/Nhân sự, Quản trị | Feature | P2 | ANALYZED — tách 107a–c (#66–#68), đang mở: 107a (#66) | TECH-105 |
-| TECH-107a | Server: Giáo viên, Nhân sự; chặn client tự khai `user` | Feature | P2 | IN_REVIEW (#66, PR #70) | TECH-106, BUG-011 |
-| TECH-107b | Server: tài khoản, vai trò, nhật ký, cài đặt chung | Feature | P2 | ANALYZED (#67) | TECH-107a |
+| TECH-107 | API + chuyển workspace Giáo viên/Nhân sự, Quản trị | Feature | P2 | ANALYZED — tách 107a–c (#66–#68), 107a chờ PO; đang mở: 107b (#67) | TECH-105 |
+| TECH-107a | Server: Giáo viên, Nhân sự; chặn client tự khai `user` | Feature | P2 | WAITING_PO — đã merge 2026-12-24 (#66, PR #70, merge `e576da6`) | TECH-106, BUG-011 |
+| TECH-107b | Server: tài khoản, vai trò, nhật ký, cài đặt chung | Feature | P2 | READY (#67) | TECH-107a |
 | TECH-107c | Mở workspace Giáo viên, Nhân sự, Quản trị ở chế độ server | Feature | P2 | ANALYZED (#68) | TECH-107b, TECH-108c |
 | TECH-108 | API + chuyển workspace Tài chính (thu/chi, học phí, chốt sổ) | Feature | P1 | DONE — PO accepted 2026-12-24 · 108a–c (#63–#65) | TECH-106 |
 | TECH-108a | Server: dữ liệu đọc Tài chính + giờ trung tâm (container UTC làm sai "hôm nay" từ 0:00–7:00) | Feature | P1 | DONE — PO accepted 2026-12-24 · (#63, PR #69, merge `a85838a`) | TECH-106 |
