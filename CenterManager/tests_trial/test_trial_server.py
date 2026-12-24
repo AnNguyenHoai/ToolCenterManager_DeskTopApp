@@ -76,7 +76,7 @@ def test_server_with_fake_data(server) -> None:
     for username in ("admin", "quanly", "giaovien", "letan"):
         assert _students(username, password) == 24
     manager = _sign_in("quanly", password)
-    assert len(manager.service("EmployeeService").list_employees()) == 4
+    assert len(manager.service("EmployeeService").list_visible_employees()) == 4
     manager.logout()
     accountant = _sign_in("ketoan", password)
     assert not accountant.can_call("StudentService.search_students_page")
