@@ -136,9 +136,9 @@
 
 ## D-020 — Đặt server trên máy Ubuntu riêng tại trung tâm, ra ngoài qua Cloudflare Tunnel
 - **Ngày:** 2026-12-25 · **Trạng thái:** PROPOSED (chờ PO). Nếu được duyệt, thay mục 2 của D-011 (server trên VPS thuê).
-- **Bối cảnh:** PO có một laptop Ubuntu dành riêng làm server, muốn chạy cả CenterManager và website của trung tâm trên đó. Nhân viên cần dùng app cả ở nhà. Chưa có tên miền.
+- **Bối cảnh:** PO có một laptop Ubuntu dành riêng làm server, muốn chạy cả CenterManager và website của trung tâm trên đó. Nhân viên cần dùng app cả ở nhà. PO đã có tên miền cho website.
 - **Đề xuất:**
-  1. Một tên miền của trung tâm; website và app dùng hai địa chỉ con khác nhau.
+  1. Dùng chung tên miền của website; app ở một địa chỉ con riêng (`app.<tên miền>`). DNS của tên miền chuyển sang Cloudflare, chép đủ bản ghi cũ (web, email) trước khi chuyển.
   2. Máy chỉ kết nối ra ngoài qua Cloudflare Tunnel. Không mở cổng trên router, PostgreSQL không ra khỏi máy.
   3. Website và app là hai cụm Docker tách mạng, tách tài khoản, tách dữ liệu, có giới hạn RAM/CPU. Website không đọc được database hay file của app.
   4. Sao lưu mã hóa hằng ngày ra ngoài trung tâm, gồm PostgreSQL và file đính kèm; diễn tập khôi phục lên VPS trước khi chuyển hẳn.
