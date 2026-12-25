@@ -19,8 +19,9 @@
 | BUG-014 | Dashboard Tài chính: số tiền trên thẻ bị cắt chữ ở cửa sổ 1366×768 ("1,800,000 VN"); số lớn hơn có thể mất cả chữ số (chưa kiểm). Lỗi có từ trước, thấy khi review PR #72 | Bug | P3 | NEW | — |
 | BUG-015 | Quản trị: mục "Roles & Permissions" ở thanh bên hiện thành "Roles_Permissions" vì dấu & bị hiểu là phím tắt. Có từ trước, thấy khi review PR #74 | Bug | P3 | NEW | — |
 | BUG-016 | Form phụ huynh có ô Địa chỉ nhưng không lưu, cả khi thêm mới lẫn khi sửa, và không báo gì. Có từ trước, thấy khi review PR #80 | Bug | P2 | NEW | — |
-| BUG-017 | Chế độ server: hai cửa sổ app trên cùng một tài khoản Windows dùng chung phiên đăng nhập đã lưu; sau khoảng 15 phút một cửa sổ tiếp tục với tài khoản và quyền của cửa sổ kia, dù vẫn hiện tên cũ. Đã đo khi review PR #81: từ PR đó xảy ra cả khi không ai bấm gì. Sửa cùng TECH-109d (#78) | Bug | P2 | READY (#78) | — |
+| BUG-017 | Chế độ server: hai cửa sổ app trên cùng một tài khoản Windows dùng chung phiên đăng nhập đã lưu; sau khoảng 15 phút một cửa sổ tiếp tục với tài khoản và quyền của cửa sổ kia, dù vẫn hiện tên cũ. Đã đo khi review PR #81: từ PR đó xảy ra cả khi không ai bấm gì. Sửa cùng TECH-109d (#78) | Bug | P2 | IN_REVIEW (#78, PR #82) | — |
 | BUG-018 | Chế độ server: mất mạng đúng lúc app gia hạn phiên thì lần gia hạn sau bị coi là dùng lại mã cũ, người dùng phải đăng nhập lại (Developer báo ở PR #81, chưa đo) | Bug | P3 | NEW | — |
+| BUG-019 | Danh sách lớp, tài khoản, vai trò, nhân viên: từ trang 2 trở đi, chọn dòng, bấm đúp hoặc menu chuột phải tác động lên bản ghi ở cùng vị trí của trang 1. Đã tái hiện ở danh sách lớp: chọn "ZZ 20" nhưng "Archive selected" nhận "ZZ 00", hộp xác nhận chỉ ghi số lượng. Ba danh sách còn lại mới đọc code. Có ở cả app local; Developer báo ở PR #82 | Bug | P1 | NEW | — |
 | QA-102 | Test `check_out` trong `tests_server` đỏ khi lượt CI chạy qua 0 giờ Việt Nam (dữ liệu mẫu "vào làm" thuộc ngày trước); phải không phụ thuộc giờ chạy. Thấy ở CI `14c8819` | QA | P3 | NEW | — |
 | TECH-002 | Đưa dữ liệu runtime giả ra khỏi Git | Maintenance | P2 | WAITING_PO (#558, PR #559) | — |
 | TECH-008 | Dọn snapshot mồ côi trong `runtime/snapshots/` | Bug | P2 | WAITING_PO (#560, PR #561) | — |
@@ -83,7 +84,7 @@
 | TECH-109a | Server từ chối lệnh sửa dựa trên bản dữ liệu cũ | Feature | P1 | DONE — PO accepted 2026-12-24 · (#75, PR #79, merge `1ac3851`) | TECH-107c, D-017 |
 | TECH-109b | Form sửa gửi bản đang xem, xử lý xung đột không mất nội dung | Feature | P1 | DONE — PO accepted 2026-12-25 · (#76, PR #80, merge `ca9b52e`) | TECH-109a |
 | TECH-109c | Server báo cho client biết phần nào vừa thay đổi | Feature | P1 | WAITING_PO — đã merge 2026-12-25 (#77, PR #81, merge `fc3dcad`) | TECH-109a, D-018 |
-| TECH-109d | Màn hình tự cập nhật khi người khác thay đổi | Feature | P1 | READY (#78) | TECH-109b, TECH-109c |
+| TECH-109d | Màn hình tự cập nhật khi người khác thay đổi | Feature | P1 | IN_REVIEW (#78, PR #82) | TECH-109b, TECH-109c |
 | TECH-110 | File đính kèm lưu trên server | Feature | P2 | NEW | TECH-106 |
 | TECH-111 | Backup PostgreSQL + WAL archiving ra ngoài VPS, diễn tập khôi phục | Maintenance | P1 | NEW | TECH-102 |
 | QA-101 | Chạy song song, đối soát, UAT và cutover | QA | P1 | NEW | TECH-104, TECH-108 |
