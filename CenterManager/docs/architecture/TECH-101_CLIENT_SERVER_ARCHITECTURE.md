@@ -137,10 +137,13 @@ CenterManager/src/
 
 ### AD-09 — File đính kèm và xuất file
 
-- `POST /api/v1/files` (multipart, tối đa 5 MB/file theo D-009) → server lưu theo SHA-256 trong volume `/data/files`, trả `file_id`; metadata đi qua service hiện có.
-- `GET /api/v1/files/{file_id}` stream file, kiểm tra quyền qua service sở hữu entity.
-- Xuất PDF/Excel: chạy trên server, trả bytes qua `GET /api/v1/exports/{job}`; client lưu vào nơi người dùng chọn. Service hiện ghi file ra đường dẫn cục bộ sẽ được tách "tạo bytes" và "ghi file" (TECH-107/108).
-- Server cài `fonts-dejavu` cho PDF tiếng Việt.
+Sửa ngày 2026-12-25 theo D-019; chi tiết ở Issue #85–#88.
+
+- `POST /api/v1/files/{kind}/{owner_id}` (multipart, tối đa 5 MB/file): một request cho một file, service ghi metadata ngay. Client gửi kèm `upload_id`; gửi lại cùng `upload_id` trả bản ghi đã có.
+- `GET /api/v1/files/{kind}/{id}` trả file, kiểm quyền theo bản ghi sở hữu.
+- File nằm trong volume của server (`CM_SERVER_FILES_DIR`), database chỉ giữ metadata. Chứng từ đặt tên theo SHA-256 và không bao giờ bị xóa (D-009); file khác đặt tên theo `upload_id` và bị xóa sau khi commit việc xóa bản ghi.
+- PDF, Excel, CSV dựng trên máy người dùng từ dữ liệu lấy qua RPC. ZIP chứng từ dựng trên server.
+- Volume file phải nằm trong bản sao lưu cùng PostgreSQL (TECH-111).
 
 ### AD-10 — Báo thay đổi giữa các máy: hỏi server mỗi 5 giây
 

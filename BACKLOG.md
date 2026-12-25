@@ -87,8 +87,8 @@
 | TECH-109b | Form sửa gửi bản đang xem, xử lý xung đột không mất nội dung | Feature | P1 | DONE — PO accepted 2026-12-25 · (#76, PR #80, merge `ca9b52e`) | TECH-109a |
 | TECH-109c | Server báo cho client biết phần nào vừa thay đổi | Feature | P1 | DONE — PO accepted 2026-12-25 · (#77, PR #81, merge `fc3dcad`) | TECH-109a, D-018 |
 | TECH-109d | Màn hình tự cập nhật khi người khác thay đổi | Feature | P1 | DONE — PO accepted 2026-12-25 · (#78, PR #82, merge `49812c5`) | TECH-109b, TECH-109c |
-| TECH-110 | File đính kèm, xuất file, báo cáo và nhập Excel ở chế độ server | Feature | P2 | ANALYZED — tách 110a–d (#85–#88), chờ PO duyệt D-019 | TECH-106 |
-| TECH-110a | Server nhận, giữ và trả file đính kèm có kiểm quyền | Feature | P2 | ANALYZED — TẠM GIỮ (#85) | D-019 |
+| TECH-110 | File đính kèm, xuất file, báo cáo và nhập Excel ở chế độ server | Feature | P2 | ANALYZED — tách 110a–d (#85–#88), D-019 đã duyệt; đang mở: 110a (#85) | TECH-106 |
+| TECH-110a | Server nhận, giữ và trả file đính kèm có kiểm quyền | Feature | P2 | READY (#85) | D-019 |
 | TECH-110b | Mở khóa chứng từ, tài liệu, ảnh học sinh trên màn hình | Feature | P2 | ANALYZED — TẠM GIỮ (#86) | TECH-110a |
 | TECH-110c | Xuất Excel/CSV/ZIP, báo cáo PDF, nhập học sinh từ Excel | Feature | P2 | ANALYZED — TẠM GIỮ (#87) | TECH-110a |
 | TECH-110d | Chuyển file đính kèm cũ từ các máy lên server, có đối soát | Feature | P1 | ANALYZED — TẠM GIỮ (#88) | TECH-110a |

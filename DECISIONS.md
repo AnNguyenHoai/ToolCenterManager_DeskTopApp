@@ -124,9 +124,9 @@
 - **Thực hiện:** TECH-109c (#77), TECH-109d (#78).
 
 ## D-019 — File đính kèm, báo cáo và xuất file khi chạy qua server
-- **Ngày:** 2026-12-25 · **Trạng thái:** PROPOSED (chờ PO)
+- **Ngày:** 2026-12-25 · **Trạng thái:** ACCEPTED (PO, 2026-12-25)
 - **Bối cảnh:** AD-09 mới nêu khung chung. App hiện tại cho tải lên mọi loại file cho học sinh, giáo viên, nhân viên, không giới hạn dung lượng; ai bật chế độ sửa cũng xóa được tài liệu học sinh; máy tự tạo báo cáo PDF hằng ngày cho mọi học sinh.
-- **Đề xuất, chỉ áp dụng qua server:**
+- **Quyết định, chỉ áp dụng qua server:**
   1. Loại file: chứng từ giữ PDF/PNG/JPG (D-009). Tài liệu học sinh, giáo viên, nhân viên nhận PDF, PNG, JPG, DOC, DOCX, XLS, XLSX. Ảnh học sinh: PNG, JPG. Mỗi file tối đa 5 MB.
   2. Tài liệu học sinh: ai sửa được học sinh thì thêm được; chỉ **manager** và **admin** xóa được. Xóa là xóa hẳn file; riêng chứng từ chỉ ẩn (D-009).
   3. Báo cáo PDF tạo khi người dùng bấm, không tự tạo hằng ngày và không giữ lịch sử. Người không có `finance.view` nhận báo cáo không có mục học phí (D-016).
