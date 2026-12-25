@@ -14,6 +14,8 @@ for folder in (ROOT / "src", ROOT / "tests_server", ROOT / "tests_remote_e2e"):
     if str(folder) not in sys.path:
         sys.path.insert(0, str(folder))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+# The tests leave the credentials of this computer alone.
+os.environ["PYTHON_KEYRING_BACKEND"] = "keyring.backends.null.Keyring"
 
 from sqlalchemy import create_engine  # noqa: E402
 

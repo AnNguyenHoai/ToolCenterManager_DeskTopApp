@@ -8,10 +8,13 @@ and opened path, whichever library causes it.
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 
 runtime, server_url, username, password = sys.argv[1:5]
+# Looking for a Linux credential store starts processes; Windows has its own.
+os.environ["PYTHON_KEYRING_BACKEND"] = "keyring.backends.null.Keyring"
 seen: dict[str, list[str]] = {"import": [], "process": [], "sqlite": [], "center_db": []}
 
 
@@ -58,22 +61,6 @@ for forbidden in (
     assert hasattr(app, forbidden), forbidden
     forbid(app, forbidden)
 forbid(local_engine, "create_production_engine")
-
-
-class MemoryTokenStore:
-    value = None
-
-    def save(self, token, expiry) -> None:
-        self.value = (token, expiry)
-
-    def load(self):
-        return self.value
-
-    def clear(self) -> None:
-        self.value = None
-
-
-remote_app.KeyringTokenStore = MemoryTokenStore
 
 
 def sign_in(dialog) -> int:

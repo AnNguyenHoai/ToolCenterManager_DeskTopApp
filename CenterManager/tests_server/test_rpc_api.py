@@ -34,7 +34,7 @@ from centermanager_server.rpc.registry import RPC_METHODS, Requires, ServiceEnfo
 from centermanager.wire import decode, decode_exception, encode as wire_encode
 from centermanager_server.app import create_app
 from centermanager_server.settings import Settings
-from centermanager.client.auth import AuthClient, KeyringTokenStore, SessionExpired
+from centermanager.client.auth import AuthClient, MemoryTokenStore, SessionExpired
 from centermanager.client.proxy import RemoteServiceProxy
 from centermanager.client.transport import HTTPTransport
 
@@ -459,25 +459,10 @@ def test_role_permission_change_blocks_next_request_without_revoking_session(rpc
 
 
 
-def test_admin_deactivation_expires_real_auth_client_and_clears_keyring(rpc_client) -> None:
+def test_admin_deactivation_expires_real_auth_client_and_clears_the_session(rpc_client) -> None:
     client, allowed_username, _, student_id = rpc_client
 
-    class FakeKeyring:
-        def __init__(self):
-            self.values = {}
-            class Errors:
-                class PasswordDeleteError(Exception):
-                    pass
-            self.errors = Errors
-        def set_password(self, service, account, value):
-            self.values[(service, account)] = value
-        def get_password(self, service, account):
-            return self.values.get((service, account))
-        def delete_password(self, service, account):
-            self.values.pop((service, account), None)
-
-    backend = FakeKeyring()
-    store = KeyringTokenStore("CenterManager-test", allowed_username, backend=backend)
+    store = MemoryTokenStore()
     auth = AuthClient(HTTPTransport("http://localhost", "1.2.0", client=client), store)
     auth.login(allowed_username, "Correct-Horse-123!", "1.2.0")
     proxy = RemoteServiceProxy("StudentService", auth)
@@ -494,7 +479,6 @@ def test_admin_deactivation_expires_real_auth_client_and_clears_keyring(rpc_clie
     assert auth.access_token is None
     assert auth.session_expired.is_set()
     assert store.load() is None
-    assert backend.values == {}
 
 
 def test_temporary_lockout_preserves_existing_rpc_and_refresh_sessions(rpc_client) -> None:

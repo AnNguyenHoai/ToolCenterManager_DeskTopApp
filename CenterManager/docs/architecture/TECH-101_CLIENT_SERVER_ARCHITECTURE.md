@@ -107,7 +107,7 @@ CenterManager/src/
 - Mỗi request: dependency xác minh access token → nạp `User` (kèm role/permission) → `CurrentUserContext(user)` bao quanh lời gọi service → dọn sau request.
 - `core/current_user.py` chuyển từ `threading.local` sang `contextvars` (API giữ nguyên) để an toàn với threadpool/async.
 - `GET /api/v1/auth/me` trả user + danh sách capability để UI ẩn/hiện nút (`UIPermissionHelper` dùng dữ liệu này thay vì truy vấn DB).
-- Client lưu refresh token trong Windows Credential Manager (thư viện `keyring`); không lưu mật khẩu.
+- Client chỉ giữ refresh token **trong bộ nhớ của tiến trình** (BUG-017, Issue #78): không ghi vào Windows Credential Manager, file hay log, không lưu mật khẩu. Mở app luôn phải đăng nhập, và mỗi cửa sổ là một phiên riêng: đăng xuất hay đóng một cửa sổ không ảnh hưởng cửa sổ khác. Trước đây các cửa sổ trên cùng một tài khoản Windows dùng chung một mục nhớ, nên sau lần gia hạn đầu một cửa sổ có thể tiếp tục bằng người dùng của cửa sổ kia. Khi khởi động, app xóa mục mà bản cũ để lại.
 
 ### AD-07 — Database và transaction
 

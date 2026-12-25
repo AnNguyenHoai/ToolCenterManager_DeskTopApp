@@ -54,7 +54,7 @@ Nếu script báo bản clone đã được dùng cho app local, nó dừng ngay
 
 Khi app đang mở, mở thêm một cửa sổ lệnh ở thư mục `CenterManager` và chạy `py -3 trial\trial.py app` để có cửa sổ app thứ hai. Cửa sổ A đăng nhập `admin`, cửa sổ B đăng nhập `quanly`.
 
-Hai cửa sổ trên cùng một máy dùng chung chỗ nhớ phiên đăng nhập của Windows. Vì vậy hãy thử trong khoảng 10 phút sau khi đăng nhập; để lâu hơn thì đóng cả hai cửa sổ rồi đăng nhập lại. Dùng hai máy khác nhau không có giới hạn này.
+Mỗi cửa sổ giữ phiên đăng nhập riêng, nên có thể thử bao lâu cũng được. Đóng một cửa sổ không làm cửa sổ kia bị đăng xuất.
 
 1. **Cùng một học sinh:** ở cả hai cửa sổ mở cùng một học sinh rồi bấm sửa. Ở B đổi tên rồi bấm Save. Ở A sửa phần ghi chú rồi bấm Save: form A vẫn mở, nội dung còn nguyên và có dòng "Chưa lưu: dữ liệu đã được người khác thay đổi." cùng nút "Tải bản mới". Tên do B lưu không bị mất.
 2. **Tải bản mới:** nút này hỏi lại trước khi thay nội dung. Chọn No thì form giữ nguyên, để bạn kịp chép lại phần đã nhập. Chọn Yes thì form hiện tên mới của B; nhập lại ghi chú rồi Save là lưu được.

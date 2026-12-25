@@ -17,9 +17,9 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 from centermanager.client import (
     AuthClient,
     HTTPTransport,
-    KeyringTokenStore,
     RemoteBackend,
     RemoteCollaborationAdapter,
+    forget_stored_session,
 )
 from centermanager.core.based_on import RowVersion
 from centermanager.core.clock import reset_clock, set_clock, zoned_clock
@@ -253,10 +253,11 @@ def run_remote_app(qapp: QApplication, config: Config) -> int:
         )
         return 1
 
+    forget_stored_session()
     event_bus = EventBus()
     errors = RemoteErrorPresenter(qapp)
     backend = RemoteBackend(
-        AuthClient(transport, KeyringTokenStore()),
+        AuthClient(transport),
         APPLICATION_VERSION,
         event_dispatcher=event_bus,
         observer=errors,

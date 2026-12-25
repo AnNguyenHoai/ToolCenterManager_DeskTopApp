@@ -168,7 +168,7 @@ def test_a_working_day(app, server, database, username) -> None:
         )))
         assert actors == {username}
         # Signed out: nothing is left here, and the server ended the session.
-        assert app.store.value is None
+        assert app.refresh_token is None
         assert all(item.revoked_at is not None for item in db.scalars(select(AuthSession)))
     answer = httpx.get(
         f"{server.url}/api/v1/auth/me", trust_env=False,

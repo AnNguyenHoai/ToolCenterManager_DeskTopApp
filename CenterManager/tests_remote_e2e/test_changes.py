@@ -14,7 +14,7 @@ from centermanager.client import AuthClient, ChangePoller, HTTPTransport, Remote
 from centermanager.core.based_on import based_on
 from centermanager.core.data_areas import DataArea
 from centermanager.events.server_events import ServerDataChanged
-from desktop_app import CHANGES, DesktopApp, MemoryTokenStore
+from desktop_app import CHANGES, DesktopApp
 from test_rpc_reads import PASSWORD
 
 # The desktop asks every 5 seconds; the rest is for a slow test computer.
@@ -49,7 +49,7 @@ class Listener:
 
 def _somebody_else(server_url: str, username: str) -> RemoteBackend:
     backend = RemoteBackend(
-        AuthClient(HTTPTransport(server_url, "1.2.0"), MemoryTokenStore()), "1.2.0"
+        AuthClient(HTTPTransport(server_url, "1.2.0")), "1.2.0"
     )
     backend.auth.login(username, PASSWORD, "1.2.0")
     return backend
@@ -119,7 +119,7 @@ def test_closing_does_not_wait_for_a_question_without_an_answer(server, link) ->
 
     app.run("teacher", PASSWORD, work)
     assert time.monotonic() - closed[0] < 3
-    assert app.store.load() is None and app.boxes == []
+    assert app.refresh_token is None and app.boxes == []
 
 
 @pytest.mark.timeout(180)

@@ -1,7 +1,7 @@
-"""Authentication, keyring-backed refresh tokens, and single-flight refresh."""
+"""Authentication, refresh tokens in memory, and single-flight refresh."""
 from __future__ import annotations
 
-import json
+import logging
 import threading
 from datetime import datetime, timezone
 from typing import Callable
@@ -13,6 +13,8 @@ from centermanager.client.transport import (
     ServerUnavailable,
     WriteOutcomeUnknown,
 )
+
+logger = logging.getLogger(__name__)
 
 # The connection was never established, so the server cannot have run the call.
 _NEVER_SENT = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
@@ -33,46 +35,35 @@ class SessionExpired(RuntimeError):
     """The refresh session is no longer valid and the user must sign in again."""
 
 
-class KeyringTokenStore:
-    """Persist only refresh-token material in the OS credential store."""
+class MemoryTokenStore:
+    """The refresh token of this process; it ends with the process (AD-06)."""
 
-    def __init__(self, service_name: str = "CenterManager", account: str = "default", *, backend=None):
-        self.service_name = service_name
-        self.account = account
-        self._backend = backend
-
-    def _get_backend(self):
-        if self._backend is None:
-            import keyring
-            self._backend = keyring
-        return self._backend
+    def __init__(self) -> None:
+        self._stored: tuple[str, str] | None = None
 
     def save(self, refresh_token: str, refresh_expires_at: str) -> None:
-        payload = json.dumps(
-            {"refresh_token": refresh_token, "refresh_expires_at": refresh_expires_at},
-            separators=(",", ":"),
-        )
-        self._get_backend().set_password(self.service_name, self.account, payload)
+        self._stored = (refresh_token, refresh_expires_at)
 
     def load(self) -> tuple[str, str] | None:
-        payload = self._get_backend().get_password(self.service_name, self.account)
-        if not payload:
-            return None
-        try:
-            value = json.loads(payload)
-            token, expiry = value["refresh_token"], value["refresh_expires_at"]
-        except (ValueError, TypeError, KeyError) as exc:
-            raise SessionExpired("Stored refresh session is invalid; sign in again.") from exc
-        if not isinstance(token, str) or not token or not isinstance(expiry, str):
-            raise SessionExpired("Stored refresh session is invalid; sign in again.")
-        return token, expiry
+        return self._stored
 
     def clear(self) -> None:
-        backend = self._get_backend()
-        try:
-            backend.delete_password(self.service_name, self.account)
-        except getattr(getattr(backend, "errors", None), "PasswordDeleteError", ()):
-            pass
+        self._stored = None
+
+
+def forget_stored_session() -> None:
+    """Remove the refresh token that an older version kept in the OS credential store.
+
+    All windows of one Windows account shared that entry, so one of them could go on
+    as the user of another (BUG-017).
+    """
+    try:
+        import keyring
+
+        keyring.delete_password("CenterManager", "default")
+    except Exception as exc:
+        # Most often there is no entry; without a credential store there is none either.
+        logger.debug("No stored session was removed: %s", type(exc).__name__)
 
 
 class AuthClient:
@@ -81,12 +72,12 @@ class AuthClient:
     def __init__(
         self,
         transport: HTTPTransport,
-        token_store: KeyringTokenStore | None = None,
+        token_store: MemoryTokenStore | None = None,
         *,
         on_session_expired: Callable[[], None] | None = None,
     ) -> None:
         self.transport = transport
-        self.token_store = token_store or KeyringTokenStore()
+        self.token_store = token_store or MemoryTokenStore()
         self.on_session_expired = on_session_expired
         self._access_token: str | None = None
         # Counts sign-ins and sign-outs. An answer to a call of an earlier session must

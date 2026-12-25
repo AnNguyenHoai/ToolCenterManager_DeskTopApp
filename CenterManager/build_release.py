@@ -347,7 +347,7 @@ def _pyinstaller_hidden_imports() -> list[str]:
         "centermanager.repositories", "centermanager.services", "centermanager.ui", "centermanager.export",
         "centermanager.platform", "centermanager.events", "alembic", "sqlalchemy", "openpyxl", "reportlab",
         "bcrypt", "git", "PySide6", "cryptography", "logging.config",
-        # Keeps the server-mode session in the Windows Credential Manager.
+        # Removes the session that older versions kept in the Windows Credential Manager.
         "keyring.backends.Windows",
         *_application_modules(),
     ]
