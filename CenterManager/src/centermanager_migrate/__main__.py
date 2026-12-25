@@ -17,6 +17,17 @@ Code  preflight                   load                            reconcile
                                   not complete; target unverified
 ====  ==========================  ==============================  ===========================
 
+``files`` copies the attached files afterwards:
+
+====  =====================================================================
+0     every record has its file on the server
+1     could not run, was interrupted, or has too little space; what was
+      copied is complete, and the command can be run again
+2     records without a (right) file, see the report; with ``--check`` also
+      when files are still to be copied
+3     like 0, but the report could not be written
+====  =====================================================================
+
 Invalid command-line arguments exit 1, not argparse's usual 2.
 """
 from __future__ import annotations
@@ -33,4 +44,7 @@ if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "reconcile":
         from .reconcile import reconcile_main
         raise SystemExit(reconcile_main(sys.argv[2:]))
+    if len(sys.argv) > 1 and sys.argv[1] == "files":
+        from .files import files_main
+        raise SystemExit(files_main(sys.argv[2:]))
     raise SystemExit(preflight_main())

@@ -37,6 +37,7 @@ from centermanager.repositories.provider import create_default_repository_provid
 from centermanager.services.finance_period_service import FinancePeriodService
 from centermanager.services.outstanding_service import OutstandingService
 from centermanager.services.wallet_service import WalletService
+from centermanager_migrate.files import PRESENT, check_files
 from centermanager_migrate.load import (
     SKIPPED_TABLES,
     MigrationLoadError,
@@ -462,7 +463,11 @@ def reconcile_databases(
     plain: bool = False,
     as_of: date | None = None,
     expected_source_sha256: str | None = None,
+    files_dir: Path | None = None,
 ) -> dict[str, Any]:
+    """Compare both databases and, with ``files_dir``, the files the target names."""
+    if files_dir is not None and not Path(files_dir).is_dir():
+        raise MigrationReconcileError("The files folder does not exist.")
     # Resolved once so both sides use the same cut-off even across midnight.
     as_of = as_of or get_clock().today()
     source_path = _assert_frozen_source(source)
@@ -492,6 +497,10 @@ def reconcile_databases(
                 mismatches.extend(
                     compare_table_rows(source_connection, target_connection, table)
                 )
+            files = (
+                None if files_dir is None
+                else check_files(target_connection, Path(files_dir).resolve())
+            )
             source_skipped = _table_counts(source_connection, skipped)
             target_skipped = _table_counts(target_connection, skipped)
         if _sha256(source_path) != source_hash:
@@ -507,6 +516,13 @@ def reconcile_databases(
         source_engine.dispose()
         target_engine.dispose()
 
+    mismatches.extend(
+        {
+            "check": "attached_file", "kind": item.record.kind, "id": item.record.id,
+            "reason": item.state,
+        }
+        for item in files or () if item.state != PRESENT
+    )
     return {
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "schema": "centermanager-migration-reconcile/v1",
@@ -520,6 +536,7 @@ def reconcile_databases(
             "row_content": sum(
                 item["rows"] for item in source_figures["row_count"].values()
             ),
+            "attached_file": "NOT_CHECKED" if files is None else len(files),
         },
         "enrollment_coverage": {
             "source": source_figures["enrollment_coverage"]["ALL"],
@@ -597,6 +614,8 @@ def _finish(report: dict[str, Any], report_dir: Path, *, after_load: bool) -> in
         paths = None
         print("Writing the reconciliation report failed.", file=sys.stderr)
     print(f"Reconciliation {report['status']}: {report['mismatch_count']} mismatch(es)")
+    if report["items_checked"]["attached_file"] == "NOT_CHECKED":
+        print("Attached files were NOT checked; run `files`, or give --files-dir.")
     if paths is not None:
         print(f"JSON report: {paths[0]}")
         print(f"Markdown report: {paths[1]}")
@@ -646,6 +665,7 @@ def reconcile_main(argv: list[str] | None = None) -> int:
     parser.add_argument("--plain", action="store_true", help="plain SQLite only; reserved for automated tests")
     parser.add_argument("--target-url-env", default="CM_MIGRATE_TARGET_URL")
     parser.add_argument("--as-of", type=date.fromisoformat, metavar="YYYY-MM-DD", help="cut-off date for both sides (default: today)")
+    parser.add_argument("--files-dir", type=Path, help="folder of CM_SERVER_FILES_DIR; also check the attached files in it")
     parser.add_argument("--report", required=True, type=Path)
     args = parser.parse_args(argv)
     try:
@@ -660,6 +680,7 @@ def reconcile_main(argv: list[str] | None = None) -> int:
             target_url_env=args.target_url_env,
             plain=args.plain,
             as_of=args.as_of,
+            files_dir=args.files_dir,
         )
     except Exception as exc:
         message = (

@@ -24,6 +24,7 @@ from centermanager.database.base import Base
 from centermanager.database.engine import create_engine_for_path
 from centermanager.models import (
     Class,
+    Document,
     Enrollment,
     Expense,
     FinancePeriod,
@@ -33,6 +34,7 @@ from centermanager.models import (
     Student,
     TuitionAdjustment,
 )
+from centermanager.models.finance_attachment import FinanceAttachment
 from centermanager.services.outstanding_service import OutstandingService
 import centermanager_migrate.load as load_module
 import centermanager_migrate.reconcile as reconcile_module
@@ -483,6 +485,51 @@ def test_load_exits_2_when_the_committed_data_does_not_reconcile(
     assert (tmp_path / "reports" / "load-report.json").is_file()
 
 
+def test_reconcile_also_checks_the_files_of_the_server(empty_target, tmp_path, capsys):
+    """TECH-110d: every row the app shows has a file the server can read."""
+    source, files_dir = _plain_source(tmp_path / "frozen.db"), tmp_path / "server"
+    content = b"%PDF-1.4 voucher"
+    digest = hashlib.sha256(content).hexdigest()
+    engine = create_engine(f"sqlite:///{source}")
+    with Session(engine) as session:
+        for number, deleted_at in ((1, None), (2, datetime(2026, 12, 1))):
+            session.add(FinanceAttachment(
+                id=number, entity_type="INCOME", entity_id=1, original_filename="a.pdf",
+                stored_path=f"Finance/2026/11/{number}.pdf", mime_type="application/pdf",
+                size_bytes=len(content), sha256=digest, deleted_at=deleted_at,
+                uploaded_at=datetime(2026, 11, 1),
+            ))
+        session.add(Document(
+            id=7, student_id=1, file_name="b.pdf", file_path=r"Attachment\HS0001\b.pdf"
+        ))
+        session.commit()
+    engine.dispose()
+    assert load_main([
+        "--source", str(source), "--plain", "--as-of", AS_OF, "--report", str(tmp_path / "load"),
+    ]) == 0
+    capsys.readouterr()
+
+    code, report = _reconcile(source, tmp_path / "without")
+    assert (code, report["items_checked"]["attached_file"]) == (0, "NOT_CHECKED")
+    assert "Attached files were NOT checked" in capsys.readouterr().out
+
+    voucher = files_dir / "Attachment" / "Finance" / "2026" / "11" / "1.pdf"
+    voucher.parent.mkdir(parents=True)
+    voucher.write_bytes(b"damaged")
+    code, report = _reconcile(source, tmp_path / "with", "--files-dir", str(files_dir))
+    assert (code, report["items_checked"]["attached_file"]) == (2, 2)
+    assert report["mismatches"] == [
+        {"check": "attached_file", "kind": "income_voucher", "id": 1, "reason": "WRONG_SHA"},
+        {"check": "attached_file", "kind": "student_document", "id": 7, "reason": "MISSING"},
+    ]
+
+    voucher.write_bytes(content)
+    (files_dir / "Attachment" / "HS0001").mkdir()
+    (files_dir / "Attachment" / "HS0001" / "b.pdf").write_bytes(b"anything")
+    code, report = _reconcile(source, tmp_path / "again", "--files-dir", str(files_dir))
+    assert (code, report["mismatches"]) == (0, [])
+
+
 def _already_loaded(monkeypatch, loaded) -> None:
     report = json.loads((loaded.report_dir / "load-report.json").read_text(encoding="utf-8"))
     monkeypatch.setattr(load_module, "load_source_database", lambda *a, **k: report)
@@ -521,7 +568,7 @@ def test_unwritable_reconcile_report_never_hides_a_mismatch(
     assert load_main(arguments) == expected
 
 
-@pytest.mark.parametrize("command", ["preflight", "load", "reconcile"])
+@pytest.mark.parametrize("command", ["preflight", "load", "reconcile", "files"])
 def test_bad_arguments_exit_1_so_they_cannot_be_read_as_findings(monkeypatch, command):
     monkeypatch.setattr(sys, "argv", ["centermanager_migrate", command, "--unknown"])
     with pytest.raises(SystemExit) as error:

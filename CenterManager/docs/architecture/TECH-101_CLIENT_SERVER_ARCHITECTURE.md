@@ -214,6 +214,16 @@ docker compose
 - Báo cáo đối soát bắt buộc: số dòng từng bảng; tổng tiền Income/Expense theo kỳ và theo CASH/BANK; số dư Wallet từng kỳ; outstanding từng enrollment; số settlement CONFIRMED. Chênh lệch ≠ 0 → dừng, không cutover.
 - Tool chạy lặp lại được (idempotent trên DB đích rỗng); mỗi lần chạy ghi report có timestamp.
 
+File đính kèm cũ chuyển bằng lệnh riêng, làm ở TECH-110d (#88); các bước cho PO ở `docs/MIGRATE_FILES_VI.md`:
+
+- `python -m centermanager_migrate files` chạy **trên máy server** sau `load`, chỉ cần `requirements-server.txt`. Nguồn là một hoặc nhiều thư mục `runtime` chép từ các máy Windows, chỉ đọc.
+- Đi theo từng dòng của DB đích và đặt file đúng chỗ `resolve_stored_path` sẽ tìm, nên không có quy tắc đường dẫn thứ hai. Trong nguồn, tên đúng từng ký tự được ưu tiên; không có thì mới chấp nhận khác chữ hoa/thường hoặc khác cách tổ hợp dấu Unicode.
+- Chứng từ: SHA-256 trong DB quyết định bản nào đúng, kể cả khi bản đang có trên server bị hỏng. Loại khác: các bản khác nội dung thì báo `CONFLICT` và không chép.
+- File ghi xong mới có tên thật, và chỉ khi nội dung vừa chép đúng với nội dung đã băm. Luôn chừa lại 1 GB, bằng ngưỡng server ngừng nhận file.
+- Chỉ user sở hữu thư mục file mới chép được, vì file mới chỉ chủ sở hữu đọc được.
+- `--remove-leftovers` chỉ xóa file dưới `Uploads/` không có dòng nào trỏ tới và quá 24 giờ, và chỉ khi mọi file tải lên mà DB nhắc tới đều có trong thư mục, để DB nhầm không làm mất file.
+- `reconcile --files-dir` thêm mục `attached_file`: mọi dòng còn hiệu lực đều có file đọc được. `reconcile` cần nguồn SQLCipher; trên máy server dùng `files --check` cho cùng phép kiểm.
+
 ### AD-13 — Bảo mật
 
 - TLS bắt buộc; PostgreSQL không ra Internet; SSH key-only.
