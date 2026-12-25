@@ -27,6 +27,9 @@ services:
     environment:
       CM_SERVER_DATABASE_URL: postgresql+psycopg://trial:${TRIAL_DATABASE_PASSWORD:?run trial.py}@postgres:5432/trial
       CM_SERVER_JWT_SECRET: ${TRIAL_JWT_SECRET:?run trial.py}
+      CM_SERVER_FILES_DIR: /srv/files
+    volumes:
+      - files:/srv/files
     ports:
       - "127.0.0.1:${TRIAL_PORT:?run trial.py}:8000"
     healthcheck:
@@ -37,3 +40,4 @@ services:
 
 volumes:
   database:
+  files:

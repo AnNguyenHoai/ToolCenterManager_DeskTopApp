@@ -262,6 +262,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 3. Upload PDF/JPG/PNG supporting document through FinanceAttachmentService; file stored content-addressed, metadata linked to `entity_type=INCOME`, exact Income ID.
 4. On update/void/delete, check closed FinancePeriod/tuition credit impact; preserve historical reference/audit and never silently drop existing evidence.
 5. List, detail and CSV/ZIP exports reflect voucher metadata and actual files.
+6. In client-server mode the server checks and keeps the file (COL-020): the same content for the same record is saved once, a sixth voucher is refused even when several people add at once, and removing a voucher hides it while its file stays. The voucher screens are locked until TECH-110b.
 
 **Exceptions:** missing file, invalid MIME/signature, duplicate file hash, missing receipt, permission denied, locked period. **Code:** `income_service.py`, `finance_attachment_service.py`, `ui/finance_workspace/income_list_page.py`.
 
@@ -287,7 +288,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 3. Include **Transaction ID**, transaction fields, **Voucher Count**, **Voucher Filenames**, **Voucher SHA256**; no absolute machine paths or binary bytes.
 4. Represent 0, 1 and many vouchers; sanitize spreadsheet-formula-leading filenames. Read-only export never acquires WRITE.
 
-5. In client-server mode the server sends the content and the desktop writes the file; it equals the local file byte for byte. The ZIP below and vouchers are locked until TECH-110 (FIN-018).
+5. In client-server mode the server sends the content and the desktop writes the file; it equals the local file byte for byte. The ZIP below is locked until TECH-110c and the voucher screens until TECH-110b (FIN-018).
 
 **Portable ZIP with actual attachments:**
 1. Click “Xuất ZIP + chứng từ” in Income/Expense page, same filtering.
@@ -332,7 +333,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 2. Create/update teacher identity with role/service validation and authorized WRITE.
 3. Assign/remove teachers to Class via ClassService/assignment boundary.
 4. Teacher self-use reads permitted classes/sessions and records teaching activity under attendance/lesson permissions, not global center Finance administration.
-5. In client-server mode the buttons follow the server’s permissions, and teacher documents are locked until TECH-110 (HR-005).
+5. In client-server mode the buttons follow the server’s permissions, and teacher documents are locked until TECH-110b (HR-005, COL-020).
 
 **Code:** `ui/teacher_workspace/`, teacher/assignment services, `class_service.py`.
 
@@ -345,7 +346,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 3. Open expected schedule; record/inspect working time or attendance through owning services.
 4. Preserve role separation: self-profile access ≠ other-employee edit; planned schedule ≠ worked time ≠ approved payroll.
 5. Lazy-loaded tabs must respect permission, refresh and correct employee identity when navigating.
-6. In client-server mode the server sets the acting user and the check-in/check-out time, and limits an employee to their own rows (HR-005). A form stays open with its content until the server has saved it (COL-016); employee documents are locked until TECH-110.
+6. In client-server mode the server sets the acting user and the check-in/check-out time, and limits an employee to their own rows (HR-005). A form stays open with its content until the server has saved it (COL-016); employee documents are locked until TECH-110b (COL-020).
 
 **[VERIFY]** Payroll rate and overtime calculations require their separate current approved specification; do not invent rates from UI. **Code:** `ui/employee_workspace/`, `services/employee_service.py` and related schedule/working-time services.
 

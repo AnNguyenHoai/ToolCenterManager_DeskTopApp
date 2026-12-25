@@ -39,7 +39,7 @@ def history(tmp_path):
         session.add(period)
         session.flush()
         period_id = period.id
-    students = StudentService(factory)
+    students = StudentService(factory, attachments_root=tmp_path)
     classes = ClassService(factory)
     timeline = SimpleNamespace(log_event=lambda **_: None)
     incomes = IncomeService(factory, students, classes, timeline, None)

@@ -127,6 +127,7 @@ ALLOWED_ROLES = {
     "TeacherService.update_teacher": _MANAGEMENT,
     "TeacherService.delete_teacher": _MANAGEMENT,
     "TeacherService.restore_teacher": _MANAGEMENT,
+    "TeacherDocumentService.delete_document": _MANAGEMENT,
     "TeacherAssignmentService.assign_teacher_to_class": _MANAGEMENT,
     "TeacherAssignmentService.unassign_teacher_from_class": _MANAGEMENT,
     "EmployeeService.get_current_employee": _ALL_ROLES - {"admin"},
@@ -172,6 +173,7 @@ WRITE_CASES = {
     "TeacherService.update_teacher": lambda i: ((i.teacher,), {"phone": "0944444444"}),
     "TeacherService.delete_teacher": lambda i: ((i.teacher,), {}),
     "TeacherService.restore_teacher": lambda i: ((i.archived_teacher,), {}),
+    "TeacherDocumentService.delete_document": lambda i: ((i.teacher_document,), {}),
     "TeacherAssignmentService.assign_teacher_to_class": lambda i: (
         (i.teacher, i.target_class), {}
     ),
@@ -265,9 +267,10 @@ def seed_staff(db, ids, add_user, permissions, today: date, bulk: int) -> None:
         teacher_code="TCH002", full_name="Teacher Archived", status="ACTIVE",
         deleted_at=datetime(2026, 1, 2),
     )
-    db.add_all([archived, TeacherDocument(
+    degree = TeacherDocument(
         teacher_id=ids.teacher, file_name="degree.pdf", file_path="teachers/TCH001/degree.pdf"
-    )])
+    )
+    db.add_all([archived, degree])
     db.add_all([
         TeacherTimelineEvent(
             teacher_id=ids.teacher, event_type="TeacherUpdated", title=f"Teacher event {number}",
@@ -367,10 +370,10 @@ def seed_staff(db, ids, add_user, permissions, today: date, bulk: int) -> None:
         employee_id=ids.submitted_employee, work_date=today, start_time=time(0),
         source="CHECK_IN", status="OPEN",
     ))
-    ids.archived_teacher = archived.id
+    ids.archived_teacher, ids.teacher_document = archived.id, degree.id
 
 
-def desktop_staff_services(factory, bus) -> dict[str, object]:
+def desktop_staff_services(factory, bus, attachments_root) -> dict[str, object]:
     """The services as app.py composes them, independent of the server composition."""
     timeline = TeacherTimelineService(factory)
     schedules = EmployeeScheduleService(factory)
@@ -378,9 +381,11 @@ def desktop_staff_services(factory, bus) -> dict[str, object]:
         "TeacherTimelineService": timeline,
         "TeacherService": TeacherService(factory, timeline_service=timeline, event_bus=bus),
         "TeacherAssignmentService": TeacherAssignmentService(factory, timeline, bus),
-        "TeacherDocumentService": TeacherDocumentService(factory, timeline, bus),
+        "TeacherDocumentService": TeacherDocumentService(
+            factory, timeline, bus, attachments_root=attachments_root
+        ),
         "EmployeeService": EmployeeService(factory),
-        "EmployeeDocumentService": EmployeeDocumentService(factory, "Attachments"),
+        "EmployeeDocumentService": EmployeeDocumentService(factory, attachments_root),
         "EmployeeScheduleService": schedules,
         "EmployeeWorkingTimeService": EmployeeWorkingTimeService(factory, schedules),
         "EmployeeWorkRegistrationService": EmployeeWorkRegistrationService(factory),

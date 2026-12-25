@@ -106,7 +106,7 @@ def test_authority_loss_denies_separate_mutation_paths(reporting, boundary):
     replace_remote_owner(w)
     with pytest.raises(MutationAuthorityError):
         if boundary == "service":
-            StudentService(w.factory).update_student(1, full_name="STALE service")
+            StudentService(w.factory, attachments_root=w.paths.attachment_dir).update_student(1, full_name="STALE service")
         elif boundary == "dbapi":
             conn = raw(w)
             try:

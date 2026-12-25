@@ -11,15 +11,23 @@ from __future__ import annotations
 
 import hashlib
 import logging
-import os
-import shutil
-import tempfile
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional
+from typing import Any, Dict, Iterable, Iterator, List, Optional
 
 from centermanager.services.recovery_change_outbox import record_for_active_write, mirror_after_successful_commit
 from centermanager.core.clock import get_clock
 from centermanager.core.current_user import get_current_user
+from centermanager.core.stored_files import (
+    FILE_TYPES,
+    MAX_UPLOAD_BYTES,
+    StoredFile,
+    StoredFileNotFoundError,
+    discard_file,
+    open_stored_file,
+    resolve_stored_path,
+    store_file,
+)
 from centermanager.core.permission_guard import require_any_permission, require_permission
 from centermanager.models.finance_attachment import FinanceAttachment
 from centermanager.repositories.provider import RepositoryProvider, create_default_repository_provider
@@ -37,18 +45,10 @@ class FinanceAttachmentValidationError(FinanceAttachmentError):
 
 
 class FinanceAttachmentService:
-    MAX_FILE_BYTES = 5 * 1024 * 1024
+    MAX_FILE_BYTES = MAX_UPLOAD_BYTES
     MAX_FILES_PER_RECORD = 5
     ALLOWED_TYPES = {
-        ".pdf": ("application/pdf", "pdf"),
-        ".png": ("image/png", "png"),
-        ".jpg": ("image/jpeg", "jpg"),
-        ".jpeg": ("image/jpeg", "jpg"),
-    }
-    _SIGNATURES = {
-        "application/pdf": (b"%PDF-",),
-        "image/png": (b"\x89PNG\r\n\x1a\n",),
-        "image/jpeg": (b"\xff\xd8\xff",),
+        suffix: FILE_TYPES[suffix] for suffix in (".pdf", ".png", ".jpg", ".jpeg")
     }
     _MUTATION_CAPABILITIES = {
         FinanceAttachment.ENTITY_INCOME: ["finance.income.create", "finance.income.update"],
@@ -83,13 +83,13 @@ class FinanceAttachmentService:
 
     def resolve_path(self, attachment: FinanceAttachment) -> Path:
         """Local file for viewing; falls back to the pulled repository copy."""
-        relative = Path(attachment.stored_path)
-        if relative.is_absolute() or ".." in relative.parts:
-            raise FinanceAttachmentError("Invalid voucher path.")
-        runtime = self._attachments_root / relative
-        if runtime.is_file():
-            return runtime
-        repository = self.repository_root / relative
+        try:
+            runtime = resolve_stored_path(self._attachments_root, attachment.stored_path)
+            if runtime.is_file():
+                return runtime
+            repository = resolve_stored_path(self.repository_root, attachment.stored_path)
+        except ValueError as exc:
+            raise FinanceAttachmentError("Invalid voucher path.") from exc
         if repository.is_file():
             return repository
         raise FinanceAttachmentError(
@@ -119,7 +119,7 @@ class FinanceAttachmentService:
         suffix = source.suffix.lower()
         if suffix not in cls.ALLOWED_TYPES:
             raise FinanceAttachmentValidationError("Chỉ chấp nhận chứng từ PDF, PNG hoặc JPG.")
-        mime, extension = cls.ALLOWED_TYPES[suffix]
+        kind = cls.ALLOWED_TYPES[suffix]
         size = source.stat().st_size
         if size <= 0:
             raise FinanceAttachmentValidationError("File chứng từ rỗng.")
@@ -131,29 +131,47 @@ class FinanceAttachmentService:
             digest.update(head)
             for block in iter(lambda: stream.read(1024 * 1024), b""):
                 digest.update(block)
-        if not any(head.startswith(signature) for signature in cls._SIGNATURES[mime]):
+        if not any(head.startswith(signature) for signature in kind.signatures):
             raise FinanceAttachmentValidationError(
                 "Nội dung file không khớp định dạng PDF/PNG/JPG."
             )
-        return {"mime_type": mime, "extension": extension, "size_bytes": size, "sha256": digest.hexdigest()}
+        return {
+            "mime_type": kind.mime, "extension": kind.extension,
+            "size_bytes": size, "sha256": digest.hexdigest(),
+        }
 
     # ---- storage -----------------------------------------------------------
 
-    def _store_file(self, source: Path, sha256: str, extension: str) -> str:
+    @staticmethod
+    def _path_for(sha256: str, extension: str) -> str:
         today = get_clock().today()
-        relative = Path("Finance") / f"{today:%Y}" / f"{today:%m}" / f"{sha256}.{extension}"
-        target = self._attachments_root / relative
-        if not target.exists():
-            target.parent.mkdir(parents=True, exist_ok=True)
-            handle, temporary = tempfile.mkstemp(prefix=".voucher_", dir=target.parent)
-            os.close(handle)
-            try:
-                shutil.copyfile(source, temporary)
-                os.replace(temporary, target)
-            except Exception:
-                Path(temporary).unlink(missing_ok=True)
-                raise
-        return relative.as_posix()
+        return f"Finance/{today:%Y}/{today:%m}/{sha256}.{extension}"
+
+    @contextmanager
+    def _new_files(self) -> Iterator[List[str]]:
+        """Collects the paths written in the block; an error deletes them again.
+
+        A path that a voucher names stays: that of another record with the same
+        content, or this one if its commit succeeded although the answer was lost.
+        Enter it before the session, so that the session is closed when it ends.
+        """
+        written: List[str] = []
+        try:
+            yield written
+        except Exception:
+            for stored_path in written:
+                self._discard_unless_used(stored_path)
+            raise
+
+    def _discard_unless_used(self, stored_path: str) -> None:
+        try:
+            with self._session_factory() as session:
+                repo = self._repository_provider.finance_attachments(session)
+                repo.lock_file(stored_path)
+                if not repo.is_file_used(stored_path):
+                    discard_file(self._attachments_root, stored_path)
+        except Exception as exc:
+            logger.warning("The file of a failed voucher was kept: %s", type(exc).__name__)
 
     def _entity_exists(self, session, entity_type: str, entity_id: int) -> bool:
         if entity_type == FinanceAttachment.ENTITY_INCOME:
@@ -184,10 +202,12 @@ class FinanceAttachmentService:
         self._require_mutation(entity_type)
         info = self.inspect_file(source_path)
         name = (original_filename or Path(source_path).name).strip()[:255] or f"voucher.{info['extension']}"
-        with self._session_factory() as session:
+        with self._new_files() as new_files, self._session_factory() as session:
             if not self._entity_exists(session, entity_type, entity_id):
                 raise FinanceAttachmentValidationError("Khoản thu/chi không tồn tại hoặc đã bị xóa.")
             repo = self._repository_provider.finance_attachments(session)
+            # Before the reads below: two people may add to one record at once.
+            repo.lock_record(entity_type, entity_id)
             # FIN-04: if the previous upload committed but UI lost its
             # acknowledgement, return the exact existing voucher instead of
             # creating duplicate metadata. Ensure runtime content is staged
@@ -209,7 +229,12 @@ class FinanceAttachmentService:
                 return existing
             if repo.count_active(entity_type, entity_id) >= self.MAX_FILES_PER_RECORD:
                 raise FinanceAttachmentValidationError("Mỗi khoản tối đa 5 chứng từ.")
-            stored_path = self._store_file(Path(source_path), info["sha256"], info["extension"])
+            stored_path = self._path_for(info["sha256"], info["extension"])
+            repo.lock_file(stored_path)
+            target = resolve_stored_path(self._attachments_root, stored_path)
+            if not target.exists():
+                new_files.append(stored_path)
+                store_file(Path(source_path), target)
             user = get_current_user()
             attachment = FinanceAttachment(
                 entity_type=entity_type,
@@ -230,7 +255,7 @@ class FinanceAttachmentService:
                 module="finance",
                 target_type=entity_type.lower(),
                 target_id=entity_id,
-                target_name=name,
+                target_name=name[:200],  # the length of the column
                 details={"attachment_id": attachment.id, "sha256": info["sha256"],
                          "size_bytes": info["size_bytes"], "stored_path": stored_path},
                 actor=user,
@@ -264,7 +289,7 @@ class FinanceAttachmentService:
                 module="finance",
                 target_type=attachment.entity_type.lower(),
                 target_id=attachment.entity_id,
-                target_name=attachment.original_filename,
+                target_name=attachment.original_filename[:200],
                 details={"attachment_id": attachment.id, "sha256": attachment.sha256},
                 actor=get_current_user(),
                 entity_type="FinanceAttachment",
@@ -281,6 +306,17 @@ class FinanceAttachmentService:
         self._publish("deleted", attachment_id)
 
     # ---- queries -----------------------------------------------------------
+
+    @require_permission("finance.view")
+    def open_attachment(self, entity_type: str, attachment_id: int) -> StoredFile:
+        entity_type = self._validate_entity_type(entity_type)
+        with self._session_factory() as session:
+            attachment = self._repository_provider.finance_attachments(session).get_by_id(attachment_id)
+            if attachment is None or attachment.entity_type != entity_type:
+                raise StoredFileNotFoundError()
+            return open_stored_file(
+                self._attachments_root, attachment.stored_path, attachment.original_filename
+            )
 
     @require_permission("finance.view")
     def list_attachments(self, entity_type: str, entity_id: int) -> List[FinanceAttachment]:

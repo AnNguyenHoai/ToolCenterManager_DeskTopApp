@@ -9,6 +9,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from centermanager.models.finance_attachment import FinanceAttachment
+from centermanager.repositories.allocation_lock import AllocationLock, lock_text
 
 
 class FinanceAttachmentRepository:
@@ -32,6 +33,20 @@ class FinanceAttachmentRepository:
             .filter(FinanceAttachment.id == attachment_id, FinanceAttachment.deleted_at.is_(None))
             .first()
         )
+
+    def lock_record(self, entity_type: str, entity_id: int) -> None:
+        """Wait for another transaction adding a voucher to the same record."""
+        lock_text(self._session, AllocationLock.VOUCHERS_OF_RECORD, f"{entity_type}:{entity_id}")
+
+    def lock_file(self, stored_path: str) -> None:
+        """Wait for another transaction storing or discarding the same file."""
+        lock_text(self._session, AllocationLock.VOUCHER_FILE, stored_path)
+
+    def is_file_used(self, stored_path: str) -> bool:
+        """Whether any voucher names the file, hidden ones included: they are kept."""
+        return self._session.query(FinanceAttachment.id).filter(
+            FinanceAttachment.stored_path == stored_path
+        ).first() is not None
 
     def _active(self, entity_type: str, entity_id: int):
         return self._session.query(FinanceAttachment).filter(

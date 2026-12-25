@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import atexit
 import os
+import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 import httpx
@@ -15,6 +18,9 @@ for folder in (ROOT / "src", ROOT / "tests_server"):
     if str(folder) not in sys.path:
         sys.path.insert(0, str(folder))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+_FILES_DIR = tempfile.mkdtemp(prefix="cm-test-files-")
+atexit.register(shutil.rmtree, _FILES_DIR, ignore_errors=True)
+os.environ["CM_SERVER_FILES_DIR"] = _FILES_DIR
 
 from fastapi.testclient import TestClient  # noqa: E402
 from PySide6.QtCore import QEvent  # noqa: E402

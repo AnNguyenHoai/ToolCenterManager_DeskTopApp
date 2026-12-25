@@ -9,6 +9,7 @@ from collections import Counter
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 from decimal import Decimal
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -170,7 +171,9 @@ class _App:
         self.bus = bus = EventDispatcher()
         self.permissions = permissions = PermissionService(factory)
         timeline, class_timeline = TimelineService(factory), ClassTimelineService(factory)
-        students = StudentService(factory, timeline, event_bus=bus)
+        students = StudentService(
+            factory, timeline, event_bus=bus, attachments_root=Path("unused")
+        )
         parents = ParentService(factory, timeline, bus)
         assessments = AssessmentService(factory, timeline, event_bus=bus)
         sessions = SessionService(factory, event_bus=bus)
@@ -199,7 +202,9 @@ class _App:
             ),
             "dashboard_service": StudentDashboardService(factory),
             "student_note_service": StudentNoteService(factory, timeline),
-            "document_service": StudentDocumentService(factory, timeline),
+            "document_service": StudentDocumentService(
+                factory, timeline, attachments_root=Path("unused")
+            ),
             "analytics_service": StudentAnalyticsService(factory),
             "filter_service": StudentFilterService(factory),
             "income_service": IncomeService(

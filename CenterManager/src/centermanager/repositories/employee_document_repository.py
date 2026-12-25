@@ -6,10 +6,13 @@ from sqlalchemy.orm import Session
 
 from centermanager.models.employee_document import EmployeeDocument
 from centermanager.repositories.base import BaseRepository
+from centermanager.repositories.uploaded_files import UploadedFileRows
 
 
-class EmployeeDocumentRepository(BaseRepository[EmployeeDocument]):
+class EmployeeDocumentRepository(UploadedFileRows, BaseRepository[EmployeeDocument]):
     """Persistence adapter for employee documents."""
+
+    _stored_path_column = "relative_path"
 
     def __init__(self, session: Session) -> None:
         super().__init__(session, EmployeeDocument)

@@ -4,6 +4,7 @@ Tests for StudentHighlightService.
 """
 import pytest
 from datetime import date
+from pathlib import Path
 
 from sqlalchemy.orm import sessionmaker
 
@@ -117,7 +118,9 @@ def services(db_session, admin_user, class_obj, student_obj, session_obj, enroll
     session_factory = sessionmaker(bind=engine)
 
     timeline_service = TimelineService(session_factory)
-    student_service = StudentService(session_factory, timeline_service)
+    student_service = StudentService(
+        session_factory, timeline_service, attachments_root=Path("unused")
+    )
     session_service = SessionService(session_factory)
     event_bus = EventBus()
     highlight_service = StudentHighlightService(session_factory, session_service, event_bus)

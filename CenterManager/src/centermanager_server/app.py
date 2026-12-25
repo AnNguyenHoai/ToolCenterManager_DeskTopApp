@@ -25,6 +25,12 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from centermanager.core.clock import set_clock, zoned_clock
 from centermanager.core.current_user import CurrentUserContext, get_current_user
+from centermanager.core.stored_files import (
+    FileTooLargeError,
+    StorageFullError,
+    StoredFileNotFoundError,
+    UploadConflictError,
+)
 from centermanager.models.user import User
 from centermanager.services.permission_service import AuthenticationError
 from centermanager.wire import (
@@ -51,6 +57,8 @@ from centermanager_server.changes import (
 )
 from centermanager_server.composition import build_auth_services
 from centermanager_server.db import create_database_engine, create_session_factory
+from centermanager_server.files.routes import add_file_routes
+from centermanager_server.files.storage import FileStorage
 from centermanager_server.row_versions import edit_based_on
 from centermanager_server.settings import Settings
 
@@ -158,6 +166,10 @@ def _rpc_error_status(exc: Exception) -> int | None:
         ExpenseNotFoundError,
         ExpenseValidationError,
     )
+    from centermanager.services.finance_attachment_service import (
+        FinanceAttachmentError,
+        FinanceAttachmentValidationError,
+    )
     from centermanager.services.income_service import (
         IncomeNotFoundError,
         IncomeServiceError,
@@ -218,9 +230,14 @@ def _rpc_error_status(exc: Exception) -> int | None:
         ),
     ):
         return 403
+    if isinstance(exc, FileTooLargeError):
+        return 413
+    if isinstance(exc, StorageFullError):
+        return 507
     if isinstance(
         exc,
         (
+            StoredFileNotFoundError,
             StudentNotFoundError,
             ParentNotFoundError,
             AssessmentNotFoundError,
@@ -258,6 +275,7 @@ def _rpc_error_status(exc: Exception) -> int | None:
             EmployeeWorkingTimeValidationError,
             IncomeValidationError,
             ExpenseValidationError,
+            FinanceAttachmentValidationError,
             ValueError,
             TypeError,
         ),
@@ -280,6 +298,8 @@ def _rpc_error_status(exc: Exception) -> int | None:
             TuitionAccrualError,
             TeacherServiceError,
             IncomeServiceError,
+            FinanceAttachmentError,
+            UploadConflictError,
         ),
     ):
         return 409
@@ -451,9 +471,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     permission_service, session_service = build_auth_services(session_factory, config)
     from centermanager_server.composition import build_rpc_services
 
-    rpc_registry = RPCRegistry(build_rpc_services(
-        session_factory, permission_service, timezone=config.timezone
-    ))
+    file_storage = FileStorage(config.files_dir)
+    services = build_rpc_services(
+        session_factory, permission_service, timezone=config.timezone,
+        attachments_root=file_storage.attachments_root,
+    )
+    rpc_registry = RPCRegistry(services)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
@@ -689,6 +712,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 user.id, service_method, request_id, elapsed_ms, outcome,
             )
 
+
+    add_file_routes(
+        app,
+        services=services,
+        storage=file_storage,
+        permission_service=permission_service,
+        change_log=change_log,
+        current_user=current_user,
+        error_status=_rpc_error_status,
+    )
 
     @app.get("/api/v1/changes")
     async def changes(

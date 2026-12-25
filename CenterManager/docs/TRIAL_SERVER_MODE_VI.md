@@ -99,7 +99,7 @@ Không cần bấm Start Editing. Làm lần lượt để thấy cả một vò
 
 Quản trị ở chế độ server không có Git Config, Backup & Recovery, System Operations và Diagnostics. Đó là chủ ý, vì các phần này chỉ dành cho app local.
 
-Các phần ghi "Chưa hỗ trợ ở chế độ server" (tài liệu của giáo viên và nhân viên, nhập file, xuất ZIP kèm chứng từ, chứng từ đính kèm, báo cáo PDF) bị khóa là đúng.
+Các phần ghi "Chưa hỗ trợ ở chế độ server" (tài liệu của giáo viên và nhân viên, nhập file, xuất ZIP kèm chứng từ, chứng từ đính kèm, báo cáo PDF) bị khóa là đúng. Server của bản thử đã có sẵn vài tài liệu, ảnh và chứng từ giả; các màn hình sẽ mở chúng ở bước sau (TECH-110b).
 
 ## Quay về app local
 
@@ -136,8 +136,10 @@ Hai lệnh này chỉ đụng tới `centermanager-trial`, không ảnh hưởng
 
 ```
 docker compose -p centermanager-trial down
-docker volume rm centermanager-trial_database
+docker volume rm centermanager-trial_database centermanager-trial_files
 ```
+
+Nếu lệnh thứ hai báo `no such volume` cho `centermanager-trial_files` thì bỏ qua: bản thử cũ chưa có chỗ chứa file.
 
 Sau đó bấm lại `start-trial.cmd`. Không dùng `docker system prune` hay `docker volume prune`, vì chúng xóa cả dữ liệu của chương trình khác.
 

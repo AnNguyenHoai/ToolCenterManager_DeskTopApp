@@ -42,13 +42,13 @@ def replace_remote_owner(w, *, expired=False):
 def test_authorized_write_student_service_and_permission_floor(reporting):
     w = reporting
     assert w.tx.start_editing(), w.tx.last_start_error
-    student = StudentService(w.factory).create_student('Authorized Student')
+    student = StudentService(w.factory, attachments_root=w.paths.attachment_dir).create_student('Authorized Student')
     assert student.id > 2
-    StudentService(w.factory).update_student(1, full_name='Authorized update')
+    StudentService(w.factory, attachments_root=w.paths.attachment_dir).update_student(1, full_name='Authorized update')
     actor = SimpleNamespace(id=1, role=SimpleNamespace(name='reception'), is_active=True,
                             permissions={'student.view'})
     with CurrentUserContext(actor), pytest.raises(MutationAuthorityError, match='capability'):
-        StudentService(w.factory).update_student(1, full_name='Unauthorized')
+        StudentService(w.factory, attachments_root=w.paths.attachment_dir).update_student(1, full_name='Unauthorized')
     with w.factory() as db:
         assert db.get(Student, 1).full_name == 'Authorized update'
 
@@ -60,7 +60,7 @@ def test_read_waiting_deny_all_shared_boundaries(reporting, state, boundary):
     w.tx._state = state
     with pytest.raises(MutationAuthorityError):
         if boundary == 'service':
-            StudentService(w.factory).update_student(1, full_name='Denied')
+            StudentService(w.factory, attachments_root=w.paths.attachment_dir).update_student(1, full_name='Denied')
         elif boundary == 'dbapi':
             connection = raw(w)
             try:
@@ -122,7 +122,7 @@ def test_uncertain_renewal_latches_recovery_and_cannot_reopen_on_reconnect(repor
     assert not w.cm.renew_remote_lease(force=True)
     assert w.tx.state == WriteTransactionState.RECOVERY_REQUIRED
     with pytest.raises(MutationAuthorityError):
-        StudentService(w.factory).update_student(1, full_name='Denied')
+        StudentService(w.factory, attachments_root=w.paths.attachment_dir).update_student(1, full_name='Denied')
     monkeypatch.undo()
     assert not w.tx.recover_stale_editing()
     assert not w.tx.start_editing()
@@ -184,12 +184,12 @@ def test_sql_commit_and_savepoint_release_cannot_bypass_loss(reporting):
 def test_background_callback_after_finish_denied_reports_remain_readonly(reporting):
     w = reporting
     assert w.tx.start_editing()
-    StudentService(w.factory).update_student(1, full_name='Published')
+    StudentService(w.factory, attachments_root=w.paths.attachment_dir).update_student(1, full_name='Published')
     w.tx.mark_student_dirty(1)
     rejected = []
     def late():
         with pytest.raises(MutationAuthorityError):
-            StudentService(w.factory).update_student(1, full_name='Late callback')
+            StudentService(w.factory, attachments_root=w.paths.attachment_dir).update_student(1, full_name='Late callback')
         rejected.append(True)
     assert w.tx.finish_editing(on_publish_success=late)
     assert rejected and w.rendered
@@ -221,7 +221,7 @@ def test_slow_ui_is_not_revocation_while_worker_renews(reporting):
     assert w.tx.start_editing()
     # No user input/heartbeat APIs are involved in persistence authorization.
     assert w.cm.renew_remote_lease(force=True)
-    StudentService(w.factory).update_student(1, full_name='No keyboard needed')
+    StudentService(w.factory, attachments_root=w.paths.attachment_dir).update_student(1, full_name='No keyboard needed')
     assert w.tx.state == WriteTransactionState.EDITING
 
 
@@ -287,7 +287,7 @@ def test_pending_journal_blocks_migration_restore_and_preserves_wal(reporting):
     keeper = raw(w)
     keeper.execute('SELECT count(*) FROM students').fetchone()
     try:
-        StudentService(w.factory).update_student(1, full_name='Committed WAL')
+        StudentService(w.factory, attachments_root=w.paths.attachment_dir).update_student(1, full_name='Committed WAL')
         wal = Path(str(w.journal.database) + '-wal')
         assert wal.exists() and wal.stat().st_size > 0
         with w.factory() as db:
@@ -388,7 +388,7 @@ def test_read_backup_is_a_snapshot_not_a_runtime_mutation(reporting):
 def test_reconnect_with_revoked_or_expired_session_cannot_reuse_work(reporting, expired):
     w = reporting
     assert w.tx.start_editing()
-    StudentService(w.factory).update_student(1, full_name='Unaccepted work')
+    StudentService(w.factory, attachments_root=w.paths.attachment_dir).update_student(1, full_name='Unaccepted work')
     replace_remote_owner(w, expired=expired)
     assert w.tx.state == WriteTransactionState.RECOVERY_REQUIRED
     assert not w.tx.finish_editing()
@@ -452,7 +452,7 @@ def test_loss_during_finish_save_cannot_be_overwritten_by_local_saved(reporting)
     w = reporting
     assert w.tx.start_editing()
     def save():
-        StudentService(w.factory).update_student(1, full_name='Saved but unaccepted')
+        StudentService(w.factory, attachments_root=w.paths.attachment_dir).update_student(1, full_name='Saved but unaccepted')
         replace_remote_owner(w)
         return True
     assert not w.tx.finish_editing(save_callback=save)
@@ -469,7 +469,7 @@ def test_intent_disk_failure_aborts_statement_and_retains_recovery(reporting, mo
         raise OSError('synthetic full disk')
     monkeypatch.setattr(GuardedConnection, '_record', full_disk)
     with pytest.raises(MutationAuthorityError):
-        StudentService(w.factory).update_student(1, full_name='Cannot persist intent')
+        StudentService(w.factory, attachments_root=w.paths.attachment_dir).update_student(1, full_name='Cannot persist intent')
     assert_original(w)
     assert w.tx.state == WriteTransactionState.RECOVERY_REQUIRED
     assert w.journal.inspect()['status'] == 'OPEN'

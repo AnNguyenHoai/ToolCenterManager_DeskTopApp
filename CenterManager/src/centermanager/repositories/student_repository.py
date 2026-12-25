@@ -9,10 +9,13 @@ from centermanager.models.assessment import Assessment
 from centermanager.models.class_ import Class
 from centermanager.repositories.allocation_lock import AllocationLock, lock_allocation
 from centermanager.repositories.base import BaseRepository
+from centermanager.repositories.uploaded_files import UploadedFileRows
 from centermanager.models.parent import Parent
 from centermanager.dto.student_filter_dto import StudentFilter
 
-class StudentRepository(BaseRepository[Student]):
+class StudentRepository(UploadedFileRows, BaseRepository[Student]):
+    _stored_path_column = "profile_image_path"
+
     def __init__(self, session: Session) -> None:
         super().__init__(session, Student)
 
@@ -39,6 +42,9 @@ class StudentRepository(BaseRepository[Student]):
     def lock_student_codes(self) -> None:
         """Hold the right to assign student codes until this transaction ends."""
         lock_allocation(self._session, AllocationLock.STUDENT_CODE)
+    def lock_profile_image(self, student_id: int) -> None:
+        """Hold the right to replace the photo of this student until the transaction ends."""
+        lock_allocation(self._session, AllocationLock.STUDENT_PHOTO, student_id)
     def get_all_student_codes(self) -> List[str]:
         results = self._session.query(Student.student_code).all()
         return [r[0] for r in results]

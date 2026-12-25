@@ -35,11 +35,14 @@ class ServerProcess:
         self.port = _free_port()
         self.url = f"http://127.0.0.1:{self.port}"
         self._log_file = log_file
+        self.files_dir = log_file.parent / "files"
+        self.files_dir.mkdir(exist_ok=True)
         self._environment = {
             **os.environ,
             "PYTHONPATH": os.pathsep.join(map(str, (ROOT / "src", Path(__file__).parent))),
             "CM_SERVER_DATABASE_URL": database_url,
             "CM_SERVER_JWT_SECRET": JWT_SECRET,
+            "CM_SERVER_FILES_DIR": str(self.files_dir),
             "CM_SERVER_MIN_CLIENT_VERSION": "0.1.0",
         }
         self._process: subprocess.Popen | None = None

@@ -39,6 +39,8 @@ from test_rpc_writes import SILENT_WRITES
 WITHOUT_SCREEN = {
     "StudentService.restore_student", "StudentHighlightService.update_highlight",
     "EmployeeAdminManagementService.delete_registration",
+    # The documents of a student stay locked until TECH-110b.
+    "StudentDocumentService.delete_document",
     # Finds or creates the own profile; every own page starts with it.
     "EmployeeService.get_current_employee",
 }

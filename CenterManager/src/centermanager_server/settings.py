@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from pydantic import Field, SecretStr, field_validator
@@ -19,9 +20,18 @@ class Settings(BaseSettings):
 
     database_url: SecretStr = Field(min_length=1)
     jwt_secret: SecretStr = Field(min_length=32)
+    # The volume of uploaded files; it must exist, so a missing mount is noticed.
+    files_dir: Path
     min_client_version: str = "0.0.0"
     # The center's wall clock: "today" in every business rule and report.
     timezone: str = "Asia/Ho_Chi_Minh"
+
+    @field_validator("files_dir")
+    @classmethod
+    def _absolute_folder(cls, value: Path) -> Path:
+        if not value.is_absolute():
+            raise ValueError("must be an absolute path")
+        return value
 
     @field_validator("timezone")
     @classmethod

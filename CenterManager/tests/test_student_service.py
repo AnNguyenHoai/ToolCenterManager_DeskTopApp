@@ -31,7 +31,7 @@ def _create_service(test_db_path):
     engine = create_engine_for_path(test_db_path)
     Base.metadata.create_all(engine)
     session_factory = sessionmaker(bind=engine)
-    return StudentService(session_factory)
+    return StudentService(session_factory, attachments_root=test_db_path.parent)
 
 
 # --- Code Generation Tests ---

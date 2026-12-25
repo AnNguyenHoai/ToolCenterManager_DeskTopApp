@@ -93,14 +93,15 @@ _CLASS_STATUS = (("status", ("ACTIVE", "INACTIVE")),)
 # get_period_bounds, MonthlyAttendanceExceptionService.to_csv); and
 # StudentService.get_student_including_deleted, which no screen calls.
 # Deliberately absent (TECH-106b): SessionService.delete_session (BUG-007),
-# StudentService.set_profile_image and document upload/delete (TECH-110), and
-# two compatibility aliases no screen calls: ClassService.remove_student and
+# StudentService.set_profile_image and every other upload or download of a file,
+# which have an endpoint of their own (files/registry.py), and two compatibility
+# aliases no screen calls: ClassService.remove_student and
 # AttendanceService.create_or_update_attendance.
-# Deliberately absent (TECH-107a): opening, uploading and deleting documents
-# (TECH-110); creating or linking an employee without its account; methods no screen
+# Deliberately absent (TECH-107a): deleting the documents of employees, which no
+# screen does; creating or linking an employee without its account; methods no screen
 # calls (approve, lock_month, set_submission_deadline, ...); and checks and week
 # arithmetic the client runs locally (can_*, minutes, week_start, next_week).
-# Deliberately absent: vouchers and the ZIP exports that contain them (TECH-110),
+# Deliberately absent: the ZIP exports that contain vouchers (TECH-110c),
 # and ExpenseService.export_expenses_csv, which takes a file path. The CSV
 # exports here return the content; the client writes the file (TECH-108c).
 # Deliberately absent (TECH-108b): IncomeService.reconcile_tuition_enrollment,
@@ -161,6 +162,7 @@ RPC_METHODS: Mapping[str, Mapping[str, Requires | ServiceEnforced]] = MappingPro
             "restore_student",
         ),
         **_writes(Capability.STUDENT_DELETE, "delete_student"),
+        **_writes(Capability.STUDENT_UPDATE, "remove_profile_image"),
     }),
     "ParentService": MappingProxyType({
         **_reads(
@@ -224,10 +226,11 @@ RPC_METHODS: Mapping[str, Mapping[str, Requires | ServiceEnforced]] = MappingPro
         "get_dashboard_analytics",
         "get_recent_students",
     )),
-    "StudentDocumentService": MappingProxyType(_reads(
-        Capability.STUDENT_VIEW,
-        "get_documents_for_student",
-    )),
+    "StudentDocumentService": MappingProxyType({
+        **_reads(Capability.STUDENT_VIEW, "get_documents_for_student"),
+        # Adding needs student.update, deleting is for good and needs more (D-019).
+        **_writes(Capability.STUDENT_DELETE, "delete_document"),
+    }),
     # Callers without finance.view get None instead of money amounts (D-016) from
     # StudentOverviewService, TimelineService, ClassService and
     # EnrollmentTransferService; see rpc/adapters.py.
@@ -437,6 +440,12 @@ RPC_METHODS: Mapping[str, Mapping[str, Requires | ServiceEnforced]] = MappingPro
         "get_findings",
         "export_findings_csv",
     )),
+    "FinanceAttachmentService": MappingProxyType({
+        **_reads(Capability.FINANCE_VIEW, "list_attachments", "count_for"),
+        # The service also requires the create or update capability of the income or
+        # expense that the voucher belongs to.
+        **_writes(Capability.FINANCE_VIEW, "remove_attachment"),
+    }),
     "FinancePeriodService": MappingProxyType({
         **_reads(
             Capability.FINANCE_VIEW,
@@ -493,10 +502,10 @@ RPC_METHODS: Mapping[str, Mapping[str, Requires | ServiceEnforced]] = MappingPro
         "get_teacher_timeline",
         "get_recent_events",
     )),
-    "TeacherDocumentService": MappingProxyType(_reads(
-        Capability.TEACHER_VIEW,
-        "get_documents_for_teacher",
-    )),
+    "TeacherDocumentService": MappingProxyType({
+        **_reads(Capability.TEACHER_VIEW, "get_documents_for_teacher"),
+        **_writes(Capability.TEACHER_UPDATE, "delete_document"),
+    }),
     "TeacherAssignmentService": MappingProxyType({
         **_reads(
             Capability.CLASS_TEACHER_ASSIGNMENT_MANAGE,
@@ -657,8 +666,9 @@ CHANGED_AREAS: Mapping[str, frozenset[DataArea]] = MappingProxyType({
     **_changes(
         "StudentService", {DataArea.STUDENTS},
         "create_student", "update_student", "archive_student", "activate_student",
-        "restore_student", "delete_student",
+        "restore_student", "delete_student", "remove_profile_image",
     ),
+    **_changes("StudentDocumentService", {DataArea.STUDENTS}, "delete_document"),
     **_changes(
         "ParentService", {DataArea.STUDENTS},
         "create_parent", "update_parent", "delete_parent",
@@ -699,6 +709,7 @@ CHANGED_AREAS: Mapping[str, frozenset[DataArea]] = MappingProxyType({
         "TeacherService", {DataArea.TEACHERS},
         "create_teacher", "update_teacher", "delete_teacher", "restore_teacher",
     ),
+    **_changes("TeacherDocumentService", {DataArea.TEACHERS}, "delete_document"),
     **_changes(
         "TeacherAssignmentService", {DataArea.TEACHERS},
         "assign_teacher_to_class", "unassign_teacher_from_class",
@@ -740,6 +751,7 @@ CHANGED_AREAS: Mapping[str, frozenset[DataArea]] = MappingProxyType({
         "ExpenseService", {DataArea.FINANCE},
         "create_expense", "update_expense", "reimburse_expense", "delete_expense",
     ),
+    **_changes("FinanceAttachmentService", {DataArea.FINANCE}, "remove_attachment"),
     **_changes(
         "FinancePeriodService", {DataArea.FINANCE},
         "configure", "deactivate",

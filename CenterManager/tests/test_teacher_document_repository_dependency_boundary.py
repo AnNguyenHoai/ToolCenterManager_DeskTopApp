@@ -71,6 +71,7 @@ def _service(provider):
         _Session,
         _Timeline(),
         repository_provider=provider,
+        attachments_root=Path("unused"),
     )
 
 

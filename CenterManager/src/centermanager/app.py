@@ -390,7 +390,8 @@ def main() -> int:
         student_service = StudentService(
             session_factory,
             timeline_service,
-            event_bus=event_bus
+            event_bus=event_bus,
+            attachments_root=paths.attachment_dir,
         )
 
         parent_service = ParentService(
@@ -403,7 +404,9 @@ def main() -> int:
         session_service = SessionService(session_factory, event_bus=event_bus)
         note_service = SessionNoteService(session_factory, session_service)
         student_note_service = StudentNoteService(session_factory, timeline_service)
-        document_service = StudentDocumentService(session_factory, timeline_service)
+        document_service = StudentDocumentService(
+            session_factory, timeline_service, attachments_root=paths.attachment_dir
+        )
         summary_service = StudentSummaryService(
             student_service=student_service,
             parent_service=parent_service,
@@ -440,7 +443,8 @@ def main() -> int:
             session_factory, teacher_timeline_service, event_bus=event_bus
         )
         teacher_document_service = TeacherDocumentService(
-            session_factory, teacher_timeline_service, event_bus=event_bus
+            session_factory, teacher_timeline_service, event_bus=event_bus,
+            attachments_root=paths.attachment_dir,
         )
         teacher_assignment_service_for_class = teacher_assignment_service
 

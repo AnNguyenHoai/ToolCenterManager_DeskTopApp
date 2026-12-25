@@ -46,7 +46,9 @@ def test_a_row_read_without_its_version_is_a_programming_error() -> None:
 def test_a_local_service_is_not_affected() -> None:
     engine = create_engine("sqlite://")
     Base.metadata.create_all(engine)
-    service = StudentService(sessionmaker(bind=engine, expire_on_commit=False))
+    service = StudentService(
+        sessionmaker(bind=engine, expire_on_commit=False), attachments_root=Path("unused")
+    )
     student = service.create_student(full_name="Test Student")
     # Neither an old version nor a row without one stops a local save.
     for shown in (RowVersion("students", student.id, READ_AT), Student(id=student.id)):
