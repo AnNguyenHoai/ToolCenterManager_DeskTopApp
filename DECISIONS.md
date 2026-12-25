@@ -58,7 +58,7 @@
 - **Bối cảnh:** Đồng bộ DB SQLCipher qua Git chỉ cho một máy ghi tại một thời điểm, chậm khi khởi động/publish, repo dữ liệu phình, và mỗi máy trạm giữ bản sao DB + khóa (D-004, TECH-005).
 - **Quyết định:**
   1. Phương án B: giữ app desktop PySide6 làm client; service/repository/model chạy trên application server (FastAPI) với PostgreSQL; client gọi qua HTTPS API.
-  2. Server đặt trên VPS cloud (thuê). Nhà cung cấp và chi phí hằng tháng chốt trong TECH-102 trước khi thuê.
+  2. *(Thay bằng D-020, 2026-12-25)* Server đặt trên VPS cloud (thuê). Nhà cung cấp và chi phí hằng tháng chốt trong TECH-102 trước khi thuê.
   3. Bỏ chế độ làm việc offline; client cần kết nối tới server.
   4. Cột tiền `Income.amount`, `Expense.amount` chuyển từ Float sang Numeric khi migrate, có đối soát tổng tiền trước/sau.
   5. Quy mô thiết kế: tối đa 5–10 người dùng đồng thời.
@@ -135,7 +135,7 @@
 - **Thực hiện:** TECH-110a–d (#85–#88).
 
 ## D-020 — Đặt server trên máy Ubuntu riêng tại trung tâm, ra ngoài qua Cloudflare Tunnel
-- **Ngày:** 2026-12-25 · **Trạng thái:** PROPOSED (chờ PO). Nếu được duyệt, thay mục 2 của D-011 (server trên VPS thuê).
+- **Ngày:** 2026-12-25 · **Trạng thái:** ACCEPTED một phần (PO, 2026-12-25): chốt đặt server trên laptop Ubuntu của PO, thay mục 2 của D-011. Cách ra Internet, tên miền, website và sao lưu (các mục 1–5 dưới đây) vẫn là đề xuất, PO quyết định khi làm TECH-111.
 - **Bối cảnh:** PO có một laptop Ubuntu dành riêng làm server, muốn chạy cả CenterManager và website của trung tâm trên đó. Nhân viên cần dùng app cả ở nhà. PO đã có tên miền cho website.
 - **Đề xuất:**
   1. Dùng chung tên miền của website; app ở một địa chỉ con riêng (`app.<tên miền>`). DNS của tên miền chuyển sang Cloudflare, chép đủ bản ghi cũ (web, email) trước khi chuyển.
@@ -145,4 +145,4 @@
   5. Chạy song song trên máy này trước. Không ổn định thì khôi phục bản sao lưu lên VPS và giữ nguyên địa chỉ app.
 - **Đánh đổi:** không tốn phí thuê, dữ liệu ở trung tâm. Đổi lại, mất điện hoặc mất Internet ở trung tâm thì cả app lẫn website ngừng; Cloudflare đứng giữa nên về kỹ thuật có thể đọc lưu lượng đi qua.
 - **Hệ quả kỹ thuật (TECH-111):** giới hạn đăng nhập hiện tính theo địa chỉ kết nối trực tiếp (`request.client.host`); sau Tunnel mọi người có cùng địa chỉ, nên phải lấy địa chỉ thật từ proxy tin cậy.
-- **Thực hiện:** TECH-111, chia Issue sau khi PO duyệt và có kết quả kiểm tra máy.
+- **Thực hiện:** TECH-111, PO chọn làm cuối cùng, sau các phần còn lại của chương trình và trước QA-101 (cutover). Chia Issue khi PO yêu cầu.

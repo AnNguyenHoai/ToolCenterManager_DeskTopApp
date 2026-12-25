@@ -161,6 +161,8 @@ Sửa ngày 2026-12-25 theo D-019; chi tiết ở Issue #85–#88.
 
 ### AD-11 — Triển khai trên VPS
 
+> D-020 (2026-12-25): server đặt trên laptop Ubuntu của PO, không phải VPS thuê. Phần dưới sẽ được viết lại khi làm TECH-111.
+
 ```text
 docker compose
 ├── caddy     : 80/443, TLS Let's Encrypt tự động, reverse proxy → api:8000
