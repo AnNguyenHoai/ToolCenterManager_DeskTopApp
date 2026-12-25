@@ -133,3 +133,16 @@
   4. PDF, Excel, CSV được dựng trên máy người dùng từ dữ liệu server trả về; riêng ZIP chứng từ dựng trên server. Thay phần "xuất file" của AD-09.
 - **Đánh đổi:** file cũ khác loại hoặc quá 5 MB vẫn chuyển lên và tải về được, chỉ không thêm mới được. Dựng ở máy người dùng thì server nhẹ hơn, nhưng định dạng báo cáo theo phiên bản app đang cài.
 - **Thực hiện:** TECH-110a–d (#85–#88).
+
+## D-020 — Đặt server trên máy Ubuntu riêng tại trung tâm, ra ngoài qua Cloudflare Tunnel
+- **Ngày:** 2026-12-25 · **Trạng thái:** PROPOSED (chờ PO). Nếu được duyệt, thay mục 2 của D-011 (server trên VPS thuê).
+- **Bối cảnh:** PO có một laptop Ubuntu dành riêng làm server, muốn chạy cả CenterManager và website của trung tâm trên đó. Nhân viên cần dùng app cả ở nhà. Chưa có tên miền.
+- **Đề xuất:**
+  1. Một tên miền của trung tâm; website và app dùng hai địa chỉ con khác nhau.
+  2. Máy chỉ kết nối ra ngoài qua Cloudflare Tunnel. Không mở cổng trên router, PostgreSQL không ra khỏi máy.
+  3. Website và app là hai cụm Docker tách mạng, tách tài khoản, tách dữ liệu, có giới hạn RAM/CPU. Website không đọc được database hay file của app.
+  4. Sao lưu mã hóa hằng ngày ra ngoài trung tâm, gồm PostgreSQL và file đính kèm; diễn tập khôi phục lên VPS trước khi chuyển hẳn.
+  5. Chạy song song trên máy này trước. Không ổn định thì khôi phục bản sao lưu lên VPS và giữ nguyên địa chỉ app.
+- **Đánh đổi:** không tốn phí thuê, dữ liệu ở trung tâm. Đổi lại, mất điện hoặc mất Internet ở trung tâm thì cả app lẫn website ngừng; Cloudflare đứng giữa nên về kỹ thuật có thể đọc lưu lượng đi qua.
+- **Hệ quả kỹ thuật (TECH-111):** giới hạn đăng nhập hiện tính theo địa chỉ kết nối trực tiếp (`request.client.host`); sau Tunnel mọi người có cùng địa chỉ, nên phải lấy địa chỉ thật từ proxy tin cậy.
+- **Thực hiện:** TECH-111, chia Issue sau khi PO duyệt và có kết quả kiểm tra máy.
