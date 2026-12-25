@@ -130,19 +130,20 @@ class AuthClient:
         self._clear_session()
 
     def request(
-        self, method: str, path: str, *, json: object = None, writes: bool = True
+        self, method: str, path: str, *, json: object = None, writes: bool = True, **options
     ) -> httpx.Response:
         """Send an authenticated call; only a 401 is answered by sending it again.
 
         ``writes`` tells whether the call may change data. A lost answer raises
-        WriteOutcomeUnknown for a write and ServerUnavailable for a read.
+        WriteOutcomeUnknown for a write and ServerUnavailable for a read. ``options``
+        are those of HTTPTransport.request; they must be fit to be sent twice.
         """
         with self._session_lock:
             observed_token, session = self._access_token, self._session_number
         if not observed_token:
             raise SessionExpired("Please sign in to continue.")
         response = self._send(
-            method, path, json=json, access_token=observed_token, writes=writes
+            method, path, json=json, access_token=observed_token, writes=writes, **options
         )
         if response.status_code != 401:
             return response
@@ -153,7 +154,7 @@ class AuthClient:
             raise SessionExpired("Session expired; please sign in again.")
         # The server rejected the first call before running it.
         retry = self._send(
-            method, path, json=json, access_token=current_token, writes=writes
+            method, path, json=json, access_token=current_token, writes=writes, **options
         )
         if retry.status_code == 401:
             self._expire_session(session)
@@ -168,10 +169,11 @@ class AuthClient:
         json: object,
         writes: bool,
         access_token: str | None = None,
+        **options,
     ) -> httpx.Response:
         try:
             response = self.transport.request(
-                method, path, json=json, access_token=access_token
+                method, path, json=json, access_token=access_token, **options
             )
         except _NEVER_SENT as exc:
             raise ServerUnavailable() from exc

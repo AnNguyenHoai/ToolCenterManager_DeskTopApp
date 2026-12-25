@@ -21,7 +21,7 @@ from centermanager.ui.shared import DataTable, FilterSummaryBar, LoadingWidget, 
 from centermanager.ui.edit_access import lock_local_only, restrict
 from centermanager.ui.remote_errors import show_not_loaded, shown_by_main_window
 from centermanager.ui.finance_workspace.action_state import (
-    PERIOD_CLOSED_TEXT, add_locked_vouchers, can_mutate,
+    PERIOD_CLOSED_TEXT, can_mutate,
 )
 from centermanager.ui.finance_workspace.expense_form_dialog import ExpenseFormDialog
 from centermanager.ui.finance_workspace.expense_detail_dialog import ExpenseDetailDialog
@@ -456,8 +456,6 @@ class ExpenseListPage(QWidget):
         self._restrict(delete_action, "ExpenseService.delete_expense")
         if self._attachment_service is not None:
             menu.addAction("Chứng từ…", lambda: self._show_voucher_dialog(exp.id))
-        else:
-            add_locked_vouchers(menu)
         if self._is_personal_pending(exp):
             reimburse_action = menu.addAction("Hoàn trả…", lambda: self._show_reimburse_dialog(exp))
             reimburse_action.setEnabled(self._can_reimburse())

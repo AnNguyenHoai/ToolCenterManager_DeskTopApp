@@ -7,10 +7,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from centermanager.core.stored_files import (
-    FILE_TYPES,
     StoredFile,
     StoredFileNotFoundError,
-    UploadRejectedError,
+    check_upload,
 )
 from centermanager.models.employee_document import EmployeeDocument
 from centermanager.models.finance_attachment import FinanceAttachment
@@ -75,26 +74,12 @@ class FileService:
     def add(self, name: str, owner_id: int, file: ReceivedFile) -> object:
         """Save the file and its record; the record of the first try if repeated."""
         kind = self.require_upload(name, owner_id)
-        _check_content(file, kind)
+        check_upload(file.path, file.name, kind.suffixes)
         return self._handlers[name].add(owner_id, file)
 
     def open(self, name: str, file_id: int) -> StoredFile:
         self.kind(name)
         return self._handlers[name].open(file_id)
-
-
-def _check_content(file: ReceivedFile, kind: FileKind) -> None:
-    """The limits of D-019, which hold for new uploads through the server only."""
-    suffix = Path(file.name).suffix.lower()
-    if suffix not in kind.suffixes:
-        accepted = ", ".join(sorted({FILE_TYPES[item].extension.upper() for item in kind.suffixes}))
-        raise UploadRejectedError(f"Chỉ nhận file {accepted}.")
-    with file.path.open("rb") as stream:
-        head = stream.read(16)
-    if not head:
-        raise UploadRejectedError("File rỗng.")
-    if not head.startswith(FILE_TYPES[suffix].signatures):
-        raise UploadRejectedError("Nội dung file không đúng với đuôi file.")
 
 
 def _handlers(services: Mapping[str, object]) -> dict[str, _Handler]:

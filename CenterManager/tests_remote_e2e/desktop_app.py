@@ -10,10 +10,14 @@ import logging
 import sys
 from collections import deque
 from collections.abc import Callable
+from pathlib import Path
 from unittest.mock import patch
 
-from PySide6.QtCore import QTimer
-from PySide6.QtWidgets import QApplication, QDialog, QInputDialog, QMessageBox, QPushButton
+from PySide6.QtCore import QTimer, QUrl
+from PySide6.QtGui import QDesktopServices
+from PySide6.QtWidgets import (
+    QApplication, QDialog, QFileDialog, QInputDialog, QMessageBox, QPushButton,
+)
 from sqlalchemy.orm.exc import DetachedInstanceError
 
 import centermanager.remote_app as remote_app
@@ -25,6 +29,7 @@ from centermanager.ui.remote_main_window import RemoteMainWindow
 
 RPC = "/api/v1/rpc"
 CHANGES = "/api/v1/changes"
+FILES = "/api/v1/files/"
 
 
 class CountingTransport(HTTPTransport):
@@ -35,10 +40,15 @@ class CountingTransport(HTTPTransport):
         self.sent: list[str] = []
         # Asked by a thread of its own at any moment, so not a part of a user action.
         self.asked_for_changes = 0
+        # Files too: a photo is fetched while the user goes on.
+        self.files: list[str] = []
 
     def request(self, method, path, **kwargs):
         if path.startswith(CHANGES):
             self.asked_for_changes += 1
+            return super().request(method, path, **kwargs)
+        if path.startswith(FILES):
+            self.files.append(f"{method} {path.removeprefix(FILES)}")
             return super().request(method, path, **kwargs)
         body = kwargs.get("json")
         self.sent.append(f"{body['service']}.{body['method']}" if path == RPC else path)
@@ -78,6 +88,8 @@ class DesktopApp:
         self.window: RemoteMainWindow | None = None
         self.boxes: list[tuple[str, str]] = []
         self.errors: list[BaseException] = []
+        self.chosen: list[Path] = []  # what the user picks in every file dialog
+        self.opened: list[Path] = []  # by the program that Windows has for it
         self._answers: dict[type, deque[Callable]] = {}
         self._log = _LogText()
         self._detached: list[str] = []
@@ -254,6 +266,16 @@ class DesktopApp:
                 super().__init__(*args, **kwargs)
                 app.transport = self
 
+        def choose_one(*_args, **_kwargs):
+            return (str(app.chosen[0]) if app.chosen else "", "")
+
+        def choose_all(*_args, **_kwargs):
+            return ([str(path) for path in app.chosen], "")
+
+        def open_url(url: QUrl) -> bool:
+            app.opened.append(Path(url.toLocalFile()))
+            return True
+
         create_detached = DetachedInstanceError.__init__
 
         def note_detached(error, *args, **kwargs) -> None:
@@ -271,6 +293,9 @@ class DesktopApp:
             patch.object(QMessageBox, "critical", box(ok)),
             patch.object(QMessageBox, "question", box(yes)),
             patch.object(QInputDialog, "getText", staticmethod(lambda *_a, **_k: ("Reason", True))),
+            patch.object(QFileDialog, "getOpenFileName", staticmethod(choose_one)),
+            patch.object(QFileDialog, "getOpenFileNames", staticmethod(choose_all)),
+            patch.object(QDesktopServices, "openUrl", staticmethod(open_url)),
             patch.object(DetachedInstanceError, "__init__", note_detached),
             # Qt prints an exception of a slot and goes on.
             patch.object(sys, "excepthook", lambda _type, error, _trace: app.errors.append(error)),

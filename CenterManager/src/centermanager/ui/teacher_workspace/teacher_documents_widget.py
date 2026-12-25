@@ -2,9 +2,6 @@
 """
 TeacherDocumentsWidget - display and manage teacher documents.
 """
-import os
-import sys
-import subprocess
 from pathlib import Path
 from typing import Optional, List
 
@@ -15,12 +12,13 @@ from PySide6.QtWidgets import (
     QFormLayout, QLineEdit, QDialogButtonBox
 )
 
+from centermanager.core.capabilities import Capability
 from centermanager.models.teacher_document import TeacherDocument
 from centermanager.services.teacher_document_service import TeacherDocumentService
 from centermanager.services.teacher_service import TeacherService
-from centermanager.core.paths import get_paths
-from centermanager.ui.edit_access import UNSUPPORTED_TEXT, lock_local_only, server_mode
-from centermanager.ui.remote_errors import NOT_LOADED_TITLE
+from centermanager.ui.edit_access import restrict, server_mode
+from centermanager.ui.file_transfer import SAVE_AS_LABEL, FileTransfer
+from centermanager.ui.remote_errors import NOT_LOADED_TITLE, shown_by_main_window
 from centermanager.ui.design_system.tokens import COLORS, SPACING
 
 
@@ -60,6 +58,11 @@ class TeacherDocumentCard(QFrame):
         time_label.setStyleSheet("color: #888; font-size: 11px;")
         header.addWidget(time_label)
 
+        self.save_as_btn = QPushButton(SAVE_AS_LABEL)
+        self.save_as_btn.setVisible(server_mode())
+        self.save_as_btn.clicked.connect(lambda: self._ask_widget("_save_document_as"))
+        header.addWidget(self.save_as_btn)
+
         self.delete_btn = QPushButton("✕")
         self.delete_btn.setStyleSheet("background: transparent; border: none; color: red; font-size: 14px;")
         self.delete_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -74,29 +77,17 @@ class TeacherDocumentCard(QFrame):
             layout.addWidget(desc)
 
     def _delete(self) -> None:
+        self._ask_widget("_delete_document", self._doc.id)
+
+    def _ask_widget(self, action: str, *args) -> None:
         parent = self.parent()
         while parent and not isinstance(parent, TeacherDocumentsWidget):
             parent = parent.parent()
-        if parent and hasattr(parent, '_delete_document'):
-            parent._delete_document(self._doc.id)
+        if parent:
+            getattr(parent, action)(*(args or (self._doc,)))
 
     def mouseDoubleClickEvent(self, event) -> None:
-        if server_mode():
-            QMessageBox.information(self, "Documents", UNSUPPORTED_TEXT)
-            return
-        file_path = get_paths().attachment_dir / self._doc.file_path
-        if file_path.exists():
-            try:
-                if sys.platform == 'win32':
-                    os.startfile(str(file_path))
-                elif sys.platform == 'darwin':
-                    subprocess.run(['open', str(file_path)])
-                else:
-                    subprocess.run(['xdg-open', str(file_path)])
-            except Exception as e:
-                QMessageBox.warning(self, "Error", f"Could not open file: {e}")
-        else:
-            QMessageBox.warning(self, "File not found", f"File {self._doc.file_name} not found.")
+        self._ask_widget("_open_document")
 
 
 class TeacherDocumentsWidget(QWidget):
@@ -106,6 +97,8 @@ class TeacherDocumentsWidget(QWidget):
         super().__init__(parent)
         self._service = doc_service
         self._teacher_id: Optional[int] = None
+        # How messages about a file call the teacher.
+        self.owner_name = ""
         self._documents: List[TeacherDocument] = []
         self._write_enabled = False
         self._loaded = False
@@ -126,7 +119,6 @@ class TeacherDocumentsWidget(QWidget):
         self.upload_btn = QPushButton("+ Upload")
         self.upload_btn.setFixedHeight(32)
         self.upload_btn.clicked.connect(self._on_upload)
-        lock_local_only(self.upload_btn)
         header.addWidget(self.upload_btn)
         layout.addLayout(header)
 
@@ -135,6 +127,10 @@ class TeacherDocumentsWidget(QWidget):
         line.setFrameShadow(QFrame.Shadow.Sunken)
         line.setStyleSheet(f"background-color: {COLORS['border_light']}; height: 1px;")
         layout.addWidget(line)
+        self.transfer = FileTransfer(self, title="Documents")
+        self.transfer.busy_changed.connect(lambda _busy: self.set_write_enabled(self._write_enabled))
+        layout.addWidget(self.transfer)
+        self._restrict_upload()
 
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
@@ -147,6 +143,8 @@ class TeacherDocumentsWidget(QWidget):
         layout.addWidget(self.scroll)
 
     def set_teacher(self, teacher_id: int) -> None:
+        if teacher_id != self._teacher_id:
+            self.transfer.clear()
         self._teacher_id = teacher_id
         self._load_documents()
 
@@ -176,7 +174,10 @@ class TeacherDocumentsWidget(QWidget):
         for doc in self._documents:
             card = TeacherDocumentCard(doc)
             card.delete_btn.setEnabled(self._write_enabled)
-            lock_local_only(card.delete_btn)
+            restrict(card.delete_btn, "TeacherDocumentService.delete_document")
+            if self.transfer.busy:
+                card.delete_btn.setEnabled(False)
+            card.save_as_btn.setEnabled(not self.transfer.busy)
             self.container_layout.addWidget(card)
         self.container_layout.addStretch()
 
@@ -189,8 +190,13 @@ class TeacherDocumentsWidget(QWidget):
     def set_write_enabled(self, enabled: bool) -> None:
         self._write_enabled = bool(enabled)
         self.upload_btn.setEnabled(self._write_enabled)
-        lock_local_only(self.upload_btn)
+        self._restrict_upload()
         self._update_ui()
+
+    def _restrict_upload(self) -> None:
+        restrict(self.upload_btn, capability=Capability.TEACHER_UPDATE)
+        if self.transfer.busy:
+            self.upload_btn.setEnabled(False)
 
     def _on_upload(self) -> None:
         if not self._write_enabled or self._teacher_id is None:
@@ -231,19 +237,35 @@ class TeacherDocumentsWidget(QWidget):
 
         try:
             teacher_code = self._service.get_teacher_code(self._teacher_id)
+        except Exception as e:
+            if not shown_by_main_window(e):
+                QMessageBox.critical(self, "Upload Error", str(e))
+            return
+        teacher_id, source = self._teacher_id, Path(file_path)
 
-            self._service.upload_document(
-                teacher_id=self._teacher_id,
+        def uploaded(_document: TeacherDocument) -> None:
+            if self._teacher_id == teacher_id:
+                self._load_documents()
+                self.document_changed.emit()
+
+        self.transfer.upload(
+            f"“{source.name}” của {self.owner_name}",
+            lambda: self._service.upload_document(
+                teacher_id=teacher_id,
                 teacher_code=teacher_code,
-                source_path=Path(file_path),
-                file_name=Path(file_path).name,
+                source_path=source,
+                file_name=source.name,
                 document_type=doc_type,
                 description=description,
-            )
-            self._load_documents()
-            self.document_changed.emit()
-        except Exception as e:
-            QMessageBox.critical(self, "Upload Error", str(e))
+            ),
+            uploaded,
+        )
+
+    def _open_document(self, document: TeacherDocument) -> None:
+        self.transfer.open(document.file_name, lambda: self._service.open_document(document.id))
+
+    def _save_document_as(self, document: TeacherDocument) -> None:
+        self.transfer.save_as(document.file_name, lambda: self._service.open_document(document.id))
 
     def _delete_document(self, document_id: int) -> None:
         if not self._write_enabled:
@@ -259,4 +281,5 @@ class TeacherDocumentsWidget(QWidget):
                 self._load_documents()
                 self.document_changed.emit()
             except Exception as e:
-                QMessageBox.critical(self, "Error", str(e))
+                if not shown_by_main_window(e):
+                    QMessageBox.critical(self, "Error", str(e))

@@ -19,11 +19,17 @@ from centermanager.client import (
     HTTPTransport,
     RemoteBackend,
     RemoteCollaborationAdapter,
+    RemoteEmployeeDocumentService,
+    RemoteFinanceAttachmentService,
+    RemoteStudentDocumentService,
+    RemoteStudentService,
+    RemoteTeacherDocumentService,
     forget_stored_session,
 )
 from centermanager.core.based_on import RowVersion
 from centermanager.core.clock import reset_clock, set_clock, zoned_clock
 from centermanager.core.config import Config
+from centermanager.core.private_files import close_private_files
 from centermanager.core.version import APPLICATION_VERSION
 from centermanager.events.event_bus import EventBus
 from centermanager.models.user import User
@@ -42,7 +48,6 @@ logger = logging.getLogger(__name__)
 
 # MainWindow argument -> service on the server.
 _SERVER_SERVICES = {
-    "student_service": "StudentService",
     "parent_service": "ParentService",
     "timeline_service": "TimelineService",
     "assessment_service": "AssessmentService",
@@ -53,7 +58,6 @@ _SERVER_SERVICES = {
     "dashboard_service": "StudentDashboardService",
     "home_service": "HomeDashboardService",
     "student_note_service": "StudentNoteService",
-    "document_service": "StudentDocumentService",
     "analytics_service": "StudentAnalyticsService",
     "filter_service": "StudentFilterService",
     "class_service": "ClassService",
@@ -74,10 +78,8 @@ _SERVER_SERVICES = {
     "teacher_service": "TeacherService",
     "teacher_assignment_service": "TeacherAssignmentService",
     "teacher_assignment_service_for_class": "TeacherAssignmentService",
-    "teacher_document_service": "TeacherDocumentService",
     "teacher_timeline_service": "TeacherTimelineService",
     "employee_service": "EmployeeService",
-    "employee_document_service": "EmployeeDocumentService",
     "employee_admin_management_service": "EmployeeAdminManagementService",
     "audit_service": "AuditService",
 }
@@ -89,7 +91,6 @@ _LOCKED_SERVICES = (
     "import_service",
     "report_service",
     "session_report_service",
-    "attachment_service",
     "system_operations_service",
     "admin_data_reset_service",
     "backup_operations_service",
@@ -223,6 +224,11 @@ def create_main_window(
         server_name=server_name,
         **{name: backend.service(service) for name, service in _SERVER_SERVICES.items()},
         **dict.fromkeys(_LOCKED_SERVICES),
+        student_service=RemoteStudentService(backend),
+        document_service=RemoteStudentDocumentService(backend),
+        teacher_document_service=RemoteTeacherDocumentService(backend),
+        employee_document_service=RemoteEmployeeDocumentService(backend),
+        attachment_service=RemoteFinanceAttachmentService(backend),
         finance_period_service=RemoteFinancePeriodService(backend),
         expense_service=RemoteExpenseService(backend),
         employee_schedule_service=RemoteEmployeeScheduleService(backend),
@@ -280,6 +286,7 @@ def run_remote_app(qapp: QApplication, config: Config) -> int:
     finally:
         use_server_permissions(None)
         reset_clock()
+        close_private_files()
         _sign_out(backend)
 
 

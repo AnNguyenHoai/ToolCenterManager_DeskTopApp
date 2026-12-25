@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QMessageBox, QPushButton, QTextEdit, QVBoxLayout, QWidget,
 )
 
+from centermanager.core.capabilities import Capability
 from centermanager.core.data_areas import DataArea
 from centermanager.models.employee import Employee
 from centermanager.services.employee_service import EmployeeAccessDeniedError, EmployeeServiceError
@@ -22,7 +23,8 @@ from centermanager.core.based_on import based_on
 from centermanager.core.clock import get_clock
 from centermanager.core.current_user import get_current_user
 from centermanager.ui.design_system.foundation import Button, ButtonVariant, ComponentSize, Tabs, Toolbar
-from centermanager.ui.edit_access import lock_local_only, server_mode
+from centermanager.ui.edit_access import restrict, server_mode
+from centermanager.ui.file_transfer import SAVE_AS_LABEL, FileTransfer, opens_directly
 from centermanager.ui.new_data_line import NewDataLine
 from centermanager.ui.remote_errors import (
     NOT_LOADED_TITLE, show_not_loaded, shown_by_main_window,
@@ -273,13 +275,26 @@ class EmployeeProfileDialog(QDialog):
             size=ComponentSize.SMALL,
             parent=documents,
         )
+        self.save_as_btn = Button(
+            SAVE_AS_LABEL,
+            variant=ButtonVariant.GHOST,
+            size=ComponentSize.SMALL,
+            parent=documents,
+        )
+        self.save_as_btn.setVisible(server_mode())
         actions.addWidget(self.upload_btn)
         actions.addWidget(self.open_btn)
+        actions.addWidget(self.save_as_btn)
         actions.addStretch()
         documents_layout.addLayout(actions)
+        self.transfer = FileTransfer(self, title="Document")
+        self.transfer.busy_changed.connect(lambda _busy: self._set_file_buttons())
+        documents_layout.addWidget(self.transfer)
         layout.addWidget(documents, 1)
         self.upload_btn.clicked.connect(self.upload_cv)
         self.open_btn.clicked.connect(self.open_selected)
+        self.save_as_btn.clicked.connect(self.save_selected_as)
+        self.docs.currentItemChanged.connect(lambda *_items: self._set_file_buttons())
         self.tabs.addTab(page, "Documents")
 
     def _load(self):
@@ -351,34 +366,53 @@ class EmployeeProfileDialog(QDialog):
         if hasattr(self, "working_time_widget"):
             self.working_time_widget.set_editable(self.editable and not self.self_mode)
 
-        self.upload_btn.setEnabled(self.editable)
-        self.open_btn.setEnabled(self.docs.count() > 0)
-        self._lock_files()
+        self._set_file_buttons()
         if hasattr(self, "save_btn"):
             self.save_btn.setEnabled(self.editable)
             self.cancel_btn.setEnabled(True)
 
     def _load_documents(self):
+        selected = self._selected_document()
         self.docs.clear()
         unreadable = False
         try:
             for doc in self.ds.list_documents(self.employee.id):
                 item = QListWidgetItem()
                 item.setText(f"{doc.original_filename}\n{doc.document_type}")
-                item.setData(Qt.ItemDataRole.UserRole, doc.relative_path)
+                item.setData(Qt.ItemDataRole.UserRole, doc)
                 self.docs.addItem(item)
+                if selected is not None and selected.id == doc.id:
+                    self.docs.setCurrentItem(item)
         except Exception as exc:
             logger.exception("Failed to load employee documents: employee_id=%s", self.employee.id)
             unreadable = shown_by_main_window(exc)
-        self.open_btn.setEnabled(self.docs.count() > 0)
-        self._lock_files()
+        self._set_file_buttons()
         if unreadable:
             self.docs.addItem(NOT_LOADED_TITLE)
+            self.open_btn.setEnabled(False)
 
-    def _lock_files(self):
-        """The files of a server are not on this computer."""
-        lock_local_only(self.upload_btn)
-        lock_local_only(self.open_btn)
+    def _set_file_buttons(self):
+        """What may be done with the files now; who may add one is known from D-019."""
+        free = not self.transfer.busy
+        self.upload_btn.setEnabled(self.editable and free)
+        restrict(
+            self.upload_btn,
+            capability=(
+                Capability.EMPLOYEE_UPDATE_SELF if self.self_mode else Capability.EMPLOYEE_UPDATE
+            ),
+        )
+        document = self._selected_document()
+        if not server_mode():
+            self.open_btn.setEnabled(self.docs.count() > 0)
+            return
+        self.save_as_btn.setEnabled(free and document is not None)
+        self.open_btn.setEnabled(
+            free and document is not None and opens_directly(document.original_filename)
+        )
+
+    def _selected_document(self):
+        item = self.docs.currentItem()
+        return item.data(Qt.ItemDataRole.UserRole) if item is not None else None
 
     def _payload(self):
         data = {
@@ -429,40 +463,37 @@ class EmployeeProfileDialog(QDialog):
                 self.save_btn.setEnabled(self.editable)
 
     def upload_cv(self):
-        if not self.editable or server_mode():
+        if not self.editable or self.transfer.busy:
             return
         path, _ = QFileDialog.getOpenFileName(
             self, "Select CV", "", "Documents (*.pdf *.doc *.docx);;All files (*)"
         )
         if not path:
             return
-        try:
-            self.ds.upload(self.employee, path, "CV")
-            self._load_documents()
-        except Exception as exc:
-            logger.exception("Failed to upload employee CV: employee_id=%s", self.employee.id)
-            QMessageBox.critical(self, "CV upload failed", f"Could not upload CV.\n\nReason: {exc}")
+        employee = self.employee
+
+        def uploaded(_document):
+            if self.employee.id == employee.id:
+                self._load_documents()
+
+        self.transfer.upload(
+            f"“{Path(path).name}” của {employee.employee_code}",
+            lambda: self.ds.upload(employee, path, "CV"),
+            uploaded,
+        )
 
     def open_selected(self):
-        item = self.docs.currentItem()
-        if not item or server_mode():
-            return
-        relative_path = item.data(Qt.ItemDataRole.UserRole)
-        try:
-            from types import SimpleNamespace
-            document = SimpleNamespace(relative_path=relative_path)
-            path = self.ds.resolve_document_path(document)
-            if not path.is_file():
-                raise FileNotFoundError(f"Document file not found: {path}")
-            import os
-            os.startfile(str(path))
-            logger.info("Opened employee document: employee_id=%s path=%s", self.employee.id, path)
-        except Exception as exc:
-            logger.exception(
-                "Failed to open employee document: employee_id=%s path=%s",
-                self.employee.id, relative_path
-            )
-            QMessageBox.warning(self, "Document", f"Could not open document.\n\nReason: {exc}")
+        document = self._selected_document()
+        if document is not None:
+            self.transfer.open(document.original_filename, self._fetch(document))
+
+    def save_selected_as(self):
+        document = self._selected_document()
+        if document is not None:
+            self.transfer.save_as(document.original_filename, self._fetch(document))
+
+    def _fetch(self, document):
+        return lambda: self.ds.open_document(document.employee_id, document.id)
 
 
 class EmployeeListPage(QWidget):

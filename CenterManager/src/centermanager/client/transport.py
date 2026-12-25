@@ -93,13 +93,15 @@ class HTTPTransport:
         *,
         json: object = None,
         access_token: str | None = None,
+        **options,
     ) -> httpx.Response:
+        """``options`` go to httpx: a file needs ``files``, ``data`` and its own ``timeout``."""
         headers = (
             {"Authorization": f"Bearer {access_token}"}
             if access_token
             else {}
         )
-        return self._client.request(method, path, json=json, headers=headers)
+        return self._client.request(method, path, json=json, headers=headers, **options)
 
     def close(self) -> None:
         self._client.close()

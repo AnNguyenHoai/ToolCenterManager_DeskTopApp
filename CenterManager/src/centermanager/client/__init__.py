@@ -8,6 +8,13 @@ from centermanager.client.auth import (
 from centermanager.client.backend import RemoteBackend
 from centermanager.client.changes import ChangePoller
 from centermanager.client.collaboration import RemoteCollaborationAdapter
+from centermanager.client.file_services import (
+    RemoteEmployeeDocumentService,
+    RemoteFinanceAttachmentService,
+    RemoteStudentDocumentService,
+    RemoteStudentService,
+    RemoteTeacherDocumentService,
+)
 from centermanager.client.permissions import RemotePermissionService
 from centermanager.client.proxy import CallObserver, RemoteServiceProxy, RpcManifest
 from centermanager.client.transport import (
@@ -20,7 +27,9 @@ from centermanager.client.transport import (
 __all__ = [
     "AuthClient", "CallObserver", "ChangePoller", "HTTPTransport", "MemoryTokenStore",
     "RemoteBackend", "forget_stored_session",
-    "RemoteCollaborationAdapter",
+    "RemoteCollaborationAdapter", "RemoteEmployeeDocumentService",
+    "RemoteFinanceAttachmentService", "RemoteStudentDocumentService", "RemoteStudentService",
+    "RemoteTeacherDocumentService",
     "RemoteHTTPError", "RemotePermissionService", "RemoteServiceProxy", "RpcManifest",
     "ServerUnavailable", "SessionExpired", "WriteOutcomeUnknown",
 ]

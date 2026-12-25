@@ -95,7 +95,7 @@ def test_student_form_preserves_public_contract(qapplication_session):
 
 
 def test_student_profile_uses_detail_pattern(qapplication_session):
-    widget = ProfileWidget()
+    widget = ProfileWidget(None)
     assert isinstance(widget.profile_section, DetailSection)
     assert hasattr(widget, "details_grid")
     assert hasattr(widget, "status_badge")

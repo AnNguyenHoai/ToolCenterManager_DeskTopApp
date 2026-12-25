@@ -23,8 +23,8 @@ from centermanager.core.stored_files import (
     MAX_UPLOAD_BYTES,
     StoredFile,
     StoredFileNotFoundError,
+    clean_file_name,
     discard_file,
-    open_stored_file,
     resolve_stored_path,
     store_file,
 )
@@ -314,9 +314,11 @@ class FinanceAttachmentService:
             attachment = self._repository_provider.finance_attachments(session).get_by_id(attachment_id)
             if attachment is None or attachment.entity_type != entity_type:
                 raise StoredFileNotFoundError()
-            return open_stored_file(
-                self._attachments_root, attachment.stored_path, attachment.original_filename
-            )
+            try:
+                path = self.resolve_path(attachment)
+            except FinanceAttachmentError as exc:
+                raise StoredFileNotFoundError(str(exc)) from exc
+            return StoredFile(path, clean_file_name(attachment.original_filename) or path.name)
 
     @require_permission("finance.view")
     def list_attachments(self, entity_type: str, entity_id: int) -> List[FinanceAttachment]:

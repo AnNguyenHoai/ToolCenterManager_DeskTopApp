@@ -266,6 +266,7 @@ class TeacherDetailPage(QWidget):
         self._update_classes(teacher.assigned_classes)
 
         # Documents
+        self.documents_widget.owner_name = teacher.teacher_code
         self.documents_widget.set_teacher(teacher.id)
 
         # Timeline
@@ -421,5 +422,8 @@ class TeacherDetailPage(QWidget):
                 self.restore_btn.setEnabled(enabled and archived)
         self._restrict_actions()
         # Documents upload button is inside documents_widget, need to propagate
+        if server_mode() and self._current_teacher is not None:
+            # The server adds no file to an archived record.
+            enabled = enabled and self._current_teacher.deleted_at is None
         if hasattr(self.documents_widget, 'set_write_enabled'):
             self.documents_widget.set_write_enabled(enabled)

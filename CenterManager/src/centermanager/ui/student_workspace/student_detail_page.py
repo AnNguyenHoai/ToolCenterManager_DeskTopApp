@@ -237,10 +237,9 @@ class StudentDetailPage(QWidget):
         container_layout.setSpacing(SPACING["xl"])
 
         self.quick_actions = QuickActionsWidget()
-        self.quick_actions.upload_photo_clicked.connect(self._on_upload_photo)
         container_layout.addWidget(self.quick_actions)
 
-        self.profile_widget = ProfileWidget()
+        self.profile_widget = ProfileWidget(self._student_service)
         container_layout.addWidget(self.profile_widget)
 
         self.summary_widget = SummaryWidget()
@@ -285,6 +284,9 @@ class StudentDetailPage(QWidget):
         )
         self.documents_widget = DocumentsWidget(self._document_service)
         self.documents_widget.document_changed.connect(self._on_data_changed)
+        self.documents_widget.transfer.busy_changed.connect(
+            lambda _busy: self.set_write_enabled(self._write_enabled)
+        )
         self.documents_widget.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
         self.documents_section.add_widget(self.documents_widget)
         container_layout.addWidget(self.documents_section)
@@ -529,18 +531,16 @@ class StudentDetailPage(QWidget):
         from centermanager.ui.student_workspace.profile_image_dialog import ProfileImageDialog
         try:
             student = self._student_service.get_student(self._current_student_id)
-            dialog = ProfileImageDialog(
-                self._student_service,
-                self._current_student_id,
-                student.profile_image_path,
-                parent=self,
-            )
-            if dialog.exec() == QDialog.DialogCode.Accepted:
-                self._on_data_changed()
-                self._feedback.success("Profile photo updated", key="student-photo")
+            dialog = ProfileImageDialog(self._student_service, student, parent=self)
+            dialog.photo_changed.connect(self._on_photo_changed)
+            dialog.exec()
         except Exception as exc:
             logger.exception("Profile photo flow failed")
             self._feedback.system_error(exc, message="The profile photo could not be updated.", key="student-photo")
+
+    def _on_photo_changed(self) -> None:
+        self._on_data_changed()
+        self._feedback.success("Profile photo updated", key="student-photo")
 
     def _on_data_changed(self) -> None:
         if self._current_student_id is not None:
@@ -599,6 +599,8 @@ class StudentDetailPage(QWidget):
         ):
             if hasattr(widget, "set_write_enabled"):
                 widget.set_write_enabled(enabled)
+        if self.documents_widget.transfer.busy:
+            self.quick_actions.upload_doc_btn.setEnabled(False)
         for button in self._parent_mutation_buttons:
             button.setEnabled(enabled)
             restrict(button, "ParentService.create_parent")

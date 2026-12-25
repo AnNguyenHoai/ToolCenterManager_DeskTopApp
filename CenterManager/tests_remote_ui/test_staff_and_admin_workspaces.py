@@ -23,7 +23,7 @@ from centermanager.ui.admin_workspace import role_list_page, user_list_page
 from centermanager.ui.admin_workspace.role_form_dialog import RoleFormDialog
 from centermanager.ui.admin_workspace.temporary_password_dialog import TemporaryPasswordDialog
 from centermanager.ui.admin_workspace.user_form_dialog import UserFormDialog
-from centermanager.ui.edit_access import NOT_PERMITTED_TEXT, UNSUPPORTED_TEXT
+from centermanager.ui.edit_access import NOT_PERMITTED_TEXT
 from centermanager.ui.employee_workspace.employee_work_registration_widget import (
     WorkRegistrationDialog,
 )
@@ -256,18 +256,6 @@ def test_the_manager_reads_no_audit_log_on_the_desktop(desktop) -> None:
     opened = desktop("manager")
     assert opened.backend.can_call("AuditService.search_logs_page")
     assert opened.window.admin_workspace.message == NOT_PERMITTED_TEXT
-
-
-def test_files_of_teachers_and_employees_wait_for_file_storage(desktop) -> None:
-    opened = desktop("admin")
-    documents = opened.open_teacher(opened.ids.teacher).documents_widget
-    controls = [documents.upload_btn]
-    profile = opened.open_employee(opened.ids.employee, "Documents")
-    assert profile.docs.count() == 1 and "id-card.pdf" in profile.docs.item(0).text()
-    profile.docs.setCurrentRow(0)
-    controls += [profile.upload_btn, profile.open_btn]
-    for control in controls:
-        assert not control.isEnabled() and control.toolTip() == UNSUPPORTED_TEXT
 
 
 # --- Calls -----------------------------------------------------------------------------

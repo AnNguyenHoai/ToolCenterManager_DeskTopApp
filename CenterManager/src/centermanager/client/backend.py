@@ -5,10 +5,12 @@ from itertools import count
 
 from centermanager.client.auth import AuthClient, SessionExpired
 from centermanager.client.changes import ChangePoller
+from centermanager.client.files import RemoteFiles
 from centermanager.client.permissions import RemotePermissionService
 from centermanager.client.proxy import CallObserver, RemoteServiceProxy, RpcManifest
 from centermanager.client.transport import RemoteHTTPError
 from centermanager.core.current_user import set_current_user
+from centermanager.core.private_files import private_files
 from centermanager.events.dispatcher import EventDispatcherProtocol
 from centermanager.models.user import User
 from centermanager.wire import WireDecodeError, decode
@@ -46,6 +48,9 @@ class RemoteBackend:
         self._changes_mark: str | None = None
         self._changes: ChangePoller | None = None
         self.permission_service = RemotePermissionService(self)
+        self.files = RemoteFiles(
+            auth, private_files(), event_dispatcher=event_dispatcher, observer=observer
+        )
 
     @property
     def user(self) -> User | None:

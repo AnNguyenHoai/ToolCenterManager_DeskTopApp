@@ -99,7 +99,19 @@ Không cần bấm Start Editing. Làm lần lượt để thấy cả một vò
 
 Quản trị ở chế độ server không có Git Config, Backup & Recovery, System Operations và Diagnostics. Đó là chủ ý, vì các phần này chỉ dành cho app local.
 
-Các phần ghi "Chưa hỗ trợ ở chế độ server" (tài liệu của giáo viên và nhân viên, nhập file, xuất ZIP kèm chứng từ, chứng từ đính kèm, báo cáo PDF) bị khóa là đúng. Server của bản thử đã có sẵn vài tài liệu, ảnh và chứng từ giả; các màn hình sẽ mở chúng ở bước sau (TECH-110b).
+### Tài liệu, ảnh và chứng từ
+
+Dùng hai cửa sổ app như ở mục "Hai người cùng sửa một dữ liệu", `admin` ở A và `quanly` ở B. Bản thử đã có sẵn vài tài liệu, ảnh và chứng từ giả. Chỉ dùng file giả của bạn để thử.
+
+1. **Tài liệu học sinh:** cả hai mở hồ sơ một học sinh. A thêm một file PDF ở mục Documents: file hiện ở B trong khoảng 10 giây. B bấm đúp vào file để mở.
+2. **Ảnh học sinh:** A bấm nút tải ảnh lên và chọn một ảnh. Ảnh mới hiện ở B.
+3. **Chứng từ:** ở A, thêm một khoản chi mới kèm hai chứng từ rồi Lưu. Ở B, bấm chuột phải vào khoản đó, chọn "Chứng từ…" và mở từng file.
+4. **CV nhân viên:** ở A, mở hồ sơ một nhân viên, tab Documents, thêm một file. B mở cùng hồ sơ để xem.
+5. **Mất mạng giữa chừng:** ở A, mở form thêm khoản thu và chọn ba chứng từ. Dừng server ngay sau khi bấm Lưu. Nếu khoản thu đã được lưu, form ghi rõ file nào chưa gửi; chạy lại server rồi bấm Lưu: danh sách chỉ có **một** khoản thu và đủ ba chứng từ.
+6. **File không hợp lệ:** chọn một file lớn hơn 5 MB hoặc một file `.txt`. App báo ngay và không gửi đi.
+7. **Lưu thành:** bấm "Lưu thành…" để giữ một bản riêng trên máy. File chỉ mở xem là bản chỉ đọc và bị xóa khi thoát app.
+
+Các phần ghi "Chưa hỗ trợ ở chế độ server" (nhập file, xuất ZIP kèm chứng từ, báo cáo PDF) bị khóa là đúng.
 
 ## Quay về app local
 

@@ -37,7 +37,6 @@ from centermanager.ui.design_system.tokens import COLORS, SPACING
 from centermanager.ui.edit_access import lock_local_only, restrict
 from centermanager.ui.finance_workspace.action_state import (
     PERIOD_CLOSED_TEXT,
-    add_locked_vouchers,
     can_mutate,
 )
 from centermanager.ui.finance_workspace.income_detail_dialog import IncomeDetailDialog
@@ -464,8 +463,6 @@ class IncomeListPage(QWidget):
         menu.addAction("Xem", lambda: self._show_detail_dialog(income.id))
         if self._attachment_service is not None:
             menu.addAction("Chứng từ…", lambda: self._show_voucher_dialog(income.id))
-        else:
-            add_locked_vouchers(menu)
 
         if income.status == Income.STATUS_ACTIVE:
             edit_action = menu.addAction("Sửa", lambda: self._show_edit_dialog(income.id))
