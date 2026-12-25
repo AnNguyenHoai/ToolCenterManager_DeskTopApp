@@ -270,6 +270,10 @@ def run_remote_app(qapp: QApplication, config: Config) -> int:
             backend, event_bus, errors, server_name=urlsplit(server_url).netloc
         )
         window.show()
+        # Every request would add several lines to the log, one request every 5 seconds.
+        for name in ("httpx", "httpcore"):
+            logging.getLogger(name).setLevel(logging.WARNING)
+        backend.watch_changes()
         logger.info("[STARTUP] MainWindow shown in server mode")
         return qapp.exec()
     finally:

@@ -7,6 +7,7 @@ from types import MappingProxyType
 from typing import Callable, Mapping
 
 from centermanager.core.capabilities import Capability
+from centermanager.core.data_areas import DataArea
 
 
 @dataclass(frozen=True)
@@ -77,6 +78,11 @@ def _administration(
         method: Requires(capability, writes=writes, also=(Capability.USER_MANAGE,))
         for method in methods
     }
+
+
+def _changes(service: str, areas: set[DataArea], *methods: str) -> dict[str, frozenset[DataArea]]:
+    """Declare writes of one service that change the same areas."""
+    return {f"{service}.{method}": frozenset(areas) for method in methods}
 
 
 # ClassService stores any status text; archiving has its own method and permission.
@@ -644,6 +650,142 @@ EDITED_TABLES: Mapping[str, str] = MappingProxyType({
 })
 
 
+# The areas each write changes, sent to the other sessions as names only (D-018): the
+# areas of the tables it stores rows in. The audit log is no area, because nearly every
+# write adds to it and its page is a history that nobody edits.
+CHANGED_AREAS: Mapping[str, frozenset[DataArea]] = MappingProxyType({
+    **_changes(
+        "StudentService", {DataArea.STUDENTS},
+        "create_student", "update_student", "archive_student", "activate_student",
+        "restore_student", "delete_student",
+    ),
+    **_changes(
+        "ParentService", {DataArea.STUDENTS},
+        "create_parent", "update_parent", "delete_parent",
+    ),
+    **_changes(
+        "AssessmentService", {DataArea.STUDENTS},
+        "create_assessment", "update_assessment", "delete_assessment",
+    ),
+    **_changes(
+        "StudentNoteService", {DataArea.STUDENTS},
+        "create_note", "update_note", "delete_note",
+    ),
+    **_changes(
+        "ClassService", {DataArea.CLASSES},
+        "create_class", "update_class", "restore_class",
+    ),
+    **_changes(
+        "ClassService", {DataArea.CLASSES, DataArea.ENROLLMENTS},
+        "archive_class", "enroll_student", "withdraw_student", "restore_student",
+    ),
+    **_changes(
+        "ClassService", {DataArea.ENROLLMENTS},
+        "reconcile_legacy_enrollment_duplicate", "mark_legacy_enrollment_legitimate",
+    ),
+    **_changes(
+        "EnrollmentService", {DataArea.ENROLLMENTS},
+        "enroll", "withdraw", "complete", "freeze", "resume", "restore",
+    ),
+    **_changes(
+        "EnrollmentTransferService", {DataArea.ENROLLMENTS},
+        "transfer",
+    ),
+    **_changes(
+        "ClassService", {DataArea.CLASSES, DataArea.TEACHERS},
+        "assign_teacher", "remove_teacher",
+    ),
+    **_changes(
+        "TeacherService", {DataArea.TEACHERS},
+        "create_teacher", "update_teacher", "delete_teacher", "restore_teacher",
+    ),
+    **_changes(
+        "TeacherAssignmentService", {DataArea.TEACHERS},
+        "assign_teacher_to_class", "unassign_teacher_from_class",
+    ),
+    **_changes(
+        "SessionService", {DataArea.SESSIONS, DataArea.CLASSES},
+        "create_session", "complete_scheduled_session", "update_session", "cancel_session",
+    ),
+    **_changes(
+        "SessionNoteService", {DataArea.SESSIONS},
+        "create_note", "update_note", "delete_note",
+    ),
+    **_changes(
+        "StudentHighlightService", {DataArea.SESSIONS},
+        "update_highlight", "delete_highlight",
+    ),
+    **_changes(
+        "StudentHighlightService", {DataArea.SESSIONS, DataArea.STUDENTS},
+        "create_highlight",
+    ),
+    **_changes(
+        "AttendanceService", {DataArea.SESSIONS, DataArea.STUDENTS},
+        "save_session_attendance", "batch_update_attendance",
+    ),
+    **_changes(
+        "IncomeService", {DataArea.FINANCE, DataArea.STUDENTS},
+        "create_income", "create_tuition_payment_with_credit", "update_income", "void_income",
+        "delete_income",
+    ),
+    **_changes(
+        "IncomeService", {DataArea.FINANCE},
+        "create_tuition_credit_only",
+    ),
+    **_changes(
+        "TuitionAdjustmentService", {DataArea.FINANCE},
+        "refund", "credit_adjustment",
+    ),
+    **_changes(
+        "ExpenseService", {DataArea.FINANCE},
+        "create_expense", "update_expense", "reimburse_expense", "delete_expense",
+    ),
+    **_changes(
+        "FinancePeriodService", {DataArea.FINANCE},
+        "configure", "deactivate",
+    ),
+    **_changes(
+        "FinancialSettlementService", {DataArea.FINANCE},
+        "save_draft", "confirm", "reopen",
+    ),
+    **_changes(
+        "EmployeeService", {DataArea.EMPLOYEES},
+        "get_current_employee", "update_employee",
+    ),
+    **_changes(
+        "EmployeeWorkingTimeService", {DataArea.EMPLOYEES},
+        "create_booking", "check_in", "check_out", "update_booking", "delete_entry",
+    ),
+    **_changes(
+        "EmployeeScheduleService", {DataArea.EMPLOYEES},
+        "add_rule", "update_rule", "delete_rule", "add_exception", "delete_exception",
+        "add_week_assignment", "delete_week_assignment", "seed_week_from_registration",
+        "seed_week_from_template", "publish_week", "freeze_week", "reopen_week_for_override",
+    ),
+    **_changes(
+        "EmployeeWorkRegistrationService", {DataArea.EMPLOYEES},
+        "create", "update", "delete", "submit_week", "accept", "reopen", "close_week",
+    ),
+    **_changes(
+        "EmployeeAdminManagementService", {DataArea.EMPLOYEES},
+        "reopen_period", "delete_registration", "delete_employee",
+    ),
+    **_changes(
+        "PermissionService", {DataArea.ADMINISTRATION, DataArea.EMPLOYEES},
+        "create_user_with_temp_password",
+    ),
+    **_changes(
+        "PermissionService", {DataArea.ADMINISTRATION},
+        "set_user_active", "unlock_user", "update_user", "update_user_role",
+        "reset_user_password", "delete_user", "create_role", "update_role", "delete_role",
+    ),
+    **_changes(
+        "CenterSettingsService", {DataArea.ADMINISTRATION},
+        "save",
+    ),
+})
+
+
 class RPCRegistry:
     """Resolve only explicitly declared RPC methods and authorization policies."""
 
@@ -662,6 +804,9 @@ class RPCRegistry:
 
     def edited_table(self, service_name: str, method_name: str) -> str | None:
         return EDITED_TABLES.get(f"{service_name}.{method_name}")
+
+    def changed_areas(self, service_name: str, method_name: str) -> frozenset[DataArea]:
+        return CHANGED_AREAS[f"{service_name}.{method_name}"]
 
     def is_write(self, service_name: str, method_name: str) -> bool:
         policy = self.policy_for(service_name, method_name)
@@ -683,4 +828,6 @@ class RPCRegistry:
         return tuple(methods)
 
 
-__all__ = ["EDITED_TABLES", "Requires", "ServiceEnforced", "RPC_METHODS", "RPCRegistry"]
+__all__ = [
+    "CHANGED_AREAS", "EDITED_TABLES", "Requires", "ServiceEnforced", "RPC_METHODS", "RPCRegistry",
+]

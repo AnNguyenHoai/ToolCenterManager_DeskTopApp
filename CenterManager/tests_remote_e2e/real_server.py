@@ -80,12 +80,15 @@ class NetworkLink:
     ``round_trip`` seconds are added to every request, as a distant server
     would. ``lose_answer_to`` lets a request through and cuts the connection
     when the server answers: the work is done, but the client never hears it.
+    ``never_answer`` keeps requests to a path back, and the client waits.
     """
 
     def __init__(self, server_port: int, *, round_trip: float = 0.0) -> None:
         self._server_port = server_port
         self._round_trip = round_trip
         self._lost: bytes | None = None
+        self._kept_back: bytes | None = None
+        self.kept_back = threading.Event()
         self.lost_answers = 0
         self._loop = asyncio.new_event_loop()
         self._thread = threading.Thread(target=self._loop.run_forever, daemon=True)
@@ -97,6 +100,9 @@ class NetworkLink:
     def lose_answer_to(self, method: str) -> None:
         """Lose the answer of the next call of this RPC method."""
         self._lost = f'"{method}"'.encode()
+
+    def never_answer(self, path: str) -> None:
+        self._kept_back = path.encode()
 
     def close(self) -> None:
         self._run(self._shut_down())
@@ -150,6 +156,9 @@ class NetworkLink:
                 if not data:
                     return
                 await asyncio.sleep(max(0.0, due - self._loop.time()))
+                if self._kept_back is not None and self._kept_back in data:
+                    self.kept_back.set()
+                    continue
                 if self._lost is not None and self._lost in data:
                     self._lost = None
                     cut.set()
