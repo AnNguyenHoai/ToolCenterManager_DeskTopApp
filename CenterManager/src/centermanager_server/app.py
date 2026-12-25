@@ -601,22 +601,26 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         check_allowed_values(supplied, policy.allowed_values)
                     limited = limited_attributes(policy, permission_service)
                     versions = check_based_on(payload.based_on, edited_table)
-                    with (
-                        notice_stored_rows() as stored,
-                        collect_events() as published,
-                        edit_based_on(
-                            session_factory, edited_table, versions,
-                            is_rule_error=lambda exc: _rpc_error_status(exc) in {409, 422},
-                        ),
-                    ):
-                        value = method(*args, **kwargs)
-                    # Here and not after the answer is built: the data is saved now,
-                    # whatever happens to the answer or to the connection.
-                    if policy.writes and stored.anything:
-                        change_log.record(
-                            rpc_registry.changed_areas(payload.service, payload.method),
-                            request.state.session_id,
-                        )
+                    with notice_stored_rows() as stored:
+                        try:
+                            with (
+                                collect_events() as published,
+                                edit_based_on(
+                                    session_factory, edited_table, versions,
+                                    is_rule_error=lambda exc: (
+                                        _rpc_error_status(exc) in {409, 422}
+                                    ),
+                                ),
+                            ):
+                                value = method(*args, **kwargs)
+                        finally:
+                            # What is saved now stays saved, whatever happens to the rest
+                            # of the call, to the answer or to the connection.
+                            if policy.writes and stored.anything:
+                                change_log.record(
+                                    rpc_registry.changed_areas(payload.service, payload.method),
+                                    request.state.session_id,
+                                )
                     return value, published, limited
 
             try:

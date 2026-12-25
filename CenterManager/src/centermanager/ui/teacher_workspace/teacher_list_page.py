@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtGui import QAction
 
+from centermanager.core.data_areas import DataArea
 from centermanager.models.teacher import Teacher
 from centermanager.services.teacher_service import TeacherService
 from centermanager.services.teacher_assignment_service import TeacherAssignmentService
@@ -32,6 +33,8 @@ logger = logging.getLogger(__name__)
 
 
 class TeacherListPage(QWidget):
+    SHOWN_AREAS = frozenset({DataArea.TEACHERS, DataArea.CLASSES})
+
     teacher_selected = Signal(int)
     teacher_changed = Signal()
 

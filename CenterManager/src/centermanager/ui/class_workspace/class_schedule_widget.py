@@ -167,7 +167,9 @@ class ClassScheduleWidget(QWidget):
 
         for row, sess in enumerate(self._sessions):
             # Session number
-            self.table.setItem(row, 0, QTableWidgetItem(f"#{sess.session_number}"))
+            number = QTableWidgetItem(f"#{sess.session_number}")
+            number.setData(Qt.ItemDataRole.UserRole, sess.id)
+            self.table.setItem(row, 0, number)
             # Date
             self.table.setItem(row, 1, QTableWidgetItem(sess.scheduled_date.strftime("%d/%m/%Y")))
             # Time

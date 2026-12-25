@@ -19,7 +19,7 @@ from centermanager.client.transport import (
 
 __all__ = [
     "AuthClient", "CallObserver", "ChangePoller", "HTTPTransport", "MemoryTokenStore",
-    "RemoteBackend",
+    "RemoteBackend", "forget_stored_session",
     "RemoteCollaborationAdapter",
     "RemoteHTTPError", "RemotePermissionService", "RemoteServiceProxy", "RpcManifest",
     "ServerUnavailable", "SessionExpired", "WriteOutcomeUnknown",

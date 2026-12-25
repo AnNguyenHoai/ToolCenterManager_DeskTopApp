@@ -50,6 +50,7 @@ class SessionAttendanceWidget(QWidget):
         self._status_combos: Dict[int, QComboBox] = {}
         self._time_edits: Dict[int, QLineEdit] = {}
         self._note_edits: Dict[int, QLineEdit] = {}
+        self._loaded: List[tuple] = []  # what the rows showed after they were read
         self._write_guard: Optional[Callable[[], bool]] = None
         self._notification_service: Optional[Any] = None
         self._session_lifecycle_allows_write = False
@@ -171,6 +172,23 @@ class SessionAttendanceWidget(QWidget):
                 logger.exception("Attendance WRITE warning notification failed")
         QMessageBox.warning(self, title, message)
 
+    def _entered(self) -> List[tuple]:
+        return [
+            (combo.currentText(), self._time_edits[row].text(), self._note_edits[row].text())
+            for row, combo in self._status_combos.items()
+        ]
+
+    def has_unsaved_input(self) -> bool:
+        return self._entered() != self._loaded
+
+    def load_new_version(self) -> None:
+        """Replace the entered attendance; raises before that if it cannot be read."""
+        self._session_lifecycle_allows_write = (
+            self._attendance_service.can_edit_session_attendance(self._session_id)
+        )
+        self._reload()
+        self.unsaved_line.clear()
+
     def _show_empty(self) -> None:
         self.table.clearSpans()
         self.table.setRowCount(1)
@@ -180,6 +198,7 @@ class SessionAttendanceWidget(QWidget):
         self._status_combos.clear()
         self._time_edits.clear()
         self._note_edits.clear()
+        self._loaded = []
         self._apply_write_state()
 
     def set_session(self, session_id: int, class_id: int) -> None:
@@ -233,6 +252,7 @@ class SessionAttendanceWidget(QWidget):
         self._status_combos.clear()
         self._time_edits.clear()
         self._note_edits.clear()
+        self._loaded = []
         self._apply_write_state()
 
     def _populate_table(self, att_map: Dict[int, Any]) -> None:
@@ -280,6 +300,7 @@ class SessionAttendanceWidget(QWidget):
             self.table.setCellWidget(row, 3, note_edit)
             self._note_edits[row] = note_edit
 
+        self._loaded = self._entered()
         self._apply_write_state()
 
     def _update_summary(self, attendances: List) -> None:

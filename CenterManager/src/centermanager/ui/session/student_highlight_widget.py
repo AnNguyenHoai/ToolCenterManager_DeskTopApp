@@ -123,6 +123,11 @@ class StudentHighlightWidget(QWidget):
             self._highlights = []
         self._update_list()
 
+    def load_new_version(self, highlights: List[StudentHighlight]) -> None:
+        """Replace the list; a highlight that is being entered stays."""
+        self._highlights = highlights
+        self._update_list()
+
     def _update_list(self) -> None:
         self.list_widget.clear()
         if not self._highlights:

@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
     QPushButton, QSpinBox, QDoubleSpinBox, QFileDialog, QMessageBox, QHeaderView,
 )
 from centermanager.core.clock import get_clock
+from centermanager.core.data_areas import DataArea
 from centermanager.services.monthly_attendance_exception_service import MonthlyAttendanceExceptionService
 from centermanager.ui.shared import DataTable, TableDensity
 from centermanager.ui.edit_access import lock_local_only
@@ -15,6 +16,10 @@ from centermanager.ui.remote_errors import shown_by_main_window
 
 
 class MonthlyAttendanceExceptionsPage(QWidget):
+    SHOWN_AREAS = frozenset({
+        DataArea.CLASSES, DataArea.ENROLLMENTS, DataArea.SESSIONS, DataArea.STUDENTS,
+    })
+
     def __init__(self, service: MonthlyAttendanceExceptionService, class_service, parent=None):
         super().__init__(parent)
         self._service = service
@@ -99,6 +104,7 @@ class MonthlyAttendanceExceptionsPage(QWidget):
             for row in self._rows:
                 rendered.append({
                     **row,
+                    "_id": (row["student_id"], row["class_id"]),
                     "attendance_rate": f'{row["attendance_rate"]:.1f}%',
                     "recording_rate": f'{row["recording_rate"]:.1f}%',
                 })

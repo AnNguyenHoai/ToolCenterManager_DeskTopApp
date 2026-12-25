@@ -6,6 +6,7 @@ from PySide6.QtCore import Signal
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QMenu, QMessageBox
 
+from centermanager.core.data_areas import DataArea
 from centermanager.models.role import Role
 from centermanager.services.permission_service import PermissionService, RoleLifecycleError
 from centermanager.ui.design_system import SearchBar, PrimaryButton, SecondaryButton
@@ -17,6 +18,8 @@ from centermanager.ui.admin_workspace.role_form_dialog import RoleFormDialog
 
 
 class RoleListPage(QWidget):
+    SHOWN_AREAS = frozenset({DataArea.ADMINISTRATION})
+
     role_selected = Signal(int)
 
     def __init__(self, permission_service: PermissionService, collaboration_manager, notification_service, parent: Optional[QWidget] = None):

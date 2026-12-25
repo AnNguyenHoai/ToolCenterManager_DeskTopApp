@@ -91,6 +91,7 @@ class StudentAttendanceWidget(QWidget):
                 class_name = session.class_.name if session.class_ else "—"
                 rows.append(
                     {
+                        "_id": attendance.id,
                         "date": session.scheduled_date.strftime("%d/%m/%Y"),
                         "class": class_name,
                         "session": f"#{session.session_number} - {session.title}",

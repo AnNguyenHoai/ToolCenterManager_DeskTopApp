@@ -2,13 +2,7 @@
 
 from __future__ import annotations
 
-import os
-import subprocess
-import sys
 from decimal import Decimal
-from pathlib import Path
-
-import pytest
 
 from centermanager.models.income import Income
 from centermanager.models.student import Student
@@ -16,46 +10,7 @@ from centermanager.ui.unsaved_line import RELOAD_LABEL, RELOAD_QUESTION
 from open_forms import edit_income, edit_student, save
 from test_rpc_reads import PASSWORD
 
-HERE = Path(__file__).resolve().parent
 CONFLICT = "Chưa lưu: dữ liệu đã được người khác thay đổi."
-
-
-class _SomebodyElse:
-    def __init__(self, server_url: str, ids, log: Path) -> None:
-        self._log = log
-        with log.open("w") as stderr:
-            self.process = subprocess.Popen(
-                [sys.executable, str(HERE / "somebody_else.py"), server_url, "manager", PASSWORD,
-                 str(ids.student), str(ids.income)],
-                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr, text=True,
-                env={**os.environ, "PYTHONPATH": str(HERE.parent / "src"),
-                     "QT_QPA_PLATFORM": "offscreen"},
-            )
-
-    def _tell(self, request: str) -> None:
-        self.process.stdin.write(f"{request}\n")
-        self.process.stdin.flush()
-
-    def wait(self) -> None:
-        line = self.process.stdout.readline().strip()
-        assert line == "READY", self._log.read_text(errors="replace")[-4000:]
-
-    def edits(self, what: str) -> None:
-        self._tell(what)
-        self.wait()
-
-    def closes(self) -> None:
-        self._tell("close")
-        assert self.process.wait(30) == 0, self._log.read_text(errors="replace")[-4000:]
-
-
-@pytest.fixture
-def somebody_else(server, database, tmp_path):
-    other = _SomebodyElse(server.url, database.ids, tmp_path / "somebody_else.log")
-    yield other
-    if other.process.poll() is None:
-        other.process.kill()
-    other.process.communicate()
 
 
 def _assert_conflict(app, dialog) -> None:

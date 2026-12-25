@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QLabel, QSizePolicy, QListWidget, QListWidgetItem
 )
 
+from centermanager.core.data_areas import DataArea
 from centermanager.services.teacher_service import TeacherService
 from centermanager.services.teacher_assignment_service import TeacherAssignmentService
 from centermanager.services.teacher_timeline_service import TeacherTimelineService
@@ -22,6 +23,8 @@ logger = logging.getLogger(__name__)
 
 
 class TeacherDashboardPage(QWidget):
+    SHOWN_AREAS = frozenset({DataArea.TEACHERS, DataArea.CLASSES})
+
     def __init__(
         self,
         teacher_service: TeacherService,

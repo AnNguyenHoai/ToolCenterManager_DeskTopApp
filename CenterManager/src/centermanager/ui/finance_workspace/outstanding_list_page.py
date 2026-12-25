@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from centermanager.core.clock import get_clock
+from centermanager.core.data_areas import DataArea
 from centermanager.dto.outstanding_dto import (
     BALANCE_STATE_NO_TUITION_CONFIGURED,
     BALANCE_STATE_OWED,
@@ -42,6 +43,11 @@ logger = logging.getLogger(__name__)
 
 
 class OutstandingListPage(QWidget):
+    SHOWN_AREAS = frozenset({
+        DataArea.FINANCE, DataArea.STUDENTS, DataArea.CLASSES, DataArea.ENROLLMENTS,
+        DataArea.SESSIONS,
+    })
+
     STATUS_NO_TUITION_CONFIGURED = BALANCE_STATE_NO_TUITION_CONFIGURED
     student_selected = Signal(int)
 

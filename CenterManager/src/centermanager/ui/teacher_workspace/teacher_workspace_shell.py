@@ -140,6 +140,10 @@ class TeacherWorkspaceShell(QWidget):
     def _on_teacher_changed(self) -> None:
         self._refresh_teacher_views()
 
+    def visible_page(self):
+        """The page in front, for the automatic refresh."""
+        return self.content_stack.currentWidget()
+
     def reload_current_page(self) -> None:
         """Read the visible page again without leaving it."""
         page = self.content_stack.currentWidget()

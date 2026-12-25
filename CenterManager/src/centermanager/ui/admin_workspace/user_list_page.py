@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtGui import QAction
 
+from centermanager.core.data_areas import DataArea
 from centermanager.models.user import User
 from centermanager.services.permission_service import PermissionService, UserNotFoundError, UserLifecycleError
 from centermanager.ui.design_system import SearchBar, PrimaryButton, SecondaryButton
@@ -28,6 +29,8 @@ logger = logging.getLogger(__name__)
 
 
 class UserListPage(QWidget):
+    SHOWN_AREAS = frozenset({DataArea.ADMINISTRATION})
+
     user_selected = Signal(int)
 
     def __init__(self, permission_service: PermissionService,

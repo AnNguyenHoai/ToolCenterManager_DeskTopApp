@@ -18,10 +18,12 @@ from PySide6.QtWidgets import (
 from centermanager.core.version import APPLICATION_VERSION
 from centermanager.models.permission import PermissionDefinitions
 from centermanager.services.employee_service import EmployeeService
+from centermanager.ui.auto_refresh import AutoRefresh, has_unsaved_input
 from centermanager.ui.design_system.foundation import Button, ButtonVariant, ComponentSize, EmptyState
 from centermanager.ui.design_system.tokens import COLORS, FONT_FAMILY, SPACING, TYPOGRAPHY
 from centermanager.ui.edit_access import NOT_PERMITTED_TEXT, can
 from centermanager.ui.main_window import MainWindow
+from centermanager.ui.new_data_line import NewDataLine
 from centermanager.ui.remote_errors import SESSION_EXPIRED_TEXT
 from centermanager.ui.remote_login_dialog import RemoteLoginDialog
 
@@ -33,6 +35,8 @@ logger = logging.getLogger(__name__)
 
 class LockedWorkspacePage(QWidget):
     """Stands in for a workspace that this user or server mode cannot open."""
+
+    SHOWN_AREAS = frozenset()
 
     def __init__(self, name: str, message: str, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
@@ -50,6 +54,9 @@ class LockedWorkspacePage(QWidget):
 
     def reload_current_page(self) -> None:
         pass
+
+    def visible_page(self) -> QWidget:
+        return self
 
     def stop(self) -> None:
         pass
@@ -115,6 +122,7 @@ class RemoteMainWindow(MainWindow):
             poller=None,
             **services,
         )
+        self._auto_refresh = AutoRefresh(self, self._event_bus)
 
     # ===== Composition =====
 
@@ -129,6 +137,13 @@ class RemoteMainWindow(MainWindow):
         self.connection_banner.sign_in_requested.connect(self.ask_to_sign_in_again)
         # Between the top bar and the workspace.
         self._shell_root.layout().insertWidget(1, self.connection_banner)
+        # For the visible page if it holds unsaved input.
+        self.new_data_line = NewDataLine(
+            self._shell_root,
+            has_unsaved_input=lambda: has_unsaved_input(self.visible_page()),
+            reload=self._load_new_version,
+        )
+        self._shell_root.layout().insertWidget(2, self.new_data_line)
 
     def _setup_student_workspace(self) -> None:
         if self._can_view_students():
@@ -219,6 +234,21 @@ class RemoteMainWindow(MainWindow):
             page.refresh()
         else:
             page.reload_current_page()
+
+    def visible_page(self) -> QWidget:
+        """The page the user looks at, inside its workspace."""
+        page = self.central_stack.currentWidget()
+        return page if page is self.home_page else page.visible_page()
+
+    def _load_new_version(self) -> None:
+        """Replace what was entered on the visible page by the stored data."""
+        page = self.visible_page()
+        page.load_new_version()
+        self._auto_refresh.page_was_loaded(page)
+
+    def closeEvent(self, event) -> None:
+        self._auto_refresh.stop()
+        super().closeEvent(event)
 
     def show_connection_problem(self, text: str) -> None:
         self.connection_banner.show_problem(text)

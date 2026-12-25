@@ -16,7 +16,7 @@ from centermanager.ui.remote_login_dialog import RemoteLoginDialog
 from centermanager.ui.save_errors import OUTCOME_UNKNOWN_TEXT
 from centermanager.ui.students.student_form_dialog import StudentFormDialog
 from centermanager_server.auth.models import AuthSession
-from desktop_app import DesktopApp, MemoryTokenStore
+from desktop_app import DesktopApp
 from real_server import JWT_SECRET
 from test_rpc_reads import PASSWORD
 
@@ -184,7 +184,7 @@ def test_admin_disables_a_user_who_is_working(app, server, database) -> None:
             teacher = db.scalars(select(User.id).where(User.username == "teacher")).one()
         # The administrator's computer; Administration is still locked in the window.
         admin = RemoteBackend(
-            AuthClient(HTTPTransport(server.url, "1.2.0"), MemoryTokenStore()), "1.2.0"
+            AuthClient(HTTPTransport(server.url, "1.2.0")), "1.2.0"
         )
         working_user = app.window._current_user
         admin.login("admin", PASSWORD)

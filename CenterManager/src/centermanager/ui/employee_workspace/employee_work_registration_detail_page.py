@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 )
 
 from centermanager.core.based_on import based_on
+from centermanager.core.data_areas import DataArea
 from centermanager.models.employee_work_registration import EmployeeWorkRegistration
 from centermanager.models.employee_work_registration_period import EmployeeWorkRegistrationPeriod
 from centermanager.ui.employee_workspace.table_layout import (
@@ -40,6 +41,8 @@ DETAIL_COLUMNS = [
 
 class EmployeeWorkRegistrationDetailPage(QWidget):
     """Manager detail view for one employee's weekly work registration."""
+
+    SHOWN_AREAS = frozenset({DataArea.EMPLOYEES})
 
     def __init__(self, registration_service, registration, parent=None):
         super().__init__(parent)

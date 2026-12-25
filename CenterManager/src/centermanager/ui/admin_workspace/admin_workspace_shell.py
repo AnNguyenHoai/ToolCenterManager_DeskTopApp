@@ -232,6 +232,10 @@ class AdminWorkspaceShell(QWidget):
             self.header.set_context("Admin Workspace", "Diagnostics")
             self.diagnostics_page.refresh()
 
+    def visible_page(self):
+        """The page in front, for the automatic refresh."""
+        return self.content_stack.currentWidget()
+
     def reload_current_page(self) -> None:
         """Read the visible page again without leaving it."""
         self.content_stack.currentWidget().refresh()

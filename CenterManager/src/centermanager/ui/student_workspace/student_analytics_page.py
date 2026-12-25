@@ -7,6 +7,7 @@ from typing import Optional
 
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QScrollArea, QVBoxLayout, QWidget
 
+from centermanager.core.data_areas import DataArea
 from centermanager.services.student_analytics_service import StudentAnalyticsService
 from centermanager.ui.design_system.feedback import FeedbackController
 from centermanager.ui.design_system.foundation import Button, ButtonVariant
@@ -18,6 +19,8 @@ logger = logging.getLogger(__name__)
 
 
 class StudentAnalyticsPage(QWidget):
+    SHOWN_AREAS = frozenset({DataArea.STUDENTS})
+
     def __init__(
         self,
         analytics_service: StudentAnalyticsService,

@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 )
 
 from centermanager.core.current_user import get_current_user
+from centermanager.core.data_areas import DataArea
 from centermanager.models.employee_work_registration import EmployeeWorkRegistration
 from centermanager.models.employee_work_registration_period import EmployeeWorkRegistrationPeriod
 from centermanager.models.role import RoleDefinitions
@@ -50,6 +51,8 @@ REVIEW_COLUMNS = [
 
 class EmployeeWorkRegistrationReviewPage(QWidget):
     """Manager overview for next-week employee availability registrations."""
+
+    SHOWN_AREAS = frozenset({DataArea.EMPLOYEES})
 
     detail_requested = Signal(object)
 

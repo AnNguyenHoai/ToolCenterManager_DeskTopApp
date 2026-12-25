@@ -453,6 +453,7 @@ class StudentFinancialWidget(QWidget):
         for income in self._incomes:
             rows.append(
                 {
+                    "_id": income.id,
                     "date": income.payment_date.strftime("%d/%m/%Y"),
                     "class": income.class_.name if income.class_ else "—",
                     "type": income.income_type,

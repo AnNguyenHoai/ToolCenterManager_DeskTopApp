@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
     QLabel, QPushButton, QSizePolicy, QListWidget, QListWidgetItem
 )
 
+from centermanager.core.data_areas import DataArea
 from centermanager.services.student_dashboard_service import StudentDashboardService
 from centermanager.ui.shared import (
     MetricCard, StatisticGrid, ActivityCard, WarningBanner,
@@ -22,6 +23,8 @@ logger = logging.getLogger(__name__)
 
 
 class StudentDashboardPage(QWidget):
+    SHOWN_AREAS = frozenset({DataArea.STUDENTS, DataArea.CLASSES, DataArea.SESSIONS})
+
     add_student_clicked = Signal()
     import_students_clicked = Signal()
     export_students_clicked = Signal()

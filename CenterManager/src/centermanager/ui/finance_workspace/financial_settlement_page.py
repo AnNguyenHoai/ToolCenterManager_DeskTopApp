@@ -28,6 +28,7 @@ from centermanager.client import WriteOutcomeUnknown
 from centermanager.core.based_on import RowVersion, based_on
 from centermanager.core.capabilities import Capability
 from centermanager.core.clock import get_clock
+from centermanager.core.data_areas import DataArea
 from centermanager.models.financial_settlement import FinancialSettlement
 from centermanager.services.exceptions import ConcurrentModificationError
 from centermanager.services.financial_settlement_service import FinancialSettlementService
@@ -127,6 +128,8 @@ class MoneyLineEdit(QLineEdit):
 
 class FinancialSettlementPage(QWidget):
     """FinancePeriod reconciliation UI driven by the workspace shared period."""
+
+    SHOWN_AREAS = frozenset({DataArea.FINANCE})
 
     settlement_changed = Signal()
 
@@ -318,6 +321,8 @@ class FinancialSettlementPage(QWidget):
         layout.addWidget(self.unsaved_line)
         # What the user typed and the server did not save, with its period.
         self._unsaved: Optional[dict] = None
+        # What the form showed after it was read; None while there is nothing to save.
+        self._loaded_payload: Optional[dict] = None
         # Not saved because somebody else has changed the draft.
         self._outdated = False
 
@@ -452,6 +457,7 @@ class FinancialSettlementPage(QWidget):
 
     def _clear_projection(self, message: str) -> None:
         self._projection_totals = None
+        self._loaded_payload = None
         self.period_label.setText(message)
         self._loaded_status = "UNAVAILABLE"
         self._loaded_id = None
@@ -521,6 +527,19 @@ class FinancialSettlementPage(QWidget):
         self._forget_unsaved()
         self._show_preview(data)
 
+    def has_unsaved_input(self) -> bool:
+        if self._holds_unsaved():
+            return True
+        if self._loaded_payload is None or self._loaded_status != "DRAFT":
+            return False
+        try:
+            return self._request_payload() != self._loaded_payload
+        except (ValueError, InvalidOperation):
+            return True  # an amount that is not finished yet
+
+    def load_new_version(self) -> None:
+        self._reload()
+
     def _show_preview(self, data: dict) -> None:
         # Suppress transient calculations during programmatic repopulation.
         self._projection_totals = None
@@ -550,6 +569,7 @@ class FinancialSettlementPage(QWidget):
             key: Decimal(str(data[key]))
             for key in ("income_cash", "income_bank", "expense_cash", "expense_bank")
         }
+        self._loaded_payload = self._request_payload()
         if not self._restore_unsaved():
             self._version = self._version_of(data)
         self._apply_write_state()

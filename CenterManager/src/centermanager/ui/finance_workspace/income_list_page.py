@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 
 from centermanager.core.capabilities import Capability
 from centermanager.core.clock import get_clock
+from centermanager.core.data_areas import DataArea
 from centermanager.models.income import Income
 from centermanager.platform.collaboration import CollaborationManager
 from centermanager.services.class_service import ClassService
@@ -48,6 +49,8 @@ logger = logging.getLogger(__name__)
 
 
 class IncomeListPage(QWidget):
+    SHOWN_AREAS = frozenset({DataArea.FINANCE, DataArea.STUDENTS, DataArea.CLASSES})
+
     income_selected = Signal(int)
 
     def __init__(
@@ -389,6 +392,7 @@ class IncomeListPage(QWidget):
             linked = income.student_id is not None
             data.append(
                 {
+                    "_id": income.id,
                     "payment_date": income.payment_date.strftime("%d/%m/%Y"),
                     "source": "STUDENT_PAYMENT" if linked else "OTHER_INCOME",
                     "student_name": income.student.full_name if linked and income.student else "-",

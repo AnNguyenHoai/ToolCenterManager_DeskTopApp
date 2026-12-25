@@ -24,7 +24,7 @@ from centermanager.ui.employee_workspace.employee_work_registration_widget impor
 from centermanager.ui.employee_workspace.employee_working_time_widget import (
     WorkingTimeBookingDialog,
 )
-from desktop_app import DesktopApp, MemoryTokenStore
+from desktop_app import DesktopApp
 from test_rpc_reads import PASSWORD
 
 NAME, FULL_NAME, OWN_PASSWORD = "new.teacher", "Nora Newteacher", "chosen by Nora"
@@ -155,7 +155,7 @@ def test_from_a_new_account_to_a_closed_one(server, database) -> None:
 
     # The administrator closes the account while the teacher is signed in elsewhere.
     working = RemoteBackend(
-        AuthClient(HTTPTransport(server.url, "1.2.0"), MemoryTokenStore()), "1.2.0"
+        AuthClient(HTTPTransport(server.url, "1.2.0")), "1.2.0"
     )
     working.login(NAME, OWN_PASSWORD)
     registrations = working.service("EmployeeWorkRegistrationService")

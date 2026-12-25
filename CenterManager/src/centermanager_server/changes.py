@@ -76,7 +76,7 @@ class ChangeLog:
 
 
 class _Stored:
-    """Whether one call has sent a row to the database."""
+    """Whether one call has committed a row, also if it failed after that."""
 
     def __init__(self) -> None:
         self.anything = False
@@ -100,14 +100,30 @@ def notice_stored_rows() -> Iterator[_Stored]:
         _stored.reset(token)
 
 
-def _after_flush(_session: Session, _flush_context) -> None:
-    if stored := _stored.get():
+_FLUSHED = "centermanager_server_flushed"
+
+
+def _after_flush(session: Session, _flush_context) -> None:
+    session.info[_FLUSHED] = True
+
+
+def _after_commit(session: Session) -> None:
+    if session.in_nested_transaction():
+        return  # a savepoint: the transaction can still be rolled back
+    if session.info.pop(_FLUSHED, False) and (stored := _stored.get()):
         stored.anything = True
+
+
+def _after_rollback(session: Session) -> None:
+    if not session.in_nested_transaction():
+        session.info.pop(_FLUSHED, None)
 
 
 def watch_stored_rows(session_factory: sessionmaker) -> None:
     """Notice the writes of every session of this factory."""
     event.listen(session_factory, "after_flush", _after_flush)
+    event.listen(session_factory, "after_commit", _after_commit)
+    event.listen(session_factory, "after_rollback", _after_rollback)
 
 
 class _WithoutChangeRequests(logging.Filter):

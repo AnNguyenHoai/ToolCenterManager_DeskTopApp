@@ -59,9 +59,21 @@ Mỗi cửa sổ giữ phiên đăng nhập riêng, nên có thể thử bao lâ
 1. **Cùng một học sinh:** ở cả hai cửa sổ mở cùng một học sinh rồi bấm sửa. Ở B đổi tên rồi bấm Save. Ở A sửa phần ghi chú rồi bấm Save: form A vẫn mở, nội dung còn nguyên và có dòng "Chưa lưu: dữ liệu đã được người khác thay đổi." cùng nút "Tải bản mới". Tên do B lưu không bị mất.
 2. **Tải bản mới:** nút này hỏi lại trước khi thay nội dung. Chọn No thì form giữ nguyên, để bạn kịp chép lại phần đã nhập. Chọn Yes thì form hiện tên mới của B; nhập lại ghi chú rồi Save là lưu được.
 3. **Cùng một khoản thu:** làm tương tự với một khoản thu của kỳ chưa chốt.
-4. **Chốt sổ:** đăng nhập `ketoan` ở B, `admin` ở A, cùng mở Settlement của một kỳ. B bấm "Save Draft" với số mới, sau đó A bấm "Confirm Settlement": kỳ chưa bị chốt và A thấy "Chưa chốt sổ: dữ liệu đã được người khác thay đổi."
+4. **Chốt sổ:** đăng nhập `ketoan` ở B, `admin` ở A, cùng mở Settlement của một kỳ. A gõ một ghi chú và chưa lưu. B bấm "Save Draft" với số mới, sau đó A bấm "Confirm Settlement": kỳ chưa bị chốt và A thấy "Chưa chốt sổ: dữ liệu đã được người khác thay đổi."
 
 App không có nút ghi đè. Đó là chủ ý.
+
+### Màn hình tự cập nhật
+
+Vẫn dùng hai cửa sổ app như trên, đặt cạnh nhau. Sau khi A lưu, chỉ nhìn cửa sổ B và **không bấm gì**: thay đổi hiện ra trong khoảng 10 giây.
+
+1. **Danh sách:** B mở danh sách học sinh. A đổi tên một học sinh: tên mới hiện ở B. Làm tương tự với lớp, khoản thu và khoản chi (cả hai cửa sổ cùng kỳ tài chính).
+2. **Giữ nguyên chỗ đang xem:** ở B gõ ô tìm kiếm, sang trang 2 nếu có, chọn một dòng rồi cuộn xuống. Sau khi A lưu, B vẫn ở đúng chỗ đó.
+3. **Đang điểm danh:** B mở một buổi học và gõ ghi chú điểm danh, chưa lưu. A sửa điểm danh của cùng buổi đó. Ở B chữ đang gõ còn nguyên và có dòng "Có thay đổi mới từ người khác" với nút "Tải lại". Nút này hỏi lại trước khi thay nội dung.
+4. **Trang nhập liệu:** làm tương tự với Settlement, Settings hoặc hồ sơ nhân viên đang sửa dở.
+5. **Đang mở form hoặc thu nhỏ cửa sổ:** B không tự đọc lại. Đóng form hoặc mở lại cửa sổ thì B cập nhật.
+
+Trang Audit không tự cập nhật; bấm Refresh khi cần.
 
 ### Tài chính
 

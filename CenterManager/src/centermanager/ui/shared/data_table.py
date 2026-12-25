@@ -462,6 +462,8 @@ class DataTable(QWidget):
                 cell.setFlags(cell.flags() & ~Qt.ItemFlag.ItemIsEditable)
                 cell.setToolTip(str(value))
                 self.table.setItem(row, col, cell)
+            if self._columns:
+                self.table.item(row, 0).setData(Qt.ItemDataRole.UserRole, item.get("_id"))
         self.table.blockSignals(previous)
         self.selection_changed.emit([])
 
@@ -491,6 +493,14 @@ class DataTable(QWidget):
             self.content_stack.setCurrentWidget(self.empty_state)
         else:
             self.content_stack.setCurrentWidget(self.table)
+
+    def show_local_page(self, page: int) -> None:
+        """Return to a 1-based page after ``set_data``; a server-side owner asks for its own."""
+        last = max(1, (self._total_rows + self._page_size - 1) // self._page_size)
+        page = min(page, last)
+        if not self._server_side and page != self.current_page:
+            self._current_page = page - 1
+            self._update_table()
 
     def _prev_page(self) -> None:
         if self._current_page <= 0:

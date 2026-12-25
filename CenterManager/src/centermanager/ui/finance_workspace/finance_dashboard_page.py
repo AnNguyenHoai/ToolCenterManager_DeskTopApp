@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
 )
 
 from centermanager.core.clock import get_clock
+from centermanager.core.data_areas import DataArea
 from centermanager.services.finance_dashboard_service import FinanceDashboardService
 from centermanager.ui.shared import StatisticGrid, DataTable, LoadingWidget, ChartCard, SectionHeader
 from centermanager.ui.design_system.foundation import Button, ButtonVariant, ComponentSize
@@ -25,6 +26,11 @@ logger = logging.getLogger(__name__)
 
 class FinanceDashboardPage(QWidget):
     """Read-only Finance overview driven by the workspace shared period."""
+
+    SHOWN_AREAS = frozenset({
+        DataArea.FINANCE, DataArea.STUDENTS, DataArea.CLASSES, DataArea.ENROLLMENTS,
+        DataArea.SESSIONS,
+    })
 
     income_selected = Signal(int)
     expense_selected = Signal(int)
@@ -249,6 +255,7 @@ class FinanceDashboardPage(QWidget):
     def _update_income_table(self, incomes: list) -> None:
         self._income_ids = [income.id for income in incomes]
         data = [{
+            "_id": inc.id,
             "payment_date": inc.payment_date.strftime("%d/%m/%Y"),
             "student_name": inc.student.full_name if inc.student else "-",
             "class_name": inc.class_.name if inc.class_ else "-",
@@ -264,6 +271,7 @@ class FinanceDashboardPage(QWidget):
         for exp in expenses:
             description = exp.description or ""
             data.append({
+                "_id": exp.id,
                 "payment_date": exp.payment_date.strftime("%d/%m/%Y"),
                 "category": exp.category or "-",
                 "description": description[:40] + ("..." if len(description) > 40 else ""),

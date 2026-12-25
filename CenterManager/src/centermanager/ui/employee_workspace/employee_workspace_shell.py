@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
 
 from centermanager.core.clock import get_clock
 from centermanager.core.current_user import get_current_user
+from centermanager.core.data_areas import DataArea
 from centermanager.services.employee_service import EmployeeServiceError
 from centermanager.ui.edit_access import server_mode
 from centermanager.ui.remote_errors import NOT_LOADED_TITLE, shown_by_main_window
@@ -91,6 +92,7 @@ class LazyEmployeeProfileDialog(EmployeeProfileDialog):
             self.hire.setDate(QDate(e.hire_date.year, e.hire_date.month, e.hire_date.day))
         else:
             self.hire.setDate(get_clock().today())
+        self._loaded_payload = self._payload()
         self._apply_edit_state()
         self._load_documents()
 
@@ -108,7 +110,15 @@ class LazyEmployeeProfileDialog(EmployeeProfileDialog):
         return self.editable and not self.self_mode
 
     def reload(self):
-        """Read the open tab again; entered but unsaved values stay in the form."""
+        """Read the employee and the open tab again; entered but unsaved values stay."""
+        documents_read = not self.has_unsaved_input()
+        if documents_read:
+            try:
+                self._reload()
+            except Exception as exc:
+                if not shown_by_main_window(exc):
+                    raise
+                return
         widget = {
             "Schedule": self._schedule_widget,
             "Attendance": self._working_time_widget,
@@ -116,7 +126,8 @@ class LazyEmployeeProfileDialog(EmployeeProfileDialog):
         if widget is not None:
             widget.refresh()
         else:
-            self._load_documents()
+            if not documents_read:
+                self._load_documents()
             self._on_tab_changed(self.tabs.currentIndex())
 
     def _ensure_schedule_widget(self):
@@ -171,6 +182,8 @@ class LazyEmployeeProfileDialog(EmployeeProfileDialog):
 
 class MyEmployeeProfilePage(QWidget):
     """Self-service profile page. Personal data is editable; employment data is read-only."""
+
+    SHOWN_AREAS = frozenset({DataArea.EMPLOYEES})
 
     def __init__(self, employee_service, document_service, schedule_service, working_time_service, parent=None):
         super().__init__(parent)
@@ -275,6 +288,8 @@ class MyEmployeeProfilePage(QWidget):
 
 class MyEmployeeSchedulePage(QWidget):
     """Read-only schedule view for the authenticated employee."""
+
+    SHOWN_AREAS = frozenset({DataArea.EMPLOYEES})
 
     def __init__(self, employee_service, schedule_service, parent=None):
         super().__init__(parent)
@@ -578,6 +593,10 @@ class EmployeeWorkspaceShell(QWidget):
             self.nav.set_active_page("registrations")
             self.header.set_context("Employee Workspace", "Work Registrations")
             self.registration_review_page.refresh()
+
+    def visible_page(self):
+        """The page in front, for the automatic refresh."""
+        return self.stack.currentWidget()
 
     def reload_current_page(self):
         """Read the visible page again without leaving it."""

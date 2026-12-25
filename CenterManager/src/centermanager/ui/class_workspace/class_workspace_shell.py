@@ -215,6 +215,10 @@ class ClassWorkspaceShell(QWidget):
             self.header.set_context("Class Workspace", "Classes")
             self.list_page.refresh()
 
+    def visible_page(self):
+        """The page in front, for the automatic refresh."""
+        return self.content_stack.currentWidget()
+
     def reload_current_page(self) -> None:
         """Read the visible page again without leaving it."""
         page = self.content_stack.currentWidget()

@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
 
 from centermanager.core.capabilities import Capability
 from centermanager.core.clock import get_clock
+from centermanager.core.data_areas import DataArea
 from centermanager.services.expense_service import ExpenseService
 from centermanager.ui.design_system import PrimaryButton, SecondaryButton
 from centermanager.ui.design_system.tokens import COLORS, SPACING
@@ -31,6 +32,8 @@ logger = logging.getLogger(__name__)
 
 
 class ExpenseListPage(QWidget):
+    SHOWN_AREAS = frozenset({DataArea.FINANCE})
+
     expense_selected = Signal(int)
 
     def __init__(self, expense_service: ExpenseService, collaboration_manager: CollaborationManager,
@@ -307,6 +310,7 @@ class ExpenseListPage(QWidget):
 
     def _populate_table(self) -> None:
         data = [{
+            "_id": exp.id,
             "incurred_date": (exp.incurred_date or exp.payment_date).strftime("%d/%m/%Y"),
             "payment_date": (exp.payment_date.strftime("%d/%m/%Y")
                              if exp.status in ("Completed", "Paid") else "-"),
