@@ -6,6 +6,7 @@ connection come here, whichever screen made the call, and only here.
 """
 from __future__ import annotations
 
+import threading
 from typing import Optional, Protocol
 
 from PySide6.QtCore import QObject, Qt, QTimer, Signal
@@ -100,11 +101,14 @@ class RemoteErrorPresenter(QObject):
     One screen makes several calls, so problems are collected until the event
     loop runs again. That also keeps dialogs out of the middle of a service call.
 
-    Calls run on the GUI thread, so after a lost connection the other calls of
-    the same user action are refused: each would freeze the window once more.
+    Service calls run on the GUI thread, so after a lost connection the other calls
+    of the same user action are refused: each would freeze the window once more. Files
+    are sent and fetched in other threads, whose outcomes are handed over first.
     """
 
     _outage_met = Signal()
+    # What a call in another thread led to: its error, or None.
+    _met_elsewhere = Signal(object)
 
     def __init__(self, parent: Optional[QObject] = None) -> None:
         super().__init__(parent)
@@ -118,6 +122,8 @@ class RemoteErrorPresenter(QObject):
         # A queued call runs before the clicks that wait in the event loop, so
         # the next user action is sent normally.
         self._outage_met.connect(self._end_outage, Qt.ConnectionType.QueuedConnection)
+        self._gui_thread = threading.get_ident()
+        self._met_elsewhere.connect(self._take_over, Qt.ConnectionType.QueuedConnection)
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
         self._timer.setInterval(0)
@@ -132,13 +138,25 @@ class RemoteErrorPresenter(QObject):
     def may_send(self) -> bool:
         return not self._outage
 
+    def _take_over(self, error: Optional[Exception]) -> None:
+        if error is None:
+            self.call_succeeded()
+        else:
+            self.call_failed(error)
+
     def call_succeeded(self) -> None:
+        if threading.get_ident() != self._gui_thread:
+            self._met_elsewhere.emit(None)
+            return
         # A page that loads half of its data has still met a problem.
         if self._banner_shown and self._problem is None and self._view is not None:
             self._banner_shown = False
             self._view.clear_connection_problem()
 
     def call_failed(self, error: Exception) -> None:
+        if threading.get_ident() != self._gui_thread:
+            self._met_elsewhere.emit(error)
+            return
         text = connection_error_text(error)
         if text is None:
             return

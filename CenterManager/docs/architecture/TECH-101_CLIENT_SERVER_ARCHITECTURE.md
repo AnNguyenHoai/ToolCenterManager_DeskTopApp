@@ -156,6 +156,16 @@ Phần server làm ở TECH-110a (#85):
 - Log chỉ có loại file, id người dùng, thời gian và kết quả; không có tên file, đường dẫn hay nội dung.
 - Volume file phải nằm trong bản sao lưu cùng PostgreSQL (TECH-111).
 
+Phần desktop làm ở TECH-110b (#86):
+
+- **Một đường cho hai chế độ:** màn hình gọi `open_document(id)`, `open_attachment(...)` hoặc `open_photo_of(student)` của service và nhận `StoredFile`; không màn hình nào tự ghép đường dẫn. Ở chế độ server, các service trong `centermanager/client/file_services.py` thay cho proxy: chuyển file qua `RemoteFiles` (`client/files.py`), còn lại vẫn là RPC.
+- **`RemoteFiles`** không dùng Qt, dùng chung việc gia hạn phiên với RPC và báo mất kết nối, hết phiên như RPC. Kiểm kích thước và loại bằng chính hàm của server (`core/stored_files.py`) trước khi gửi. `upload_id` được nhớ theo nội dung và bản ghi tới khi biết chắc kết quả, nên bấm lại là gửi lại cùng `upload_id`. `WriteOutcomeUnknown` khi thêm file không báo cho cửa sổ chính, vì màn hình tự giải thích và cho gửi lại.
+- **Ảnh học sinh** ghi đè lên nhau, nên khi chưa chắc đã lưu, app đọc lại học sinh và chỉ gửi lại nếu ảnh trên server vẫn là ảnh trước đó.
+- **Thời gian chờ** tính cho một bước không có tiến triển, không phải cả lần gửi: ghi 60 giây, chờ trả lời 120 giây, vì hệ điều hành có thể còn giữ vài MB sau khi app gửi xong.
+- **Không đứng cửa sổ:** `run_in_background` (`ui/background.py`) chạy việc chuyển file ở luồng riêng rồi giao kết quả về luồng giao diện; `FileTransfer` (`ui/file_transfer.py`) là dòng trạng thái, khóa nút khi đang chạy. Chỉ việc chuyển file dùng luồng riêng, mọi lời gọi service khác vẫn ở luồng giao diện. Form đã đóng thì không cập nhật gì; thêm file lỗi mới có một hộp thoại.
+- **File đã tải** nằm trong thư mục tạm của tiến trình (`core/private_files.py`), chỉ đọc, xóa khi app thoát. Mỗi thư mục có một file khóa mà hệ điều hành tự nhả khi tiến trình kết thúc, nên lần mở app sau xóa được phần còn sót mà không đụng tới cửa sổ khác đang chạy.
+- **Mở bằng chương trình của Windows** chỉ với các loại trong danh sách nhận file, xét cả tên trong danh sách lẫn tên server trả về. Loại khác chỉ có "Lưu thành…". Tên file được đổi cho hợp lệ trên Windows.
+
 ### AD-10 — Báo thay đổi giữa các máy: hỏi server mỗi 5 giây
 
 > **D-018 (2026-12-24)** thay WebSocket của bản thiết kế đầu. Phần server và luồng hỏi làm ở TECH-109c (#77), màn hình tự đọc lại ở TECH-109d (#78).

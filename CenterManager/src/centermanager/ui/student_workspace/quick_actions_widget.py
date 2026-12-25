@@ -5,6 +5,7 @@ from typing import Callable, Optional
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
+from centermanager.core.capabilities import Capability
 from centermanager.ui.design_system import (
     Button,
     ButtonVariant,
@@ -118,8 +119,8 @@ class QuickActionsWidget(QWidget):
         self.add_note_btn.setEnabled(enabled)
         restrict(self.add_note_btn, "StudentNoteService.create_note")
         self.upload_doc_btn.setEnabled(enabled)
-        lock_local_only(self.upload_doc_btn)
+        restrict(self.upload_doc_btn, capability=Capability.STUDENT_UPDATE)
         self.upload_photo_btn.setEnabled(enabled)
-        lock_local_only(self.upload_photo_btn)
+        restrict(self.upload_photo_btn, capability=Capability.STUDENT_UPDATE)
         lock_local_only(self.export_pdf_btn)
         # Export PDF is intentionally available in read-only mode.

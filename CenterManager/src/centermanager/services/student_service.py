@@ -270,7 +270,10 @@ class StudentService:
                 logger.info(f"StudentActivated event published for student {student.id}")
 
     def open_profile_image(self, student_id: int) -> StoredFile:
-        student = self.get_student(student_id)
+        return self.open_photo_of(self.get_student(student_id))
+
+    def open_photo_of(self, student: Student) -> StoredFile:
+        """The photo of a student that the caller has just read."""
         stored = student.profile_image_path or ""
         return open_stored_file(
             self._attachments_root, stored, f"{student.student_code}{Path(stored).suffix}"

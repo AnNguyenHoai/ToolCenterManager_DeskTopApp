@@ -18,7 +18,6 @@ SCREENS = (
 )
 # Not offered in server mode, so they never meet a server error.
 LOCAL_ONLY = {
-    "student_workspace/profile_image_dialog.py",
     "student_workspace/report_list_widget.py",
     "student_workspace/reports_widget.py",
     "students/student_import_dialog.py",
@@ -32,13 +31,6 @@ LOCAL_ONLY = {
 LOCAL_ONLY_ACTIONS = {
     ("class_workspace/class_schedule_widget.py", "_export_session_pdf"),
     ("class_workspace/monthly_attendance_exceptions_page.py", "export_csv"),
-    ("student_workspace/documents_widget.py", "_on_upload"),
-    ("student_workspace/documents_widget.py", "mouseDoubleClickEvent"),
-    ("teacher_workspace/teacher_documents_widget.py", "_on_upload"),
-    ("teacher_workspace/teacher_documents_widget.py", "mouseDoubleClickEvent"),
-    ("teacher_workspace/teacher_documents_widget.py", "_delete_document"),
-    ("employee_workspace/employee_list_page.py", "upload_cv"),
-    ("employee_workspace/employee_list_page.py", "open_selected"),
 }
 
 

@@ -107,8 +107,37 @@ FILE_TYPES: Mapping[str, FileType] = {
 }
 
 
+_VOUCHERS = frozenset({".pdf", ".png", ".jpg", ".jpeg"})
+_DOCUMENTS = _VOUCHERS | {".doc", ".docx", ".xls", ".xlsx"}
+# What the server accepts for each kind of file; the client asks before it sends.
+UPLOAD_SUFFIXES: Mapping[str, frozenset[str]] = {
+    "income_voucher": _VOUCHERS,
+    "expense_voucher": _VOUCHERS,
+    "student_document": _DOCUMENTS,
+    "student_photo": frozenset({".png", ".jpg", ".jpeg"}),
+    "teacher_document": _DOCUMENTS,
+    "employee_document": _DOCUMENTS,
+}
+
+
 def file_type_of(file_name: str) -> Optional[FileType]:
     return FILE_TYPES.get(Path(file_name).suffix.lower())
+
+
+def check_upload(path: Path, file_name: str, suffixes: frozenset[str]) -> None:
+    """The limits of D-019, which hold for uploads to the server only."""
+    suffix = Path(file_name).suffix.lower()
+    if suffix not in suffixes:
+        accepted = ", ".join(sorted({FILE_TYPES[item].extension.upper() for item in suffixes}))
+        raise UploadRejectedError(f"Chỉ nhận file {accepted}.")
+    if path.stat().st_size > MAX_UPLOAD_BYTES:
+        raise FileTooLargeError()
+    with path.open("rb") as stream:
+        head = stream.read(16)
+    if not head:
+        raise UploadRejectedError("File rỗng.")
+    if not head.startswith(FILE_TYPES[suffix].signatures):
+        raise UploadRejectedError("Nội dung file không đúng với đuôi file.")
 
 
 def clean_file_name(name: str) -> str:
@@ -119,6 +148,27 @@ def clean_file_name(name: str) -> str:
     if len(name) > MAX_FILE_NAME:
         suffix = suffix[:MAX_FILE_NAME]
         name = name[: MAX_FILE_NAME - len(suffix)] + suffix
+    return name
+
+
+# Names that Windows gives to devices, whatever extension follows.
+_WINDOWS_DEVICES = re.compile(
+    r"(CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(COM|LPT)[1-9¹²³])\s*(\..*)?", re.IGNORECASE
+)
+# Windows limits the whole path to 260 characters, and this name comes after a folder.
+_MAX_WINDOWS_NAME = 120
+
+
+def windows_file_name(name: str) -> str:
+    """The name of a stored file as one that Windows accepts, with its extension."""
+    name = re.sub(r'[<>:"|?*]', "_", clean_file_name(name)).rstrip(". ")
+    if not name:
+        return "file"
+    if _WINDOWS_DEVICES.fullmatch(name):
+        name = f"_{name}"
+    if len(name) > _MAX_WINDOWS_NAME:
+        suffix = Path(name).suffix[:_MAX_WINDOWS_NAME // 2]
+        name = name[: _MAX_WINDOWS_NAME - len(suffix)].rstrip(". ") + suffix
     return name
 
 
@@ -306,8 +356,8 @@ def _discard_unless_saved(
 
 __all__ = [
     "FILE_TYPES", "FileTooLargeError", "FileType", "MAX_UPLOAD_BYTES", "StorageFullError",
-    "StoredFile", "StoredFileError", "StoredFileNotFoundError", "Upload", "UploadConflictError",
-    "UploadRejectedError", "clean_file_name", "discard_file", "file_sha256", "file_type_of",
-    "is_upload_path", "open_stored_file", "path_below_folder", "resolve_stored_path", "store_file",
-    "undo_upload_on_error",
+    "StoredFile", "StoredFileError", "StoredFileNotFoundError", "Upload", "UPLOAD_SUFFIXES",
+    "UploadConflictError", "UploadRejectedError", "check_upload", "clean_file_name",
+    "discard_file", "file_sha256", "file_type_of", "is_upload_path", "open_stored_file", "path_below_folder", "resolve_stored_path", "store_file",
+    "undo_upload_on_error", "windows_file_name",
 ]

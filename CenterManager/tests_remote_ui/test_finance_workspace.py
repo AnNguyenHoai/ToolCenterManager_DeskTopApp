@@ -23,8 +23,6 @@ from centermanager.ui.edit_access import (
 from centermanager.ui.finance_workspace import FinanceWorkspaceShell
 from centermanager.ui.finance_workspace import expense_list_page, income_list_page
 from centermanager.ui.finance_workspace.action_state import PERIOD_CLOSED_TEXT
-from centermanager.ui.finance_workspace.expense_form_dialog import ExpenseFormDialog
-from centermanager.ui.finance_workspace.income_form_dialog import IncomeFormDialog
 from conftest import Desktop
 from test_buttons_by_role import _menu
 # The same bookkeeping on SQLite and behind the server.
@@ -112,29 +110,11 @@ def test_a_period_that_could_not_be_checked_is_not_called_closed(broken) -> None
     assert income.data_table.table.rowCount() == 0
 
 
-def test_vouchers_wait_for_file_storage(desktop, monkeypatch) -> None:
+def test_the_zip_of_vouchers_stays_locked(desktop) -> None:
     opened = desktop("admin")
-    window = opened.window
-    _add_income(opened)
-    income = opened.open_finance("income", opened.ids.lesson_day)
-    expense = opened.open_finance("expense")
-    controls = [
-        income.zip_export_btn, expense.zip_export_btn,
-        _menu(monkeypatch, income_list_page,
-              lambda: income._on_context_menu(QPoint(), 0))["Chứng từ…"],
-        _menu(monkeypatch, expense_list_page,
-              lambda: expense._on_context_menu(QPoint(), 0))["Chứng từ…"],
-    ]
-    for control in controls:
+    for page_id in ("income", "expense"):
+        control = opened.open_finance(page_id, opened.ids.lesson_day).zip_export_btn
         assert not control.isEnabled() and control.toolTip() == UNSUPPORTED_TEXT
-    for form in (
-        IncomeFormDialog(window._income_service, window._student_service, window._class_service,
-                         parent=window),
-        ExpenseFormDialog(window._expense_service, parent=window),
-    ):
-        line = form.findChild(QLabel, "LockedVouchersLine")
-        assert UNSUPPORTED_TEXT in line.text() and form.voucher_widget is None
-        form.reject()
 
 
 # --- Every page and every button that is on ------------------------------------------
@@ -177,6 +157,11 @@ class _Clicker:
             monkeypatch.setattr(module, "QMenu", PressedMenu)
         monkeypatch.setattr(QFileDialog, "getSaveFileName", staticmethod(
             lambda *_args, **_kwargs: (str(folder / f"{next(files)}.csv"), "")))
+        # The user looks for a file, and then chooses none.
+        monkeypatch.setattr(QFileDialog, "getOpenFileName", staticmethod(
+            lambda *_args, **_kwargs: ("", "")))
+        monkeypatch.setattr(QFileDialog, "getOpenFileNames", staticmethod(
+            lambda *_args, **_kwargs: ([], "")))
         monkeypatch.setattr(QInputDialog, "getText", staticmethod(
             lambda *_args, **_kwargs: ("Reason", True)))
 

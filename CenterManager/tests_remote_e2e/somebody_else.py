@@ -2,13 +2,16 @@
 
 Usage: somebody_else.py SERVER_URL USERNAME PASSWORD STUDENT_ID INCOME_ID
 
-Prints ``READY`` and waits for one of the requests below or for ``close``.
+Prints ``READY`` and waits for one of the requests below or for ``close``. A request
+can have an argument: ``open files > FOLDER``.
 """
 
 from __future__ import annotations
 
+import shutil
 import sys
 from decimal import Decimal
+from pathlib import Path
 
 from PySide6.QtCore import QTime
 
@@ -17,6 +20,10 @@ from centermanager.ui.employee_workspace.employee_work_registration_widget impor
     WorkRegistrationDialog,
 )
 from desktop_app import DesktopApp
+from file_steps import (
+    add_student_document, open_newest_employee_document, open_newest_student_document,
+    open_newest_voucher,
+)
 from open_forms import edit_income, edit_student, save
 
 server_url, username, password, student_id, income_id = sys.argv[1:6]
@@ -64,7 +71,32 @@ def add_expense(app: DesktopApp) -> None:
     )
 
 
+def add_document(app: DesktopApp, path: str) -> None:
+    app.chosen = [Path(path)]
+    add_student_document(app, int(student_id))
+
+
+def delete_document(app: DesktopApp, name: str) -> None:
+    widget = app.open_student(int(student_id)).documents_widget
+    row = next(n for n, item in enumerate(widget._documents) if item.file_name == name)
+    widget.container_layout.itemAt(row).widget().delete_btn.click()
+
+
+def open_files(app: DesktopApp, argument: str) -> None:
+    """Everything the other user has added, copied for the test as it was opened."""
+    folder, expense_id, employee_id = argument.split("|")
+    open_newest_student_document(app, int(student_id))
+    open_newest_voucher(app, "income", int(income_id))
+    open_newest_voucher(app, "expense", int(expense_id))
+    open_newest_employee_document(app, int(employee_id))
+    for path in app.opened:
+        shutil.copyfile(path, Path(folder) / path.name)
+
+
 REQUESTS = {
+    "add document": add_document,
+    "delete document": delete_document,
+    "open files": open_files,
     "student": lambda app: edit_student(app, int(student_id), rename),
     "income": lambda app: edit_income(app, int(income_id), correct_the_amount),
     "class": lambda app: app.window._class_service.create_class(name="Opened by somebody else"),
@@ -81,7 +113,8 @@ def use(app: DesktopApp) -> None:
         request = sys.stdin.readline().strip()
         if request == "close":
             return
-        REQUESTS[request](app)
+        name, _, argument = request.partition(" > ")
+        REQUESTS[name](app, *([argument] if argument else []))
 
 
 DesktopApp(server_url).run(username, password, use)

@@ -18,7 +18,6 @@ from centermanager.services.expense_service import ExpenseService, ExpenseValida
 from centermanager.ui.design_system.components import AutoClearDoubleSpinBox
 from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
 from centermanager.ui.edit_access import server_mode
-from centermanager.ui.finance_workspace.action_state import locked_vouchers_line
 from centermanager.ui.unsaved_line import UnsavedLine
 logger = logging.getLogger(__name__)
 
@@ -129,8 +128,10 @@ class ExpenseFormDialog(QDialog):
                 self._attachment_service, "EXPENSE", self._expense_id, parent=self
             )
             layout.addWidget(self.voucher_widget)
-        elif server_mode():
-            layout.addWidget(locked_vouchers_line(self))
+            if not self._is_edit:
+                self.voucher_widget.transfer.busy_changed.connect(
+                    lambda busy: self.save_btn.setDisabled(busy)
+                )
 
         self.unsaved_line = UnsavedLine(self, reload=self._reload)
         layout.addWidget(self.unsaved_line)
@@ -312,9 +313,18 @@ class ExpenseFormDialog(QDialog):
             if not self.unsaved_line.explain(exc):
                 QMessageBox.critical(self, "Error", str(exc))
 
-    def _commit_vouchers(self, expense_id) -> None:
-        if self.voucher_widget is None or expense_id is None:
+    def _commit_vouchers(self, expense_id) -> bool:
+        """Whether nothing is missing; in server mode the widget closes the form itself."""
+        if self.voucher_widget is None or expense_id is None or not self.voucher_widget.has_pending():
             return True
+        if server_mode():
+            self.voucher_widget.send_pending(
+                expense_id,
+                saved="Khoản chi đã được lưu nhưng còn chứng từ chưa đính kèm được. "
+                "Bấm Lưu để gửi tiếp các chứng từ còn thiếu.",
+                on_complete=self.accept,
+            )
+            return False
         errors = self.voucher_widget.commit_pending(expense_id)
         if errors:
             QMessageBox.warning(

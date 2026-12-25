@@ -13,7 +13,11 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from centermanager.core.stored_files import StoredFile, StoredFileNotFoundError
 from centermanager.models.student import Student
+from centermanager.services.student_service import StudentService
+from centermanager.ui.background import run_in_background
+from centermanager.ui.edit_access import server_mode
 from centermanager.ui.students.helpers import calculate_age, format_date_for_display
 from centermanager.ui.design_system import Badge, DetailRow, DetailSection
 from centermanager.ui.design_system.tokens import (
@@ -25,14 +29,17 @@ from centermanager.ui.design_system.tokens import (
     SPACING,
     TYPOGRAPHY,
 )
-from centermanager.core.paths import get_paths
 
 
 class ProfileWidget(QWidget):
     """Compact student identity and read-only detail surface."""
 
-    def __init__(self, parent: Optional[QWidget] = None) -> None:
+    def __init__(self, student_service: StudentService, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
+        self._student_service = student_service
+        # Which photo from the server is shown or on its way, and the picture once here.
+        self._photo_of: Optional[tuple[int, str]] = None
+        self._photo = QPixmap()
         self._detail_rows: list[DetailRow] = []
         self._setup_ui()
         self.clear()
@@ -156,24 +163,54 @@ class ProfileWidget(QWidget):
             self.details_grid.addWidget(row_widget, index // 2, index % 2)
 
     def _update_image(self, student: Student) -> None:
-        """Load profile image if it exists, otherwise show student initials."""
-        if student.profile_image_path:
-            full_path = get_paths().attachment_dir / student.profile_image_path
-            if full_path.exists():
-                pixmap = QPixmap(str(full_path))
-                if not pixmap.isNull():
-                    self.image_label.setPixmap(
-                        pixmap.scaled(
-                            64,
-                            64,
-                            Qt.AspectRatioMode.KeepAspectRatio,
-                            Qt.TransformationMode.SmoothTransformation,
-                        )
-                    )
-                    self.image_label.setText("")
-                    return
+        """Show the photo, or the initials if there is none and until it is here."""
         self.image_label.setPixmap(QPixmap())
         self.image_label.setText(self._initials(student.full_name))
+        if not student.profile_image_path:
+            self._photo_of = None
+        elif not server_mode():
+            try:
+                self._show_photo(self._student_service.open_photo_of(student))
+            except StoredFileNotFoundError:
+                pass
+        elif self._photo_of == (student.id, student.profile_image_path):
+            self._show_pixmap()
+        else:
+            self._fetch_photo(student)
+
+    def _fetch_photo(self, student: Student) -> None:
+        """Every refresh of the page comes here, so a known photo is not asked for again."""
+        photo_of = self._photo_of = (student.id, student.profile_image_path)
+        self._photo = QPixmap()
+
+        def done(file: StoredFile) -> None:
+            if self._photo_of == photo_of:
+                self._show_photo(file)
+
+        def failed(error: Exception) -> None:
+            # A missing file stays missing; after any other problem the next refresh tries.
+            if self._photo_of == photo_of and not isinstance(error, StoredFileNotFoundError):
+                self._photo_of = None
+
+        run_in_background(
+            self, lambda: self._student_service.open_photo_of(student), done, failed
+        )
+
+    def _show_photo(self, file: StoredFile) -> None:
+        self._photo = QPixmap(str(file.path))
+        self._show_pixmap()
+
+    def _show_pixmap(self) -> None:
+        if self._photo.isNull():
+            return
+        self.image_label.setPixmap(
+            self._photo.scaled(
+                64,
+                64,
+                Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation,
+            )
+        )
 
     @staticmethod
     def _initials(name: str) -> str:

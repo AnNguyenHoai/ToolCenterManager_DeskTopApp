@@ -12,11 +12,8 @@ from types import MappingProxyType
 
 from centermanager.core.capabilities import Capability
 from centermanager.core.data_areas import DataArea
+from centermanager.core.stored_files import UPLOAD_SUFFIXES
 from centermanager_server.rpc.registry import Requires, ServiceEnforced
-
-_VOUCHERS = frozenset({".pdf", ".png", ".jpg", ".jpeg"})
-_DOCUMENTS = _VOUCHERS | {".doc", ".docx", ".xls", ".xlsx"}
-_PHOTOS = frozenset({".png", ".jpg", ".jpeg"})
 
 
 @dataclass(frozen=True)
@@ -41,32 +38,32 @@ FILE_KINDS: Mapping[str, FileKind] = MappingProxyType({
         view=Requires(Capability.FINANCE_VIEW),
         add=(Capability.FINANCE_INCOME_CREATE, Capability.FINANCE_INCOME_UPDATE),
         areas=frozenset({DataArea.FINANCE}),
-        suffixes=_VOUCHERS,
+        suffixes=UPLOAD_SUFFIXES["income_voucher"],
     ),
     "expense_voucher": FileKind(
         view=Requires(Capability.FINANCE_VIEW),
         add=(Capability.FINANCE_EXPENSE_CREATE, Capability.FINANCE_EXPENSE_UPDATE),
         areas=frozenset({DataArea.FINANCE}),
-        suffixes=_VOUCHERS,
+        suffixes=UPLOAD_SUFFIXES["expense_voucher"],
     ),
     "student_document": FileKind(
         view=Requires(Capability.STUDENT_VIEW),
         add=(Capability.STUDENT_UPDATE,),
         areas=frozenset({DataArea.STUDENTS}),
-        suffixes=_DOCUMENTS,
+        suffixes=UPLOAD_SUFFIXES["student_document"],
         type_length=50,
     ),
     "student_photo": FileKind(
         view=Requires(Capability.STUDENT_VIEW),
         add=(Capability.STUDENT_UPDATE,),
         areas=frozenset({DataArea.STUDENTS}),
-        suffixes=_PHOTOS,
+        suffixes=UPLOAD_SUFFIXES["student_photo"],
     ),
     "teacher_document": FileKind(
         view=Requires(Capability.TEACHER_VIEW),
         add=(Capability.TEACHER_UPDATE,),
         areas=frozenset({DataArea.TEACHERS}),
-        suffixes=_DOCUMENTS,
+        suffixes=UPLOAD_SUFFIXES["teacher_document"],
         type_length=50,
     ),
     "employee_document": FileKind(
@@ -77,7 +74,7 @@ FILE_KINDS: Mapping[str, FileKind] = MappingProxyType({
         ),
         add=(),
         areas=frozenset({DataArea.EMPLOYEES}),
-        suffixes=_DOCUMENTS,
+        suffixes=UPLOAD_SUFFIXES["employee_document"],
         type_length=30,
     ),
 })

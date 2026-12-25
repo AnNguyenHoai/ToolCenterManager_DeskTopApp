@@ -88,6 +88,7 @@ class NetworkLink:
     would. ``lose_answer_to`` lets a request through and cuts the connection
     when the server answers: the work is done, but the client never hears it.
     ``never_answer`` keeps requests to a path back, and the client waits.
+    ``bytes_per_second`` is the speed of a slow line, in each direction.
     """
 
     def __init__(self, server_port: int, *, round_trip: float = 0.0) -> None:
@@ -95,6 +96,7 @@ class NetworkLink:
         self._round_trip = round_trip
         self._lost: bytes | None = None
         self._kept_back: bytes | None = None
+        self.bytes_per_second: int | None = None
         self.kept_back = threading.Event()
         self.lost_answers = 0
         self._loop = asyncio.new_event_loop()
@@ -148,11 +150,17 @@ class NetworkLink:
             client_writer.close()
             server_writer.close()
 
+    async def _read(self, reader) -> bytes:
+        data = await reader.read(65536)
+        if self.bytes_per_second is not None:
+            await asyncio.sleep(len(data) / self.bytes_per_second)
+        return data
+
     async def _requests(self, reader, writer, cut) -> None:
         arrived: asyncio.Queue = asyncio.Queue()
 
         async def receive() -> None:
-            while data := await reader.read(65536):
+            while data := await self._read(reader):
                 arrived.put_nowait((self._loop.time() + self._round_trip, data))
             arrived.put_nowait((0.0, b""))
 
@@ -175,7 +183,7 @@ class NetworkLink:
             receiver.cancel()
 
     async def _answers(self, reader, writer, cut) -> None:
-        while data := await reader.read(65536):
+        while data := await self._read(reader):
             if cut.is_set():
                 self.lost_answers += 1
                 return

@@ -39,14 +39,13 @@ from test_rpc_writes import SILENT_WRITES
 WITHOUT_SCREEN = {
     "StudentService.restore_student", "StudentHighlightService.update_highlight",
     "EmployeeAdminManagementService.delete_registration",
-    # The documents of a student stay locked until TECH-110b.
-    "StudentDocumentService.delete_document",
     # Finds or creates the own profile; every own page starts with it.
     "EmployeeService.get_current_employee",
 }
 TESTED = {
     "StudentService.create_student", "StudentNoteService.create_note",
     "StudentNoteService.update_note", "StudentNoteService.delete_note",
+    "StudentDocumentService.delete_document",
     "SessionNoteService.create_note", "SessionNoteService.update_note",
     "SessionNoteService.delete_note", "StudentHighlightService.delete_highlight",
     "EnrollmentTransferService.transfer", "ClassService.mark_legacy_enrollment_legitimate",
@@ -99,6 +98,15 @@ def test_new_student(desktop, monkeypatch, page_id) -> None:
     assert "Zoe Newcomer" in names or len(names) < listing.data_table.total_rows
     if page_id == "dashboard":
         assert loads and window.student.content_stack.currentWidget() is dashboard
+
+
+def test_student_documents(desktop) -> None:
+    window = desktop("admin")
+    page = window.open_student(window.ids.student)
+    layout = page.documents_widget.container_layout
+    assert "form.pdf" in _current_texts(layout)
+    layout.itemAt(0).widget().delete_btn.click()
+    assert "form.pdf" not in _current_texts(layout)
 
 
 def test_student_notes(desktop, monkeypatch) -> None:

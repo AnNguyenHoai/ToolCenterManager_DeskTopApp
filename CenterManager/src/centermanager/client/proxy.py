@@ -94,7 +94,7 @@ class RemoteServiceProxy:
         try:
             methods = self._manifest().methods
         except SessionExpired as exc:
-            self._report(exc)
+            report_outcome(self._observer, exc)
             raise
         if name not in methods:
             raise AttributeError(f"{name} is not available remotely.")
@@ -103,11 +103,11 @@ class RemoteServiceProxy:
             try:
                 result, events = call(args, kwargs)
             except Exception as exc:
-                self._report(exc)
+                report_outcome(self._observer, exc)
                 raise
-            self._report(None)
+            report_outcome(self._observer, None)
             with based_on_nothing():
-                self._replay(events, name)
+                replay_events(self._event_dispatcher, events, name)
             return result
 
         def call(args: tuple, kwargs: dict) -> tuple[object, object]:
@@ -129,9 +129,9 @@ class RemoteServiceProxy:
                 ]
             response = self._auth.request("POST", "/api/v1/rpc", json=body, writes=writes)
             if response.status_code != 200:
-                raise _remote_error(response)
+                raise remote_error(response)
             try:
-                payload = _json_object(response)
+                payload = json_object(response)
                 if "result" not in payload:
                     raise RemoteHTTPError(
                         500, "Server response omitted the RPC result."
@@ -146,34 +146,35 @@ class RemoteServiceProxy:
 
         return invoke
 
-    def _report(self, error: Exception | None) -> None:
-        if self._observer is None:
-            return
-        if error is None:
-            self._observer.call_succeeded()
-        else:
-            self._observer.call_failed(error)
 
-    def _replay(self, events: object, name: str) -> None:
-        """Publish the server's events here; the data is saved, so never raise."""
-        if self._event_dispatcher is None or not isinstance(events, list):
-            return
-        for encoded in events:
-            try:
-                event = decode(encoded, allow_import=True)
-                if not isinstance(event, Event):
-                    raise WireDecodeError("Not a domain event.")
-                self._event_dispatcher.publish(event)
-            except Exception as exc:
-                # The event carries personal data, so only its type is logged.
-                event_type = encoded.get("$dc") if isinstance(encoded, dict) else None
-                logger.warning(
-                    "Dropped an event of %s: type=%s error=%s",
-                    name, event_type, type(exc).__name__,
-                )
+def report_outcome(observer: CallObserver | None, error: Exception | None) -> None:
+    if observer is None:
+        return
+    if error is None:
+        observer.call_succeeded()
+    else:
+        observer.call_failed(error)
 
 
-def _json_object(response) -> dict:
+def replay_events(dispatcher: EventDispatcherProtocol | None, events: object, name: str) -> None:
+    """Publish the server's events here; the data is saved, so never raise."""
+    if dispatcher is None or not isinstance(events, list):
+        return
+    for encoded in events:
+        try:
+            event = decode(encoded, allow_import=True)
+            if not isinstance(event, Event):
+                raise WireDecodeError("Not a domain event.")
+            dispatcher.publish(event)
+        except Exception as exc:
+            # The event carries personal data, so only its type is logged.
+            event_type = encoded.get("$dc") if isinstance(encoded, dict) else None
+            logger.warning(
+                "Dropped an event of %s: type=%s error=%s", name, event_type, type(exc).__name__
+            )
+
+
+def json_object(response) -> dict:
     try:
         payload = response.json()
     except ValueError as exc:
@@ -187,8 +188,8 @@ def _json_object(response) -> dict:
     return payload
 
 
-def _remote_error(response) -> Exception:
-    error = _json_object(response).get("error")
+def remote_error(response) -> Exception:
+    error = json_object(response).get("error")
     if isinstance(error, dict) and isinstance(error.get("type"), str):
         error_type = error["type"]
         if error_type == WRITE_RESULT_LOST:

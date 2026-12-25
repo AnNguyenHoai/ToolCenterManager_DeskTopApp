@@ -202,7 +202,7 @@ def test_class_assignment_dialog_follows_the_table(desktop, role) -> None:
     )
 
 
-def test_files_and_reports_are_locked_even_for_admin(desktop) -> None:
+def test_reports_and_imports_are_locked_even_for_admin(desktop) -> None:
     window = desktop("admin")
     student, class_ = window.student, window.class_
     page = window.open_student(window.ids.student)
@@ -211,11 +211,9 @@ def test_files_and_reports_are_locked_even_for_admin(desktop) -> None:
         student.dashboard_page.import_btn, student.dashboard_page.export_btn,
         student.list_page.import_btn, student.list_page.export_btn,
         student.list_page.bulk_export_btn, student.analytics_page.export_btn,
-        page.quick_actions.upload_doc_btn, page.quick_actions.upload_photo_btn,
-        page.quick_actions.export_pdf_btn, page.documents_widget.upload_btn,
+        page.quick_actions.export_pdf_btn,
         class_.monthly_attendance_page.export_btn,
         _by_text(schedule, "Export PDF"),
-        page.documents_widget.container_layout.itemAt(0).widget().delete_btn,
     ]
     for control in controls:
         assert not control.isEnabled(), control.text()
