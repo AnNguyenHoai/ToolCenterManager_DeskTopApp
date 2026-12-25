@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QTableWidgetItem, QVBoxLayout, QFileDialog, QMessageBox,
 )
 
+from centermanager.core.spreadsheet_text import text_cell
 
 
 class TuitionPeriodMovementDialog(QDialog):
@@ -112,8 +113,8 @@ class TuitionPeriodMovementDialog(QDialog):
         for item in self.report.rows:
             writer.writerow((
                 item.enrollment_id,
-                f"{item.student_name} ({item.student_code})",
-                item.class_name,
+                text_cell(f"{item.student_name} ({item.student_code})"),
+                text_cell(item.class_name),
                 *(str(value) if value is not None else "UNCONFIGURED" for value in (
                     item.opening, item.accrued, item.received,
                     item.adjustments, item.closing,

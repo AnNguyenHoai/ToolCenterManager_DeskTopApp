@@ -162,9 +162,19 @@ Phần desktop làm ở TECH-110b (#86):
 - **`RemoteFiles`** không dùng Qt, dùng chung việc gia hạn phiên với RPC và báo mất kết nối, hết phiên như RPC. Kiểm kích thước và loại bằng chính hàm của server (`core/stored_files.py`) trước khi gửi. `upload_id` được nhớ theo nội dung và bản ghi tới khi biết chắc kết quả, nên bấm lại là gửi lại cùng `upload_id`. `WriteOutcomeUnknown` khi thêm file không báo cho cửa sổ chính, vì màn hình tự giải thích và cho gửi lại.
 - **Ảnh học sinh** ghi đè lên nhau, nên khi chưa chắc đã lưu, app đọc lại học sinh và chỉ gửi lại nếu ảnh trên server vẫn là ảnh trước đó.
 - **Thời gian chờ** tính cho một bước không có tiến triển, không phải cả lần gửi: ghi 60 giây, chờ trả lời 120 giây, vì hệ điều hành có thể còn giữ vài MB sau khi app gửi xong.
-- **Không đứng cửa sổ:** `run_in_background` (`ui/background.py`) chạy việc chuyển file ở luồng riêng rồi giao kết quả về luồng giao diện; `FileTransfer` (`ui/file_transfer.py`) là dòng trạng thái, khóa nút khi đang chạy. Chỉ việc chuyển file dùng luồng riêng, mọi lời gọi service khác vẫn ở luồng giao diện. Form đã đóng thì không cập nhật gì; thêm file lỗi mới có một hộp thoại.
+- **Không đứng cửa sổ:** `run_in_background` (`ui/background.py`) chạy việc chuyển file ở luồng riêng rồi giao kết quả về luồng giao diện; `FileTransfer` (`ui/file_transfer.py`) là dòng trạng thái, khóa nút khi đang chạy. Chỉ việc chuyển file và tạo file xuất dùng luồng riêng, mọi lời gọi service khác vẫn ở luồng giao diện. Form đã đóng thì không cập nhật gì; thêm file lỗi mới có một hộp thoại.
 - **File đã tải** nằm trong thư mục tạm của tiến trình (`core/private_files.py`), chỉ đọc, xóa khi app thoát. Mỗi thư mục có một file khóa mà hệ điều hành tự nhả khi tiến trình kết thúc, nên lần mở app sau xóa được phần còn sót mà không đụng tới cửa sổ khác đang chạy.
 - **Mở bằng chương trình của Windows** chỉ với các loại trong danh sách nhận file, xét cả tên trong danh sách lẫn tên server trả về. Loại khác chỉ có "Lưu thành…". Tên file được đổi cho hợp lệ trên Windows.
+
+Xuất file, báo cáo và nhập Excel làm ở TECH-110c (#87):
+
+- **Tách lấy dữ liệu khỏi ghi file:** service trả dữ liệu (`StudentExportService.list_rows`, `StudentReportService.get_student_report_data`, `SessionReportService.get_session_report_data`, `MonthlyAttendanceExceptionService.list_rows`), hàm ghi file (`write_students_excel`, `write_students_csv`, `write_student_report`, `SessionReportGenerator`) chỉ đọc tham số của nó. App local gọi hai phần liền nhau; ở chế độ server, `client/export_services.py` gọi phần đầu qua RPC và phần sau trên máy người dùng. Server không cài openpyxl hay ReportLab.
+- **Báo cáo học sinh** là dataclass (`dto/student_report_dto.py`), chỉ gồm giá trị được in. `tuition` là `None` khi người gọi không có `finance.view`, và PDF bỏ hẳn mục học phí.
+- **ReportLab** giữ font trong biến toàn cục, nên mọi PDF dựng lần lượt sau `PDF_BUILD_LOCK`.
+- **`GET /api/v1/exports/{income_vouchers|expense_vouchers}`** trả ZIP. Bộ lọc đi trong header `X-Export-Filters` (JSON của codec), vì URL bị proxy ghi log mà từ khóa tìm có thể là tên học sinh. Server ghi ZIP vào file tạm không tên trong volume file, nên file biến mất khi gửi xong hoặc khi tiến trình dừng. Tối đa hai ZIP cùng lúc, trong luồng riêng, để request khác vẫn được trả lời. Thiếu chứng từ hoặc sai SHA-256 trả 409; ổ đĩa sẽ còn dưới 1 GB trả 507.
+- **Client** ghi ZIP thẳng ra đĩa khi đang nhận và chờ byte đầu tối đa 300 giây. Cloudflare (D-020) ngắt sau khoảng 100 giây nếu chưa có byte đầu; đo trên VPS ở TECH-111.
+- **Nhập Excel:** client đọc file và gửi `StudentImportRow`; `import_rows` kiểm lại, giữ khóa mã học sinh và ghi tất cả trong một transaction. `WriteOutcomeUnknown` của lần nhập do hộp thoại nhập tự giải thích, không báo cho cửa sổ chính.
+- **`FileTransfer.export`** hỏi nơi lưu, dựng file nháp trong thư mục tạm rồi mới thay file đích, nên lỗi giữa chừng không để lại file dở.
 
 ### AD-10 — Báo thay đổi giữa các máy: hỏi server mỗi 5 giây
 

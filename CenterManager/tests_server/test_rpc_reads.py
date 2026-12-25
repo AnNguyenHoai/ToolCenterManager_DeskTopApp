@@ -77,14 +77,18 @@ from centermanager.services.outstanding_service import OutstandingService
 from centermanager.services.parent_service import ParentService
 from centermanager.services.permission_service import PermissionDeniedError, PermissionService
 from centermanager.services.session_note_service import SessionNoteService
+from centermanager.services.session_report_service import SessionReportService
 from centermanager.services.session_service import SessionNotFoundError, SessionService
 from centermanager.services.student_analytics_service import StudentAnalyticsService
 from centermanager.services.student_dashboard_service import StudentDashboardService
 from centermanager.services.student_document_service import StudentDocumentService
+from centermanager.services.student_export_service import StudentExportService
 from centermanager.services.student_filter_service import StudentFilterService
 from centermanager.services.student_highlight_service import StudentHighlightService
+from centermanager.services.student_import_service import StudentImportRow, StudentImportService
 from centermanager.services.student_note_service import StudentNoteService
 from centermanager.services.student_overview_service import StudentOverviewService
+from centermanager.services.student_report_data import StudentReportDataService
 from centermanager.services.student_service import StudentService
 from centermanager.services.student_summary_service import StudentSummaryService
 from centermanager.services.timeline_service import TimelineService
@@ -114,6 +118,13 @@ MISSING_ID = 99999999
 # The seeded files do not exist: see test_files.py for those that do.
 ATTACHMENTS_ROOT = Path("unused")
 CLOSED_MONTH = date(2020, 1, 1)
+
+IMPORT_ROWS = [
+    StudentImportRow(
+        3, None, "Trần Thị Mới", "Mới", date(2015, 3, 4), "Female", "ACTIVE", "Scratch", "=1+1"
+    ),
+    StudentImportRow(4, "HS7001", "Lê Văn Đủ", None, None, "Male", "ARCHIVED", None, None),
+]
 
 # The approved capability of every read method (Issue #42), kept apart from the
 # registry so that changing a policy there fails here.
@@ -224,6 +235,8 @@ EXPECTED_CAPABILITY = {
         "TuitionPeriodMovementService.build",
         "TuitionAdjustmentService.preview",
     },
+    Capability.STUDENT_EXPORT: {"StudentExportService.list_rows"},
+    Capability.STUDENT_IMPORT: {"StudentImportService.preview_rows"},
     **staff_cases.EXPECTED_CAPABILITY,
     **admin_cases.EXPECTED_CAPABILITY,
 }
@@ -236,6 +249,11 @@ EXPECTED_SEVERAL = {
         Capability.FINANCE_SETTLEMENT_VIEW, Capability.FINANCE_VIEW
     ),
     "ClassService.preview_archive_class": (Capability.CLASS_DELETE, Capability.FINANCE_VIEW),
+    # Issue #87, item 4. The lesson report also needs what its screen needs.
+    "StudentReportService.get_student_report_data": (Capability.STUDENT_VIEW, Capability.REPORT_VIEW),
+    "SessionReportService.get_session_report_data": (
+        Capability.LESSON_VIEW, Capability.REPORT_VIEW, Capability.ATTENDANCE_VIEW
+    ),
     **admin_cases.EXPECTED_SEVERAL,
 }
 SERVICE_ENFORCED = {
@@ -285,6 +303,12 @@ PARITY_CASES = {
     "StudentOverviewService.list_rows": lambda i: (
         (), {"year": i.lesson_day.year, "month": i.lesson_day.month, "as_of_date": TODAY}
     ),
+    "StudentExportService.list_rows": lambda i: (
+        (), {"status": "ACTIVE", "enrollment_status": "enrolled", "sort_by": "full_name"}
+    ),
+    "StudentImportService.preview_rows": lambda i: ((IMPORT_ROWS,), {}),
+    "StudentReportService.get_student_report_data": lambda i: ((i.student,), {}),
+    "SessionReportService.get_session_report_data": lambda i: ((i.session,), {}),
     "ClassService.get_class": lambda i: ((i.class_,), {}),
     "ClassService.get_class_with_details": lambda i: ((i.class_,), {}),
     "ClassService.get_archived_class_with_details": lambda i: ((i.archived_class,), {}),
@@ -607,21 +631,33 @@ def _desktop_services(factory) -> dict[str, object]:
     expenses = ExpenseService(
         factory, ExpenseTimelineService(factory), permissions, event_bus=bus
     )
+    notes = StudentNoteService(factory, timeline)
+    session_notes = SessionNoteService(factory, sessions)
+    highlights = StudentHighlightService(factory, sessions, bus)
+    attendance = AttendanceService(factory, timeline, permissions, event_bus=bus)
     return {
         "TimelineService": timeline,
         "StudentService": students,
         "ParentService": parents,
         "AssessmentService": assessments,
         "SessionService": sessions,
-        "SessionNoteService": SessionNoteService(factory, sessions),
-        "StudentNoteService": StudentNoteService(factory, timeline),
+        "SessionNoteService": session_notes,
+        "StudentNoteService": notes,
         "StudentDocumentService": StudentDocumentService(
             factory, timeline, attachments_root=ATTACHMENTS_ROOT
         ),
         "StudentSummaryService": StudentSummaryService(
             students, parents, assessments, timeline, factory
         ),
-        "StudentHighlightService": StudentHighlightService(factory, sessions, bus),
+        "StudentHighlightService": highlights,
+        "StudentExportService": StudentExportService(factory),
+        "StudentImportService": StudentImportService(factory, students),
+        "StudentReportService": StudentReportDataService(
+            students, parents, attendance, sessions, notes, outstanding, incomes
+        ),
+        "SessionReportService": SessionReportService(
+            sessions, session_notes, attendance, classes, highlights
+        ),
         "StudentDashboardService": StudentDashboardService(factory),
         "StudentFilterService": StudentFilterService(factory),
         "StudentAnalyticsService": StudentAnalyticsService(factory),
@@ -630,7 +666,7 @@ def _desktop_services(factory) -> dict[str, object]:
         "ClassService": classes,
         "EnrollmentService": EnrollmentService(factory, event_bus=bus),
         "EnrollmentTransferService": EnrollmentTransferService.from_class_service(classes),
-        "AttendanceService": AttendanceService(factory, timeline, permissions, event_bus=bus),
+        "AttendanceService": attendance,
         "MonthlyAttendanceExceptionService": MonthlyAttendanceExceptionService(factory),
         "OutstandingService": outstanding,
         "IncomeService": incomes,

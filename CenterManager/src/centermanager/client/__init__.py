@@ -8,6 +8,15 @@ from centermanager.client.auth import (
 from centermanager.client.backend import RemoteBackend
 from centermanager.client.changes import ChangePoller
 from centermanager.client.collaboration import RemoteCollaborationAdapter
+from centermanager.client.export_services import (
+    RemoteExpenseService,
+    RemoteIncomeService,
+    RemoteMonthlyAttendanceExceptionService,
+    RemoteSessionReportService,
+    RemoteStudentExportService,
+    RemoteStudentImportService,
+    RemoteStudentReportService,
+)
 from centermanager.client.file_services import (
     RemoteEmployeeDocumentService,
     RemoteFinanceAttachmentService,
@@ -30,6 +39,9 @@ __all__ = [
     "RemoteCollaborationAdapter", "RemoteEmployeeDocumentService",
     "RemoteFinanceAttachmentService", "RemoteStudentDocumentService", "RemoteStudentService",
     "RemoteTeacherDocumentService",
+    "RemoteExpenseService", "RemoteIncomeService", "RemoteMonthlyAttendanceExceptionService",
+    "RemoteSessionReportService", "RemoteStudentExportService", "RemoteStudentImportService",
+    "RemoteStudentReportService",
     "RemoteHTTPError", "RemotePermissionService", "RemoteServiceProxy", "RpcManifest",
     "ServerUnavailable", "SessionExpired", "WriteOutcomeUnknown",
 ]

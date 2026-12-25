@@ -16,6 +16,7 @@ from PySide6.QtWidgets import QDialog, QMenu, QStackedWidget, QVBoxLayout, QWidg
 from centermanager.core.data_areas import DataArea
 from centermanager.models.student import Student
 from centermanager.core.capabilities import Capability
+from centermanager.core.clock import get_clock
 from centermanager.core.current_user import get_current_user
 from centermanager.services.authorization_service import AuthorizationService
 from centermanager.services.assessment_service import AssessmentService
@@ -37,9 +38,13 @@ from centermanager.ui.students.student_import_dialog import StudentImportDialog
 from centermanager.platform.collaboration import CollaborationManager
 from centermanager.platform.context import PlatformContext
 from centermanager.ui.workspace_base import WorkspaceBase
-from centermanager.ui.edit_access import lock_local_only, restrict
+from centermanager.ui.edit_access import restrict, server_mode
+from centermanager.ui.file_transfer import FileTransfer
 
 logger = logging.getLogger(__name__)
+
+STUDENT_EXPORT_METHOD = "StudentExportService.list_rows"
+STUDENT_IMPORT_METHOD = "StudentImportService.import_rows"
 
 
 class StudentListPage(WorkspaceBase):
@@ -157,6 +162,9 @@ class StudentListPage(WorkspaceBase):
         self.bulk_clear_btn = self.bulk_bar.clear_button
         toolbar.add_widget(self.bulk_bar, align="end")
         layout.addWidget(toolbar)
+        self.transfer = FileTransfer(self, title="Export students")
+        self.transfer.busy_changed.connect(lambda _busy: self._update_button_states())
+        layout.addWidget(self.transfer)
 
         columns = [
             {"key": "student_code", "label": "Code", "sortable": True},
@@ -210,9 +218,12 @@ class StudentListPage(WorkspaceBase):
             else "You do not have permission to export student records."
         )
         self.export_btn.setEnabled(can_export)
-        lock_local_only(self.export_btn)
+        restrict(self.export_btn, STUDENT_EXPORT_METHOD)
         self.bulk_export_btn.setEnabled(can_export)
-        lock_local_only(self.bulk_export_btn)
+        restrict(self.bulk_export_btn, STUDENT_EXPORT_METHOD)
+        if self.transfer.busy:
+            self.export_btn.setEnabled(False)
+            self.bulk_export_btn.setEnabled(False)
 
     def _apply_write_state(self, enabled: bool) -> None:
         self.add_btn.setEnabled(enabled)
@@ -220,7 +231,7 @@ class StudentListPage(WorkspaceBase):
         self.bulk_delete_btn.setEnabled(enabled)
         restrict(self.bulk_delete_btn, "StudentService.delete_student")
         self.import_btn.setEnabled(enabled)
-        lock_local_only(self.import_btn)
+        restrict(self.import_btn, STUDENT_IMPORT_METHOD)
 
     def initialize(self) -> None:
         pass
@@ -507,6 +518,9 @@ class StudentListPage(WorkspaceBase):
     def _bulk_export(self) -> None:
         if not self._selected_ids:
             return
+        if server_mode():
+            self._export_selected_from_server()
+            return
         operation_id = "student-bulk-export"
         if not self._feedback.begin_operation(operation_id, "Exporting students…"):
             return
@@ -648,22 +662,15 @@ class StudentListPage(WorkspaceBase):
         dialog = StudentImportDialog(self._import_service, parent=self)
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self.refresh()
+            if dialog.outcome_unknown:
+                return
             self._feedback.success("Student import completed", key="student-import")
 
     def _students_matching_export_filters(self):
         """Export the whole filtered result, not just the visible server page."""
         if self._advanced_filter_active and self._advanced_filter_criteria is not None:
             return list(self._filtered)
-        criteria = self._toolbar_filter_values()
-        common = dict(
-            search_text=self.search_bar.text().strip(),
-            status=criteria.status,
-            enrollment_status=criteria.enrollment_status,
-            assessment_status=criteria.assessment_status,
-            per_page=250,
-            sort_by=self._sort_key or "student_code",
-            ascending=self._sort_asc,
-        )
+        common = dict(per_page=250, **StudentListPage._shown_selection(self))
         students = []
         total_expected = None
         page = 1
@@ -683,11 +690,52 @@ class StudentListPage(WorkspaceBase):
             raise RuntimeError("Student result set changed during export; retry.")
         return students
 
+    def _shown_selection(self) -> dict:
+        """The search, filters and order of the toolbar, as the services take them."""
+        criteria = self._toolbar_filter_values()
+        return dict(
+            search_text=self.search_bar.text().strip(),
+            status=criteria.status,
+            enrollment_status=criteria.enrollment_status,
+            assessment_status=criteria.assessment_status,
+            sort_by=self._sort_key or "student_code",
+            ascending=self._sort_asc,
+        )
+
+    def _export_from_server(self, mode: int) -> None:
+        """The rows come from the server in one read, whatever the list shows by then."""
+        if mode == 2:
+            self._export_selected_from_server()
+            return
+        if mode == 1:
+            selection = {"status": "ACTIVE"}
+        elif self._advanced_filter_active and self._advanced_filter_criteria is not None:
+            selection = {"student_ids": [student.id for student in self._filtered]}
+        else:
+            selection = self._shown_selection()
+        self.transfer.export(
+            "Export students", f"students_{get_clock().now():%Y%m%d_%H%M%S}.xlsx",
+            lambda path: self._export_service.write_excel(path, **selection),
+        )
+
+    def _export_selected_from_server(self) -> None:
+        student_ids = list(self._selected_ids)
+        if not student_ids:
+            self.transfer.show_problem("Hãy chọn ít nhất một học sinh trong danh sách trước.")
+            return
+        self.transfer.export(
+            "Export selected", f"students_{get_clock().now():%Y%m%d_%H%M%S}.csv",
+            lambda path: self._export_service.write_csv(path, student_ids=student_ids),
+        )
+
     def export_students(self) -> None:
         from PySide6.QtWidgets import QInputDialog
         modes = ("Export filtered (Excel)", "Export all ACTIVE (Excel)", "Export selected (CSV)")
         mode, accepted = QInputDialog.getItem(self, "Export students", "Export scope:", modes, 0, False)
         if not accepted:
+            return
+        if server_mode():
+            self._export_from_server(modes.index(mode))
             return
         operation_id = "student-export"
         if not self._feedback.begin_operation(operation_id, "Exporting students…"):

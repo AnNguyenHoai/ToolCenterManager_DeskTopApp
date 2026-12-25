@@ -17,7 +17,10 @@ from centermanager.ui.shared import (
 )
 from centermanager.ui.design_system.tokens import COLORS, SPACING
 from centermanager.ui.design_system.components import PrimaryButton, SecondaryButton
-from centermanager.ui.edit_access import lock_local_only, restrict
+from centermanager.ui.edit_access import restrict
+from centermanager.ui.student_workspace.student_list_page import (
+    STUDENT_EXPORT_METHOD, STUDENT_IMPORT_METHOD,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -182,8 +185,8 @@ class StudentDashboardPage(QWidget):
         """Without edit mode these buttons stay enabled and explain what is missing."""
         self.add_btn.setEnabled(True)
         restrict(self.add_btn, "StudentService.create_student")
-        lock_local_only(self.import_btn)
-        lock_local_only(self.export_btn)
+        restrict(self.import_btn, STUDENT_IMPORT_METHOD)
+        restrict(self.export_btn, STUDENT_EXPORT_METHOD)
 
     def refresh(self) -> None:
         try:

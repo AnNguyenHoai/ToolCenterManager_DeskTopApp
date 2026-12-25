@@ -268,7 +268,7 @@ def _empty(env, name: str) -> None:  # noqa: F811
 # state. Their services check that state themselves.
 _NO_EDIT = {
     "accept", "activate", "add", "archive", "assign", "cancel", "check", "close", "complete",
-    "configure", "create", "credit", "deactivate", "delete", "enroll", "freeze", "mark",
+    "configure", "create", "credit", "deactivate", "delete", "enroll", "freeze", "import", "mark",
     "publish", "reconcile", "refund", "reimburse", "remove", "reopen", "reset", "restore",
     "resume", "seed", "submit", "transfer", "unassign", "unlock", "void", "withdraw",
 }

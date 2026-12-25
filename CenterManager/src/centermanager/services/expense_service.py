@@ -9,10 +9,12 @@ from decimal import Decimal, InvalidOperation
 from typing import Any, Optional, List, Tuple
 
 from centermanager.core.clock import get_clock
+from centermanager.core.spreadsheet_text import text_cell
 from centermanager.core.wallet import WalletMappingError, canonical_wallet_value
 from centermanager.models.expense import Expense
 from centermanager.repositories.provider import RepositoryProvider, create_default_repository_provider
 from centermanager.services.expense_timeline_service import ExpenseTimelineService
+from centermanager.services.finance_csv_vouchers import VoucherExport, voucher_csv_fields, write_voucher_zip
 from centermanager.services.finance_ledger_guard import FinanceLedgerGuard, FinancePeriodClosedError
 from centermanager.services.permission_service import PermissionService
 from centermanager.services.audit_service import AuditService
@@ -413,12 +415,12 @@ class ExpenseService:
         return count
 
     @require_permission("finance.view")
-    def export_expenses_csv_text(self, category: Optional[str] = None,
-                                 payment_method: Optional[str] = None, status: Optional[str] = None,
-                                 date_from: Optional[date] = None, date_to: Optional[date] = None,
-                                 search_text: Optional[str] = None, finance_period_start: Optional[date] = None,
-                                 sort_by: str = "payment_date", ascending: bool = False) -> Tuple[str, int]:
-        """Content of the CSV export and its number of expenses, without any file."""
+    def read_voucher_export(self, category: Optional[str] = None,
+                            payment_method: Optional[str] = None, status: Optional[str] = None,
+                            date_from: Optional[date] = None, date_to: Optional[date] = None,
+                            search_text: Optional[str] = None, finance_period_start: Optional[date] = None,
+                            sort_by: str = "payment_date", ascending: bool = False) -> VoucherExport:
+        """The filtered expenses as CSV with their vouchers, from one read."""
         with self._session_factory() as session:
             repo = self._repository_provider.expenses(session)
             kwargs = dict(category=category, payment_method=payment_method, status=status,
@@ -430,16 +432,23 @@ class ExpenseService:
             vouchers_by_id = self._repository_provider.finance_attachments(
                 session
             ).list_active_for("EXPENSE", (row.id for row in rows))
-        from centermanager.services.finance_csv_vouchers import voucher_csv_fields
         output = io.StringIO(newline="")
         writer = csv.writer(output)
         writer.writerow(["Transaction ID", "Date", "Category", "Description", "Amount", "Payment Method", "Paid By", "Status", "Note", "Voucher Count", "Voucher Filenames", "Voucher SHA256"])
         for expense in rows:
-            writer.writerow([expense.id, expense.payment_date.isoformat(), expense.category, expense.description or "",
-                             f"{expense.amount:.2f}", expense.payment_method, expense.paid_by or "",
-                             expense.status, expense.note or "",
+            writer.writerow([expense.id, expense.payment_date.isoformat(), text_cell(expense.category),
+                             text_cell(expense.description or ""),
+                             f"{expense.amount:.2f}", text_cell(expense.payment_method),
+                             text_cell(expense.paid_by or ""),
+                             expense.status, text_cell(expense.note or ""),
                              *voucher_csv_fields(vouchers_by_id.get(expense.id, []))])
-        return output.getvalue(), total
+        return VoucherExport("EXPENSE", output.getvalue(), total, vouchers_by_id)
+
+    @require_permission("finance.view")
+    def export_expenses_csv_text(self, **filters) -> Tuple[str, int]:
+        """Content of the CSV export and its number of expenses, without any file."""
+        export = self.read_voucher_export(**filters)
+        return export.csv_text, export.count
 
     @staticmethod
     def write_csv_file(destination: str, csv_text: str) -> None:
@@ -460,17 +469,9 @@ class ExpenseService:
     @require_permission("finance.view")
     def export_expenses_zip(self, destination: str, **filters) -> int:
         """Export Expense CSV and verified original vouchers into one portable ZIP."""
-        from centermanager.services.finance_csv_vouchers import (
-            csv_transaction_ids, write_voucher_zip,
-        )
-        csv_text, count = self.export_expenses_csv_text(**filters)
-        ids = csv_transaction_ids(csv_text)
-        with self._session_factory() as session:
-            vouchers = self._repository_provider.finance_attachments(
-                session
-            ).list_active_for("EXPENSE", ids)
-        write_voucher_zip(destination, csv_text, "EXPENSE", vouchers)
-        return count
+        export = self.read_voucher_export(**filters)
+        write_voucher_zip(destination, export.csv_text, export.entity_type, export.vouchers)
+        return export.count
 
     @require_permission("finance.expense.update")
     def update_expense(self, expense_id: int, category: Optional[str] = None, description: Optional[str] = None,

@@ -11,7 +11,8 @@ from centermanager.core.clock import get_clock
 from centermanager.core.data_areas import DataArea
 from centermanager.services.monthly_attendance_exception_service import MonthlyAttendanceExceptionService
 from centermanager.ui.shared import DataTable, TableDensity
-from centermanager.ui.edit_access import lock_local_only
+from centermanager.ui.edit_access import restrict, server_mode
+from centermanager.ui.file_transfer import FileTransfer
 from centermanager.ui.remote_errors import shown_by_main_window
 
 
@@ -57,11 +58,14 @@ class MonthlyAttendanceExceptionsPage(QWidget):
         export = QPushButton("Xuất CSV")
         export.clicked.connect(self.export_csv)
         self.export_btn = export
-        lock_local_only(export)
+        restrict(export, "MonthlyAttendanceExceptionService.list_rows")
         toolbar.addWidget(export)
         layout.addLayout(toolbar)
         self.summary = QLabel("Chọn tháng để xem học sinh cần theo dõi.")
         layout.addWidget(self.summary)
+        self.transfer = FileTransfer(self, title="Xuất CSV")
+        self.transfer.busy_changed.connect(lambda busy: export.setEnabled(not busy))
+        layout.addWidget(self.transfer)
         columns = [
             {"key": key, "label": title, "sortable": False}
             for key, title in [
@@ -120,14 +124,22 @@ class MonthlyAttendanceExceptionsPage(QWidget):
     def export_csv(self):
         # Requery without pagination to avoid a stale subset or partial table export.
         try:
-            rows = self._service.list_rows(
+            filters = dict(
                 year=self.year.value(), month=self.month.value(),
                 class_id=self.class_filter.currentData(),
                 minimum_rate=self.threshold.value(), issue=self.issue.currentData(),
             )
+            proposed = f'attendance_exceptions_{self.year.value()}_{self.month.value():02d}.csv'
+            if server_mode():
+                self.transfer.export(
+                    "Xuất Monthly Attendance CSV", proposed,
+                    lambda path: self._service.write_csv(path, **filters),
+                )
+                return
+            rows = self._service.list_rows(**filters)
             filename, _ = QFileDialog.getSaveFileName(
                 self, "Xuất Monthly Attendance CSV",
-                f'attendance_exceptions_{self.year.value()}_{self.month.value():02d}.csv',
+                proposed,
                 "CSV (*.csv)",
             )
             if filename:

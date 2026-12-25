@@ -18,7 +18,8 @@ from centermanager.services.expense_service import ExpenseService
 from centermanager.ui.design_system import PrimaryButton, SecondaryButton
 from centermanager.ui.design_system.tokens import COLORS, SPACING
 from centermanager.ui.shared import DataTable, FilterSummaryBar, LoadingWidget, SearchToolbar, TableDensity
-from centermanager.ui.edit_access import lock_local_only, restrict
+from centermanager.ui.edit_access import restrict, server_mode
+from centermanager.ui.file_transfer import FileTransfer
 from centermanager.ui.remote_errors import show_not_loaded, shown_by_main_window
 from centermanager.ui.finance_workspace.action_state import (
     PERIOD_CLOSED_TEXT, can_mutate,
@@ -84,7 +85,8 @@ class ExpenseListPage(QWidget):
         self.zip_export_btn = SecondaryButton("Xuất ZIP + chứng từ")
         self.zip_export_btn.clicked.connect(self._export_zip)
         restrict(self.export_btn, "ExpenseService.export_expenses_csv_text")
-        lock_local_only(self.zip_export_btn)
+        # The ZIP has an endpoint of its own, so no RPC method stands for it.
+        restrict(self.zip_export_btn, capability=Capability.FINANCE_VIEW)
         top_row.addWidget(self.export_btn)
         top_row.addWidget(self.zip_export_btn)
         self.reimburse_btn = SecondaryButton("Hoàn trả khoản đã chọn")
@@ -127,6 +129,11 @@ class ExpenseListPage(QWidget):
         filters.addStretch()
         clear_btn = QPushButton("Xóa bộ lọc"); clear_btn.clicked.connect(self._clear_filters); filters.addWidget(clear_btn)
         toolbar_layout.addLayout(filters)
+        self.transfer = FileTransfer(self, title="Chứng từ")
+        self.transfer.busy_changed.connect(
+            lambda busy: self.zip_export_btn.setEnabled(not busy)
+        )
+        toolbar_layout.addWidget(self.transfer)
         layout.addWidget(toolbar)
 
         columns = [
@@ -396,6 +403,15 @@ class ExpenseListPage(QWidget):
         if self._period_configured is False:
             self._notify("Finance period is not configured.")
             return
+        filters = dict(
+            **self._filter_kwargs(), finance_period_start=self._period_start,
+            sort_by=self._sort_by, ascending=self._sort_ascending,
+        )
+        if server_mode():
+            self.transfer.export("Xuất chi phí kèm chứng từ", "expenses_vouchers.zip", lambda path: (
+                self._service.export_expenses_zip(path, **filters)
+            ))
+            return
         path, _ = QFileDialog.getSaveFileName(
             self, "Xuất chi phí kèm chứng từ", "expenses_vouchers.zip", "ZIP Files (*.zip)")
         if not path:
@@ -403,10 +419,7 @@ class ExpenseListPage(QWidget):
         if not path.lower().endswith(".zip"):
             path += ".zip"
         try:
-            count = self._service.export_expenses_zip(
-                path, **self._filter_kwargs(), finance_period_start=self._period_start,
-                sort_by=self._sort_by, ascending=self._sort_ascending,
-            )
+            count = self._service.export_expenses_zip(path, **filters)
             self._notify(f"Đã xuất {count} khoản chi và chứng từ.", "success")
         except Exception as exc:
             logger.exception("Expense voucher ZIP export failed")

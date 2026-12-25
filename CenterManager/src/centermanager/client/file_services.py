@@ -17,7 +17,7 @@ from centermanager.models.teacher_document import TeacherDocument
 from centermanager.services.finance_attachment_service import FinanceAttachmentService
 
 
-class _WithFiles:
+class WithFiles:
     _SERVICE: str
 
     def __init__(self, backend: RemoteBackend) -> None:
@@ -28,7 +28,7 @@ class _WithFiles:
         return getattr(self.__dict__["_remote"], name)
 
 
-class RemoteStudentService(_WithFiles):
+class RemoteStudentService(WithFiles):
     _SERVICE = "StudentService"
 
     def __init__(self, backend: RemoteBackend) -> None:
@@ -54,7 +54,7 @@ class RemoteStudentService(_WithFiles):
         )
 
 
-class RemoteStudentDocumentService(_WithFiles):
+class RemoteStudentDocumentService(WithFiles):
     _SERVICE = "StudentDocumentService"
 
     def upload_document(
@@ -71,7 +71,7 @@ class RemoteStudentDocumentService(_WithFiles):
         return self._files.download("student_document", document_id)
 
 
-class RemoteTeacherDocumentService(_WithFiles):
+class RemoteTeacherDocumentService(WithFiles):
     _SERVICE = "TeacherDocumentService"
 
     def get_teacher_code(self, teacher_id: int) -> str:
@@ -91,7 +91,7 @@ class RemoteTeacherDocumentService(_WithFiles):
         return self._files.download("teacher_document", document_id)
 
 
-class RemoteEmployeeDocumentService(_WithFiles):
+class RemoteEmployeeDocumentService(WithFiles):
     _SERVICE = "EmployeeDocumentService"
 
     def upload(
@@ -108,7 +108,7 @@ class RemoteEmployeeDocumentService(_WithFiles):
         return self._files.download("employee_document", document_id)
 
 
-class RemoteFinanceAttachmentService(_WithFiles):
+class RemoteFinanceAttachmentService(WithFiles):
     _SERVICE = "FinanceAttachmentService"
     _KINDS = {
         FinanceAttachment.ENTITY_INCOME: "income_voucher",
@@ -134,4 +134,5 @@ class RemoteFinanceAttachmentService(_WithFiles):
 __all__ = [
     "RemoteEmployeeDocumentService", "RemoteFinanceAttachmentService",
     "RemoteStudentDocumentService", "RemoteStudentService", "RemoteTeacherDocumentService",
+    "WithFiles",
 ]

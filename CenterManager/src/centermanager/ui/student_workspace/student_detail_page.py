@@ -12,6 +12,7 @@ from typing import Optional
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QDialog, QFrame, QScrollArea, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget
 
+from centermanager.core.clock import get_clock
 from centermanager.core.data_areas import DataArea
 from centermanager.models.student import Student
 from centermanager.platform.business import WriteGuard
@@ -46,13 +47,14 @@ from centermanager.ui.student_workspace.enrollment_widget import EnrollmentWidge
 from centermanager.ui.student_workspace.notes_widget import NotesWidget
 from centermanager.ui.student_workspace.profile_widget import ProfileWidget
 from centermanager.ui.student_workspace.quick_actions_widget import QuickActionsWidget
-from centermanager.ui.student_workspace.report_list_widget import ReportListWidget
+from centermanager.ui.student_workspace.report_list_widget import STUDENT_REPORT_METHOD, ReportListWidget
 from centermanager.ui.student_workspace.student_attendance_widget import StudentAttendanceWidget
 from centermanager.ui.student_workspace.student_financial_widget import StudentFinancialWidget
 from centermanager.ui.students.student_form_dialog import StudentFormDialog
 from centermanager.ui.summary import SummaryWidget
 from centermanager.ui.timeline import TimelineWidget
-from centermanager.ui.edit_access import can, restrict
+from centermanager.ui.edit_access import can, restrict, server_mode
+from centermanager.ui.file_transfer import FileTransfer
 
 logger = logging.getLogger(__name__)
 
@@ -156,6 +158,13 @@ class StudentDetailPage(QWidget):
         self.edit_state_banner = EditStateBanner("readonly", parent=self)
         main_layout.addWidget(self.edit_state_banner)
 
+        # Above the tabs, because a report is exported from two of them.
+        self.report_transfer = FileTransfer(self, title="Export PDF")
+        self.report_transfer.busy_changed.connect(
+            lambda _busy: self.set_write_enabled(self._write_enabled)
+        )
+        main_layout.addWidget(self.report_transfer)
+
         self.content_state_stack = QStackedWidget(self)
         self.empty_state = EmptyState(
             icon="S",
@@ -206,6 +215,7 @@ class StudentDetailPage(QWidget):
 
         self.report_list_widget = ReportListWidget(self._report_service, parent=self)
         self.report_list_widget.report_changed.connect(self._on_data_changed)
+        self.report_list_widget.export_clicked.connect(self._export_pdf)
         self.tab_widget.add_page(self.report_list_widget, "Reports")
 
         self.tab_widget.currentChanged.connect(self._on_tab_changed)
@@ -333,6 +343,8 @@ class StudentDetailPage(QWidget):
             self.load_student(self._current_student_id)
 
     def load_student(self, student_id: int) -> None:
+        if student_id != self._current_student_id:
+            self.report_transfer.clear()
         self._current_student_id = student_id
         try:
             student = self._student_service.get_student(student_id)
@@ -554,6 +566,14 @@ class StudentDetailPage(QWidget):
         if self._current_student_id is None:
             self._feedback.info("Select a student before exporting a report.", key="student-report")
             return
+        if server_mode():
+            student_id, student = self._current_student_id, self._current_student
+            self.report_transfer.export(
+                "Lưu báo cáo học sinh",
+                f"{student.student_code}_{student.full_name}_{get_clock().today():%Y%m%d}.pdf",
+                lambda path: self._report_service.write_report(student_id, path),
+            )
+            return
         operation_id = f"student-report-{self._current_student_id}"
         if not self._feedback.begin_operation(operation_id, "Generating student report…"):
             return
@@ -599,6 +619,9 @@ class StudentDetailPage(QWidget):
         ):
             if hasattr(widget, "set_write_enabled"):
                 widget.set_write_enabled(enabled)
+        if server_mode():
+            for button in (self.quick_actions.export_pdf_btn, self.report_list_widget.export_btn):
+                button.setEnabled(not self.report_transfer.busy and can(STUDENT_REPORT_METHOD))
         if self.documents_widget.transfer.busy:
             self.quick_actions.upload_doc_btn.setEnabled(False)
         for button in self._parent_mutation_buttons:

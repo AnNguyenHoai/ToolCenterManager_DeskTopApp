@@ -114,7 +114,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 3. Preflight: required full name, optional `HS...` unique code, valid status (ACTIVE/ARCHIVED), date format `YYYY-MM-DD`/supported Excel date, intra-file duplicates and correct template. Show count/errors before mutation.
 4. User explicitly confirms; for each valid new Student, preserve supplied unique code or allocate canonical code if absent. Existing code is not overwritten. Record errors and successes.
 5. Refresh Student table and show accurate result; close/cancel without imports must **not** be reported as success. Import does not auto-create class enrollment/tuition/debt.
-6. **[CODE-OBSERVED]** Some runtime validation/DB errors may lead to per-row partial success after confirmation; document exact success/failure count. Atomic bulk import remains an unapproved separate enhancement.
+6. **[CODE-OBSERVED]** Local mode: some runtime validation/DB errors may lead to per-row partial success after confirmation; document exact success/failure count. Atomic bulk import remains an unapproved separate enhancement.
 
 **Export:**
 1. Choose Export Filtered (all matching server pages and sort, including rows not visible on current page), Export All ACTIVE (explicit status), or Export Selected.
@@ -122,7 +122,11 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 3. Write Excel/CSV only with authorized student fields; export from READ does not acquire WRITE.
 4. Do not confuse `StudentRepository.list_active()` (historically only “not deleted”) with strict `Student.status == ACTIVE`.
 
-**Client-server mode (COL-016):** import and export are locked for now.
+**Client-server mode (COL-021):**
+1. Export: choose the same three scopes, then where to save the file. The server returns all rows of the scope in one read; the desktop writes the file in the background. Nothing is written if it fails, and “Thử lại” repeats it.
+2. Import: the desktop reads and checks the file, then the server compares it with the students that exist. The question names the number of new students, of skipped codes, and of rows that equal an existing student in full name and birth date.
+3. After “Yes” the server checks every row again and adds all new students in one transaction, or none. The dialog cannot be closed until the answer is there, then lists the skipped codes.
+4. If the answer is lost, the dialog says “Chưa chắc đã lưu”: look at the student list before importing the file again. Nothing is sent again by itself.
 
 **Code:** `ui/student_workspace/student_list_page.py`, `ui/students/student_import_dialog.py`, `services/student_import_service.py`, `student_export_service.py`, `student_service.py`.
 
@@ -292,7 +296,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 3. Include **Transaction ID**, transaction fields, **Voucher Count**, **Voucher Filenames**, **Voucher SHA256**; no absolute machine paths or binary bytes.
 4. Represent 0, 1 and many vouchers; sanitize spreadsheet-formula-leading filenames. Read-only export never acquires WRITE.
 
-5. In client-server mode the server sends the content and the desktop writes the file; it equals the local file byte for byte. The ZIP below is locked until TECH-110c (FIN-018).
+5. In client-server mode the server sends the content and the desktop writes the file; it equals the local file byte for byte. The ZIP below is built on the server and sent when it is complete (FIN-018).
 
 **Portable ZIP with actual attachments:**
 1. Click “Xuất ZIP + chứng từ” in Income/Expense page, same filtering.
@@ -375,6 +379,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 3. Generate/refresh parent-facing student reports or PDF/other authorized exports from accepted source data; no hidden change to tuition or attendance.
 4. A post-publish report failure is a derived artifact warning, not grounds to claim an already accepted core transaction failed.
 5. Never expose another child's sensitive records without capability.
+6. In client-server mode a report is made on request on the user's computer (COL-021), from what the server returns to this user: without `finance.view` the student PDF has no tuition section at all. The Reports tab keeps no history and there is no automatic daily report.
 
 **Code:** `services/report_service.py`, assessment/note services, `ui/student_workspace/`.
 

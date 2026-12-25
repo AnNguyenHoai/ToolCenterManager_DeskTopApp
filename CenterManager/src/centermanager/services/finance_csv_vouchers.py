@@ -5,22 +5,58 @@ No local absolute paths, database schema changes or WRITE authority.
 """
 from __future__ import annotations
 
-import csv
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 import hashlib
-import io
 import os
 from pathlib import Path
 import tempfile
+from typing import BinaryIO, Optional
 import zipfile
 
+from centermanager.core.clock import get_clock
 from centermanager.core.paths import get_paths
+from centermanager.core.spreadsheet_text import text_cell
+from centermanager.core.stored_files import StoredFileError, resolve_stored_path
+from centermanager.models.finance_attachment import FinanceAttachment
+
+_BLOCK = 1024 * 1024
+_RECORD_NAMES = {
+    FinanceAttachment.ENTITY_INCOME: "khoản thu",
+    FinanceAttachment.ENTITY_EXPENSE: "khoản chi",
+}
+
+
+class VoucherExportError(StoredFileError):
+    """A voucher is not what was saved, so there is no complete ZIP."""
+
+
+class VoucherMissingError(VoucherExportError, FileNotFoundError):
+    pass
+
+
+class VoucherChangedError(VoucherExportError, ValueError):
+    pass
+
+
+@dataclass(frozen=True)
+class VoucherExport:
+    """The rows of one export as CSV, and the vouchers that the same rows have."""
+
+    entity_type: str
+    csv_text: str
+    count: int
+    vouchers: Mapping[int, Sequence[FinanceAttachment]]
+
+    def size(self) -> int:
+        """About how many bytes the ZIP takes; photos and PDFs do not get smaller."""
+        return len(self.csv_text) + sum(
+            item.size_bytes or 0 for items in self.vouchers.values() for item in items
+        )
 
 
 def _safe_cell(value: str) -> str:
-    value = " ".join(str(value or "").splitlines()).strip()
-    if value.lstrip().startswith(("=", "+", "-", "@")):
-        value = "'" + value
-    return value
+    return text_cell(" ".join(str(value or "").splitlines()).strip())
 
 
 def voucher_csv_fields(attachments) -> tuple[int, str, str]:
@@ -32,51 +68,83 @@ def voucher_csv_fields(attachments) -> tuple[int, str, str]:
     )
 
 
-def _voucher_path(item) -> Path:
-    root = get_paths().attachment_dir
-    relative = Path(item.stored_path)
-    if relative.is_absolute() or ".." in relative.parts or not relative.parts:
-        raise ValueError("Unsafe voucher storage path")
+def _voucher_path(item, root: Path) -> Optional[Path]:
     for parent in (root, root.parent / "repository" / "Attachments"):
-        candidate = parent / relative
+        try:
+            candidate = resolve_stored_path(parent, item.stored_path or "")
+        except ValueError:
+            return None
         if candidate.is_file() and not candidate.is_symlink():
-            if not candidate.resolve().is_relative_to(parent.resolve()):
-                raise ValueError("Voucher path escapes trusted root")
             return candidate
-    raise FileNotFoundError("Voucher file missing; cannot create complete ZIP")
+    return None
+
+
+def write_vouchers(
+    stream: BinaryIO, export: VoucherExport, root: Path,
+    *, before_each: Callable[[], None] = lambda: None,
+) -> None:
+    """Write the ZIP to an open file; a missing or changed voucher aborts it.
+
+    The vouchers are not compressed: they are photos and PDFs, which stay as large.
+    """
+    with zipfile.ZipFile(stream, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("transactions.csv", "\ufeff" + export.csv_text)
+        for entity_id, attachments in sorted(export.vouchers.items()):
+            for item in attachments:
+                before_each()
+                _add_voucher(archive, export.entity_type, entity_id, item, root)
+
+
+def _add_voucher(
+    archive: zipfile.ZipFile, entity_type: str, entity_id: int, item, root: Path
+) -> None:
+    which = f"“{item.original_filename}” của {_RECORD_NAMES[entity_type]} số {entity_id}"
+    filename = Path(str(item.original_filename).replace("\\", "/")).name
+    filename = "".join(c if c.isalnum() or c in ".-_" else "_" for c in filename)
+    if filename in ("", ".", ".."):
+        filename = "voucher"
+    digest = hashlib.sha256()
+    path = _voucher_path(item, root)
+    try:
+        if path is None:
+            raise FileNotFoundError
+        source = path.open("rb")
+    except FileNotFoundError:
+        raise VoucherMissingError(
+            f"Chưa tạo file ZIP: không tìm thấy file chứng từ {which}."
+        ) from None
+    entry = zipfile.ZipInfo(
+        f"vouchers/{entity_type}_{entity_id}/{item.id}_{filename}", get_clock().now().timetuple()[:6]
+    )
+    entry.external_attr = 0o600 << 16
+    with source, archive.open(entry, "w") as target:
+        while block := source.read(_BLOCK):
+            digest.update(block)
+            target.write(block)
+    if digest.hexdigest().lower() != str(item.sha256).lower():
+        raise VoucherChangedError(
+            f"Chưa tạo file ZIP: file chứng từ {which} không còn đúng như khi lưu "
+            "(sai checksum SHA-256)."
+        )
 
 
 def write_voucher_zip(destination, csv_text, entity_type, rows_by_id) -> None:
     """Write a complete ZIP atomically; missing/tampered voucher aborts export."""
     destination = Path(destination)
     destination.parent.mkdir(parents=True, exist_ok=True)
+    export = VoucherExport(entity_type, csv_text, len(rows_by_id), rows_by_id)
     fd, temporary = tempfile.mkstemp(prefix=".voucher_export_", suffix=".zip",
                                      dir=str(destination.parent))
-    os.close(fd)
     try:
-        with zipfile.ZipFile(temporary, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-            archive.writestr("transactions.csv", "\ufeff" + csv_text)
-            for entity_id, attachments in sorted(rows_by_id.items()):
-                for item in attachments:
-                    path = _voucher_path(item)
-                    digest = hashlib.sha256()
-                    filename = Path(str(item.original_filename).replace("\\", "/")).name
-                    filename = "".join(c if c.isalnum() or c in ".-_" else "_" for c in filename)
-                    if filename in ("", ".", ".."):
-                        filename = "voucher"
-                    arcname = f"vouchers/{entity_type}_{entity_id}/{item.id}_{filename}"
-                    with path.open("rb") as stream, archive.open(arcname, "w") as target:
-                        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-                            digest.update(chunk)
-                            target.write(chunk)
-                    if digest.hexdigest().lower() != str(item.sha256).lower():
-                        raise ValueError("Voucher checksum mismatch; ZIP export aborted")
+        with os.fdopen(fd, "wb") as stream:
+            write_vouchers(stream, export, get_paths().attachment_dir)
         os.replace(temporary, destination)
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)
 
 
-def csv_transaction_ids(csv_text: str) -> list[int]:
-    reader = csv.DictReader(io.StringIO(csv_text))
-    return [int(row["Transaction ID"]) for row in reader]
+__all__ = [
+    "VoucherChangedError", "VoucherExport", "VoucherExportError", "VoucherMissingError",
+    "voucher_csv_fields", "write_voucher_zip", "write_vouchers",
+]

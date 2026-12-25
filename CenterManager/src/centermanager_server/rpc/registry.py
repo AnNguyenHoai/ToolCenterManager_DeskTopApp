@@ -88,8 +88,8 @@ def _changes(service: str, areas: set[DataArea], *methods: str) -> dict[str, fro
 # ClassService stores any status text; archiving has its own method and permission.
 _CLASS_STATUS = (("status", ("ACTIVE", "INACTIVE")),)
 
-# Deliberately absent (TECH-106a): methods taking file paths, import/export and
-# reports; pure helpers the client runs locally (FinancePeriodService.
+# Deliberately absent (TECH-106a): methods taking file paths, which stay on the
+# client (TECH-110c): it writes the files from what the methods here return; pure helpers the client runs locally (FinancePeriodService.
 # get_period_bounds, MonthlyAttendanceExceptionService.to_csv); and
 # StudentService.get_student_including_deleted, which no screen calls.
 # Deliberately absent (TECH-106b): SessionService.delete_session (BUG-007),
@@ -101,7 +101,8 @@ _CLASS_STATUS = (("status", ("ACTIVE", "INACTIVE")),)
 # screen does; creating or linking an employee without its account; methods no screen
 # calls (approve, lock_month, set_submission_deadline, ...); and checks and week
 # arithmetic the client runs locally (can_*, minutes, week_start, next_week).
-# Deliberately absent: the ZIP exports that contain vouchers (TECH-110c),
+# Deliberately absent: the ZIP exports that contain vouchers and read_voucher_export,
+# which have an endpoint of their own (files/exports.py),
 # and ExpenseService.export_expenses_csv, which takes a file path. The CSV
 # exports here return the content; the client writes the file (TECH-108c).
 # Deliberately absent (TECH-108b): IncomeService.reconcile_tuition_enrollment,
@@ -238,6 +239,20 @@ RPC_METHODS: Mapping[str, Mapping[str, Requires | ServiceEnforced]] = MappingPro
         Capability.STUDENT_VIEW,
         "list_rows",
     )),
+    "StudentExportService": MappingProxyType(_reads(Capability.STUDENT_EXPORT, "list_rows")),
+    "StudentImportService": MappingProxyType({
+        **_reads(Capability.STUDENT_IMPORT, "preview_rows"),
+        **_writes(Capability.STUDENT_IMPORT, "import_rows"),
+    }),
+    # Without finance.view the data has no tuition (D-016); see rpc/adapters.py.
+    "StudentReportService": MappingProxyType({
+        "get_student_report_data": Requires(Capability.STUDENT_VIEW, also=(Capability.REPORT_VIEW,)),
+    }),
+    "SessionReportService": MappingProxyType({
+        "get_session_report_data": Requires(
+            Capability.LESSON_VIEW, also=(Capability.REPORT_VIEW, Capability.ATTENDANCE_VIEW)
+        ),
+    }),
     "ClassService": MappingProxyType({
         **_reads(
             Capability.CLASS_VIEW,
@@ -669,6 +684,7 @@ CHANGED_AREAS: Mapping[str, frozenset[DataArea]] = MappingProxyType({
         "restore_student", "delete_student", "remove_profile_image",
     ),
     **_changes("StudentDocumentService", {DataArea.STUDENTS}, "delete_document"),
+    **_changes("StudentImportService", {DataArea.STUDENTS}, "import_rows"),
     **_changes(
         "ParentService", {DataArea.STUDENTS},
         "create_parent", "update_parent", "delete_parent",

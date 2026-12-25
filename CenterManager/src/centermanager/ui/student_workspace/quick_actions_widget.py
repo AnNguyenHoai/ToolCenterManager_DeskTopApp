@@ -13,7 +13,8 @@ from centermanager.ui.design_system import (
     EditStateBanner,
 )
 from centermanager.ui.design_system.tokens import SPACING
-from centermanager.ui.edit_access import lock_local_only, restrict
+from centermanager.ui.edit_access import restrict
+from centermanager.ui.student_workspace.report_list_widget import STUDENT_REPORT_METHOD
 
 
 class QuickActionsWidget(QWidget):
@@ -122,5 +123,5 @@ class QuickActionsWidget(QWidget):
         restrict(self.upload_doc_btn, capability=Capability.STUDENT_UPDATE)
         self.upload_photo_btn.setEnabled(enabled)
         restrict(self.upload_photo_btn, capability=Capability.STUDENT_UPDATE)
-        lock_local_only(self.export_pdf_btn)
+        restrict(self.export_pdf_btn, STUDENT_REPORT_METHOD)
         # Export PDF is intentionally available in read-only mode.

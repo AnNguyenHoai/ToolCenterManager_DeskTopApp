@@ -2,19 +2,173 @@
 """
 StudentImportService - imports students from Excel.
 """
-import logging
-from datetime import datetime
-from pathlib import Path
-from typing import List, Optional, Tuple
+from __future__ import annotations
 
-import openpyxl
+import json
+import logging
+import re
+import unicodedata
+from dataclasses import dataclass
+from datetime import date, datetime
+from pathlib import Path
+from typing import Any, List, Optional, Tuple
+
 from sqlalchemy.orm import sessionmaker
 
+from centermanager.models.student import Student
+from centermanager.models.timeline_event import TimelineEvent, TimelineEventType
 from centermanager.repositories.provider import RepositoryProvider, create_default_repository_provider
+from centermanager.services.recovery_change_outbox import mirror_after_successful_commit
 from centermanager.services.student_service import StudentService
 from centermanager.services.exceptions import StudentValidationError
+from centermanager.services.timeline_actor import resolve_timeline_actor
 
 logger = logging.getLogger(__name__)
+
+IMPORT_HEADERS = (
+    "Code", "Full Name", "Preferred Name", "Date of Birth",
+    "Gender", "Status", "Level", "Notes",
+)
+# One import on the server is one request and one transaction.
+MAX_IMPORT_ROWS = 1000
+_STATUSES = ("ACTIVE", "ARCHIVED")
+
+
+@dataclass(frozen=True)
+class StudentImportRow:
+    """One row of the file. ``number`` is its line in Excel; empty cells are None."""
+
+    number: int
+    student_code: Optional[str]
+    full_name: Optional[str]
+    preferred_name: Optional[str]
+    date_of_birth: Optional[date]
+    gender: Optional[str]
+    status: str
+    current_level: Optional[str]
+    notes: Optional[str]
+
+
+@dataclass(frozen=True)
+class StudentImportPreview:
+    already_there: int  # rows whose code exists; they are skipped
+    same_person: List[int]  # the other rows with the name and birth date of a student
+
+
+@dataclass(frozen=True)
+class StudentImportResult:
+    created: int
+    skipped: List[str]
+
+
+# The text columns with the heading that a message names, and their longest value.
+_TEXTS = {
+    "student_code": ("Code", Student.student_code.type.length),
+    "full_name": ("Full Name", Student.full_name.type.length),
+    "preferred_name": ("Preferred Name", Student.preferred_name.type.length),
+    "gender": ("Gender", Student.gender.type.length),
+    "current_level": ("Level", Student.current_level.type.length),
+    "notes": ("Notes", None),
+}
+
+
+def read_student_excel(file_path: Path) -> Tuple[List[StudentImportRow], List[str]]:
+    """The rows of an import file, and what is wrong with them."""
+    import openpyxl  # the server uses this module without it
+
+    path = Path(file_path)
+    if path.suffix.lower() != ".xlsx":
+        raise ValueError("Only .xlsx Excel files are supported.")
+    wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    try:
+        ws = wb.active
+        headers = tuple(str(cell or "").strip() for cell in next(
+            ws.iter_rows(min_row=1, max_row=1, values_only=True), ()
+        )[:8])
+        if headers != IMPORT_HEADERS:
+            raise ValueError("Invalid Student Excel template; expected: " + ", ".join(IMPORT_HEADERS))
+        rows: List[StudentImportRow] = []
+        errors: List[str] = []
+        for number, cells in enumerate(ws.iter_rows(min_row=2, values_only=True), 2):
+            if not cells or not any(cell is not None and str(cell).strip() for cell in cells):
+                continue
+            if len(cells) < 8:
+                errors.append(f"Row {number}: expected 8 columns")
+                cells = (*cells, *[None] * (8 - len(cells)))
+            code, name, preferred, born, gender, status, level, notes = map(_text, cells[:8])
+            try:
+                born = _birth_date(cells[3], born)
+            except ValueError:
+                errors.append(f"Row {number}: Invalid date format (use YYYY-MM-DD)")
+                born = None
+            rows.append(StudentImportRow(
+                number, code.upper() if code else None, name, preferred, born, gender,
+                (status or "ACTIVE").upper(), level, notes,
+            ))
+        return rows, errors + _row_errors(rows)
+    finally:
+        wb.close()
+
+
+def check_import_rows(rows: List[StudentImportRow]) -> List[str]:
+    """What the server refuses; the client asks before it sends the rows."""
+    if len(rows) > MAX_IMPORT_ROWS:
+        return [f"At most {MAX_IMPORT_ROWS} students can be imported at once; this file has {len(rows)}."]
+    errors = _row_errors(rows)
+    for row in rows:
+        for field, (heading, longest) in _TEXTS.items():
+            value = getattr(row, field)
+            if value is None:
+                continue
+            if longest is not None and len(value) > longest:
+                errors.append(f"Row {row.number}: {heading} is longer than {longest} characters")
+            if "\0" in value:
+                errors.append(f"Row {row.number}: {heading} contains an invalid character")
+    return errors
+
+
+def _row_errors(rows: List[StudentImportRow]) -> List[str]:
+    errors, seen = [], set()
+    for row in rows:
+        if not (row.full_name or "").strip():
+            errors.append(f"Row {row.number}: Full name is required")
+        code = row.student_code
+        if code is not None:
+            if not re.fullmatch(r"HS[0-9]+", code):
+                errors.append(f"Row {row.number}: Invalid Student code (expected HS followed by digits)")
+            if code in seen:
+                errors.append(f"Row {row.number}: duplicate Student code within file: {code}")
+            seen.add(code)
+        if row.status not in _STATUSES:
+            errors.append(f"Row {row.number}: Invalid status {row.status}")
+    return errors
+
+
+def _is_row(row: Any) -> bool:
+    return (
+        isinstance(row, StudentImportRow)
+        and type(row.number) is int
+        and (row.date_of_birth is None or type(row.date_of_birth) is date)
+        and isinstance(row.status, str)
+        and all(isinstance(getattr(row, field), (str, type(None))) for field in _TEXTS)
+    )
+
+
+def _text(cell: Any) -> Optional[str]:
+    return (str(cell).strip() or None) if cell else None
+
+
+def _birth_date(cell: Any, text: Optional[str]) -> Optional[date]:
+    if isinstance(cell, datetime):
+        return cell.date()
+    if isinstance(cell, date):
+        return cell
+    return datetime.strptime(text, "%Y-%m-%d").date() if text else None
+
+
+def _person(name: Optional[str], born: Optional[date]) -> Tuple[str, Optional[date]]:
+    """Equal for the same name in other capitals, spaces or Unicode composition."""
+    return " ".join(unicodedata.normalize("NFC", name or "").casefold().split()), born
 
 
 class StudentImportService:
@@ -35,63 +189,101 @@ class StudentImportService:
         self._student_service = student_service
         self._repository_provider = repository_provider or create_default_repository_provider()
 
-    IMPORT_HEADERS = (
-        "Code", "Full Name", "Preferred Name", "Date of Birth",
-        "Gender", "Status", "Level", "Notes",
-    )
+    IMPORT_HEADERS = IMPORT_HEADERS
 
     def preview_from_excel(self, file_path: Path) -> tuple[int, List[str]]:
         """Read-only validation before operator explicitly starts importing."""
-        path = Path(file_path)
-        if path.suffix.lower() != ".xlsx":
-            raise ValueError("Only .xlsx Excel files are supported.")
-        wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
-        try:
-            ws = wb.active
-            headers = tuple(str(cell or "").strip() for cell in next(
-                ws.iter_rows(min_row=1, max_row=1, values_only=True), ()
-            )[:8])
-            if headers != self.IMPORT_HEADERS:
-                raise ValueError("Invalid Student Excel template; expected: " + ", ".join(self.IMPORT_HEADERS))
-            seen = set()
-            errors = []
-            rows = 0
-            for index, row in enumerate(ws.iter_rows(min_row=2, values_only=True), 2):
-                if not row or not any(cell is not None and str(cell).strip() for cell in row):
-                    continue
-                rows += 1
-                if len(row) < 8:
-                    errors.append(f"Row {index}: expected 8 columns")
-                    continue
-                if not str(row[1] or "").strip():
-                    errors.append(f"Row {index}: Full name is required")
-                code = str(row[0]).strip().upper() if row[0] else ""
-                if code:
-                    import re
-                    if not re.fullmatch(r"HS[0-9]+", code):
-                        errors.append(f"Row {index}: Invalid Student code (expected HS followed by digits)")
-                    if code in seen:
-                        errors.append(f"Row {index}: duplicate Student code within file: {code}")
-                    seen.add(code)
-                status = str(row[5]).strip().upper() if row[5] else "ACTIVE"
-                if status not in ("ACTIVE", "ARCHIVED"):
-                    errors.append(f"Row {index}: Invalid status {status}")
-                if row[3]:
-                    from datetime import date
-                    if not isinstance(row[3], (datetime, date)):
-                        try:
-                            datetime.strptime(str(row[3]), "%Y-%m-%d")
-                        except ValueError:
-                            errors.append(f"Row {index}: Invalid date format (use YYYY-MM-DD)")
-            return rows, errors
-        finally:
-            wb.close()
+        rows, errors = read_student_excel(file_path)
+        return len(rows), errors
+
+    # --- Import on the server ---------------------------------------------------------
+    # The client reads the file and sends the rows; both sides check them the same way.
+
+    def preview_rows(self, rows: List[StudentImportRow]) -> StudentImportPreview:
+        """What an import of these rows would do, for the question before it."""
+        self._require_importable(rows)
+        with self._session_factory() as session:
+            repo = self._repository_provider.students(session)
+            codes = set(repo.get_all_student_codes())
+            people = {
+                _person(name, born) for _code, name, born in repo.list_names_and_birth_dates()
+            }
+        new = [row for row in rows if row.student_code not in codes]
+        return StudentImportPreview(
+            already_there=len(rows) - len(new),
+            same_person=[
+                row.number for row in new if _person(row.full_name, row.date_of_birth) in people
+            ],
+        )
+
+    def import_rows(self, rows: List[StudentImportRow]) -> StudentImportResult:
+        """Add the students of all rows in one transaction, or none.
+
+        A row whose code exists is skipped and named, as in ``import_from_excel``.
+        """
+        self._require_importable(rows)
+        with self._session_factory() as session:
+            repo = self._repository_provider.students(session)
+            # Held until the commit, so nobody else can assign one of these codes.
+            repo.lock_student_codes()
+            codes = set(repo.get_all_student_codes())
+            new = [row for row in rows if row.student_code not in codes]
+            highest = max(
+                repo.get_highest_hs_number() or 0,
+                *(int(row.student_code[2:]) for row in new if row.student_code),
+                0,
+            )
+            students = []
+            for row in new:
+                if row.student_code is None:
+                    highest += 1
+                students.append(repo.add(Student(
+                    student_code=row.student_code or f"HS{highest:03d}",
+                    full_name=row.full_name,
+                    preferred_name=row.preferred_name,
+                    date_of_birth=row.date_of_birth,
+                    gender=row.gender,
+                    status=row.status,
+                    current_level=row.current_level,
+                    notes=row.notes,
+                )))
+            repo.flush()
+            timeline = self._repository_provider.timeline(session)
+            actor = resolve_timeline_actor()
+            for student in students:
+                timeline.add(TimelineEvent(
+                    student_id=student.id,
+                    event_type=TimelineEventType.STUDENT_CREATED.value,
+                    title="Student Created",
+                    description=f"{student.full_name} ({student.student_code}) was added.",
+                    metadata_json=json.dumps({"student_code": student.student_code}),
+                    created_by=actor,
+                ))
+                self._student_service._record_recovery_change(session, student, "CREATE")
+            session.commit()
+            mirror_after_successful_commit(session)
+        return StudentImportResult(
+            created=len(new),
+            skipped=[
+                f"Row {row.number}: Student code {row.student_code} already exists"
+                for row in rows if row.student_code in codes
+            ],
+        )
+
+    @staticmethod
+    def _require_importable(rows: List[StudentImportRow]) -> None:
+        if not isinstance(rows, list) or not all(map(_is_row, rows)):
+            raise TypeError("rows must be a list of StudentImportRow.")
+        errors = check_import_rows(rows)
+        if errors:
+            raise StudentValidationError("\n".join(errors[:15]))
 
     def import_from_excel(self, file_path: Path) -> Tuple[int, int, List[str]]:
         """Import students from a confirmed, validated Excel file."""
         count, validation_errors = self.preview_from_excel(file_path)
         if validation_errors:
             return 0, len(validation_errors), validation_errors
+        import openpyxl
         wb = openpyxl.load_workbook(file_path, read_only=True, data_only=True)
         ws = wb.active
         errors: List[str] = []

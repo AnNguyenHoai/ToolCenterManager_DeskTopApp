@@ -15,6 +15,7 @@ from centermanager.platform.collaboration import CollaborationManager
 from centermanager.platform.context import PlatformContext
 from centermanager.platform.sync.events import ReloadRequired
 from centermanager.ui.design_system.feedback import FeedbackController
+from centermanager.ui.edit_access import server_mode
 from centermanager.ui.student_workspace.student_analytics_page import StudentAnalyticsPage
 from centermanager.ui.student_workspace.student_overview_page import StudentOverviewPage
 from centermanager.ui.student_workspace.student_dashboard_page import StudentDashboardPage
@@ -449,10 +450,17 @@ class StudentWorkspaceShell(WorkspaceBase):
         self.list_page.show_add_dialog()
 
     def _on_import_action(self) -> None:
+        self._show_list_in_server_mode()
         self.list_page.show_import_dialog()
 
     def _on_export_action(self) -> None:
+        self._show_list_in_server_mode()
         self.list_page.export_students()
+
+    def _show_list_in_server_mode(self) -> None:
+        """The list page is where a line tells how the export goes on."""
+        if server_mode():
+            self.navigate_to("students")
 
     def _on_filter_clicked(self) -> None:
         self.list_page.show_filter_dialog()

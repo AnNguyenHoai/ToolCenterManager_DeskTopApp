@@ -3,6 +3,7 @@ from pathlib import Path
 SERVICE = Path("src/centermanager/services/student_service.py").read_text(encoding="utf-8")
 REPOSITORY = Path("src/centermanager/repositories/student_repository.py").read_text(encoding="utf-8")
 GENERATOR = Path("src/centermanager/export/pdf/student_report_generator.py").read_text(encoding="utf-8")
+DATA = Path("src/centermanager/services/student_report_data.py").read_text(encoding="utf-8")
 MAIN = Path("src/centermanager/ui/main_window.py").read_text(encoding="utf-8")
 
 def test_student_27_update_student_publishes_student_updated_after_commit():
@@ -25,4 +26,6 @@ def test_student_27_derived_reports_use_dirty_student_ids():
     assert 'generate_student_report' not in callback
 
 def test_student_27_generator_reads_loaded_assessments():
-    assert 'getattr(student, "assessments", None)' in GENERATOR
+    # The data of the report is collected in a module of its own since TECH-110c.
+    assert "StudentReportDataService(" in GENERATOR
+    assert 'getattr(student, "assessments", None)' in DATA

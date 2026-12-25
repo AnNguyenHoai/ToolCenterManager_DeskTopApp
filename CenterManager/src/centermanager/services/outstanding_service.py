@@ -17,6 +17,7 @@ from typing import Dict, List, Optional, Tuple
 from sqlalchemy.orm import sessionmaker
 
 from centermanager.core.clock import get_clock
+from centermanager.core.spreadsheet_text import text_cell
 from centermanager.dto.outstanding_dto import (
     BALANCE_STATE_NO_TUITION_CONFIGURED,
     BALANCE_STATE_OWED,
@@ -676,10 +677,10 @@ class OutstandingService:
         for row in rows:
             writer.writerow(
                 [
-                    row.student_code,
-                    row.student_name,
-                    row.class_name,
-                    row.course_name or "",
+                    text_cell(row.student_code),
+                    text_cell(row.student_name),
+                    text_cell(row.class_name),
+                    text_cell(row.course_name or ""),
                     row.expected_tuition if row.tuition_configured else "",
                     row.paid,
                     row.outstanding if row.tuition_configured else "",

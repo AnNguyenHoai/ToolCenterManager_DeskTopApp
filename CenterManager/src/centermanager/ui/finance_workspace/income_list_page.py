@@ -34,7 +34,8 @@ from centermanager.ui.design_system import (
     SecondaryButton,
 )
 from centermanager.ui.design_system.tokens import COLORS, SPACING
-from centermanager.ui.edit_access import lock_local_only, restrict
+from centermanager.ui.edit_access import restrict, server_mode
+from centermanager.ui.file_transfer import FileTransfer
 from centermanager.ui.finance_workspace.action_state import (
     PERIOD_CLOSED_TEXT,
     can_mutate,
@@ -115,7 +116,8 @@ class IncomeListPage(QWidget):
         self.zip_export_btn = SecondaryButton("Xuất ZIP + chứng từ")
         self.zip_export_btn.clicked.connect(self._export_zip)
         restrict(self.export_btn, "IncomeService.export_incomes_csv")
-        lock_local_only(self.zip_export_btn)
+        # The ZIP has an endpoint of its own, so no RPC method stands for it.
+        restrict(self.zip_export_btn, capability=Capability.FINANCE_VIEW)
         top_row.addWidget(self.export_btn)
         top_row.addWidget(self.zip_export_btn)
 
@@ -171,6 +173,11 @@ class IncomeListPage(QWidget):
         clear_btn.clicked.connect(self._clear_filters)
         filters.addWidget(clear_btn)
         toolbar_layout.addLayout(filters)
+        self.transfer = FileTransfer(self, title="Chứng từ")
+        self.transfer.busy_changed.connect(
+            lambda busy: self.zip_export_btn.setEnabled(not busy)
+        )
+        toolbar_layout.addWidget(self.transfer)
         layout.addWidget(toolbar)
 
         columns = [
@@ -589,6 +596,15 @@ class IncomeListPage(QWidget):
         if kwargs["date_from"] > kwargs["date_to"]:
             self._notify("Khoảng ngày lọc không hợp lệ.")
             return
+        filters = dict(
+            **kwargs, finance_period_start=self._period_start,
+            sort_by=self._sort_by, ascending=self._sort_ascending,
+        )
+        if server_mode():
+            self.transfer.export("Xuất Income kèm chứng từ", "income_vouchers.zip", lambda path: (
+                self._income_service.export_incomes_zip(path, **filters)
+            ))
+            return
         path, _ = QFileDialog.getSaveFileName(
             self, "Xuất Income kèm chứng từ", "income_vouchers.zip", "ZIP Files (*.zip)")
         if not path:
@@ -596,10 +612,7 @@ class IncomeListPage(QWidget):
         if not path.lower().endswith(".zip"):
             path += ".zip"
         try:
-            self._income_service.export_incomes_zip(
-                path, **kwargs, finance_period_start=self._period_start,
-                sort_by=self._sort_by, ascending=self._sort_ascending,
-            )
+            self._income_service.export_incomes_zip(path, **filters)
             self._notify("Xuất ZIP kèm chứng từ thành công.", "info")
         except Exception as exc:
             logger.exception("Income voucher ZIP export failed")

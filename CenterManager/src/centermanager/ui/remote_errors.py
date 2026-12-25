@@ -103,7 +103,7 @@ class RemoteErrorPresenter(QObject):
 
     Service calls run on the GUI thread, so after a lost connection the other calls
     of the same user action are refused: each would freeze the window once more. Files
-    are sent and fetched in other threads, whose outcomes are handed over first.
+    are sent, fetched and made in other threads, whose outcomes are handed over first.
     """
 
     _outage_met = Signal()

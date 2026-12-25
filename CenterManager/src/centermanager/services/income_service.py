@@ -17,6 +17,7 @@ from centermanager.core.clock import get_clock
 from centermanager.core.current_user import get_current_user
 from centermanager.core.permission_guard import require_permission
 from centermanager.core.wallet import WalletMappingError, canonical_wallet_value
+from centermanager.core.spreadsheet_text import text_cell
 from centermanager.events.event_bus import EventBus
 from centermanager.events.finance_events import FinanceDataChanged
 from centermanager.models.enrollment import Enrollment
@@ -31,6 +32,11 @@ from centermanager.repositories.provider import (
 from centermanager.services.audit_service import AuditService
 from centermanager.services.recovery_change_outbox import mirror_after_successful_commit
 from centermanager.services.class_service import ClassService
+from centermanager.services.finance_csv_vouchers import (
+    VoucherExport,
+    voucher_csv_fields,
+    write_voucher_zip,
+)
 from centermanager.services.finance_ledger_guard import (
     FinanceLedgerGuard,
     FinancePeriodClosedError,
@@ -1332,7 +1338,7 @@ class IncomeService:
             self._publish_finance_change("deleted", income_id)
 
     @require_permission("finance.view")
-    def export_incomes_csv(
+    def read_voucher_export(
         self,
         *,
         student_id: Optional[int] = None,
@@ -1348,7 +1354,8 @@ class IncomeService:
         status: Optional[str] = Income.STATUS_ACTIVE,
         sort_by: str = "payment_date",
         ascending: bool = False,
-    ) -> str:
+    ) -> VoucherExport:
+        """The filtered incomes as CSV with their vouchers, from one read."""
         normalized_status = self._validate_status(status)
         with self._session_factory() as session:
             repo = self._repository_provider.incomes(session)
@@ -1377,7 +1384,6 @@ class IncomeService:
                 session
             ).list_active_for("INCOME", (row.id for row in records))
 
-        from centermanager.services.finance_csv_vouchers import voucher_csv_fields
         output = io.StringIO(newline="")
         writer = csv.writer(output)
         writer.writerow([
@@ -1393,36 +1399,33 @@ class IncomeService:
                 income.id,
                 income.payment_date.isoformat(),
                 "STUDENT_PAYMENT" if linked else "OTHER_INCOME",
-                income.student.full_name if linked and income.student else "",
-                income.class_.name if linked and income.class_ else "",
+                text_cell(income.student.full_name if linked and income.student else ""),
+                text_cell(income.class_.name if linked and income.class_ else ""),
                 income.enrollment_id or "",
                 income.tuition_attribution_status,
-                income.income_type,
+                text_cell(income.income_type),
                 income.amount,
-                income.payment_method,
-                income.payment_period or "",
+                text_cell(income.payment_method),
+                text_cell(income.payment_period or ""),
                 income.finance_period_start.isoformat() if income.finance_period_start else "",
-                income.received_by or "",
-                income.note or "",
+                text_cell(income.received_by or ""),
+                text_cell(income.note or ""),
                 income.status,
                 income.voided_at.isoformat() if income.voided_at else "",
-                income.voided_by or "",
-                income.void_reason or "",
+                text_cell(income.voided_by or ""),
+                text_cell(income.void_reason or ""),
                 *voucher_csv_fields(vouchers_by_id.get(income.id, [])),
             ])
-        return output.getvalue()
+        return VoucherExport("INCOME", output.getvalue(), len(records), vouchers_by_id)
+
+    @require_permission("finance.view")
+    def export_incomes_csv(self, **filters) -> str:
+        """Content of the CSV export, without any file."""
+        return self.read_voucher_export(**filters).csv_text
 
     @require_permission("finance.view")
     def export_incomes_zip(self, destination: str, **filters) -> None:
         """Export CSV and original voucher files for precisely the same filtered records."""
-        from centermanager.services.finance_csv_vouchers import (
-            csv_transaction_ids, write_voucher_zip,
-        )
-        csv_text = self.export_incomes_csv(**filters)
-        ids = csv_transaction_ids(csv_text)
-        with self._session_factory() as session:
-            vouchers = self._repository_provider.finance_attachments(
-                session
-            ).list_active_for("INCOME", ids)
-        write_voucher_zip(destination, csv_text, "INCOME", vouchers)
+        export = self.read_voucher_export(**filters)
+        write_voucher_zip(destination, export.csv_text, export.entity_type, export.vouchers)
 

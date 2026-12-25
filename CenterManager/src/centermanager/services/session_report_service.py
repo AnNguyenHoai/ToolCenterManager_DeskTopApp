@@ -6,16 +6,25 @@ import logging
 import os
 import re
 from pathlib import Path
-from typing import Optional
+from typing import Any, Dict, Optional, TYPE_CHECKING
 
 from centermanager.core.paths import get_paths
-from centermanager.export.pdf.session_report_generator import SessionReportGenerator
+from centermanager.dto.session_report_dto import (
+    HighlightedStudent,
+    ReportedClass,
+    ReportedHighlight,
+    ReportedNote,
+    ReportedSession,
+)
 from centermanager.repositories.provider import RepositoryProvider, create_default_repository_provider
 from centermanager.services.session_service import SessionService
 from centermanager.services.session_note_service import SessionNoteService
 from centermanager.services.attendance_service import AttendanceService
 from centermanager.services.class_service import ClassService
 from centermanager.services.student_highlight_service import StudentHighlightService
+
+if TYPE_CHECKING:
+    from centermanager.export.pdf.session_report_generator import SessionReportGenerator
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +45,7 @@ class SessionReportService:
         self._attendance_service = attendance_service
         self._class_service = class_service
         self._highlight_service = highlight_service
-        self._generator = generator or SessionReportGenerator()
+        self._generator = generator
         self._repository_provider = repository_provider or create_default_repository_provider()
 
     @staticmethod
@@ -103,55 +112,66 @@ class SessionReportService:
     def get_output_directory(self, session_id: int) -> Path:
         return self.get_output_path(session_id).parent
 
-    def generate_session_report(self, session_id: int) -> Path:
+    def get_session_report_data(self, session_id: int) -> Dict[str, Any]:
+        """What the report prints. Needs no PDF library."""
         session = self._session_service.get_session(session_id)
         class_obj = self._class_service.get_class_with_details(session.class_id)
         note = self._note_service.get_note(session_id)
         attendance_summary = self._attendance_service.get_summary_for_session(session_id)
         teacher_name = self._resolve_teacher_name(session, class_obj)
-        highlights = (
-            self._highlight_service.get_highlights_for_session(session_id)
-            if self._highlight_service is not None
-            else []
-        )
+        highlights = [
+            _highlight(item) for item in self._highlight_service.get_highlights_for_session(session_id)
+        ] if self._highlight_service is not None else []
+        return {
+            "session": ReportedSession(
+                session_number=session.session_number,
+                title=session.title,
+                lesson_topic=session.lesson_topic,
+                scheduled_date=session.scheduled_date,
+                actual_date=session.actual_date,
+                start_time=session.start_time,
+                end_time=session.end_time,
+                status=session.status,
+            ),
+            "class": ReportedClass(class_obj.name, class_obj.course),
+            "note": ReportedNote(
+                lesson_content=note.lesson_content,
+                teaching_progress=note.teaching_progress,
+                class_atmosphere=note.class_atmosphere,
+                remark=note.remark,
+                next_plan=note.next_plan,
+                homework=note.homework,
+            ) if note else None,
+            "attendance_summary": attendance_summary,
+            "teacher_name": teacher_name,
+            "highlights": highlights,
+        }
 
-        # Build from already loaded domain objects to keep the generated path
-        # grouped by the actual class and lesson/session.
-        class_name = self._safe_folder_name(
-            f"Class_{class_obj.id}_{class_obj.name}",
-            f"Class_{class_obj.id}",
-        )
-        lesson_title = self._safe_folder_name(
-            session.title or session.lesson_topic or "",
-            f"Lesson_{session.session_number}",
-        )
-        lesson_name = self._safe_folder_name(
-            f"Lesson_{session.session_number}_{lesson_title}",
-            f"Lesson_{session.session_number}",
-        )
-        output_path = (
-            get_paths().session_report_dir
-            / class_name
-            / lesson_name
-            / "latest.pdf"
-        )
+    def generate_session_report(self, session_id: int) -> Path:
+        # Here, because the server uses this service without a PDF library.
+        from centermanager.export.pdf.session_report_generator import SessionReportGenerator
+
+        data = self.get_session_report_data(session_id)
+        output_path = self.get_output_path(session_id)
         output_path.parent.mkdir(parents=True, exist_ok=True)
 
         # Latest-only lifecycle: generator writes to a temporary file first.
         temp_path = output_path.with_suffix(".tmp.pdf")
         if temp_path.exists():
             temp_path.unlink()
-        self._generator.generate(temp_path, {
-            "session": session,
-            "class": class_obj,
-            "note": note,
-            "attendance_summary": attendance_summary,
-            "teacher_name": teacher_name,
-            "highlights": highlights,
-        })
+        (self._generator or SessionReportGenerator()).generate(temp_path, data)
         os.replace(temp_path, output_path)
         logger.info(
-            "Session report generated: session_id=%s class_id=%s path=%s",
-            session_id, session.class_id, output_path,
+            "Session report generated: session_id=%s path=%s", session_id, output_path,
         )
         return output_path
+
+
+def _highlight(item) -> ReportedHighlight:
+    student = getattr(item, "student", None)
+    return ReportedHighlight(
+        student=HighlightedStudent(student.full_name) if student else None,
+        type=item.type,
+        title=item.title,
+        description=item.description,
+    )

@@ -52,6 +52,7 @@ TESTED = {
     "FinancialSettlementService.save_draft", "FinancialSettlementService.confirm",
     "FinancialSettlementService.reopen", "FinancePeriodService.configure",
     "FinancePeriodService.deactivate", "CenterSettingsService.save",
+    "StudentImportService.import_rows",  # in test_exports_and_import.py
 } | (SERVICE_ENFORCED_WRITES - WITHOUT_SCREEN)
 
 
