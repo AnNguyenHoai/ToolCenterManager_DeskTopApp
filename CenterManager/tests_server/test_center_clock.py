@@ -117,7 +117,9 @@ def test_the_scan_finds_calls_that_follow_the_computer() -> None:
 def test_no_exposed_service_or_repository_reads_the_time_of_the_computer() -> None:
     factory = sessionmaker()  # never opened
     permission_service, _ = build_auth_services(factory, _settings())
-    services = build_rpc_services(factory, permission_service, timezone="Asia/Ho_Chi_Minh")
+    services = build_rpc_services(
+        factory, permission_service, timezone="Asia/Ho_Chi_Minh", attachments_root=Path("unused")
+    )
     files = {
         Path(inspect.getfile(cls))
         for service in services.values()

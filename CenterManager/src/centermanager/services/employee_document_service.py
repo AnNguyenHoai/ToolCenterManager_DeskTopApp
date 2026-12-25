@@ -5,6 +5,15 @@ import os
 import hashlib
 import logging
 from sqlalchemy.orm import sessionmaker
+from centermanager.core.stored_files import (
+    StoredFile,
+    StoredFileNotFoundError,
+    Upload,
+    open_stored_file,
+    path_below_folder,
+    resolve_stored_path,
+    undo_upload_on_error,
+)
 from centermanager.services.recovery_change_outbox import record_for_active_write, mirror_after_successful_commit
 from centermanager.models.employee_document import EmployeeDocument
 from centermanager.repositories.provider import RepositoryProvider, SqlAlchemyRepositoryProvider
@@ -13,8 +22,6 @@ logger = logging.getLogger(__name__)
 
 
 class EmployeeDocumentService:
-    _RUNTIME_ATTACHMENT_ALIASES = {"attachment", "attachments"}
-
     def __init__(self, session_factory: sessionmaker, attachments_root: Path, repository_provider: RepositoryProvider | None = None):
         self._sf = session_factory
 
@@ -38,21 +45,10 @@ class EmployeeDocumentService:
         ``Attachment/...`` metadata are accepted. The returned path always
         remains below the singular runtime ``Attachment`` directory.
         """
-        raw = Path(document.relative_path)
-        if raw.is_absolute():
-            candidate = raw.resolve()
-        elif raw.parts and raw.parts[0].lower() in self._RUNTIME_ATTACHMENT_ALIASES:
-            remainder = Path(*raw.parts[1:]) if len(raw.parts) > 1 else Path()
-            candidate = (self._attachments_root / remainder).resolve()
-        else:
-            candidate = (self._attachments_root / raw).resolve()
-
-        allowed = self._attachments_root.resolve()
         try:
-            candidate.relative_to(allowed)
+            return resolve_stored_path(self._attachments_root, document.relative_path).resolve()
         except ValueError as exc:
             raise ValueError("Employee document path is outside the managed attachments directory.") from exc
-        return candidate
 
     def openable_path(self, document_id: int) -> Path:
         with self._sf() as s:
@@ -64,6 +60,16 @@ class EmployeeDocumentService:
         if not path.is_file():
             raise FileNotFoundError(f"Employee document file not found: {path}")
         return path
+
+    def open_document(self, employee_id: int, document_id: int) -> StoredFile:
+        """A document of this employee, for the caller who has checked the profile."""
+        with self._sf() as s:
+            document = self._repository_provider.employee_documents(s).get_by_id(document_id)
+            if document is None or document.employee_id != employee_id:
+                raise StoredFileNotFoundError()
+            return open_stored_file(
+                self._attachments_root, document.relative_path, document.original_filename
+            )
 
     def list_documents(self, employee_id):
         with self._sf() as s:
@@ -84,12 +90,9 @@ class EmployeeDocumentService:
         contract intentionally remains plural (``Attachments``). Historical
         plural metadata is therefore normalized to the same repository path.
         """
-        relative = Path(document.relative_path)
+        relative = path_below_folder(document.relative_path)
         if relative.is_absolute():
             raise ValueError("Employee document paths must be relative.")
-
-        if relative.parts and relative.parts[0].lower() in self._RUNTIME_ATTACHMENT_ALIASES:
-            relative = Path(*relative.parts[1:]) if len(relative.parts) > 1 else Path()
 
         return Path("Attachments") / relative
 
@@ -149,32 +152,57 @@ class EmployeeDocumentService:
         )
         return result
 
-    def upload(self, employee, source_path, document_type="CV", notes=None):
+    def upload(
+        self, employee, source_path, document_type="CV", notes=None,
+        *, file_name: str | None = None, upload_id: str | None = None,
+    ):
+        """Store a file and its record.
+
+        The server passes ``upload_id``: it names the file on the disk, and a
+        repetition returns the record of the first try. ``file_name`` is then the
+        name the user knows, because the source is a temporary file.
+        """
         src = Path(source_path).resolve()
         if not src.is_file():
             raise FileNotFoundError(src)
+        original_name = file_name or src.name
 
-        folder = self.get_runtime_employee_root(employee.employee_code) / document_type
-        folder.mkdir(parents=True, exist_ok=True)
+        upload = None
+        if upload_id is not None:
+            upload = Upload("Employees", upload_id, src, original_name)
+            rel = upload.stored_path
+        else:
+            folder = self.get_runtime_employee_root(employee.employee_code) / document_type
+            folder.mkdir(parents=True, exist_ok=True)
 
-        name = f"{uuid.uuid4().hex}_{src.name}"
-        dst = (folder / name).resolve()
+            name = f"{uuid.uuid4().hex}_{src.name}"
+            dst = (folder / name).resolve()
 
-        allowed = self._attachments_root.resolve()
-        try:
-            dst.relative_to(allowed)
-        except ValueError as exc:
-            raise ValueError("Employee document destination is outside managed attachments.") from exc
+            allowed = self._attachments_root.resolve()
+            try:
+                dst.relative_to(allowed)
+            except ValueError as exc:
+                raise ValueError("Employee document destination is outside managed attachments.") from exc
 
-        shutil.copy2(src, dst)
+            shutil.copy2(src, dst)
 
-        rel = str(dst.relative_to(self._runtime_root.resolve()))
-        with self._sf() as s:
+            rel = str(dst.relative_to(self._runtime_root.resolve()))
+        with undo_upload_on_error(
+            upload, self._sf, self._repository_provider.employee_documents, self._attachments_root
+        ), self._sf() as s:
             repo = self._repository_provider.employee_documents(s)
+            if upload is not None:
+                earlier = upload.earlier_row(
+                    repo, self._attachments_root,
+                    same_owner=lambda row: row.employee_id == employee.id,
+                )
+                if earlier is not None:
+                    return earlier
+                upload.store(self._attachments_root)
             d = EmployeeDocument(
                 employee_id=employee.id,
                 document_type=document_type,
-                original_filename=src.name,
+                original_filename=original_name,
                 relative_path=rel,
                 notes=notes,
             )
@@ -188,13 +216,6 @@ class EmployeeDocumentService:
             mirror_after_successful_commit(s)
             repo.refresh(d)
 
-        logger.info(
-            "Employee document uploaded: employee_id=%s type=%s filename=%s "
-            "runtime_path=%s repository_path=%s",
-            employee.id,
-            document_type,
-            src.name,
-            dst,
-            self.get_repository_relative_path(d),
-        )
+        # No file name or path: they can name a person or an illness.
+        logger.info("Employee document uploaded: employee_id=%s document_id=%s", employee.id, d.id)
         return d

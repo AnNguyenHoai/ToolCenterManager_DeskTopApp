@@ -68,7 +68,7 @@ def reporting(workspace, monkeypatch, tmp_path):
     old_actor = get_current_user()
     set_current_user(SimpleNamespace(id=1, full_name='Synthetic', username='synthetic', role=SimpleNamespace(name='admin'),
                                     is_active=True, permissions=set(Capability.values())))
-    students = StudentService(factory)
+    students = StudentService(factory, attachments_root=w.paths.attachment_dir)
     service = ReportService(students, None, None, None, None, None, None, factory,
                             write_guard=WriteGuard(cm))
     rendered = []
@@ -178,7 +178,7 @@ def test_readonly_regeneration_and_daily_export_leave_sqlcipher_and_clean_receip
     local = w.reports.get_student_reports(1)[0]
     assert local.id == -1 and w.reports.get_report_file_path(-1) == pdf
     assert w.journal.database.read_bytes() == before_db
-    daily = AutoReportService(StudentService(w.factory), w.reports)
+    daily = AutoReportService(StudentService(w.factory, attachments_root=w.paths.attachment_dir), w.reports)
     daily.run_daily_check()
     assert daily._state_file.exists()
     assert w.journal.database.read_bytes() == before_db

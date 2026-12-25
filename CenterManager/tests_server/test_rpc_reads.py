@@ -7,6 +7,7 @@ import os
 import uuid
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
+from pathlib import Path
 from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
@@ -30,6 +31,7 @@ from centermanager.models.document import Document
 from centermanager.models.enrollment import Enrollment
 from centermanager.models.enrollment_freeze import EnrollmentFreeze
 from centermanager.models.expense import Expense
+from centermanager.models.finance_attachment import FinanceAttachment
 from centermanager.models.finance_period import FinancePeriod
 from centermanager.models.financial_settlement import FinancialSettlement
 from centermanager.models.income import Income
@@ -57,6 +59,7 @@ from centermanager.services.enrollment_transfer_service import (
 )
 from centermanager.services.expense_service import ExpenseNotFoundError, ExpenseService
 from centermanager.services.expense_timeline_service import ExpenseTimelineService
+from centermanager.services.finance_attachment_service import FinanceAttachmentService
 from centermanager.services.finance_dashboard_service import FinanceDashboardService
 from centermanager.services.finance_diagnostics_service import FinanceDiagnosticsService
 from centermanager.services.finance_period_service import FinancePeriodService
@@ -108,6 +111,8 @@ TODAY = datetime.now(ZoneInfo("Asia/Ho_Chi_Minh")).date()
 # More rows than any default limit in the allowlist (10, 20 or 5).
 BULK_STUDENTS = 25
 MISSING_ID = 99999999
+# The seeded files do not exist: see test_files.py for those that do.
+ATTACHMENTS_ROOT = Path("unused")
 CLOSED_MONTH = date(2020, 1, 1)
 
 # The approved capability of every read method (Issue #42), kept apart from the
@@ -206,6 +211,8 @@ EXPECTED_CAPABILITY = {
         "IncomeService.list_student_choices",
         "IncomeService.list_class_choices",
         "ExpenseService.get_expense",
+        "FinanceAttachmentService.list_attachments",
+        "FinanceAttachmentService.count_for",
         "ExpenseService.list_expenses",
         "ExpenseService.sum_expenses",
         "FinanceDashboardService.get_dashboard_data",
@@ -356,6 +363,8 @@ PARITY_CASES = {
     "IncomeService.list_student_choices": lambda i: ((), {"include_archived": True}),
     "IncomeService.list_class_choices": lambda i: ((), {}),
     "ExpenseService.get_expense": lambda i: ((i.expense,), {}),
+    "FinanceAttachmentService.list_attachments": lambda i: (("INCOME", i.income), {}),
+    "FinanceAttachmentService.count_for": lambda i: (("INCOME", [i.income]), {}),
     "ExpenseService.list_expenses": lambda i: ((), {"category": "Rent"}),
     "ExpenseService.sum_expenses": lambda i: ((), {"category": "Rent"}),
     "FinanceDashboardService.get_dashboard_data": lambda i: (
@@ -446,7 +455,7 @@ def _seed(factory, existing_permissions: bool = False) -> SimpleNamespace:
         birthday = TODAY + timedelta(days=3)
         main = Student(
             student_code="HS-MAIN", full_name="Student Main", status="ACTIVE",
-            current_level="L1",
+            current_level="L1", profile_image_path="HS-MAIN/profile.png",
             date_of_birth=date(TODAY.year - 12, birthday.month, min(birthday.day, 28)),
         )
         withdrawn = Student(student_code="HS-WD", full_name="Student Withdrawn", status="ACTIVE")
@@ -541,7 +550,6 @@ def _seed(factory, existing_permissions: bool = False) -> SimpleNamespace:
             Parent(student_id=main.id, name="Parent Main", relation_type="Mother",
                    phone="0900000000", is_primary_contact=True),
             Parent(student_id=main.id, name="Parent Second", relation_type="Father"),
-            Document(student_id=main.id, file_name="form.pdf", file_path="documents/form.pdf"),
             FinancePeriod(duration_months=1, status="ACTIVE", effective_from=date(2020, 1, 1)),
         ])
         # Distinct timestamps: ties would make both sides' order arbitrary.
@@ -558,6 +566,18 @@ def _seed(factory, existing_permissions: bool = False) -> SimpleNamespace:
                        created_at=created_at),
             ])
         db.flush()
+        document = Document(
+            student_id=main.id, file_name="form.pdf", file_path="documents/form.pdf"
+        )
+        voucher = FinanceAttachment(
+            entity_type=FinanceAttachment.ENTITY_INCOME, entity_id=income.id,
+            original_filename="receipt.pdf", stored_path="Finance/2026/01/receipt.pdf",
+            mime_type="application/pdf", size_bytes=10, sha256="0" * 64,
+            uploaded_by="Cashier", uploaded_at=datetime(2026, 1, 1),
+        )
+        db.add_all([document, voucher])
+        db.flush()
+        ids.document, ids.voucher = document.id, voucher.id
         ids.student, ids.withdrawn, ids.bulk_payer = main.id, withdrawn.id, bulk[0].id
         ids.class_, ids.target_class, ids.archived_class = class_.id, target.id, archived.id
         ids.session, ids.enrollment, ids.income = lessons[0].id, active.id, income.id
@@ -573,7 +593,9 @@ def _desktop_services(factory) -> dict[str, object]:
     """The services as app.py composes them, independent of the server composition."""
     bus = EventDispatcher()
     timeline = TimelineService(factory)
-    students = StudentService(factory, timeline, event_bus=bus)
+    students = StudentService(
+        factory, timeline, event_bus=bus, attachments_root=ATTACHMENTS_ROOT
+    )
     parents = ParentService(factory, timeline, bus)
     assessments = AssessmentService(factory, timeline, event_bus=bus)
     sessions = SessionService(factory, event_bus=bus)
@@ -593,7 +615,9 @@ def _desktop_services(factory) -> dict[str, object]:
         "SessionService": sessions,
         "SessionNoteService": SessionNoteService(factory, sessions),
         "StudentNoteService": StudentNoteService(factory, timeline),
-        "StudentDocumentService": StudentDocumentService(factory, timeline),
+        "StudentDocumentService": StudentDocumentService(
+            factory, timeline, attachments_root=ATTACHMENTS_ROOT
+        ),
         "StudentSummaryService": StudentSummaryService(
             students, parents, assessments, timeline, factory
         ),
@@ -619,7 +643,10 @@ def _desktop_services(factory) -> dict[str, object]:
         "FinancePeriodService": FinancePeriodService(factory),
         "TuitionAdjustmentService": TuitionAdjustmentService(factory, event_bus=bus),
         "HomeDashboardService": HomeDashboardService(factory, event_bus=bus),
-        **staff_cases.desktop_staff_services(factory, bus),
+        "FinanceAttachmentService": FinanceAttachmentService(
+            factory, ATTACHMENTS_ROOT, event_bus=bus
+        ),
+        **staff_cases.desktop_staff_services(factory, bus, ATTACHMENTS_ROOT),
         **admin_cases.desktop_admin_services(factory),
     }
 
@@ -799,7 +826,6 @@ def test_read_needs_all_of_its_capabilities(env, name: str) -> None:
     "ExpenseService.export_expenses_zip",
     "SessionService.delete_session",
     "StudentService.set_profile_image",
-    "StudentDocumentService.delete_document",
     "ExpenseService.export_expenses_csv",
     "IncomeService.reconcile_tuition_enrollment",
 ])

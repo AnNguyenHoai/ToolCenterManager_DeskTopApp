@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import atexit
+import os
+import shutil
 import sys
+import tempfile
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -13,6 +17,11 @@ import pytest
 SRC = Path(__file__).resolve().parents[1] / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
+
+# The settings require a folder for uploaded files. Tests that look into it set their own.
+_FILES_DIR = tempfile.mkdtemp(prefix="cm-test-files-")
+atexit.register(shutil.rmtree, _FILES_DIR, ignore_errors=True)
+os.environ["CM_SERVER_FILES_DIR"] = _FILES_DIR
 
 from centermanager.core.clock import get_clock, set_clock, zoned_clock  # noqa: E402
 

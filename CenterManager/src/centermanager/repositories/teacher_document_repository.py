@@ -9,9 +9,12 @@ from sqlalchemy import desc
 
 from centermanager.models.teacher_document import TeacherDocument
 from centermanager.repositories.base import BaseRepository
+from centermanager.repositories.uploaded_files import UploadedFileRows
 
 
-class TeacherDocumentRepository(BaseRepository[TeacherDocument]):
+class TeacherDocumentRepository(UploadedFileRows, BaseRepository[TeacherDocument]):
+    _stored_path_column = "file_path"
+
     def __init__(self, session: Session) -> None:
         super().__init__(session, TeacherDocument)
 

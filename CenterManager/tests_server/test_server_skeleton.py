@@ -174,3 +174,15 @@ assert not any(
         "Headless server/service import failed.\n"
         f"stdout:\n{result.stdout}\nstderr:\n{result.stderr}"
     )
+
+
+@pytest.mark.parametrize("value", [None, "", "files", "./files"])
+def test_settings_require_an_absolute_folder_for_files(
+    monkeypatch: pytest.MonkeyPatch, value: str | None
+) -> None:
+    if value is None:
+        monkeypatch.delenv("CM_SERVER_FILES_DIR")
+    else:
+        monkeypatch.setenv("CM_SERVER_FILES_DIR", value)
+    with pytest.raises(ValidationError, match="files_dir"):
+        _settings("postgresql+psycopg://unused/unused")

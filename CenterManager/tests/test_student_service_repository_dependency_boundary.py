@@ -21,7 +21,9 @@ def test_student_service_uses_injected_student_repository_provider():
     provider = MagicMock()
     provider.students.return_value = student_repo
 
-    service = StudentService(session_factory, repository_provider=provider)
+    service = StudentService(
+        session_factory, repository_provider=provider, attachments_root=Path("unused")
+    )
 
     assert service.get_student(123) is student
     provider.students.assert_called_once_with(session)

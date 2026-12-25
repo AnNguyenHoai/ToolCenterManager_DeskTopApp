@@ -143,6 +143,17 @@ Sửa ngày 2026-12-25 theo D-019; chi tiết ở Issue #85–#88.
 - `GET /api/v1/files/{kind}/{id}` trả file, kiểm quyền theo bản ghi sở hữu.
 - File nằm trong volume của server (`CM_SERVER_FILES_DIR`), database chỉ giữ metadata. Chứng từ đặt tên theo SHA-256 và không bao giờ bị xóa (D-009); file khác đặt tên theo `upload_id` và bị xóa sau khi commit việc xóa bản ghi.
 - PDF, Excel, CSV dựng trên máy người dùng từ dữ liệu lấy qua RPC. ZIP chứng từ dựng trên server.
+
+Phần server làm ở TECH-110a (#85):
+
+- **Khai báo:** `FILE_KINDS` trong `centermanager_server/files/registry.py` ghi mỗi loại (`income_voucher`, `expense_voucher`, `student_document`, `student_photo`, `teacher_document`, `employee_document`) ai được xem, ai được thêm, làm đổi vùng nào (AD-10) và nhận đuôi file nào. Loại không khai báo thì trả 404. Với `student_photo`, cả hai id trong đường dẫn đều là id học sinh. Xóa tài liệu, gỡ ảnh và gỡ chứng từ là method RPC.
+- **Quyền:** không được xem bản ghi sở hữu thì nhận cùng câu trả lời 404 như bản ghi không tồn tại; được xem mà không được thêm thì 403. Quyền được kiểm trước khi đọc nội dung file, và kiểm lại khi lưu.
+- **Câu trả lời khi thêm file** có dạng của RPC (`result`, `events`, `request_id`) và lỗi cũng mã hóa như RPC. Mã riêng: 409 khi `upload_id` đã dùng cho nội dung hoặc bản ghi khác, 413 khi quá 5 MB, 422 khi sai loại, 507 khi ổ đĩa còn dưới 1 GB (tải file về vẫn chạy).
+- **`upload_id`** là duy nhất trong một bảng, không phải trong cả server. Với chứng từ, SHA-256 của nội dung thay vai trò đó: cùng nội dung trong cùng một khoản là gửi lại.
+- **Trên đĩa:** trong `CM_SERVER_FILES_DIR` có `Attachment/` (đúng cấu trúc của app local, nên khi chuyển dữ liệu chỉ cần chép vào) và `arriving/` (file đang nhận). File mới ở `Attachment/Uploads/<loại>/<upload_id>.<đuôi>`, chứng từ ở `Attachment/Finance/<năm>/<tháng>/<sha256>.<đuôi>`. Tên người dùng đặt chỉ nằm trong database.
+- **Thứ tự lưu:** ghi file tạm cùng volume, `fsync`, đổi tên, rồi mới commit metadata. Commit lỗi thì xóa file vừa ghi, trừ khi có dòng nào đang trỏ tới nó. Không hỏi được database thì giữ file: file thừa vô hại, dòng trỏ tới file đã mất thì không.
+- **Đường dẫn cũ:** `core/stored_files.py` là hàm chung cho app local và server, đọc được `Attachment/`, `Attachments/`, `/` và `\`, và không bao giờ ra khỏi thư mục gốc, kể cả qua symlink. File cũ vượt giới hạn mới vẫn tải được.
+- Log chỉ có loại file, id người dùng, thời gian và kết quả; không có tên file, đường dẫn hay nội dung.
 - Volume file phải nằm trong bản sao lưu cùng PostgreSQL (TECH-111).
 
 ### AD-10 — Báo thay đổi giữa các máy: hỏi server mỗi 5 giây

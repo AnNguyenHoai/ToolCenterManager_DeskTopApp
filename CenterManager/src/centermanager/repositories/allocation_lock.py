@@ -38,6 +38,15 @@ class AllocationLock(IntEnum):
     ACCOUNTS = 1301
     # The center's one row of settings.
     CENTER_SETTINGS = 1302
+    # Files are locked in this order, each by the number of a text.
+    # The upload id, while its row and its file are saved.
+    UPLOAD = 1401
+    # Owner: the student whose photo is replaced or removed.
+    STUDENT_PHOTO = 1402
+    # The income or expense whose vouchers are counted and then added to.
+    VOUCHERS_OF_RECORD = 1403
+    # The stored path of a voucher, which several records may share.
+    VOUCHER_FILE = 1404
 
 
 def has_advisory_locks(session: Session) -> bool:
@@ -61,10 +70,14 @@ def lock_allocation(
     session.execute(select(lock(cast(int(kind), Integer), cast(owner_id, Integer))))
 
 
-def lock_submission(session: Session, key: str) -> None:
-    """Wait for another transaction saving the same form submission.
+def lock_text(session: Session, kind: AllocationLock, key: str) -> None:
+    """``lock_allocation`` for an owner known by a text.
 
-    Two different keys may share a number; they then only wait for each other.
+    Two different texts may share a number; they then only wait for each other.
     """
-    number = zlib.crc32(key.encode("utf-8")) - 2**31
-    lock_allocation(session, AllocationLock.FINANCE_SUBMISSION, number)
+    lock_allocation(session, kind, zlib.crc32(key.encode("utf-8")) - 2**31)
+
+
+def lock_submission(session: Session, key: str) -> None:
+    """Wait for another transaction saving the same form submission."""
+    lock_text(session, AllocationLock.FINANCE_SUBMISSION, key)

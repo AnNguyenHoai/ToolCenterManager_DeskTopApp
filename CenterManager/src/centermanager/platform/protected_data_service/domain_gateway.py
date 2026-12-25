@@ -17,6 +17,7 @@ from centermanager.repositories.user_repository import UserRepository
 from centermanager.security.protected_storage import ProtectedStorageLayout
 from centermanager.services.authorization_service import AuthorizationService
 from centermanager.services.permission_service import PermissionService, AuthenticationError
+from centermanager.core.paths import get_paths
 from centermanager.services.student_service import StudentService
 from centermanager.services.timeline_service import TimelineService
 
@@ -124,6 +125,7 @@ class ProtectedDomainGateway:
             self._student_service = StudentService(
                 self._session_factory,
                 timeline_service=self._timeline_service,
+                attachments_root=get_paths().attachment_dir,
             )
         return self._session_factory, self._permission_service, self._student_service
 

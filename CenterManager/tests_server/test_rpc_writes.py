@@ -104,6 +104,8 @@ ALLOWED_ROLES = {
     "StudentService.activate_student": MANAGEMENT,
     "StudentService.restore_student": MANAGEMENT,
     "StudentService.delete_student": MANAGEMENT,
+    "StudentService.remove_profile_image": STUDENT_STAFF,
+    "StudentDocumentService.delete_document": MANAGEMENT,
     "ParentService.create_parent": STUDENT_STAFF,
     "ParentService.update_parent": STUDENT_STAFF,
     "ParentService.delete_parent": STUDENT_STAFF,
@@ -156,6 +158,7 @@ ALLOWED_ROLES = {
     "ExpenseService.update_expense": FINANCE_STAFF,
     "ExpenseService.reimburse_expense": FINANCE_STAFF,
     "ExpenseService.delete_expense": FINANCE_STAFF,
+    "FinanceAttachmentService.remove_attachment": FINANCE_STAFF,
     "FinancialSettlementService.save_draft": FINANCE_STAFF,
     # Closing the books and changing their periods stay with the administrator.
     "FinancialSettlementService.confirm": {"admin"},
@@ -178,6 +181,8 @@ WRITE_CASES = {
     "StudentService.activate_student": lambda i: ((i.archived_student,), {}),
     "StudentService.restore_student": lambda i: ((i.deleted_student,), {}),
     "StudentService.delete_student": lambda i: ((i.student,), {}),
+    "StudentService.remove_profile_image": lambda i: ((i.student,), {}),
+    "StudentDocumentService.delete_document": lambda i: ((i.document,), {}),
     "ParentService.create_parent": lambda i: (
         (i.student, "Parent New"), {"relationship": "Father", "phone": "0911111111"}
     ),
@@ -291,6 +296,7 @@ WRITE_CASES = {
     ),
     "ExpenseService.reimburse_expense": lambda i: ((i.advance, "CASH", TODAY), {}),
     "ExpenseService.delete_expense": lambda i: ((i.expense,), {}),
+    "FinanceAttachmentService.remove_attachment": lambda i: ((i.voucher,), {}),
     "FinancialSettlementService.save_draft": lambda i: (
         (), {"target_date": i.lesson_day, "opening_cash": Decimal("1000")}
     ),
@@ -310,6 +316,7 @@ WRITE_CASES = {
 
 # Writes that publish nothing in the services; the desktop app behaves the same.
 SILENT_WRITES = {
+    "StudentDocumentService.delete_document",
     "ClassService.mark_legacy_enrollment_legitimate",
     "StudentService.create_student",
     "StudentService.restore_student",

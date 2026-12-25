@@ -7,6 +7,7 @@ import importlib
 import inspect
 import re
 import textwrap
+from pathlib import Path
 
 import pytest
 from sqlalchemy.orm import sessionmaker
@@ -24,10 +25,12 @@ import staff_cases
 NOT_REMOTE = {
     # BUG-007
     "SessionService.delete_session",
-    # Files: TECH-110
+    # Uploads have an endpoint of their own: see test_files.py
     "StudentService.set_profile_image",
     "StudentDocumentService.upload_document",
-    "StudentDocumentService.delete_document",
+    "TeacherDocumentService.upload_document",
+    "EmployeeDocumentService.upload",
+    "FinanceAttachmentService.add_attachment",
     # Compatibility aliases no screen calls
     "ClassService.remove_student",
     "AttendanceService.create_or_update_attendance",
@@ -50,9 +53,6 @@ NOT_REMOTE = {
     "EmployeeService.create_employee",
     "EmployeeService.create_employee_with_account",
     "EmployeeService.link_existing_user",
-    # Teacher documents: TECH-110
-    "TeacherDocumentService.upload_document",
-    "TeacherDocumentService.delete_document",
     # Internal: written by the other teacher services
     "TeacherTimelineService.log_event",
     # No screen calls them
@@ -210,7 +210,9 @@ def services():
         jwt_secret="test-only-secret-with-at-least-32-characters",
     )
     permission_service, _ = build_auth_services(factory, settings)
-    return build_rpc_services(factory, permission_service, timezone="Asia/Ho_Chi_Minh")
+    return build_rpc_services(
+        factory, permission_service, timezone="Asia/Ho_Chi_Minh", attachments_root=Path("unused")
+    )
 
 
 def test_no_allowlisted_method_commits_without_a_write_policy(services) -> None:

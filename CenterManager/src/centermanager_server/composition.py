@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from sqlalchemy.orm import sessionmaker
 
 from centermanager.services.permission_service import PermissionService
@@ -27,6 +29,7 @@ def build_rpc_services(
     permission_service: PermissionService,
     *,
     timezone: str,
+    attachments_root: Path,
 ) -> dict[str, object]:
     """Build the canonical RPC services on the server DB."""
     # Import model modules and the DTO before any wire payload is decoded. This
@@ -50,6 +53,7 @@ def build_rpc_services(
     from centermanager.services.enrollment_service import EnrollmentService
     from centermanager.services.expense_service import ExpenseService
     from centermanager.services.expense_timeline_service import ExpenseTimelineService
+    from centermanager.services.finance_attachment_service import FinanceAttachmentService
     from centermanager.services.finance_dashboard_service import FinanceDashboardService
     from centermanager.services.finance_diagnostics_service import FinanceDiagnosticsService
     from centermanager.services.finance_period_service import FinancePeriodService
@@ -93,7 +97,8 @@ def build_rpc_services(
     event_bus = RequestEventDispatcher()
     timeline_service = FinanceScopedTimelineService(session_factory, permission_service)
     student_service = StudentService(
-        session_factory, timeline_service=timeline_service, event_bus=event_bus
+        session_factory, timeline_service=timeline_service, event_bus=event_bus,
+        attachments_root=attachments_root,
     )
     parent_service = ParentService(
         session_factory, timeline_service=timeline_service, event_bus=event_bus
@@ -153,7 +158,9 @@ def build_rpc_services(
         "TimelineService": timeline_service,
         "AssessmentService": assessment_service,
         "StudentNoteService": StudentNoteService(session_factory, timeline_service),
-        "StudentDocumentService": StudentDocumentService(session_factory, timeline_service),
+        "StudentDocumentService": StudentDocumentService(
+            session_factory, timeline_service, attachments_root=attachments_root
+        ),
         "StudentDashboardService": StudentDashboardService(session_factory),
         "StudentFilterService": StudentFilterService(session_factory),
         "StudentAnalyticsService": StudentAnalyticsService(session_factory),
@@ -176,6 +183,9 @@ def build_rpc_services(
         "OutstandingService": outstanding_service,
         "IncomeService": income_service,
         "ExpenseService": expense_service,
+        "FinanceAttachmentService": FinanceAttachmentService(
+            session_factory, attachments_root, event_bus=event_bus
+        ),
         "FinancePeriodService": finance_period_service,
         "FinanceDashboardService": FinanceDashboardService(
             income_service, expense_service, outstanding_service, finance_period_service
@@ -191,14 +201,15 @@ def build_rpc_services(
         "TeacherService": TeacherService(session_factory, teacher_timeline_service, event_bus),
         "TeacherTimelineService": teacher_timeline_service,
         "TeacherDocumentService": TeacherDocumentService(
-            session_factory, teacher_timeline_service, event_bus
+            session_factory, teacher_timeline_service, event_bus,
+            attachments_root=attachments_root,
         ),
         "TeacherAssignmentService": TeacherAssignmentService(
             session_factory, teacher_timeline_service, event_bus
         ),
         "EmployeeService": employee_service,
         "EmployeeDocumentService": ProfileScopedEmployeeDocumentService(
-            session_factory, employee_service
+            session_factory, employee_service, attachments_root=attachments_root
         ),
         "EmployeeWorkingTimeService": EmployeeWorkingTimeService(
             session_factory, employee_schedule_service

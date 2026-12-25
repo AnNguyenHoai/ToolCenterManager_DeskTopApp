@@ -3,6 +3,7 @@
 
 import pytest
 from datetime import date
+from pathlib import Path
 
 from centermanager.database.engine import create_engine_for_path
 from centermanager.database.base import Base
@@ -26,7 +27,9 @@ def test_archive_dashboard_stats(db_session):
     """Test that archiving updates dashboard stats correctly."""
     session_factory = lambda: db_session
     event_bus = EventBus()
-    student_service = StudentService(session_factory, event_bus=event_bus)
+    student_service = StudentService(
+        session_factory, event_bus=event_bus, attachments_root=Path("unused")
+    )
     dashboard_service = StudentDashboardService(session_factory)
 
     # Create 10 students
@@ -62,7 +65,9 @@ def test_archive_event(db_session):
     """Test that archive publishes StudentArchived event."""
     event_bus = EventBus()
     session_factory = lambda: db_session
-    student_service = StudentService(session_factory, event_bus=event_bus)
+    student_service = StudentService(
+        session_factory, event_bus=event_bus, attachments_root=Path("unused")
+    )
 
     student = student_service.create_student(full_name="Test")
     events_collected = []
@@ -85,7 +90,9 @@ def test_activate_event(db_session):
     """Test that activate publishes StudentActivated event."""
     event_bus = EventBus()
     session_factory = lambda: db_session
-    student_service = StudentService(session_factory, event_bus=event_bus)
+    student_service = StudentService(
+        session_factory, event_bus=event_bus, attachments_root=Path("unused")
+    )
 
     student = student_service.create_student(full_name="Test")
     # Archive first

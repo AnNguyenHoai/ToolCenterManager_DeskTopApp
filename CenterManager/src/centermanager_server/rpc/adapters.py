@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from pathlib import Path
 from typing import TypeVar
 
 from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.orm import sessionmaker
 
 from centermanager.core.capabilities import Capability
+from centermanager.core.current_user import get_current_user
+from centermanager.core.stored_files import StoredFile, StoredFileNotFoundError
+from centermanager.models.employee import Employee
 from centermanager.models.employee_document import EmployeeDocument
 from centermanager.models.enrollment_transfer import EnrollmentTransfer
 from centermanager.models.timeline_event import TimelineEvent, TimelineEventType
@@ -16,7 +20,13 @@ from centermanager.models.tuition_adjustment import TuitionAdjustment
 from centermanager.repositories.provider import SqlAlchemyRepositoryProvider
 from centermanager.services.class_service import ClassService
 from centermanager.services.class_timeline_service import ClassTimelineService
-from centermanager.services.employee_service import EmployeeService
+from centermanager.services.employee_capability_policy import EmployeeCapabilityPolicy
+from centermanager.services.employee_document_service import EmployeeDocumentService
+from centermanager.services.employee_service import (
+    EmployeeAccessDeniedError,
+    EmployeeNotFoundError,
+    EmployeeService,
+)
 from centermanager.services.enrollment_transfer_service import EnrollmentTransferService
 from centermanager.services.home_dashboard_service import (
     HomeDashboardService,
@@ -186,15 +196,22 @@ class FinanceScopedEnrollmentTransferService(EnrollmentTransferService):
 
 
 class ProfileScopedEmployeeDocumentService:
-    """List an employee's documents for callers who may open that profile.
+    """An employee's documents for callers who may open that profile.
 
     EmployeeDocumentService checks nothing: the desktop only shows the list
     inside a profile that EmployeeService already allowed.
     """
 
-    def __init__(self, session_factory: sessionmaker, employee_service: EmployeeService) -> None:
+    def __init__(
+        self,
+        session_factory: sessionmaker,
+        employee_service: EmployeeService,
+        *,
+        attachments_root: Path,
+    ) -> None:
         self._session_factory = session_factory
         self._employee_service = employee_service
+        self._documents = EmployeeDocumentService(session_factory, attachments_root)
         self._repository_provider = SqlAlchemyRepositoryProvider()
 
     def list_documents(self, employee_id: int) -> list[EmployeeDocument]:
@@ -203,6 +220,41 @@ class ProfileScopedEmployeeDocumentService:
             return self._repository_provider.employee_documents(session).list_for_employee(
                 employee_id
             )
+
+    def open_document(self, document_id: int) -> StoredFile:
+        with self._session_factory() as session:
+            document = self._repository_provider.employee_documents(session).get_by_id(document_id)
+        if document is None:
+            raise StoredFileNotFoundError()
+        self._visible_employee(document.employee_id)
+        return self._documents.open_document(document.employee_id, document_id)
+
+    def require_upload(self, employee_id: int) -> Employee:
+        """The employee, if the caller may add documents to the profile (D-019)."""
+        employee = self._visible_employee(employee_id)
+        caller = get_current_user()
+        is_own = caller is not None and employee.user_id == caller.id
+        if EmployeeCapabilityPolicy.has_all(
+            caller, EmployeeService.UPDATE, EmployeeService.VIEW_ALL
+        ) or (is_own and EmployeeCapabilityPolicy.has(caller, EmployeeService.UPDATE_SELF)):
+            return employee
+        raise EmployeeAccessDeniedError("Bạn không có quyền thêm tài liệu vào hồ sơ này.")
+
+    def upload(
+        self, employee_id: int, source_path: Path, document_type: str, notes: str | None,
+        *, file_name: str, upload_id: str,
+    ) -> EmployeeDocument:
+        return self._documents.upload(
+            self.require_upload(employee_id), source_path, document_type, notes,
+            file_name=file_name, upload_id=upload_id,
+        )
+
+    def _visible_employee(self, employee_id: int) -> Employee:
+        try:
+            return self._employee_service.get_employee(employee_id)
+        except (EmployeeAccessDeniedError, EmployeeNotFoundError):
+            # One answer for both, so nobody learns which profiles exist.
+            raise StoredFileNotFoundError() from None
 
 
 class FinanceScopedTuitionAdjustmentService(TuitionAdjustmentService):

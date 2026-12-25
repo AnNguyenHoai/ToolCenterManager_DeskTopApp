@@ -10,7 +10,13 @@ from pathlib import Path
 
 from sqlalchemy.orm import Session, sessionmaker
 
-from centermanager.core.paths import get_paths
+from centermanager.core.stored_files import (
+    StoredFile,
+    Upload,
+    discard_file,
+    open_stored_file,
+    undo_upload_on_error,
+)
 from centermanager.models.student import Student
 from centermanager.models.timeline_event import TimelineEventType
 from centermanager.repositories.provider import RepositoryProvider, SqlAlchemyRepositoryProvider
@@ -45,8 +51,11 @@ class StudentService:
         report_service: Optional["ReportService"] = None,
         event_bus: Optional[EventDispatcherProtocol] = None,
         repository_provider: Optional[RepositoryProvider] = None,
+        *,
+        attachments_root: Path,
     ) -> None:
         self._session_factory = session_factory
+        self._attachments_root = Path(attachments_root)
         self._timeline_service = timeline_service
         self._report_policy = report_policy
         self._report_service = report_service
@@ -260,30 +269,66 @@ class StudentService:
                 ))
                 logger.info(f"StudentActivated event published for student {student.id}")
 
-    def set_profile_image(self, student_id: int, image_path: Optional[Path]) -> None:
-        with self._session_factory() as session:
+    def open_profile_image(self, student_id: int) -> StoredFile:
+        student = self.get_student(student_id)
+        stored = student.profile_image_path or ""
+        return open_stored_file(
+            self._attachments_root, stored, f"{student.student_code}{Path(stored).suffix}"
+        )
+
+    def remove_profile_image(self, student_id: int) -> None:
+        self.set_profile_image(student_id, None)
+
+    def set_profile_image(
+        self, student_id: int, image_path: Optional[Path], *,
+        file_name: Optional[str] = None, upload_id: Optional[str] = None,
+    ) -> Student:
+        """Replace the photo, or remove it with ``image_path`` None.
+
+        The server passes ``upload_id``: each photo is then a file of its own, and
+        a repetition finds the one the first try has set. ``file_name`` is then the
+        name the user chose, because the source is a temporary file.
+        """
+        upload = None
+        if upload_id is not None:
+            upload = Upload("Photos", upload_id, image_path, file_name or image_path.name)
+        with undo_upload_on_error(
+            upload, self._session_factory, self._repository_provider.students, self._attachments_root
+        ), self._session_factory() as session:
             repo = self._repository_provider.students(session)
+            if upload is not None:
+                earlier = upload.earlier_row(
+                    repo, self._attachments_root, same_owner=lambda row: row.id == student_id
+                )
+                if earlier is not None:
+                    return earlier
+            repo.lock_profile_image(student_id)
             student = repo.get_by_id(student_id)
             if student is None:
                 raise StudentNotFoundError(f"Student {student_id} not found.")
-            if image_path:
+            replaced = None
+            if upload is not None:
+                upload.store(self._attachments_root)
+                replaced = student.profile_image_path
+                student.profile_image_path = upload.stored_path
+            elif image_path:
                 import shutil
                 student_code = student.student_code
-                target_dir = get_paths().attachment_dir / student_code
+                target_dir = self._attachments_root / student_code
                 target_dir.mkdir(parents=True, exist_ok=True)
                 ext = image_path.suffix
                 dest = target_dir / f"profile{ext}"
                 shutil.copy2(image_path, dest)
                 student.profile_image_path = f"{student_code}/profile{ext}"
             else:
-                if student.profile_image_path:
-                    old_path = get_paths().attachment_dir / student.profile_image_path
-                    if old_path.exists():
-                        old_path.unlink()
-                    student.profile_image_path = None
+                replaced = student.profile_image_path
+                student.profile_image_path = None
             self._record_recovery_change(session, student, "PROFILE_IMAGE")
             session.commit()
             mirror_after_successful_commit(session)
+            repo.refresh(student)
+            if replaced:
+                discard_file(self._attachments_root, replaced)
             if self._event_bus:
                 self._event_bus.publish(StudentUpdated(
                     student_id=student.id,
@@ -292,6 +337,7 @@ class StudentService:
                     changes=["profile_image_path"],
                 ))
                 logger.info("StudentUpdated event published for profile image change: %s", student.id)
+            return student
 
     def update_student(
         self,

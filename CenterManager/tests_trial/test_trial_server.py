@@ -62,6 +62,16 @@ def _sign_in(username: str, password: str) -> RemoteBackend:
     return backend
 
 
+def _file(username: str, password: str, method: str, kind: str, number: int, **body):
+    with httpx.Client(base_url="http://127.0.0.1:8765/api/v1", trust_env=False) as client:
+        token = client.post("/auth/login", json={
+            "username": username, "password": password, "client_version": APPLICATION_VERSION,
+        }).json()["access_token"]
+        return client.request(
+            method, f"/files/{kind}/{number}", headers={"Authorization": f"Bearer {token}"}, **body
+        )
+
+
 def _students(username: str, password: str) -> int:
     backend = _sign_in(username, password)
     _rows, total = backend.service("StudentService").search_students_page(
@@ -86,6 +96,21 @@ def test_server_with_fake_data(server) -> None:
         period_end=(today.replace(day=1) + timedelta(days=32)).replace(day=1) - timedelta(days=1),
     )
     assert figures["revenue_period"] >= 1_800_000 and figures["expense_period"] == 7_420_000
+    # The volume belongs to the user of the server, and the fake files are in it.
+    income = max(
+        accountant.service("IncomeService").list_incomes(status="ACTIVE", per_page=100)[0],
+        key=lambda item: item.id,
+    )
+    vouchers = accountant.service("FinanceAttachmentService")
+    voucher, = vouchers.list_attachments("INCOME", income.id)
+    assert _file("ketoan", password, "GET", "income_voucher", voucher.id).content[:5] == b"%PDF-"
+    added = _file(
+        "ketoan", password, "POST", "income_voucher", income.id,
+        files={"file": ("Hóa đơn.pdf", b"%PDF-1.4 of the test")},
+        data={"upload_id": "00000000-0000-4000-8000-000000000001"},
+    )
+    assert added.status_code == 200, added.text
+    assert vouchers.count_for("INCOME", [income.id]) == {income.id: 2}
     accountant.logout()
     answer = httpx.post(
         "http://127.0.0.1:8765/api/v1/auth/login", trust_env=False,

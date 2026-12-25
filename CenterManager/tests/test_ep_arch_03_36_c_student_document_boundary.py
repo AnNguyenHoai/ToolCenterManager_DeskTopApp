@@ -27,7 +27,7 @@ def test_student_document_service_has_no_concrete_repository_import_or_construct
 def test_student_document_service_uses_provider_for_document_access():
     source = SERVICE.read_text(encoding="utf-8")
     assert "self._repository_provider.documents(session)" in source
-    assert source.count("self._repository_provider.documents(session)") == 3
+    assert source.count("self._repository_provider.documents(session)") == 4
 
 
 def test_student_document_service_keeps_transaction_and_filesystem_boundaries():
@@ -37,7 +37,9 @@ def test_student_document_service_keeps_transaction_and_filesystem_boundaries():
     assert "repo.delete(doc)" in source
     assert "shutil.copy2(source_path, dest_path)" in source
     assert "file_path.unlink()" in source
-    assert "get_paths().attachment_dir" in source
+    # The folder is given to the service: the server has another one (TECH-110a).
+    assert "get_paths()" not in source
+    assert "resolve_stored_path(self._attachments_root, doc.file_path)" in source
 
 
 def test_inventory_promotes_student_document_service():

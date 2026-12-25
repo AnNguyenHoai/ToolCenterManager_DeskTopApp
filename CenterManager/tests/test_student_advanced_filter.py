@@ -1,5 +1,6 @@
 """BUG-008: the advanced Student filter agrees with the server-side list search."""
 from datetime import date
+from pathlib import Path
 
 import pytest
 from sqlalchemy import create_engine
@@ -56,7 +57,8 @@ def test_enrollment_filter_matches_the_student_list(factory, enrollment_status, 
     filtered = StudentFilterService(factory).filter_students(
         StudentFilter(enrollment_status=enrollment_status)
     )
-    page, total = StudentService(factory).search_students_page(enrollment_status=enrollment_status)
+    service = StudentService(factory, attachments_root=Path("unused"))
+    page, total = service.search_students_page(enrollment_status=enrollment_status)
 
     assert sorted(row.student_code for row in filtered) == expected
     assert ([row.student_code for row in page], total) == (expected, len(expected))
