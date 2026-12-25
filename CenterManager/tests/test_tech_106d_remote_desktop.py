@@ -368,6 +368,8 @@ def test_locked_services_are_absent_and_every_argument_is_decided(desktop) -> No
     decided = {
         *remote_app._SERVER_SERVICES, *remote_app._LOCKED_SERVICES,
         "student_service", "document_service", "teacher_document_service",
+        "export_service", "import_service", "report_service", "session_report_service",
+        "monthly_attendance_exception_service", "income_service",
         "employee_document_service", "attachment_service",
         "finance_period_service", "expense_service", "permission_service", "collaboration_manager",
         "employee_schedule_service", "employee_working_time_service",

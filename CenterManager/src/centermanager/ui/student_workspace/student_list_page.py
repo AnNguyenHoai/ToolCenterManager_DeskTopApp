@@ -670,7 +670,7 @@ class StudentListPage(WorkspaceBase):
         """Export the whole filtered result, not just the visible server page."""
         if self._advanced_filter_active and self._advanced_filter_criteria is not None:
             return list(self._filtered)
-        common = dict(per_page=250, **self._shown_selection())
+        common = dict(per_page=250, **StudentListPage._shown_selection(self))
         students = []
         total_expected = None
         page = 1

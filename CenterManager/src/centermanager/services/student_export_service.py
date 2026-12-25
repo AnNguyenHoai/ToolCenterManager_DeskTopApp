@@ -6,12 +6,13 @@ from __future__ import annotations
 
 import csv
 from dataclasses import dataclass, fields
-from datetime import date, datetime
+from datetime import date
 from pathlib import Path
 from typing import Iterable, List, Optional, Union
 
 from sqlalchemy.orm import sessionmaker
 
+from centermanager.core.clock import get_clock
 from centermanager.core.paths import get_paths
 from centermanager.core.permission_guard import require_permission
 from centermanager.core.spreadsheet_text import text_cell
@@ -70,7 +71,7 @@ class StudentExportService:
         if file_path is None:
             export_dir = get_paths().excel_export_dir
             export_dir.mkdir(parents=True, exist_ok=True)
-            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+            timestamp = get_clock().now().strftime("%Y%m%d_%H%M%S")
             file_path = export_dir / f"students_{timestamp}.xlsx"
         write_students_excel(students, file_path)
         return file_path
@@ -81,7 +82,7 @@ class StudentExportService:
         if file_path is None:
             export_dir = get_paths().excel_export_dir
             export_dir.mkdir(parents=True, exist_ok=True)
-            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+            timestamp = get_clock().now().strftime("%Y%m%d_%H%M%S")
             file_path = export_dir / f"students_{timestamp}.csv"
         write_students_csv(students, file_path)
         return file_path
