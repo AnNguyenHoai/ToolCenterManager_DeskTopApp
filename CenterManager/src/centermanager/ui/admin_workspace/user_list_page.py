@@ -138,16 +138,23 @@ class UserListPage(QWidget):
                 raise
             return None
 
+    def _who(self, user_id: int) -> str:
+        """Name the account in a question, as the list shows it."""
+        user = next(user for user in self._users if user.id == user_id)
+        return f"{user.username} ({user.full_name})"
+
     def _on_search(self, text: str) -> None: self._apply_filters()
 
     def _on_row_double_clicked(self, row: int) -> None:
         if not self._write_enabled:
             return
-        if row < len(self._filtered): self._show_user_detail(self._filtered[row].id)
+        data_index = self.data_table.data_index_for_visible_row(row)
+        if 0 <= data_index < len(self._filtered): self._show_user_detail(self._filtered[data_index].id)
 
     def _on_context_menu(self, pos, row: int) -> None:
-        if row < 0 or row >= len(self._filtered): return
-        user = self._filtered[row]; menu = QMenu(self)
+        data_index = self.data_table.data_index_for_visible_row(row)
+        if data_index < 0 or data_index >= len(self._filtered): return
+        user = self._filtered[data_index]; menu = QMenu(self)
         detail_action = QAction("View Details", self); detail_action.triggered.connect(lambda: self._show_user_detail(user.id)); menu.addAction(detail_action)
         can_update = self._service.has_permission(PermissionDefinitions.USER_UPDATE)
         can_reset = self._service.has_permission(PermissionDefinitions.USER_RESET_PASSWORD)
@@ -194,7 +201,7 @@ class UserListPage(QWidget):
     def _reset_password(self, user_id: int) -> None:
         if not self._service.has_permission(PermissionDefinitions.USER_RESET_PASSWORD): notify(self._notification_service, "Permission denied.", "warning"); return
         if not can_write(self._collaboration_manager): notify(self._notification_service, "You must be in WRITE mode to reset password.", "warning"); return
-        reply = QMessageBox.question(self, "Reset Password", "Reset password for this user? They will need to change it on next login.", QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+        reply = QMessageBox.question(self, "Reset Password", f"Reset password for {self._who(user_id)}? They will need to change it on next login.", QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
         if reply == QMessageBox.StandardButton.Yes:
             try:
                 new_password = self._service.reset_user_password(user_id)
@@ -213,7 +220,7 @@ class UserListPage(QWidget):
         if not self._service.has_permission(PermissionDefinitions.USER_UPDATE): notify(self._notification_service, "Permission denied.", "warning"); return
         if not can_write(self._collaboration_manager): notify(self._notification_service, "You must be in WRITE mode to change user status.", "warning"); return
         action = "Activate" if active else "Deactivate"
-        reply = QMessageBox.question(self, f"{action} User", f"{action} this user?", QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+        reply = QMessageBox.question(self, f"{action} User", f"{action} {self._who(user_id)}?", QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
         if reply == QMessageBox.StandardButton.Yes:
             try: self._service.set_user_active(user_id, active); self.refresh()
             except UserLifecycleError as e: QMessageBox.warning(self, "Action blocked", str(e))

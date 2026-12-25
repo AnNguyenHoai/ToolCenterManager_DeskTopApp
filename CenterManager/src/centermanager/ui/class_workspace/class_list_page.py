@@ -32,6 +32,8 @@ from centermanager.ui.remote_errors import shown_by_main_window
 
 logger = logging.getLogger(__name__)
 
+MAX_NAMES_IN_QUESTION = 10
+
 
 class ClassListPage(QWidget):
     SHOWN_AREAS = frozenset({DataArea.CLASSES, DataArea.ENROLLMENTS, DataArea.TEACHERS})
@@ -223,9 +225,10 @@ class ClassListPage(QWidget):
 
     def _on_selection_changed(self, indices: List[int]) -> None:
         self._selected_ids = []
-        for idx in indices:
-            if idx < len(self._filtered):
-                self._selected_ids.append(self._filtered[idx].id)
+        for visible_row in indices:
+            data_index = self.data_table.data_index_for_visible_row(visible_row)
+            if 0 <= data_index < len(self._filtered):
+                self._selected_ids.append(self._filtered[data_index].id)
         self._update_bulk_bar()
 
     def _update_bulk_bar(self) -> None:
@@ -236,6 +239,15 @@ class ClassListPage(QWidget):
         self.data_table.clear_selection()
         self._selected_ids = []
         self._update_bulk_bar()
+
+    def _selected_names(self) -> str:
+        """The selected classes, one per line, for the question before archiving them."""
+        names = {class_obj.id: class_obj.name for class_obj in self._classes}
+        lines = [f"- {names[class_id]}" for class_id in self._selected_ids[:MAX_NAMES_IN_QUESTION]]
+        others = len(self._selected_ids) - len(lines)
+        if others:
+            lines.append(f"và {others} lớp khác")
+        return "\n".join(lines)
 
     def _bulk_archive(self) -> None:
         if not self._selected_ids:
@@ -264,13 +276,14 @@ class ClassListPage(QWidget):
         credit_after = sum(Decimal(item["credit_after"]) for item in summaries)
         reply = QMessageBox.question(
             self, "Confirm Archive",
-            f"Archive {len(self._selected_ids)} classes?\\n\\n"
-            f"Active enrollments affected: {active_count}\\n"
-            f"Class sessions preserved as read-only: {session_count}\\n"
-            f"Receivables before/after: {owed_before} / {owed_after} VND\\n"
-            f"Prepaid credit before/after: {credit_before} / {credit_after} VND\\n"
-            f"Net balance before/after: {debt_before} / {debt_after} VND\\n"
-            f"Difference: {debt_after - debt_before} VND\\n\\n"
+            f"Archive {len(self._selected_ids)} classes?\n"
+            f"{self._selected_names()}\n\n"
+            f"Active enrollments affected: {active_count}\n"
+            f"Class sessions preserved as read-only: {session_count}\n"
+            f"Receivables before/after: {owed_before} / {owed_after} VND\n"
+            f"Prepaid credit before/after: {credit_before} / {credit_after} VND\n"
+            f"Net balance before/after: {debt_before} / {debt_after} VND\n"
+            f"Difference: {debt_after - debt_before} VND\n\n"
             "Active enrollments will be withdrawn; outstanding tuition remains collectible. "
             "Restore each class before changing its enrollments.",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
@@ -298,16 +311,18 @@ class ClassListPage(QWidget):
                     )
 
     def _on_row_double_clicked(self, row: int) -> None:
-        if row >= len(self._filtered):
+        data_index = self.data_table.data_index_for_visible_row(row)
+        if data_index < 0 or data_index >= len(self._filtered):
             return
-        class_obj = self._filtered[row]
+        class_obj = self._filtered[data_index]
         # Archived classes have a dedicated historical READ-only detail projection.
         self.class_selected.emit(class_obj.id)
 
     def _on_context_menu(self, pos, row: int) -> None:
-        if row < 0 or row >= len(self._filtered):
+        data_index = self.data_table.data_index_for_visible_row(row)
+        if data_index < 0 or data_index >= len(self._filtered):
             return
-        class_obj = self._filtered[row]
+        class_obj = self._filtered[data_index]
         menu = QMenu(self)
         view_action = QAction("View Class", self)
         view_action.triggered.connect(lambda: self.class_selected.emit(class_obj.id))

@@ -68,11 +68,13 @@ class RoleListPage(QWidget):
         self.data_table.set_data(data, len(data))
 
     def _edit_row(self, row):
-        if 0 <= row < len(self._filtered) and self._write_enabled: self._show_edit(self._filtered[row].id)
+        data_index = self.data_table.data_index_for_visible_row(row)
+        if 0 <= data_index < len(self._filtered) and self._write_enabled: self._show_edit(self._filtered[data_index].id)
 
     def _context_menu(self, pos, row):
-        if not 0 <= row < len(self._filtered): return
-        role = self._filtered[row]; menu = QMenu(self)
+        data_index = self.data_table.data_index_for_visible_row(row)
+        if not 0 <= data_index < len(self._filtered): return
+        role = self._filtered[data_index]; menu = QMenu(self)
         edit = QAction("View / Edit", self); edit.setEnabled(self._write_enabled); edit.triggered.connect(lambda: self._show_edit(role.id)); menu.addAction(edit)
         if not role.is_system:
             delete = QAction("Delete", self); delete.setEnabled(self._write_enabled); delete.triggered.connect(lambda: self._delete(role)); menu.addAction(delete)
