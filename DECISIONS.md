@@ -122,3 +122,14 @@
 - **Quyết định:** client hỏi server mỗi 5 giây "có gì đổi không"; server chỉ trả tên vùng dữ liệu đã đổi, không kèm nội dung. Client tự đọc lại trang đang mở theo quyền của người dùng.
 - **Đánh đổi:** cập nhật chậm tối đa khoảng 5 giây thay vì tức thì. Đổi lại không thêm thư viện, không phải giữ kết nối mở, dễ phục hồi khi mất mạng hay server khởi động lại; tải nhỏ với 5–10 người dùng.
 - **Thực hiện:** TECH-109c (#77), TECH-109d (#78).
+
+## D-019 — File đính kèm, báo cáo và xuất file khi chạy qua server
+- **Ngày:** 2026-12-25 · **Trạng thái:** PROPOSED (chờ PO)
+- **Bối cảnh:** AD-09 mới nêu khung chung. App hiện tại cho tải lên mọi loại file cho học sinh, giáo viên, nhân viên, không giới hạn dung lượng; ai bật chế độ sửa cũng xóa được tài liệu học sinh; máy tự tạo báo cáo PDF hằng ngày cho mọi học sinh.
+- **Đề xuất, chỉ áp dụng qua server:**
+  1. Loại file: chứng từ giữ PDF/PNG/JPG (D-009). Tài liệu học sinh, giáo viên, nhân viên nhận PDF, PNG, JPG, DOC, DOCX, XLS, XLSX. Ảnh học sinh: PNG, JPG. Mỗi file tối đa 5 MB.
+  2. Tài liệu học sinh: ai sửa được học sinh thì thêm được; chỉ **manager** và **admin** xóa được. Xóa là xóa hẳn file; riêng chứng từ chỉ ẩn (D-009).
+  3. Báo cáo PDF tạo khi người dùng bấm, không tự tạo hằng ngày và không giữ lịch sử. Người không có `finance.view` nhận báo cáo không có mục học phí (D-016).
+  4. PDF, Excel, CSV được dựng trên máy người dùng từ dữ liệu server trả về; riêng ZIP chứng từ dựng trên server. Thay phần "xuất file" của AD-09.
+- **Đánh đổi:** file cũ khác loại hoặc quá 5 MB vẫn chuyển lên và tải về được, chỉ không thêm mới được. Dựng ở máy người dùng thì server nhẹ hơn, nhưng định dạng báo cáo theo phiên bản app đang cài.
+- **Thực hiện:** TECH-110a–d (#85–#88).
