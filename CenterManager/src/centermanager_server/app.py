@@ -57,6 +57,7 @@ from centermanager_server.changes import (
 )
 from centermanager_server.composition import build_auth_services
 from centermanager_server.db import create_database_engine, create_session_factory
+from centermanager_server.files.exports import add_export_routes
 from centermanager_server.files.routes import add_file_routes
 from centermanager_server.files.storage import FileStorage
 from centermanager_server.row_versions import edit_based_on
@@ -170,6 +171,7 @@ def _rpc_error_status(exc: Exception) -> int | None:
         FinanceAttachmentError,
         FinanceAttachmentValidationError,
     )
+    from centermanager.services.finance_csv_vouchers import VoucherExportError
     from centermanager.services.income_service import (
         IncomeNotFoundError,
         IncomeServiceError,
@@ -234,6 +236,8 @@ def _rpc_error_status(exc: Exception) -> int | None:
         return 413
     if isinstance(exc, StorageFullError):
         return 507
+    if isinstance(exc, VoucherExportError):
+        return 409
     if isinstance(
         exc,
         (
@@ -719,6 +723,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         storage=file_storage,
         permission_service=permission_service,
         change_log=change_log,
+        current_user=current_user,
+        error_status=_rpc_error_status,
+    )
+
+    add_export_routes(
+        app,
+        services=services,
+        storage=file_storage,
+        permission_service=permission_service,
         current_user=current_user,
         error_status=_rpc_error_status,
     )

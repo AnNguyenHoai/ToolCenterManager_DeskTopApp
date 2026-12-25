@@ -65,12 +65,15 @@ def build_rpc_services(
     from centermanager.services.outstanding_service import OutstandingService
     from centermanager.services.parent_service import ParentService
     from centermanager.services.session_note_service import SessionNoteService
+    from centermanager.services.session_report_service import SessionReportService
     from centermanager.services.session_service import SessionService
     from centermanager.services.student_analytics_service import StudentAnalyticsService
     from centermanager.services.student_dashboard_service import StudentDashboardService
     from centermanager.services.student_document_service import StudentDocumentService
+    from centermanager.services.student_export_service import StudentExportService
     from centermanager.services.student_filter_service import StudentFilterService
     from centermanager.services.student_highlight_service import StudentHighlightService
+    from centermanager.services.student_import_service import StudentImportService
     from centermanager.services.student_note_service import StudentNoteService
     from centermanager.services.student_service import StudentService
     from centermanager.services.student_summary_service import StudentSummaryService
@@ -91,6 +94,7 @@ def build_rpc_services(
         FinanceScopedTuitionAdjustmentService,
         PerRequestHomeDashboardService,
         ProfileScopedEmployeeDocumentService,
+        StudentReportService,
     )
     from centermanager_server.rpc.events import RequestEventDispatcher
 
@@ -136,7 +140,7 @@ def build_rpc_services(
         event_bus=event_bus,
     )
     finance_period_service = FinancePeriodService(session_factory)
-    # Reports are produced by TECH-107, so no report policy or service is wired.
+    # Reports are made on request only, so none is wired here (D-019).
     attendance_service = AttendanceService(
         session_factory=session_factory,
         timeline_service=timeline_service,
@@ -145,6 +149,9 @@ def build_rpc_services(
         report_service=None,
         event_bus=event_bus,
     )
+    note_service = StudentNoteService(session_factory, timeline_service)
+    session_note_service = SessionNoteService(session_factory, session_service)
+    highlight_service = StudentHighlightService(session_factory, session_service, event_bus)
     teacher_timeline_service = TeacherTimelineService(session_factory)
     employee_service = EmployeeService(session_factory)
     employee_schedule_service = EmployeeScheduleService(session_factory)
@@ -157,7 +164,7 @@ def build_rpc_services(
         "StudentSummaryService": summary_service,
         "TimelineService": timeline_service,
         "AssessmentService": assessment_service,
-        "StudentNoteService": StudentNoteService(session_factory, timeline_service),
+        "StudentNoteService": note_service,
         "StudentDocumentService": StudentDocumentService(
             session_factory, timeline_service, attachments_root=attachments_root
         ),
@@ -167,11 +174,24 @@ def build_rpc_services(
         "StudentOverviewService": DebtScopedStudentOverviewService(
             session_factory, outstanding_service, permission_service
         ),
-        "SessionService": session_service,
-        "SessionNoteService": SessionNoteService(session_factory, session_service),
-        "StudentHighlightService": StudentHighlightService(
-            session_factory, session_service, event_bus
+        "StudentExportService": StudentExportService(session_factory),
+        "StudentImportService": StudentImportService(session_factory, student_service),
+        "StudentReportService": StudentReportService(
+            session_factory,
+            permission_service,
+            student_service=student_service,
+            parent_service=parent_service,
+            student_note_service=note_service,
+            outstanding_service=outstanding_service,
+            income_service=income_service,
         ),
+        "SessionReportService": SessionReportService(
+            session_service, session_note_service, attendance_service, class_service,
+            highlight_service,
+        ),
+        "SessionService": session_service,
+        "SessionNoteService": session_note_service,
+        "StudentHighlightService": highlight_service,
         "ClassService": class_service,
         "ClassTimelineService": class_timeline_service,
         "EnrollmentService": EnrollmentService(session_factory, event_bus=event_bus),

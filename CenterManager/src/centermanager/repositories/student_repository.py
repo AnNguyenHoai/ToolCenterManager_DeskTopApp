@@ -1,8 +1,9 @@
 """Student repository with domain-specific queries."""
 import re
-from typing import Optional, List, Tuple
+from datetime import date
+from typing import Dict, List, Optional, Sequence, Tuple
 from sqlalchemy.orm import Session, selectinload
-from sqlalchemy import and_, asc, desc, or_
+from sqlalchemy import Row, and_, asc, desc, or_
 from centermanager.models.student import Student
 from centermanager.models.enrollment import Enrollment
 from centermanager.models.assessment import Assessment
@@ -91,6 +92,56 @@ class StudentRepository(UploadedFileRows, BaseRepository[Student]):
         ascending: bool = True,
     ) -> Tuple[List[Student], int]:
         """Server-side Student search/filter page without per-row relationship queries."""
+        q = self._search(search_text, status, enrollment_status, assessment_status)
+        total = q.count()
+        rows = (
+            self._in_order(q, sort_by, ascending)
+            .offset(max(0, int(offset)))
+            .limit(max(1, int(limit)))
+            .all()
+        )
+        return rows, total
+
+    def list_for_export(
+        self,
+        columns: Sequence[str],
+        *,
+        search_text: str = "",
+        status: Optional[str] = None,
+        enrollment_status: Optional[str] = None,
+        assessment_status: Optional[str] = None,
+        sort_by: str = "student_code",
+        ascending: bool = True,
+    ) -> List[Row]:
+        """These columns of every student that ``search_page`` finds, from one statement."""
+        q = self._search(search_text, status, enrollment_status, assessment_status)
+        return (
+            self._in_order(q, sort_by, ascending)
+            .with_entities(*(getattr(Student, name) for name in columns))
+            .all()
+        )
+
+    def list_for_export_by_ids(
+        self, columns: Sequence[str], student_ids: Sequence[int]
+    ) -> Dict[int, Row]:
+        """These columns of the students that exist, by id."""
+        rows = (
+            self._session.query(Student.id, *(getattr(Student, name) for name in columns))
+            .filter(Student.id.in_(student_ids), Student.deleted_at.is_(None))
+            .all()
+        )
+        return {row.id: row for row in rows}
+
+    def list_names_and_birth_dates(self) -> List[Tuple[str, str, Optional[date]]]:
+        """Code, name and date of birth of every student, archived ones included."""
+        return [tuple(row) for row in self._session.query(
+            Student.student_code, Student.full_name, Student.date_of_birth
+        ).filter(Student.deleted_at.is_(None))]
+
+    def _search(
+        self, search_text: str, status: Optional[str], enrollment_status: Optional[str],
+        assessment_status: Optional[str],
+    ):
         q = self._session.query(Student).filter(Student.deleted_at.is_(None))
 
         if status == "ACTIVE":
@@ -119,7 +170,10 @@ class StudentRepository(UploadedFileRows, BaseRepository[Student]):
                 )
             )
 
-        total = q.count()
+        return q
+
+    @staticmethod
+    def _in_order(query, sort_by: str, ascending: bool):
         sort_columns = {
             "student_code": Student.student_code,
             "full_name": Student.full_name,
@@ -129,13 +183,7 @@ class StudentRepository(UploadedFileRows, BaseRepository[Student]):
         }
         column = sort_columns.get(sort_by, Student.student_code)
         order = asc(column) if ascending else desc(column)
-        rows = (
-            q.order_by(order, Student.id.asc())
-            .offset(max(0, int(offset)))
-            .limit(max(1, int(limit)))
-            .all()
-        )
-        return rows, total
+        return query.order_by(order, Student.id.asc())
 
     @staticmethod
     def _filter_enrollment_status(query, enrollment_status: Optional[str]):

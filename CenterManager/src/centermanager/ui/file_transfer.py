@@ -4,6 +4,7 @@
 With local data a file is opened or copied at once and an error is shown in a box. In
 server mode it travels in the background: this line says what is going on, and what
 became of it if it failed. There is one line per screen and one transfer at a time.
+An export in server mode is a transfer too: its content comes from the server.
 """
 from __future__ import annotations
 
@@ -27,10 +28,13 @@ from PySide6.QtWidgets import (
 )
 
 from centermanager.client import WriteOutcomeUnknown
+from centermanager.core.private_files import private_files
 from centermanager.core.stored_files import (
     StorageFullError,
     StoredFile,
+    StoredFileError,
     file_type_of,
+    store_file,
     windows_file_name,
 )
 from centermanager.ui.background import run_in_background
@@ -74,10 +78,11 @@ def upload_error_text(error: Exception, what: str, button: str = RETRY_LABEL) ->
             f"Chưa chắc đã lưu {what}: mất kết nối khi đang chờ máy chủ trả lời. "
             f"Bấm {button} để gửi lại; file không bị lưu hai lần."
         )
-    return _error_text(error, f"Chưa tải lên được {what}")
+    return error_text(error, f"Chưa tải lên được {what}")
 
 
-def _error_text(error: Exception, action: str) -> str:
+def error_text(error: Exception, action: str) -> str:
+    """``action`` says what was not done, for example "Chưa tải lên được …"."""
     if connection_error_text(error) is not None:
         return unsaved_text(error, action)
     return f"{action}: {error}"
@@ -260,6 +265,50 @@ class FileTransfer(QFrame):
             ),
         )
 
+    def export(self, title: str, file_name: str, write: Callable[[Path], None]) -> None:
+        """Ask where to, then have the file made. For server mode.
+
+        ``write`` makes it at the given path, in another thread: it may call services
+        but no widget, so the screen reads its filters before.
+        """
+        if self.busy:
+            return
+        proposed = windows_file_name(file_name)
+        suffix = Path(proposed).suffix
+        chosen, _ = QFileDialog.getSaveFileName(self, title, proposed, f"File (*{suffix})")
+        if chosen:
+            target = Path(chosen)
+            if target.suffix.lower() != suffix.lower():
+                target = target.with_name(target.name + suffix)
+            self._export_to(target, write)
+
+    def _export_to(self, target: Path, write: Callable[[Path], None]) -> None:
+        def make() -> None:
+            # An export that fails must not leave half a file, or replace a whole one.
+            try:
+                draft = private_files().new_path(target.name)
+                try:
+                    write(draft)
+                    store_file(draft, target)
+                finally:
+                    draft.unlink(missing_ok=True)
+            except StoredFileError:
+                raise  # one of them is a FileNotFoundError as well
+            except OSError as exc:
+                raise NotOpenedError(
+                    f"không ghi được vào “{target}”. File có thể đang mở trong chương trình "
+                    "khác, hoặc ổ đĩa đã đầy."
+                ) from exc
+
+        self.run(
+            f"Đang tạo “{target.name}”…", make,
+            lambda _none: self.show_note(f"Đã lưu “{target.name}” vào {target}"),
+            lambda error: self._report(
+                error, f"Chưa xuất được “{target.name}”",
+                lambda: self._export_to(target, write),
+            ),
+        )
+
     def upload(self, what: str, send: Callable[[], Any], done: Callable[[Any], None]) -> None:
         """Add a file to a record. ``what`` names both, because the page can move on."""
 
@@ -281,7 +330,7 @@ class FileTransfer(QFrame):
         if not server_mode():
             QMessageBox.warning(self.window(), self._title, f"{action}: {error}")
             return
-        self.show_problem(_error_text(error, action), again if can_repeat(error) else None)
+        self.show_problem(error_text(error, action), again if can_repeat(error) else None)
 
 
 def tell_closed_upload(error: Optional[Exception], what: str, title: str) -> None:
@@ -292,5 +341,5 @@ def tell_closed_upload(error: Optional[Exception], what: str, title: str) -> Non
 
 __all__ = [
     "FileTransfer", "NotOpenedError", "ONLY_SAVE_TEXT", "RETRY_LABEL", "SAVE_AS_LABEL", "can_repeat",
-    "open_with_system", "opens_directly", "tell_closed_upload", "upload_error_text",
+    "error_text", "open_with_system", "opens_directly", "tell_closed_upload", "upload_error_text",
 ]

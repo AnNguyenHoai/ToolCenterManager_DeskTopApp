@@ -31,6 +31,8 @@ NOT_REMOTE = {
     "TeacherDocumentService.upload_document",
     "EmployeeDocumentService.upload",
     "FinanceAttachmentService.add_attachment",
+    # Takes a file path; the client reads the file and calls import_rows (TECH-110c)
+    "StudentImportService.import_from_excel",
     # Compatibility aliases no screen calls
     "ClassService.remove_student",
     "AttendanceService.create_or_update_attendance",

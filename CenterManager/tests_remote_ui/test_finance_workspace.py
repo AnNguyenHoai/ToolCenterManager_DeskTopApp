@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
 from centermanager.core.current_user import set_current_user
 from centermanager.services.permission_service import PermissionService
 from centermanager.ui.edit_access import (
-    NOT_PERMITTED_TEXT, UNSUPPORTED_TEXT, use_server_permissions,
+    NOT_PERMITTED_TEXT, use_server_permissions,
 )
 from centermanager.ui.finance_workspace import FinanceWorkspaceShell
 from centermanager.ui.finance_workspace import expense_list_page, income_list_page
@@ -108,13 +108,6 @@ def test_a_period_that_could_not_be_checked_is_not_called_closed(broken) -> None
     broken.finance.navigate_to("income")
     assert income.add_btn.toolTip() != PERIOD_CLOSED_TEXT
     assert income.data_table.table.rowCount() == 0
-
-
-def test_the_zip_of_vouchers_stays_locked(desktop) -> None:
-    opened = desktop("admin")
-    for page_id in ("income", "expense"):
-        control = opened.open_finance(page_id, opened.ids.lesson_day).zip_export_btn
-        assert not control.isEnabled() and control.toolTip() == UNSUPPORTED_TEXT
 
 
 # --- Every page and every button that is on ------------------------------------------

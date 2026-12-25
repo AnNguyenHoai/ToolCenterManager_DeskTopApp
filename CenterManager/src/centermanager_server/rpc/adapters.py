@@ -12,9 +12,12 @@ from sqlalchemy.orm import sessionmaker
 from centermanager.core.capabilities import Capability
 from centermanager.core.current_user import get_current_user
 from centermanager.core.stored_files import StoredFile, StoredFileNotFoundError
+from centermanager.dto.student_report_dto import ReportTuition
+from centermanager.models.attendance import Attendance
 from centermanager.models.employee import Employee
 from centermanager.models.employee_document import EmployeeDocument
 from centermanager.models.enrollment_transfer import EnrollmentTransfer
+from centermanager.models.session import Session
 from centermanager.models.timeline_event import TimelineEvent, TimelineEventType
 from centermanager.models.tuition_adjustment import TuitionAdjustment
 from centermanager.repositories.provider import SqlAlchemyRepositoryProvider
@@ -32,9 +35,14 @@ from centermanager.services.home_dashboard_service import (
     HomeDashboardService,
     WorkspaceSummary,
 )
+from centermanager.services.income_service import IncomeService
 from centermanager.services.outstanding_service import OutstandingService
+from centermanager.services.parent_service import ParentService
 from centermanager.services.permission_service import PermissionDeniedError, PermissionService
+from centermanager.services.student_note_service import StudentNoteService
 from centermanager.services.student_overview_service import StudentOverviewService
+from centermanager.services.student_report_data import StudentReportDataService
+from centermanager.services.student_service import StudentService
 from centermanager.services.timeline_service import TimelineService
 from centermanager.services.tuition_adjustment_service import (
     RefundExceedsAvailableError,
@@ -277,6 +285,46 @@ class FinanceScopedTuitionAdjustmentService(TuitionAdjustmentService):
             ) from None
 
 
+class StudentReportService(StudentReportDataService):
+    """The data of a student's PDF report, which the client prints (TECH-110c).
+
+    ``report.view`` covers lessons and attendance too, so both are read without the
+    services that ask for more. The tuition is there only with finance.view (D-016).
+    """
+
+    def __init__(
+        self,
+        session_factory: sessionmaker,
+        permission_service: PermissionService,
+        *,
+        student_service: StudentService,
+        parent_service: ParentService,
+        student_note_service: StudentNoteService,
+        outstanding_service: OutstandingService,
+        income_service: IncomeService,
+    ) -> None:
+        super().__init__(
+            student_service, parent_service, None, None, student_note_service,
+            outstanding_service, income_service,
+        )
+        self._session_factory = session_factory
+        self._permission_service = permission_service
+        self._repository_provider = SqlAlchemyRepositoryProvider()
+
+    def _attendances(self, student_id: int) -> list[Attendance]:
+        with self._session_factory() as session:
+            return self._repository_provider.attendance(session).get_by_student(student_id)
+
+    def _sessions_of_class(self, class_id: int) -> list[Session]:
+        with self._session_factory() as session:
+            return self._repository_provider.sessions(session).get_by_class_ordered_desc(class_id)
+
+    def _tuition(self, student_id: int) -> ReportTuition | None:
+        if not _can_view_finance(self._permission_service):
+            return None
+        return super()._tuition(student_id)
+
+
 __all__ = [
     "DebtScopedStudentOverviewService",
     "FinanceScopedClassService",
@@ -285,4 +333,5 @@ __all__ = [
     "FinanceScopedTuitionAdjustmentService",
     "PerRequestHomeDashboardService",
     "ProfileScopedEmployeeDocumentService",
+    "StudentReportService",
 ]

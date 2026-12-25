@@ -7,7 +7,8 @@ and the observer accept calls from any thread.
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Hashable
+import json
+from collections.abc import Hashable, Mapping
 from email.message import Message
 from pathlib import Path
 from uuid import uuid4
@@ -36,13 +37,15 @@ from centermanager.core.stored_files import (
     file_type_of,
 )
 from centermanager.events.dispatcher import EventDispatcherProtocol
-from centermanager.wire import WireDecodeError, decode
+from centermanager.wire import WireDecodeError, decode, encode
 
 # Each limit is for one step without any progress, not for the whole transfer. After the
 # last byte is handed over, the operating system may still hold several MB of an upload:
 # half a minute at 1 Mbit/s, before the server can begin to answer.
 UPLOAD_TIMEOUT = httpx.Timeout(connect=5.0, write=60.0, read=120.0, pool=5.0)
 DOWNLOAD_TIMEOUT = httpx.Timeout(connect=5.0, write=15.0, read=60.0, pool=5.0)
+# The server builds the whole ZIP before its first byte.
+EXPORT_TIMEOUT = httpx.Timeout(connect=5.0, write=15.0, read=300.0, pool=5.0)
 
 # For an answer without an error of the server's own, such as the 413 of a proxy.
 _ERROR_OF_STATUS = {
@@ -155,6 +158,20 @@ class RemoteFiles:
         name = _file_name(response)
         return StoredFile(self._folder.save(name, response.content), name)
 
+    def download_export(self, kind: str, filters: Mapping[str, object], target: Path) -> None:
+        """Fetch the ZIP of the filtered rows and their vouchers into ``target``."""
+        try:
+            response = self._auth.request(
+                "GET", f"/api/v1/exports/{kind}", writes=False, timeout=EXPORT_TIMEOUT,
+                headers={"X-Export-Filters": json.dumps(encode(dict(filters)))}, save_to=target,
+            )
+            if response.status_code != 200:
+                raise _error_of(response)
+        except Exception as exc:
+            report_outcome(self._observer, exc)
+            raise
+        report_outcome(self._observer, None)
+
 
 def _error_of(response: httpx.Response) -> Exception:
     try:
@@ -172,4 +189,4 @@ def _file_name(response: httpx.Response) -> str:
     return header.get_filename() or "file"
 
 
-__all__ = ["DOWNLOAD_TIMEOUT", "RemoteFiles", "UPLOAD_TIMEOUT"]
+__all__ = ["DOWNLOAD_TIMEOUT", "EXPORT_TIMEOUT", "RemoteFiles", "UPLOAD_TIMEOUT"]

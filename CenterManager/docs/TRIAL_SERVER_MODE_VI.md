@@ -111,7 +111,16 @@ Dùng hai cửa sổ app như ở mục "Hai người cùng sửa một dữ li�
 6. **File không hợp lệ:** chọn một file lớn hơn 5 MB hoặc một file `.txt`. App báo ngay và không gửi đi.
 7. **Lưu thành:** bấm "Lưu thành…" để giữ một bản riêng trên máy. File chỉ mở xem là bản chỉ đọc và bị xóa khi thoát app.
 
-Các phần ghi "Chưa hỗ trợ ở chế độ server" (nhập file, xuất ZIP kèm chứng từ, báo cáo PDF) bị khóa là đúng.
+### Xuất file, báo cáo PDF và nhập Excel
+
+1. **Danh sách học sinh:** đăng nhập `quanly`, ở danh sách học sinh bấm Export, thử cả ba lựa chọn. Chọn nơi lưu, mở file bằng Excel và so với danh sách trên màn hình. Dấu tiếng Việt phải đúng.
+2. **Báo cáo học sinh:** mở hồ sơ một học sinh, bấm "Export PDF". Báo cáo của `quanly` có mục học phí. Đăng nhập giáo viên và xuất lại: mục học phí không còn, không có số tiền nào.
+3. **Báo cáo buổi học và chuyên cần:** ở lịch của một lớp, bấm "Export PDF" của một buổi. Ở trang chuyên cần theo tháng, bấm "Xuất CSV".
+4. **ZIP chứng từ:** đăng nhập kế toán, ở Income và Expense bấm "Xuất ZIP + chứng từ". Mở ZIP: có `transactions.csv` và đủ file chứng từ của các khoản đang lọc.
+5. **Nhập Excel:** tạo file `.xlsx` với hàng đầu là `Code, Full Name, Preferred Name, Date of Birth, Gender, Status, Level, Notes`, thêm vài học sinh giả, một mã đã có và một người trùng họ tên và ngày sinh với học sinh đã có. Bấm Import: app hỏi lại, nêu số học sinh sẽ nhập, số dòng bỏ qua và số dòng trùng người. Sửa một dòng cho sai (bỏ trống tên) rồi nhập lại: không học sinh nào được thêm.
+6. **File đang mở:** để file vừa xuất mở trong Excel rồi xuất đè lên. App báo không ghi được, file cũ còn nguyên.
+
+Nút Export ở trang Student Analytics vẫn khóa là đúng: ở app local nút này cũng chưa có chức năng.
 
 ## Quay về app local
 

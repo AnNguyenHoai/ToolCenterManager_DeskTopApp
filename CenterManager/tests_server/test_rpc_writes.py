@@ -79,6 +79,7 @@ import admin_cases
 import staff_cases
 from test_rpc_reads import (
     CLOSED_MONTH,
+    IMPORT_ROWS,
     MISSING_ID,
     PASSWORD,
     TODAY,
@@ -106,6 +107,7 @@ ALLOWED_ROLES = {
     "StudentService.delete_student": MANAGEMENT,
     "StudentService.remove_profile_image": STUDENT_STAFF,
     "StudentDocumentService.delete_document": MANAGEMENT,
+    "StudentImportService.import_rows": MANAGEMENT,
     "ParentService.create_parent": STUDENT_STAFF,
     "ParentService.update_parent": STUDENT_STAFF,
     "ParentService.delete_parent": STUDENT_STAFF,
@@ -183,6 +185,7 @@ WRITE_CASES = {
     "StudentService.delete_student": lambda i: ((i.student,), {}),
     "StudentService.remove_profile_image": lambda i: ((i.student,), {}),
     "StudentDocumentService.delete_document": lambda i: ((i.document,), {}),
+    "StudentImportService.import_rows": lambda i: ((IMPORT_ROWS,), {}),
     "ParentService.create_parent": lambda i: (
         (i.student, "Parent New"), {"relationship": "Father", "phone": "0911111111"}
     ),
@@ -319,6 +322,7 @@ SILENT_WRITES = {
     "StudentDocumentService.delete_document",
     "ClassService.mark_legacy_enrollment_legitimate",
     "StudentService.create_student",
+    "StudentImportService.import_rows",
     "StudentService.restore_student",
     "StudentNoteService.create_note",
     "StudentNoteService.update_note",

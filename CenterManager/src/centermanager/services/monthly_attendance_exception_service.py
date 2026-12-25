@@ -13,6 +13,7 @@ from datetime import date
 from typing import Optional
 
 from centermanager.core.clock import get_clock
+from centermanager.core.spreadsheet_text import text_cell
 from centermanager.models.session import SessionStatus
 from centermanager.models.attendance import AttendanceStatus
 from centermanager.repositories.provider import RepositoryProvider, SqlAlchemyRepositoryProvider
@@ -127,5 +128,5 @@ class MonthlyAttendanceExceptionService:
         writer = csv.writer(stream)
         writer.writerow([header for _, header in columns])
         for row in rows:
-            writer.writerow([row[key] for key, _ in columns])
+            writer.writerow([text_cell(row[key]) for key, _ in columns])
         return stream.getvalue()

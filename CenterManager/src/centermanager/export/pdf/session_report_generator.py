@@ -5,7 +5,6 @@ from __future__ import annotations
 import logging
 import os
 import sys
-from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict
 
@@ -16,6 +15,9 @@ from reportlab.lib.units import cm
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
+
+from centermanager.core.clock import get_clock
+from centermanager.export.pdf import PDF_BUILD_LOCK, plain
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +63,12 @@ class SessionReportGenerator:
 
     def generate(self, output_path: Path, data: Dict[str, Any]) -> Path:
         output_path.parent.mkdir(parents=True, exist_ok=True)
+        with PDF_BUILD_LOCK:
+            self._build(output_path, data)
+        return output_path
+
+    @staticmethod
+    def _build(output_path: Path, data: Dict[str, Any]) -> None:
         font = register_vietnamese_font()
         styles = getSampleStyleSheet()
 
@@ -95,7 +103,7 @@ class SessionReportGenerator:
         story.append(Paragraph("AN TECHKIDS", title))
         story.append(Paragraph("BÁO CÁO BUỔI HỌC", title))
         story.append(Paragraph(
-            f"Xuất lúc {datetime.now().strftime('%d/%m/%Y %H:%M')}", subtitle
+            f"Xuất lúc {get_clock().now().strftime('%d/%m/%Y %H:%M')}", subtitle
         ))
 
         teacher_name = data.get("teacher_name")
@@ -142,7 +150,7 @@ class SessionReportGenerator:
 
         story.append(Paragraph("NỘI DUNG BUỔI HỌC", heading))
         lesson_content = getattr(note, "lesson_content", None) or session.lesson_topic or session.title
-        story.append(Paragraph(lesson_content.replace("\n", "<br/>") if lesson_content else "Chưa cập nhật.", normal))
+        story.append(Paragraph(plain(lesson_content).replace("\n", "<br/>") if lesson_content else "Chưa cập nhật.", normal))
 
         story.append(Paragraph("TÌNH HÌNH HỌC TẬP", heading))
         if note:
@@ -198,7 +206,7 @@ class SessionReportGenerator:
 
         story.append(Paragraph("BÀI TẬP VỀ NHÀ", heading))
         homework = getattr(note, "homework", None) if note else None
-        story.append(Paragraph((homework or "Không có bài tập về nhà.").replace("\n", "<br/>"), normal))
+        story.append(Paragraph(plain(homework or "Không có bài tập về nhà.").replace("\n", "<br/>"), normal))
 
         story.append(Paragraph("CHUYÊN CẦN", heading))
         summary = data["attendance_summary"]
@@ -228,4 +236,3 @@ class SessionReportGenerator:
             subtitle,
         ))
         doc.build(story)
-        return output_path

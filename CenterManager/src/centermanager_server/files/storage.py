@@ -17,10 +17,15 @@ from centermanager.core.stored_files import (
     StorageFullError,
     file_type_of,
 )
+from centermanager.services.finance_csv_vouchers import VoucherExport, write_vouchers
 
 # The database, the logs and the backups may share the disk.
 MIN_FREE_BYTES = 1024**3
 _BLOCK = 256 * 1024
+_NO_SPACE_FOR_ZIP = (
+    "Máy chủ không đủ dung lượng trống để tạo file ZIP này. Hãy lọc ít giao dịch hơn, "
+    "hoặc báo quản trị viên."
+)
 # No upload takes this long, so what is older was left by a server that was killed.
 _ABANDONED_SECONDS = 24 * 3600
 
@@ -51,8 +56,32 @@ class FileStorage:
                 path.unlink(missing_ok=True)
 
     def require_space(self) -> None:
-        if shutil.disk_usage(self._files_dir).free < MIN_FREE_BYTES:
+        if not self._has_space():
             raise StorageFullError()
+
+    def _has_space(self, size: int = 0) -> bool:
+        return shutil.disk_usage(self._files_dir).free >= MIN_FREE_BYTES + size
+
+    def build_vouchers(self, export: VoucherExport) -> BinaryIO:
+        """The ZIP of an export, as an open file that is gone once it is closed.
+
+        It has no name, so nothing is left of it even if the server is killed.
+        """
+        def require_space(size: int = 0) -> None:
+            if not self._has_space(size):
+                raise StorageFullError(_NO_SPACE_FOR_ZIP)
+
+        require_space(export.size())
+        file = tempfile.TemporaryFile(dir=self._arriving)
+        try:
+            with full_disk_is_reported(_NO_SPACE_FOR_ZIP):
+                # Asked again each time, because uploads and other exports go on.
+                write_vouchers(file, export, self.attachments_root, before_each=require_space)
+                file.seek(0)
+            return file
+        except BaseException:
+            file.close()
+            raise
 
     @contextmanager
     def received(self, content: BinaryIO, name: str) -> Iterator[Path]:
@@ -77,13 +106,13 @@ class FileStorage:
 
 
 @contextmanager
-def full_disk_is_reported() -> Iterator[None]:
+def full_disk_is_reported(message: str | None = None) -> Iterator[None]:
     """Turn a write that found no space into the error for the user."""
     try:
         yield
     except OSError as exc:
         if exc.errno in (errno.ENOSPC, errno.EDQUOT):
-            raise StorageFullError() from exc
+            raise (StorageFullError(message) if message else StorageFullError()) from exc
         raise
 
 

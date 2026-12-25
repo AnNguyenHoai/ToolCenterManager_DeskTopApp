@@ -26,7 +26,8 @@ from centermanager.services.session_report_service import SessionReportService
 from centermanager.ui.session.session_detail_dialog import SessionDetailDialog
 from centermanager.platform.collaboration import CollaborationManager
 from centermanager.platform.notification import NotificationService
-from centermanager.ui.edit_access import can, lock_local_only
+from centermanager.ui.edit_access import can, restrict, server_mode
+from centermanager.ui.file_transfer import FileTransfer
 from centermanager.ui.remote_errors import shown_by_main_window
 
 logger = logging.getLogger(__name__)
@@ -94,6 +95,8 @@ class ClassScheduleWidget(QWidget):
         self.table.verticalHeader().setVisible(False)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.setAlternatingRowColors(True)
+        self.transfer = FileTransfer(self, title="Export PDF")
+        layout.addWidget(self.transfer)
         layout.addWidget(self.table)
 
         # Refresh button
@@ -212,7 +215,7 @@ class ClassScheduleWidget(QWidget):
 
             export_btn = QPushButton("Export PDF")
             export_btn.setFixedWidth(95)
-            lock_local_only(export_btn)
+            restrict(export_btn, "SessionReportService.get_session_report_data")
             export_btn.clicked.connect(lambda checked=False, sid=sess.id: self._export_session_pdf(sid))
             action_layout.addWidget(export_btn)
 
@@ -234,6 +237,14 @@ class ClassScheduleWidget(QWidget):
 
     def _export_session_pdf(self, session_id: int) -> None:
         """Manual export is read-only and is therefore available outside WRITE mode."""
+        if server_mode():
+            lesson = next(item for item in self._sessions if item.id == session_id)
+            self.transfer.export(
+                "Lưu báo cáo buổi học",
+                f"Buoi_{lesson.session_number}_{lesson.title or lesson.lesson_topic or ''}.pdf",
+                lambda path: self._session_report_service.write_report(session_id, path),
+            )
+            return
         try:
             output_path = self._session_report_service.generate_session_report(session_id)
             self._notification_service.notify(

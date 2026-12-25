@@ -7,7 +7,7 @@ import os
 import time
 import traceback
 import uuid
-from collections.abc import AsyncIterator, Callable, Iterator, Mapping
+from collections.abc import AsyncIterator, Callable, Container, Iterator, Mapping
 from contextlib import contextmanager
 from pathlib import Path as FilePath
 from typing import Annotated, BinaryIO
@@ -68,7 +68,7 @@ def add_file_routes(
     async def upload(
         kind: str, owner_id: _RecordId, request: Request, user: User = Depends(current_user)
     ) -> Response:
-        call = _Call("upload", kind, user, error_status)
+        call = FileCall("upload", kind, user, error_status)
 
         def check() -> FileKind:
             with CurrentUserContext(user):
@@ -117,7 +117,7 @@ def add_file_routes(
     async def download(
         kind: str, file_id: _RecordId, user: User = Depends(current_user)
     ) -> Response:
-        call = _Call("download", kind, user, error_status)
+        call = FileCall("download", kind, user, error_status)
 
         def open_file() -> tuple[str, BinaryIO, int]:
             with CurrentUserContext(user):
@@ -135,7 +135,7 @@ def add_file_routes(
                 return call.refused(exc)
             known = file_type_of(name)
             return StreamingResponse(
-                _blocks(stream),
+                read_blocks(stream),
                 media_type=known.mime if known else "application/octet-stream",
                 headers={
                     "Content-Length": str(size),
@@ -147,7 +147,7 @@ def add_file_routes(
             )
 
 
-def _blocks(stream: BinaryIO) -> Iterator[bytes]:
+def read_blocks(stream: BinaryIO) -> Iterator[bytes]:
     """Read in the threadpool; the open file outlives its deletion by somebody else."""
     with stream:
         while block := stream.read(_BLOCK):
@@ -208,7 +208,7 @@ def _read_form(
     return file.file, name, lambda path: ReceivedFile(path, name, upload_id, **parts)
 
 
-class _Call:
+class FileCall:
     """The error answers and the log line of one request.
 
     Neither a file name nor a path is logged. The text of an unexpected error can
@@ -216,11 +216,13 @@ class _Call:
     """
 
     def __init__(
-        self, action: str, kind: str, user: User, error_status: Callable[[Exception], int | None]
+        self, action: str, kind: str, user: User,
+        error_status: Callable[[Exception], int | None],
+        kinds: Container[str] = FILE_KINDS,
     ) -> None:
         self.request_id = uuid.uuid4().hex
         self._action = action
-        self._kind = kind if kind in FILE_KINDS else "unknown"
+        self._kind = kind if kind in kinds else "unknown"
         self._user_id = user.id
         self._error_status = error_status
         self._outcome = "success"
@@ -269,4 +271,4 @@ class _Call:
         return JSONResponse({"error": error, "request_id": self.request_id}, status_code=status)
 
 
-__all__ = ["add_file_routes"]
+__all__ = ["FileCall", "add_file_routes", "read_blocks"]

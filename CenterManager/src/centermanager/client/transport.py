@@ -1,4 +1,6 @@
 """HTTPS transport for the headless remote client."""
+from collections.abc import Mapping
+from pathlib import Path
 from urllib.parse import urlsplit
 
 import httpx
@@ -93,15 +95,28 @@ class HTTPTransport:
         *,
         json: object = None,
         access_token: str | None = None,
+        headers: Mapping[str, str] | None = None,
+        save_to: Path | None = None,
         **options,
     ) -> httpx.Response:
-        """``options`` go to httpx: a file needs ``files``, ``data`` and its own ``timeout``."""
-        headers = (
-            {"Authorization": f"Bearer {access_token}"}
-            if access_token
-            else {}
-        )
-        return self._client.request(method, path, json=json, headers=headers, **options)
+        """``options`` go to httpx: a file needs ``files``, ``data`` and its own ``timeout``.
+
+        With ``save_to`` the content of a 200 answer is written there while it arrives,
+        and is not in the response, because it may be larger than the memory.
+        """
+        headers = dict(headers or {})
+        if access_token:
+            headers["Authorization"] = f"Bearer {access_token}"
+        if save_to is None:
+            return self._client.request(method, path, json=json, headers=headers, **options)
+        with self._client.stream(method, path, json=json, headers=headers, **options) as response:
+            if response.status_code != 200:
+                response.read()
+                return response
+            with save_to.open("wb") as file:
+                for block in response.iter_bytes():
+                    file.write(block)
+        return response
 
     def close(self) -> None:
         self._client.close()

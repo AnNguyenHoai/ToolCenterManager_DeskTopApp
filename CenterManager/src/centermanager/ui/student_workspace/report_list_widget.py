@@ -17,11 +17,19 @@ from PySide6.QtWidgets import (
 from centermanager.models.report import Report
 from centermanager.services.report_service import ReportService
 from centermanager.ui.design_system.tokens import COLORS, SPACING
-from centermanager.ui.edit_access import UNSUPPORTED_TEXT, server_mode
+from centermanager.ui.edit_access import restrict, server_mode
+
+STUDENT_REPORT_METHOD = "StudentReportService.get_student_report_data"
+ON_REQUEST_TEXT = (
+    "Ở chế độ server, báo cáo được tạo từ dữ liệu mới nhất mỗi khi bạn bấm Xuất.\n"
+    "Máy chủ không lưu lịch sử báo cáo."
+)
 
 
 class ReportListWidget(QWidget):
     report_changed = Signal()
+    export_clicked = Signal()
+
     def __init__(self, report_service: ReportService, parent: Optional[QWidget] = None):
         super().__init__(parent)
         self._service = report_service
@@ -51,10 +59,17 @@ class ReportListWidget(QWidget):
         """)
         layout.addWidget(self.list_widget)
 
+        # The server keeps no reports and makes none by itself (D-019).
+        self.export_btn = QPushButton("Xuất báo cáo PDF")
+        self.export_btn.clicked.connect(self.export_clicked.emit)
+        restrict(self.export_btn, STUDENT_REPORT_METHOD)
+        self.export_btn.setVisible(server_mode())
+        layout.addWidget(self.export_btn, alignment=Qt.AlignmentFlag.AlignCenter)
+
     def _show_empty(self):
         self.list_widget.clear()
         empty_item = QListWidgetItem(
-            UNSUPPORTED_TEXT if server_mode() else "Chưa có báo cáo nào."
+            ON_REQUEST_TEXT if server_mode() else "Chưa có báo cáo nào."
         )
         empty_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
         empty_item.setFlags(Qt.ItemFlag.NoItemFlags)

@@ -13,7 +13,7 @@ from PySide6.QtWidgets import QMenu, QPushButton
 from centermanager.ui.class_workspace import class_list_page
 from centermanager.ui.class_workspace.class_assignment_dialog import ClassAssignmentDialog
 from centermanager.ui.class_workspace.class_enrollment_dialog import ClassEnrollmentDialog
-from centermanager.ui.edit_access import NOT_PERMITTED_TEXT, UNSUPPORTED_TEXT
+from centermanager.ui.edit_access import NOT_PERMITTED_TEXT
 from centermanager.ui.session.session_detail_dialog import SessionDetailDialog
 from centermanager.ui.student_workspace import student_list_page
 from test_rpc_writes import ALLOWED_ROLES, ROLES
@@ -200,25 +200,6 @@ def test_class_assignment_dialog_follows_the_table(desktop, role) -> None:
     assert ClassAssignmentDialog._can_manage_assignments(None) is (
         role in ALLOWED_ROLES["ClassService.assign_teacher"]
     )
-
-
-def test_reports_and_imports_are_locked_even_for_admin(desktop) -> None:
-    window = desktop("admin")
-    student, class_ = window.student, window.class_
-    page = window.open_student(window.ids.student)
-    schedule = window.open_class(window.ids.class_).schedule_widget
-    controls = [
-        student.dashboard_page.import_btn, student.dashboard_page.export_btn,
-        student.list_page.import_btn, student.list_page.export_btn,
-        student.list_page.bulk_export_btn, student.analytics_page.export_btn,
-        page.quick_actions.export_pdf_btn,
-        class_.monthly_attendance_page.export_btn,
-        _by_text(schedule, "Export PDF"),
-    ]
-    for control in controls:
-        assert not control.isEnabled(), control.text()
-        assert control.toolTip() == UNSUPPORTED_TEXT, control.text()
-    assert page.report_list_widget.list_widget.item(0).text() == UNSUPPORTED_TEXT
 
 
 def test_edit_session_controls_are_gone(desktop) -> None:

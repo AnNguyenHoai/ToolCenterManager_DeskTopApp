@@ -2,7 +2,7 @@
 """Start the desktop app on the server's data instead of a local database.
 
 Nothing of the local runtime takes part: no bootstrap, Git, SQLCipher, Alembic,
-edit lease, poller or report generation, and no center.db is created or opened.
+edit lease, poller or automatic reports, and no center.db is created or opened.
 """
 from __future__ import annotations
 
@@ -20,8 +20,15 @@ from centermanager.client import (
     RemoteBackend,
     RemoteCollaborationAdapter,
     RemoteEmployeeDocumentService,
+    RemoteExpenseService,
     RemoteFinanceAttachmentService,
+    RemoteIncomeService,
+    RemoteMonthlyAttendanceExceptionService,
+    RemoteSessionReportService,
     RemoteStudentDocumentService,
+    RemoteStudentExportService,
+    RemoteStudentImportService,
+    RemoteStudentReportService,
     RemoteStudentService,
     RemoteTeacherDocumentService,
     forget_stored_session,
@@ -37,7 +44,6 @@ from centermanager.platform.notification import NotificationService
 from centermanager.services.employee_schedule_service import EmployeeScheduleService
 from centermanager.services.employee_work_registration_service import EmployeeWorkRegistrationService
 from centermanager.services.employee_working_time_service import EmployeeWorkingTimeService
-from centermanager.services.expense_service import ExpenseService
 from centermanager.services.finance_period_service import FinancePeriodService
 from centermanager.ui.edit_access import use_server_permissions
 from centermanager.ui.remote_errors import RemoteErrorPresenter
@@ -63,13 +69,11 @@ _SERVER_SERVICES = {
     "class_service": "ClassService",
     "enrollment_service": "EnrollmentService",
     "class_timeline_service": "ClassTimelineService",
-    "income_service": "IncomeService",
     "outstanding_service": "OutstandingService",
     "attendance_service": "AttendanceService",
     "tuition_adjustment_service": "TuitionAdjustmentService",
     "enrollment_transfer_service": "EnrollmentTransferService",
     "student_overview_service": "StudentOverviewService",
-    "monthly_attendance_exception_service": "MonthlyAttendanceExceptionService",
     "finance_dashboard_service": "FinanceDashboardService",
     "settlement_service": "FinancialSettlementService",
     "diagnostics_service": "FinanceDiagnosticsService",
@@ -87,10 +91,6 @@ _SERVER_SERVICES = {
 # Used only by screens and buttons that server mode locks. They stay None, so a
 # missed lock fails instead of reading or writing data on this computer.
 _LOCKED_SERVICES = (
-    "export_service",
-    "import_service",
-    "report_service",
-    "session_report_service",
     "system_operations_service",
     "admin_data_reset_service",
     "backup_operations_service",
@@ -106,22 +106,6 @@ class RemoteFinancePeriodService:
 
     def __init__(self, backend: RemoteBackend) -> None:
         self._remote = backend.service("FinancePeriodService")
-
-    def __getattr__(self, name: str):
-        return getattr(self.__dict__["_remote"], name)
-
-
-class RemoteExpenseService:
-    """Expenses on the server; the CSV file is written on this computer."""
-
-    def __init__(self, backend: RemoteBackend) -> None:
-        self._remote = backend.service("ExpenseService")
-
-    def export_expenses_csv(self, destination: str, **filters) -> int:
-        """The path stays here: the server only sends the content."""
-        csv_text, count = self._remote.export_expenses_csv_text(**filters)
-        ExpenseService.write_csv_file(destination, csv_text)
-        return count
 
     def __getattr__(self, name: str):
         return getattr(self.__dict__["_remote"], name)
@@ -219,12 +203,19 @@ def create_main_window(
     """Build the window for the signed-in user."""
     use_server_permissions(backend)
     use_center_clock(backend.center_timezone)
+    student_service = RemoteStudentService(backend)
     window = RemoteMainWindow(
         backend=backend,
         server_name=server_name,
         **{name: backend.service(service) for name, service in _SERVER_SERVICES.items()},
         **dict.fromkeys(_LOCKED_SERVICES),
-        student_service=RemoteStudentService(backend),
+        student_service=student_service,
+        export_service=RemoteStudentExportService(backend),
+        import_service=RemoteStudentImportService(backend),
+        report_service=RemoteStudentReportService(backend, student_service),
+        session_report_service=RemoteSessionReportService(backend),
+        monthly_attendance_exception_service=RemoteMonthlyAttendanceExceptionService(backend),
+        income_service=RemoteIncomeService(backend),
         document_service=RemoteStudentDocumentService(backend),
         teacher_document_service=RemoteTeacherDocumentService(backend),
         employee_document_service=RemoteEmployeeDocumentService(backend),
@@ -303,6 +294,6 @@ def _sign_out(backend: RemoteBackend) -> None:
 __all__ = [
     "RemoteConfigurationService", "RemoteEmployeeScheduleService",
     "RemoteEmployeeWorkRegistrationService", "RemoteEmployeeWorkingTimeService",
-    "RemoteExpenseService", "RemoteFinancePeriodService", "create_main_window",
+    "RemoteFinancePeriodService", "create_main_window",
     "run_remote_app", "use_center_clock",
 ]

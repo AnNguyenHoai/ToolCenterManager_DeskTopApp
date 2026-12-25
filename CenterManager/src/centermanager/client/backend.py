@@ -8,7 +8,7 @@ from centermanager.client.changes import ChangePoller
 from centermanager.client.files import RemoteFiles
 from centermanager.client.permissions import RemotePermissionService
 from centermanager.client.proxy import CallObserver, RemoteServiceProxy, RpcManifest
-from centermanager.client.transport import RemoteHTTPError
+from centermanager.client.transport import RemoteHTTPError, WriteOutcomeUnknown
 from centermanager.core.current_user import set_current_user
 from centermanager.core.private_files import private_files
 from centermanager.events.dispatcher import EventDispatcherProtocol
@@ -21,6 +21,19 @@ _USER_FIELDS = (
 )
 _ROLE_FIELDS = ("id", "name", "display_name", "description", "is_system")
 _PERMISSION_FIELDS = ("id", "name", "description", "category")
+
+
+class _WithoutLostAnswers:
+    """Passes on every outcome but WriteOutcomeUnknown."""
+
+    def __init__(self, observer: CallObserver) -> None:
+        self._observer = observer
+        self.may_send = observer.may_send
+        self.call_succeeded = observer.call_succeeded
+
+    def call_failed(self, error: Exception) -> None:
+        if not isinstance(error, WriteOutcomeUnknown):
+            self._observer.call_failed(error)
 
 
 class RemoteBackend:
@@ -62,14 +75,23 @@ class RemoteBackend:
         """The center's time zone; None if an older server does not name it."""
         return self._timezone
 
-    def service(self, service_name: str) -> RemoteServiceProxy:
-        """Create a proxy without contacting the server."""
+    def service(
+        self, service_name: str, *, explains_lost_answers: bool = False
+    ) -> RemoteServiceProxy:
+        """Create a proxy without contacting the server.
+
+        ``explains_lost_answers`` is for a screen that tells the user itself what to do
+        after WriteOutcomeUnknown, so the main window says nothing about it.
+        """
+        observer = self._observer
+        if explains_lost_answers and observer is not None:
+            observer = _WithoutLostAnswers(observer)
         return RemoteServiceProxy(
             service_name,
             self.auth,
             manifest=self._current_manifest,
             event_dispatcher=self._event_dispatcher,
-            observer=self._observer,
+            observer=observer,
         )
 
     def can_call(self, name: str) -> bool:
