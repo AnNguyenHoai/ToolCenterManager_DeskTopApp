@@ -561,8 +561,9 @@ class EmployeeListPage(QWidget):
     def _on_selection_changed(self, rows):
         self._selected_employee_id = None
         for row in rows:
-            if 0 <= row < len(self.filtered):
-                self._selected_employee_id = self.filtered[row].get("_id")
+            data_index = self.table.data_index_for_visible_row(row)
+            if 0 <= data_index < len(self.filtered):
+                self._selected_employee_id = self.filtered[data_index].get("_id")
                 break
         self._update_actions()
 
@@ -640,10 +641,11 @@ class EmployeeListPage(QWidget):
         self._selected_employee_id = None
         self.filtered=data; self.table.set_data(data,len(data)); self.count_label.setText("{} employee{}".format(len(data), "s" if len(data) != 1 else "")); self._update_actions()
 
-    def edit_selected(self, index):
-        if index >= len(self.filtered): return
+    def edit_selected(self, row):
+        data_index = self.table.data_index_for_visible_row(row)
+        if not 0 <= data_index < len(self.filtered): return
         try:
-            employee = self.s.get_employee(self.filtered[index]["_id"])
+            employee = self.s.get_employee(self.filtered[data_index]["_id"])
             if self._profile_opener is not None:
                 self._profile_opener(employee)
                 return

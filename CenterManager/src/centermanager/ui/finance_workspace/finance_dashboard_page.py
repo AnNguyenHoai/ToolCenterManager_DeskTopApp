@@ -281,12 +281,14 @@ class FinanceDashboardPage(QWidget):
         self.expense_table.set_data(data, len(data))
 
     def _on_income_row_double_clicked(self, row: int) -> None:
-        if 0 <= row < len(self._income_ids):
-            self.income_selected.emit(self._income_ids[row])
+        data_index = self.income_table.data_index_for_visible_row(row)
+        if 0 <= data_index < len(self._income_ids):
+            self.income_selected.emit(self._income_ids[data_index])
 
     def _on_expense_row_double_clicked(self, row: int) -> None:
-        if 0 <= row < len(self._expense_ids):
-            self.expense_selected.emit(self._expense_ids[row])
+        data_index = self.expense_table.data_index_for_visible_row(row)
+        if 0 <= data_index < len(self._expense_ids):
+            self.expense_selected.emit(self._expense_ids[data_index])
 
     def show_not_loaded(self) -> None:
         self._show_error()

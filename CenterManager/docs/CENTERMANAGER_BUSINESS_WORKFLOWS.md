@@ -153,7 +153,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 
 **Actors:** authorized manager. **Requirements:** CLS-001/005, TUI-007/008, FIN-014.
 
-1. Select Class → request Archive; display finance-impact preview including active student/enrollment, outstanding/prepaid and any needed refund review.
+1. Select Class → request Archive; display finance-impact preview including active student/enrollment, outstanding/prepaid and any needed refund review. Archiving selected Classes of the list also names them in the question: up to 10 names, then “và N lớp khác” (BUG-019).
 2. Confirm with user; lifecycle service records archive and adjusts active roster/enrollment status according to implemented policy, preserving immutable history and amounts.
 3. Class no longer accepts normal new teaching/session mutations; related old debt remains available in Outstanding and historical Income.
 4. Restore explicitly after validating class lifecycle, not by recreating or deleting financial history.
@@ -382,6 +382,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 3. Access Audit and Diagnostics according to explicit capabilities; do not treat Admin role name as an unconditional bypass of source/service security.
 4. Restrict credential/key exposure and preserve source of truth when changing configuration.
 5. In client-server mode accounts, roles, the audit log and the center’s settings go through the server (ADM-005/006); tools for one computer or the whole database do not, and their pages are absent. A temporary password is shown once, with a copy button.
+6. The question before resetting a password or activating/deactivating an account names it by username and full name (BUG-019).
 
 **Exceptions:** role conflict, locked user, missing capability, credential/key mismatch, denied WRITE. **Code:** `ui/admin_workspace/`, `services/permission_service.py`, audit/security services.
 
