@@ -14,10 +14,13 @@ for folder in (ROOT / "src", ROOT / "tests_server", ROOT / "tests_remote_e2e"):
     if str(folder) not in sys.path:
         sys.path.insert(0, str(folder))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+# The tests leave the credentials of this computer alone.
+os.environ["PYTHON_KEYRING_BACKEND"] = "keyring.backends.null.Keyring"
 
 from sqlalchemy import create_engine  # noqa: E402
 
 from desktop_app import DesktopApp  # noqa: E402
+from other_application import SomebodyElse  # noqa: E402
 from real_server import NetworkLink, ServerProcess  # noqa: E402
 from test_rpc_writes import _Database  # noqa: E402
 
@@ -70,3 +73,26 @@ def link(server):
 @pytest.fixture
 def app(server) -> DesktopApp:
     return DesktopApp(server.url)
+
+
+@pytest.fixture
+def start_other(server, database, tmp_path):
+    """Opens the application of another user, in a process of its own."""
+    started: list[SomebodyElse] = []
+
+    def start(username: str) -> SomebodyElse:
+        started.append(SomebodyElse(
+            server.url, database.ids, tmp_path / f"{username}.log", username
+        ))
+        return started[-1]
+
+    yield start
+    for other in started:
+        if other.process.poll() is None:
+            other.process.kill()
+        other.process.communicate()
+
+
+@pytest.fixture
+def somebody_else(start_other) -> SomebodyElse:
+    return start_other("manager")

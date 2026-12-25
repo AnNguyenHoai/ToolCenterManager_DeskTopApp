@@ -186,6 +186,11 @@ class SessionNoteWidget(QWidget):
     def _reload(self) -> None:
         self._show_note(found(self._service.get_note(self._session_id)))
 
+    def load_new_version(self, note: Optional[SessionNote]) -> None:
+        """Replace the draft; None if there is no note, or no longer one."""
+        self._show_note(note)
+        self.unsaved_line.clear()
+
     def _show_note(self, note: Optional[SessionNote]) -> None:
         self._note = note
         self._is_edit_mode = note is not None

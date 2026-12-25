@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from centermanager.core.data_areas import DataArea
 from centermanager.ui.design_system.foundation import (
     Button,
     ButtonVariant,
@@ -36,6 +37,10 @@ logger = logging.getLogger(__name__)
 
 class ClassOverviewPage(QWidget):
     """Fast read-only view of active classes and current students."""
+
+    SHOWN_AREAS = frozenset({
+        DataArea.CLASSES, DataArea.ENROLLMENTS, DataArea.STUDENTS, DataArea.TEACHERS,
+    })
 
     class_selected = Signal(int)
 

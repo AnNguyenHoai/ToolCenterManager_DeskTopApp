@@ -425,10 +425,12 @@ def test_server_url_must_be_https(qapp, monkeypatch, url) -> None:
 
 @pytest.mark.parametrize("url", ("https://server.example.com", "http://localhost:8000"))
 def test_accepted_server_url_reaches_the_sign_in(qapp, monkeypatch, url) -> None:
-    monkeypatch.setattr(remote_app, "KeyringTokenStore", _MemoryTokenStore)
+    removed = []
+    monkeypatch.setattr(remote_app, "forget_stored_session", lambda: removed.append(True))
     monkeypatch.setattr(RemoteLoginDialog, "exec", lambda _dialog: 0)
     config = Config({"backend": {"mode": "remote", "server_url": url}})
     assert remote_app.run_remote_app(qapp, config) == 0
+    assert removed == [True], "the session of an older version is not used"
 
 
 def _start(monkeypatch, tmp_path, qapp, mode: str) -> tuple[int, list[str]]:

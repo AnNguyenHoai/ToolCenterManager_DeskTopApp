@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 from centermanager.core.clock import get_clock
 from centermanager.core.capabilities import Capability
 from centermanager.core.current_user import CurrentUserContext, get_current_user
+from centermanager.core.data_areas import DataArea
 from centermanager.services.authorization_service import AuthorizationService
 from centermanager.services.finance_diagnostics_service import FinanceDiagnosticsService
 from centermanager.ui.design_system import SecondaryButton
@@ -67,6 +68,8 @@ def _principal_snapshot():
 class FinanceDiagnosticsPage(QWidget):
     """One live diagnostic run per filter/page, independent of accounting period."""
 
+    SHOWN_AREAS = frozenset({DataArea.FINANCE, DataArea.ENROLLMENTS})
+
     PAGE_SIZE = 50
 
     def __init__(self, service: FinanceDiagnosticsService, parent=None):
@@ -79,6 +82,9 @@ class FinanceDiagnosticsPage(QWidget):
         self._export_generation = 0
         self._tasks = set()
         self._findings = ()
+        # The finding in the detail text, and the one to show again after a refresh.
+        self._detail_of = None
+        self._kept_detail = None
         self._page = 1
         self._page_size = self.PAGE_SIZE
         self._setup_ui()
@@ -159,6 +165,7 @@ class FinanceDiagnosticsPage(QWidget):
             self._generation += 1
             generation = self._generation
             self._findings = ()
+            self._detail_of = None
             self.detail_label.setText("Select a finding to inspect its persisted IDs and review guidance.")
             self.summary_label.setText("Total: —  ·  D01: —  ·  D02: —")
             self.metadata_label.setText("Loading diagnostics…")
@@ -179,6 +186,8 @@ class FinanceDiagnosticsPage(QWidget):
             self._pool.start(task)
 
     def refresh(self, **_context):
+        # On a server somebody else's change refreshes the page while the user reads.
+        self._kept_detail = self._detail_of if server_mode() else None
         self._start("page", {**self._scope(), "page": self._page, "per_page": self._page_size})
 
     def _filters_changed(self, *_args):
@@ -189,6 +198,10 @@ class FinanceDiagnosticsPage(QWidget):
         self._page = page
         self._page_size = min(page_size, 100)
         self.refresh()
+
+    @staticmethod
+    def _key(finding) -> tuple:
+        return finding.rule_id, finding.entity_id
 
     @staticmethod
     def _id(value):
@@ -223,12 +236,16 @@ class FinanceDiagnosticsPage(QWidget):
                 f"Detected UTC: {result.detected_at.isoformat()}  ·  Source: {result.source_version}"
             )
             rows = [{
+                "_id": self._key(f),
                 "rule": f"{f.rule_id} / {f.severity}", "income": f.entity_id,
                 "student": self._id(f.student_id), "class": self._id(f.class_id),
                 "enrollment": self._id(f.enrollment_id), "amount": str(f.observed_amount),
                 "payment_date": f.payment_date.isoformat(), "evidence": f.evidence,
             } for f in result.findings]
             self.data_table.set_server_data(rows, result.total_count, result.page, result.per_page)
+            for row, finding in enumerate(self._findings):
+                if self._key(finding) == self._kept_detail:
+                    self._show_detail(row)
         else:
             if generation != self._export_generation:
                 return
@@ -257,6 +274,7 @@ class FinanceDiagnosticsPage(QWidget):
         if not 0 <= row < len(self._findings):
             return
         f = self._findings[row]
+        self._detail_of = self._key(f)
         self.detail_label.setText(
             f"{f.rule_id} / {f.severity} · Income ID: {f.entity_id} · "
             f"Student ID: {self._id(f.student_id)} · Class ID: {self._id(f.class_id)} · "

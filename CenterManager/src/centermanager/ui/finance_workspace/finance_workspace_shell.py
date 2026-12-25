@@ -435,6 +435,10 @@ class FinanceWorkspaceShell(QWidget):
         if current is not None:
             self._refresh_page(current)
 
+    def visible_page(self):
+        """The page in front, for the automatic refresh."""
+        return self.content_stack.currentWidget()
+
     def reload_current_page(self) -> None:
         """Read the visible page again; the main window calls this in server mode."""
         self.refresh()

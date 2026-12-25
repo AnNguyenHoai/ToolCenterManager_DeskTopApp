@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
 
 from centermanager.core.based_on import based_on
 from centermanager.core.clock import get_clock
+from centermanager.core.data_areas import DataArea
 from centermanager.models.employee_work_registration import EmployeeWorkRegistration
 from centermanager.ui.employee_workspace.saving_dialog import SavingDialog, save_from_dialog
 from centermanager.ui.employee_workspace.table_layout import (
@@ -132,6 +133,8 @@ def stored_block(service, employee_id, week_start, block_id):
 
 class EmployeeWorkRegistrationWidget(QWidget):
     """Employee self-service weekly availability registration."""
+
+    SHOWN_AREAS = frozenset({DataArea.EMPLOYEES})
 
     def __init__(self, service, employee, editable=False, parent=None):
         super().__init__(parent)

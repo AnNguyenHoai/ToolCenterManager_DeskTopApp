@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 )
 
 from centermanager.core.based_on import RowVersion, based_on
+from centermanager.core.data_areas import DataArea
 from centermanager.core.paths import get_paths
 from centermanager.platform.collaboration import CollaborationManager
 from centermanager.platform.notification import NotificationService
@@ -29,6 +30,8 @@ logger = logging.getLogger(__name__)
 
 
 class SettingsPage(QWidget):
+    SHOWN_AREAS = frozenset({DataArea.ADMINISTRATION})
+
     def __init__(
         self,
         collaboration_manager: CollaborationManager,
@@ -236,6 +239,13 @@ class SettingsPage(QWidget):
         """Read the settings again, unless that would drop unsaved changes."""
         if not (self._loaded and self._dirty):
             self._load_settings()
+
+    def has_unsaved_input(self) -> bool:
+        return self._loaded and self._dirty
+
+    def load_new_version(self) -> None:
+        self._reload()
+        self.unsaved_line.clear()
 
     def _load_settings(self) -> None:
         """Load the complete validated configuration lifecycle state."""

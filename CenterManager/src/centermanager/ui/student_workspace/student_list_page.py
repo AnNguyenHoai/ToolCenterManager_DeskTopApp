@@ -13,6 +13,7 @@ from PySide6.QtCore import QTimer, Signal
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QDialog, QMenu, QStackedWidget, QVBoxLayout, QWidget
 
+from centermanager.core.data_areas import DataArea
 from centermanager.models.student import Student
 from centermanager.core.capabilities import Capability
 from centermanager.core.current_user import get_current_user
@@ -43,6 +44,8 @@ logger = logging.getLogger(__name__)
 
 class StudentListPage(WorkspaceBase):
     """Data-heavy Student list using the shared production interaction contract."""
+
+    SHOWN_AREAS = frozenset({DataArea.STUDENTS, DataArea.ENROLLMENTS})
 
     student_selected = Signal(int)
     data_updated = Signal()

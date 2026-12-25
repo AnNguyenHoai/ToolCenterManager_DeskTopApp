@@ -7,8 +7,8 @@ Starts CenterManager.exe with ``backend.mode=remote`` against a stand-in server
 on this computer, signs in through the real dialog and closes the window. The
 stand-in server knows one invented user and offers no data, so what is checked
 is the package itself: it reaches the sign-in dialog, opens the main window,
-knows the center's time zone (Windows itself has no such data), and keeps the
-refresh token in the Windows Credential Manager until sign-out.
+knows the center's time zone (Windows itself has no such data), removes the session
+that an older version left in the Windows Credential Manager, and stores none there.
 """
 
 from __future__ import annotations
@@ -96,11 +96,18 @@ def wait_for(what: str, check):
     raise SystemExit(f"FAILED: {what} ({problem!r}); requests: {StandInServer.seen}")
 
 
-def stored_token() -> str | None:
+def stored_session() -> str | None:
     from keyring.backends.Windows import WinVaultKeyring
 
-    value = WinVaultKeyring().get_password("CenterManager", "default")
-    return json.loads(value)["refresh_token"] if value else None
+    return WinVaultKeyring().get_password("CenterManager", "default")
+
+
+def store_session_of_an_older_version() -> None:
+    from keyring.backends.Windows import WinVaultKeyring
+
+    WinVaultKeyring().set_password("CenterManager", "default", json.dumps(
+        {"refresh_token": "old-token", "refresh_expires_at": "2099-01-01T00:00:00Z"}
+    ))
 
 
 def main(package: Path) -> None:
@@ -112,7 +119,9 @@ def main(package: Path) -> None:
     config.write_text(json.dumps({"backend": {
         "mode": "remote", "server_url": f"http://127.0.0.1:{server.server_port}",
     }}), encoding="utf-8")
-    assert stored_token() is None, "this computer already has a stored session"
+    assert stored_session() is None, "this computer already has a stored session"
+    store_session_of_an_older_version()
+    assert stored_session() is not None, "the old session was not stored"
 
     # The one-file executable shows its windows from a second process.
     application = subprocess.Popen([str(package / "CenterManager.exe")], cwd=package)
@@ -120,6 +129,8 @@ def main(package: Path) -> None:
     try:
         login = desktop.window(title="CenterManager - Login", control_type="Window")
         wait_for("the sign-in dialog opens", lambda: login.exists(timeout=0))
+        assert stored_session() is None, "the session of an older version is still stored"
+        print("OK: the session of an older version is removed", flush=True)
         username, password = wait_for(
             "the dialog has its two fields",
             lambda: login.descendants(control_type="Edit")[:2],
@@ -130,15 +141,12 @@ def main(package: Path) -> None:
 
         window = desktop.window(title="AnTechKids - Management App", control_type="Window")
         wait_for("the main window opens", lambda: window.exists(timeout=0))
-        wait_for(
-            "the Windows Credential Manager holds the session",
-            lambda: stored_token() == REFRESH_TOKEN,
-        )
+        assert stored_session() is None, "the session must stay in the memory of the window"
         window.wrapper_object().close()
         wait_for("the application ends", lambda: application.poll() is not None)
         assert application.returncode == 0, f"exit code {application.returncode}"
         assert "/api/v1/auth/logout" in StandInServer.seen, StandInServer.seen
-        assert stored_token() is None, "the session is still stored after sign-out"
+        assert stored_session() is None, "a session is stored after sign-out"
         assert not list(package.rglob("*.db")), "server mode created a local database"
         logs = [path.read_text(encoding="utf-8", errors="replace") for path in package.rglob("*.log")]
         assert any("MainWindow shown in server mode" in text for text in logs), "no log to check"

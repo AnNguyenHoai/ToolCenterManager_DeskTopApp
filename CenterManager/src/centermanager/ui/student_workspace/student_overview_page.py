@@ -5,11 +5,17 @@ from datetime import date
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QComboBox,
                                QSpinBox, QLineEdit, QPushButton, QMessageBox)
 from centermanager.core.clock import get_clock
+from centermanager.core.data_areas import DataArea
 from centermanager.ui.shared import DataTable, TableDensity
 from centermanager.ui.remote_errors import shown_by_main_window
 
 
 class StudentOverviewPage(QWidget):
+    SHOWN_AREAS = frozenset({
+        DataArea.STUDENTS, DataArea.CLASSES, DataArea.ENROLLMENTS, DataArea.SESSIONS,
+        DataArea.FINANCE,
+    })
+
     def __init__(self, service, parent=None):
         super().__init__(parent)
         self._service = service
@@ -79,6 +85,7 @@ class StudentOverviewPage(QWidget):
         rendered = [
             {
                 **row,
+                "_id": row["student_id"],
                 "attendance_rate": "—" if row["attendance_rate"] is None
                     else f'{row["attendance_rate"]:.1f}%',
                 "debt": "—" if row["debt"] is None else f'{row["debt"]:,}',

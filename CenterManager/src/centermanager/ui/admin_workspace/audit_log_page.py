@@ -9,6 +9,8 @@ from centermanager.ui.shared import DataTable
 class AuditLogPage(QWidget):
     """The audit trail: the latest 500 records locally, every record page by page on a server."""
 
+    SHOWN_AREAS = frozenset()  # Every action anywhere writes a line; "Refresh" reads it.
+
     def __init__(self, audit_service, notification_service=None, parent: Optional[QWidget]=None):
         super().__init__(parent); self._service=audit_service; self._logs=[]
         # One call for a typed word instead of one for each letter.

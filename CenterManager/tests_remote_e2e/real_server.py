@@ -27,13 +27,17 @@ def _free_port() -> int:
 class ServerProcess:
     """``uvicorn`` with one worker, as in production; it can stop and start again."""
 
-    def __init__(self, database_url: str, log_file: Path) -> None:
+    def __init__(
+        self, database_url: str, log_file: Path,
+        application: str = "centermanager_server.app:create_app",
+    ) -> None:
+        self._application = application
         self.port = _free_port()
         self.url = f"http://127.0.0.1:{self.port}"
         self._log_file = log_file
         self._environment = {
             **os.environ,
-            "PYTHONPATH": str(ROOT / "src"),
+            "PYTHONPATH": os.pathsep.join(map(str, (ROOT / "src", Path(__file__).parent))),
             "CM_SERVER_DATABASE_URL": database_url,
             "CM_SERVER_JWT_SECRET": JWT_SECRET,
             "CM_SERVER_MIN_CLIENT_VERSION": "0.1.0",
@@ -44,7 +48,7 @@ class ServerProcess:
         with self._log_file.open("ab") as log:
             self._process = subprocess.Popen(
                 [sys.executable, "-m", "uvicorn", "--factory",
-                 "centermanager_server.app:create_app", "--host", "127.0.0.1",
+                 self._application, "--host", "127.0.0.1",
                  "--port", str(self.port), "--workers", "1"],
                 cwd=ROOT, env=self._environment, stdout=log, stderr=log,
             )

@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtGui import QAction
 
+from centermanager.core.data_areas import DataArea
 from centermanager.models.class_ import Class
 from centermanager.services.class_service import ClassService
 from centermanager.services.class_timeline_service import ClassTimelineService
@@ -33,6 +34,8 @@ logger = logging.getLogger(__name__)
 
 
 class ClassListPage(QWidget):
+    SHOWN_AREAS = frozenset({DataArea.CLASSES, DataArea.ENROLLMENTS, DataArea.TEACHERS})
+
     class_selected = Signal(int)
 
     def __init__(

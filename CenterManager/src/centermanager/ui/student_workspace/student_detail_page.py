@@ -12,6 +12,7 @@ from typing import Optional
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QDialog, QFrame, QScrollArea, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget
 
+from centermanager.core.data_areas import DataArea
 from centermanager.models.student import Student
 from centermanager.platform.business import WriteGuard
 from centermanager.platform.collaboration import CollaborationManager
@@ -58,6 +59,11 @@ logger = logging.getLogger(__name__)
 
 class StudentDetailPage(QWidget):
     """Student detail with canonical tabs, states, edit projection and feedback."""
+
+    SHOWN_AREAS = frozenset({
+        DataArea.STUDENTS, DataArea.CLASSES, DataArea.ENROLLMENTS, DataArea.SESSIONS,
+        DataArea.FINANCE, DataArea.TEACHERS,
+    })
 
     back_clicked = Signal()
     student_updated = Signal()

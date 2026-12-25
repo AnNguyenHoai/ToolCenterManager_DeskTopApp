@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QScrollArea, QFrame, QSizePolicy, QMessageBox, QTabWidget, QInputDialog, QDialog
 )
 
+from centermanager.core.data_areas import DataArea
 from centermanager.models.class_ import Class
 from centermanager.models.teacher import Teacher
 from centermanager.models.student import Student
@@ -43,6 +44,11 @@ logger = logging.getLogger(__name__)
 
 
 class ClassDetailPage(QWidget):
+    SHOWN_AREAS = frozenset({
+        DataArea.CLASSES, DataArea.ENROLLMENTS, DataArea.SESSIONS, DataArea.STUDENTS,
+        DataArea.TEACHERS,
+    })
+
     back_clicked = Signal()
     class_updated = Signal()
 

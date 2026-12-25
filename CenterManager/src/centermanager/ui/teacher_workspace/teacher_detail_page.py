@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QScrollArea, QFrame, QSizePolicy, QMessageBox
 )
 
+from centermanager.core.data_areas import DataArea
 from centermanager.models.teacher import Teacher
 from centermanager.core.current_user import get_current_user
 from centermanager.models.role import RoleDefinitions
@@ -44,6 +45,8 @@ _ASSIGNMENT_METHODS = (
 
 
 class TeacherDetailPage(QWidget):
+    SHOWN_AREAS = frozenset({DataArea.TEACHERS, DataArea.CLASSES})
+
     back_clicked = Signal()
     teacher_updated = Signal()
     class_clicked = Signal(int)

@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from centermanager.core.data_areas import DataArea
 from centermanager.services.home_dashboard_service import HomeDashboardService, WorkspaceSummary
 from centermanager.ui.design_system.foundation import Button, ButtonVariant, ComponentSize, EmptyState, ErrorState
 from centermanager.ui.design_system.tokens import (
@@ -106,6 +107,11 @@ class _TodayPanel(QFrame):
 
 class HomePage(QWidget):
     """Modern operational landing page backed by ``HomeDashboardService``."""
+
+    SHOWN_AREAS = frozenset({
+        DataArea.STUDENTS, DataArea.CLASSES, DataArea.ENROLLMENTS, DataArea.SESSIONS,
+        DataArea.FINANCE, DataArea.TEACHERS, DataArea.EMPLOYEES,
+    })
 
     workspace_selected = Signal(str)
 

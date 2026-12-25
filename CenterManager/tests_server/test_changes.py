@@ -211,6 +211,36 @@ def test_a_refused_or_failed_write_is_not_told(env, monkeypatch) -> None:  # noq
     assert _ask(env, "teacher", mark)["mark"] == mark
 
 
+def test_a_write_that_fails_after_it_has_saved_something_is_told(
+    env, monkeypatch,  # noqa: F811
+) -> None:
+    from centermanager.models.student import Student
+
+    service = env.client.app.state.rpc_registry._services["StudentService"]
+    mark = _ask(env, "teacher")["mark"]
+
+    def fail_after(save):
+        def archive(student_id: int) -> None:
+            with env.remote.factory() as db:
+                save(db, db.get(Student, student_id))
+            raise RuntimeError("broken")
+        return archive
+
+    def in_a_savepoint_only(db, student) -> None:
+        with db.begin_nested():
+            student.notes = "never saved"
+        db.rollback()
+
+    def committed(db, student) -> None:
+        student.notes = "saved"
+        db.commit()
+
+    for save, heard in ((in_a_savepoint_only, []), (committed, STUDENTS)):
+        monkeypatch.setattr(service, "archive_student", fail_after(save))
+        assert env.rpc("admin", "StudentService.archive_student", env.ids.student).status_code == 500
+        assert _heard(env, "teacher", mark) == heard
+
+
 def test_a_saved_write_whose_answer_is_lost_is_told(env, monkeypatch) -> None:  # noqa: F811
     mark = _ask(env, "teacher")["mark"]
 

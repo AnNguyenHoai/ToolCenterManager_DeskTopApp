@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QMessageBox, QPushButton, QTextEdit, QVBoxLayout, QWidget,
 )
 
+from centermanager.core.data_areas import DataArea
 from centermanager.models.employee import Employee
 from centermanager.services.employee_service import EmployeeAccessDeniedError, EmployeeServiceError
 from centermanager.services.employee_admin_management_service import (
@@ -22,6 +23,7 @@ from centermanager.core.clock import get_clock
 from centermanager.core.current_user import get_current_user
 from centermanager.ui.design_system.foundation import Button, ButtonVariant, ComponentSize, Tabs, Toolbar
 from centermanager.ui.edit_access import lock_local_only, server_mode
+from centermanager.ui.new_data_line import NewDataLine
 from centermanager.ui.remote_errors import (
     NOT_LOADED_TITLE, show_not_loaded, shown_by_main_window,
 )
@@ -37,6 +39,8 @@ class EmployeeProfileDialog(QDialog):
     The class name is retained for backwards compatibility, but management
     profiles are embedded as a normal QWidget inside Employee Workspace.
     """
+
+    SHOWN_AREAS = frozenset({DataArea.EMPLOYEES})
 
     profile_saved = Signal()
     back_requested = Signal()
@@ -91,6 +95,11 @@ class EmployeeProfileDialog(QDialog):
         root.addWidget(self.tabs, 1)
         self.unsaved_line = UnsavedLine(self, reload=self._reload)
         root.addWidget(self.unsaved_line)
+        # For the profile in a window of its own; a page uses the line of the main window.
+        self.new_data_line = NewDataLine(
+            self, has_unsaved_input=self.has_unsaved_input, reload=self.load_new_version,
+        )
+        root.addWidget(self.new_data_line)
 
         self._build_overview_tab()
         self._build_schedule_tab()
@@ -301,6 +310,7 @@ class EmployeeProfileDialog(QDialog):
             self.hire.setDate(QDate(e.hire_date.year, e.hire_date.month, e.hire_date.day))
         else:
             self.hire.setDate(get_clock().today())
+        self._loaded_payload = self._payload()
         self._apply_edit_state()
         self._load_documents()
         if hasattr(self, "schedule_widget"):
@@ -313,6 +323,13 @@ class EmployeeProfileDialog(QDialog):
     def _reload(self):
         self.employee = self.s.get_employee(self.employee.id)
         self._load()
+
+    def has_unsaved_input(self):
+        return self.editable and self._payload() != self._loaded_payload
+
+    def load_new_version(self):
+        self._reload()
+        self.unsaved_line.clear()
 
     def _apply_edit_state(self):
         personal_widgets = (
@@ -449,6 +466,8 @@ class EmployeeProfileDialog(QDialog):
 
 
 class EmployeeListPage(QWidget):
+    SHOWN_AREAS = frozenset({DataArea.EMPLOYEES})
+
     def __init__(self, service, document_service, schedule_service, working_time_service, permission_service, parent=None, *, admin_management_service):
         super().__init__(parent)
         self.s = service

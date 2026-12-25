@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
 
 from centermanager.core.based_on import based_on
 from centermanager.core.clock import get_clock
+from centermanager.core.data_areas import DataArea
 from centermanager.models.employee_working_time import EmployeeWorkingTimeEntry
 from centermanager.ui.employee_workspace.error_boundary import execute_ui_operation
 from centermanager.ui.employee_workspace.saving_dialog import SavingDialog, save_from_dialog
@@ -97,6 +98,8 @@ class WorkingTimeBookingDialog(SavingDialog):
 
 class EmployeeWorkingTimeWidget(QWidget):
     """Working-time booking, check-in/out and monthly summary."""
+
+    SHOWN_AREAS = frozenset({DataArea.EMPLOYEES})
 
     def __init__(self, service, employee, editable=False, management=False, parent=None):
         super().__init__(parent)

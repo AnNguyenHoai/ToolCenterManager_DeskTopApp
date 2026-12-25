@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QTabWidget, QGridLayout
 )
 
+from centermanager.core.data_areas import DataArea
 from centermanager.models.session import Session, SessionStatus
 from centermanager.services.session_service import SessionService
 from centermanager.services.session_note_service import SessionNoteService
@@ -27,9 +28,10 @@ from centermanager.core.clock import get_clock
 from centermanager.ui.design_system.tokens import COLORS
 from centermanager.ui.design_system.components import SecondaryButton
 from centermanager.ui.edit_access import can, restrict
+from centermanager.ui.new_data_line import NewDataLine
 from centermanager.ui.save_errors import save_error_text
 from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
-from centermanager.ui.unsaved_line import UnsavedLine
+from centermanager.ui.unsaved_line import UnsavedLine, found
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +40,9 @@ _NOT_COMPLETED = "Chưa hoàn tất buổi học"
 
 class SessionDetailDialog(QDialog):
     """Teaching Workspace for a session with tabs."""
+
+    SHOWN_AREAS = frozenset({DataArea.SESSIONS, DataArea.ENROLLMENTS})
+
     session_updated = Signal()
 
     def __init__(
@@ -145,6 +150,10 @@ class SessionDetailDialog(QDialog):
         unsaved = QVBoxLayout()
         unsaved.addWidget(self.note_widget.unsaved_line)
         unsaved.addWidget(self.highlight_widget.unsaved_line)
+        self.new_data_line = NewDataLine(
+            self, has_unsaved_input=self.has_unsaved_input, reload=self.load_new_version,
+        )
+        unsaved.addWidget(self.new_data_line)
         footer.addLayout(unsaved, 1)
         footer.addStretch()
 
@@ -377,6 +386,7 @@ class SessionDetailDialog(QDialog):
             self.attendance_widget.set_session(self._session_id, self._class_id)
             self._update_attendance_summary()
             self.refresh_completion_controls()
+            self.new_data_line.hide()
 
         except Exception as e:
             logger.exception("Error loading session detail")
@@ -385,6 +395,26 @@ class SessionDetailDialog(QDialog):
                 return
             QMessageBox.critical(self, "Error", "Could not load session data.")
             self.reject()
+
+    def has_unsaved_input(self) -> bool:
+        return (
+            self.attendance_widget.has_unsaved_input() or self.note_widget.has_pending_changes()
+        )
+
+    def load_new_version(self) -> None:
+        """Replace everything entered; raises before that if it cannot be read."""
+        session = found(self._session_service.get_session(self._session_id))
+        note = self._note_service.get_note(self._session_id)
+        highlights = self._highlight_service.get_highlights_for_session(self._session_id)
+        self.attendance_widget.load_new_version()
+        self.note_widget.load_new_version(note)
+        self.highlight_widget.load_new_version(highlights)
+        self._session = session
+        self.unsaved_line.clear()
+        self._update_header()
+        self._update_summary()
+        self._update_attendance_summary()
+        self.refresh_completion_controls()
 
     def _update_header(self) -> None:
         if not self._session:

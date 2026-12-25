@@ -27,22 +27,6 @@ RPC = "/api/v1/rpc"
 CHANGES = "/api/v1/changes"
 
 
-class MemoryTokenStore:
-    """The Windows Credential Manager does not exist on the CI machine."""
-
-    def __init__(self) -> None:
-        self.value: tuple[str, str] | None = None
-
-    def save(self, token: str, expiry: str) -> None:
-        self.value = (token, expiry)
-
-    def load(self) -> tuple[str, str] | None:
-        return self.value
-
-    def clear(self) -> None:
-        self.value = None
-
-
 class CountingTransport(HTTPTransport):
     """The real transport, which also notes what the application sends."""
 
@@ -90,7 +74,6 @@ class DesktopApp:
 
     def __init__(self, server_url: str) -> None:
         self.server_url = server_url
-        self.store = MemoryTokenStore()
         self.transport: CountingTransport | None = None
         self.window: RemoteMainWindow | None = None
         self.boxes: list[tuple[str, str]] = []
@@ -127,6 +110,16 @@ class DesktopApp:
     @property
     def attempts(self) -> int:
         return len(self.transport.sent)
+
+    @property
+    def refresh_token(self) -> str | None:
+        stored = self.window._backend.auth.token_store.load()
+        return stored and stored[0]
+
+    @property
+    def log(self) -> str:
+        """Everything the application logged in this run, at every level."""
+        return "\n".join(self._log.lines)
 
     @property
     def banner(self):
@@ -270,7 +263,6 @@ class DesktopApp:
         ok, yes = QMessageBox.StandardButton.Ok, QMessageBox.StandardButton.Yes
         patches = [
             patch.object(remote_app, "HTTPTransport", Transport),
-            patch.object(remote_app, "KeyringTokenStore", lambda: app.store),
             patch.object(QApplication, "exec", work),
             patch.object(QDialog, "exec", execute),
             patch.object(QMessageBox, "exec", execute),

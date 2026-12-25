@@ -1,20 +1,19 @@
 """Qt-free acceptance tests for the TECH-105c remote client."""
 from __future__ import annotations
-import ast, logging, threading, time
+import ast, logging, sys, threading, time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import httpx
 import pytest
-from centermanager.client.auth import AuthClient, KeyringTokenStore, SessionExpired
+from centermanager.client.auth import (
+    AuthClient,
+    MemoryTokenStore,
+    SessionExpired,
+    forget_stored_session,
+)
 from centermanager.client.proxy import RemoteServiceProxy
 from centermanager.client.transport import HTTPTransport, RemoteHTTPError, ServerUnavailable
 from centermanager.wire import RemoteServiceError, WireDecodeError, decode_exception
-
-class MemoryTokenStore:
-    def __init__(self): self.value = None
-    def save(self, token, expiry): self.value = (token, expiry)
-    def load(self): return self.value
-    def clear(self): self.value = None
 
 def future_expiry(): return (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
 def make_auth(handler, callback=None):
@@ -112,28 +111,48 @@ def test_absolute_refresh_expiry_blocks_refresh_attempt():
     with pytest.raises(SessionExpired): proxy.get_student(1)
     assert not any(r.url.path.endswith("/auth/refresh") for r in calls)
 
-def test_keyring_store_persists_only_refresh_token():
-    class FakeKeyring:
-        def __init__(self):
-            self.values = {}
-            class Errors:
-                class PasswordDeleteError(Exception):
-                    pass
-            self.errors = Errors
-        def set_password(self, service, account, value):
-            self.values[(service, account)] = value
-        def get_password(self, service, account):
-            return self.values.get((service, account))
-        def delete_password(self, service, account):
-            self.values.pop((service, account), None)
+class _CredentialStore:
+    """Stands in for the ``keyring`` module."""
 
-    backend = FakeKeyring()
-    store = KeyringTokenStore("CenterManager-test", "operator", backend=backend)
-    store.save("refresh-secret", future_expiry())
-    assert store.load()[0] == "refresh-secret"
-    assert "password" not in backend.values[("CenterManager-test", "operator")].lower()
-    store.clear()
-    assert store.load() is None
+    def __init__(self, values, error=None):
+        self.values, self.error = values, error
+
+    def delete_password(self, service, account):
+        if self.error is not None:
+            raise self.error
+        del self.values[(service, account)]
+
+
+def test_two_clients_on_one_computer_do_not_share_a_session():
+    def signed_in(user):
+        def handler(request):
+            return httpx.Response(200, json={
+                "access_token": f"access-{user}", "refresh_token": f"refresh-{user}",
+                "refresh_expires_at": future_expiry(), "user": {"username": user}})
+        http = httpx.Client(base_url="https://server.test", transport=httpx.MockTransport(handler))
+        auth = AuthClient(HTTPTransport("https://server.test", "1.2.3", client=http))
+        auth.login(user, "p", "1.2.3")
+        return auth
+
+    first, second = signed_in("first"), signed_in("second")
+    assert first.token_store.load()[0] == "refresh-first"
+    second.logout()
+    assert second.token_store.load() is None
+    assert first.token_store.load()[0] == "refresh-first"
+
+
+def test_the_session_an_older_version_stored_is_removed_and_nothing_else(monkeypatch, caplog):
+    values = {("CenterManager", "default"): "OLD-TOKEN", ("CenterManager", "database"): "local"}
+    monkeypatch.setitem(sys.modules, "keyring", _CredentialStore(values))
+    caplog.set_level(logging.DEBUG)
+    forget_stored_session()
+    assert values == {("CenterManager", "database"): "local"}
+    forget_stored_session()  # nothing is left to remove
+    monkeypatch.setitem(sys.modules, "keyring", _CredentialStore({}, OSError("OLD-TOKEN")))
+    forget_stored_session()  # no credential store on this computer
+    assert "OLD-TOKEN" not in caplog.text
+
+
 def test_rpc_arguments_and_results_are_not_logged(caplog):
     sentinel = "PRIVATE-RPC-SENTINEL"
     def handler(request):
