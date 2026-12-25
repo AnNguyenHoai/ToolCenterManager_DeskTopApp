@@ -24,7 +24,8 @@
 | BUG-019 | Danh sách lớp, tài khoản, vai trò, nhân viên: từ trang 2 trở đi, chọn dòng, bấm đúp hoặc menu chuột phải tác động lên bản ghi ở cùng vị trí của trang 1. Đã tái hiện ở danh sách lớp: chọn "ZZ 20" nhưng "Archive selected" nhận "ZZ 00", hộp xác nhận chỉ ghi số lượng. Ba danh sách còn lại mới đọc code. Có ở cả app local; Developer báo ở PR #82 | Bug | P1 | DONE — PO accepted 2026-12-25 · (#83, PR #84, merge `1715c0f`) | — |
 | BUG-020 | Một số hộp hỏi hiện nguyên chữ `\n` thay vì xuống dòng: lưu trữ một lớp từ menu (hộp này cũng chưa ghi tên lớp), hoàn tất buổi học, báo lỗi khi nhập học sinh. Có từ trước, Developer báo ở PR #84, Reviewer xác nhận bằng đọc code | Bug | P3 | NEW | — |
 | BUG-021 | Danh sách tài khoản, vai trò, nhân viên: bấm tiêu đề cột hiện mũi tên nhưng không sắp xếp. Có từ trước, Developer báo ở PR #84 | Bug | P3 | NEW | — |
-| BUG-022 | Chế độ server: đóng cửa sổ chính khi đang tải file lên thì file không được gửi và app không báo. Cần hỏi lại trước khi đóng. Reviewer thấy khi đọc code PR #90 | Bug | P3 | NEW | — |
+| BUG-022 | Chế độ server: đóng cửa sổ chính khi đang tải file lên hoặc đang xuất file thì file không được gửi hay tạo và app không báo. Cần hỏi lại trước khi đóng. Reviewer thấy khi đọc code PR #90 | Bug | P3 | NEW | — |
+| BUG-023 | Báo cáo PDF học sinh: cột "Quan hệ" của phụ huynh luôn trống (code đọc `relationship`, model có `relation_type`). Câu báo lỗi từng dòng khi nhập Excel còn bằng tiếng Anh. Có từ trước, Developer báo ở PR #91, Reviewer xác nhận bằng đọc code | Bug | P3 | NEW | — |
 | QA-102 | Test `check_out` trong `tests_server` đỏ khi lượt CI chạy qua 0 giờ Việt Nam (dữ liệu mẫu "vào làm" thuộc ngày trước); phải không phụ thuộc giờ chạy. Thấy ở CI `14c8819` | QA | P3 | NEW | — |
 | TECH-002 | Đưa dữ liệu runtime giả ra khỏi Git | Maintenance | P2 | WAITING_PO (#558, PR #559) | — |
 | TECH-008 | Dọn snapshot mồ côi trong `runtime/snapshots/` | Bug | P2 | WAITING_PO (#560, PR #561) | — |
@@ -91,7 +92,7 @@
 | TECH-110 | File đính kèm, xuất file, báo cáo và nhập Excel ở chế độ server | Feature | P2 | ANALYZED — tách 110a–d (#85–#88), D-019 đã duyệt; 110a, 110b DONE; đang mở: 110c (#87) | TECH-106 |
 | TECH-110a | Server nhận, giữ và trả file đính kèm có kiểm quyền | Feature | P2 | DONE — PO accepted 2026-12-25 · (#85, PR #89, merge `78fde3c`) | D-019 |
 | TECH-110b | Mở khóa chứng từ, tài liệu, ảnh học sinh trên màn hình | Feature | P2 | DONE — PO accepted 2026-12-25 · (#86, PR #90, merge `aec5243`) | TECH-110a |
-| TECH-110c | Xuất Excel/CSV/ZIP, báo cáo PDF, nhập học sinh từ Excel | Feature | P2 | READY (#87) | TECH-110a |
+| TECH-110c | Xuất Excel/CSV/ZIP, báo cáo PDF, nhập học sinh từ Excel | Feature | P2 | IN_REVIEW (#87, PR #91) | TECH-110a |
 | TECH-110d | Chuyển file đính kèm cũ từ các máy lên server, có đối soát | Feature | P1 | ANALYZED — TẠM GIỮ (#88) | TECH-110a |
 | TECH-111 | Cài server trên laptop Ubuntu của PO (D-020), sao lưu PostgreSQL + file đính kèm ra ngoài máy, diễn tập khôi phục | Maintenance | P1 | NEW — PO chọn làm cuối cùng, trước QA-101 | TECH-102, TECH-110a |
 | QA-101 | Chạy song song, đối soát, UAT và cutover | QA | P1 | NEW | TECH-104, TECH-108, TECH-110d, TECH-111 |
