@@ -71,6 +71,7 @@ def test_create_employee_defaults_hire_date_to_injected_today(monkeypatch):
     service = EmployeeService(
         lambda: FakeSession(),
         repository_provider=FakeProvider(),
+        permission_service=None,
     )
     try:
         employee = service.create_employee("Clock Test", user_id=99)

@@ -7,6 +7,7 @@ from centermanager.models import User, Role, Permission, EmployeeWorkRegistratio
 from centermanager.models.audit_log import AuditLog
 from centermanager.models.employee_work_registration_period import EmployeeWorkRegistrationPeriod
 from centermanager.services.employee_service import EmployeeService
+from centermanager.services.permission_service import PermissionService
 from centermanager.services.employee_work_registration_service import EmployeeWorkRegistrationService, EmployeeWorkRegistrationValidationError, EmployeeWorkRegistrationAccessDeniedError
 from centermanager.core.clock import Clock, reset_clock, set_clock
 from centermanager.core.current_user import CurrentUserContext
@@ -40,7 +41,7 @@ def setup_db(tmp_path):
         u = User(username='teacher', password_hash='x', full_name='Teacher', role_id=role.id, is_active=True, force_password_change=False)
         u2 = User(username='teacher2', password_hash='x', full_name='Teacher2', role_id=other_role.id, is_active=True, force_password_change=False)
         s.add_all([manager, u, u2]); s.flush(); s.commit(); s.refresh(manager); s.refresh(u); s.refresh(u2)
-    es = EmployeeService(Session)
+    es = EmployeeService(Session, permission_service=PermissionService(Session))
     with CurrentUserContext(manager): emp = es.create_employee('Teacher', user_id=u.id)
     with CurrentUserContext(manager): other = es.create_employee('Teacher2', user_id=u2.id)
     return Session, u, u2, emp, other

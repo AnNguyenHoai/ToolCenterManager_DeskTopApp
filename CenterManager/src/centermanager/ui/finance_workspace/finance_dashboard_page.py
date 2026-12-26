@@ -4,7 +4,7 @@ import logging
 from datetime import date
 from typing import Optional
 
-from PySide6.QtCore import Signal
+from PySide6.QtCore import QEvent, Signal
 from PySide6.QtWidgets import (
     QWidget,
     QVBoxLayout,
@@ -70,7 +70,14 @@ class FinanceDashboardPage(QWidget):
         container_layout.setSpacing(SPACING['xl'])
 
         self.stats_grid = StatisticGrid()
-        container_layout.addWidget(self.stats_grid)
+        # The charts may need more room than the window has. The page then scrolls
+        # sideways, but the money cards stay within what is visible (BUG-014).
+        cards_row = QHBoxLayout()
+        cards_row.addWidget(self.stats_grid, 1)
+        cards_row.addStretch(0)
+        container_layout.addLayout(cards_row)
+        self._viewport = scroll.viewport()
+        self._viewport.installEventFilter(self)
         self.scope_help = QLabel(self._dashboard_scope_text({}))
         self.scope_help.setWordWrap(True)
         self.scope_help.setStyleSheet("color: #536479; font-size: 12px;")
@@ -236,6 +243,11 @@ class FinanceDashboardPage(QWidget):
         ):
             info += " No paid expense counted; review Expense status and dates."
         return info
+
+    def eventFilter(self, watched, event) -> bool:
+        if watched is self._viewport and event.type() == QEvent.Type.Resize:
+            self.stats_grid.setMaximumWidth(max(1, event.size().width() - 2 * SPACING['lg']))
+        return super().eventFilter(watched, event)
 
     def _update_kpis(self, data: dict) -> None:
         def fmt_money(value):
