@@ -15,9 +15,10 @@ Làm sau khi:
 
 Tài liệu học sinh và giáo viên chỉ nằm trên máy đã thêm chúng, nên cần chép từ **mọi máy** từng dùng app.
 
-Trong thư mục `runtime` của app trên mỗi máy, chỉ lấy hai thư mục sau. **Không** chép `Database` và `Config`.
+Trong thư mục `runtime` của app trên mỗi máy, chỉ lấy các thư mục sau, máy nào có thư mục nào thì chép thư mục đó. **Không** chép `Database` và `Config`.
 
 - `runtime\Attachment`
+- `runtime\Attachments` (có chữ "s"; chỉ có ở máy cài app từ lâu)
 - `runtime\repository\Attachments`
 
 Dùng USB hoặc ổ cứng rời và chép thẳng cả thư mục. Tránh nén ZIP vì có chương trình làm hỏng tên tiếng Việt. Trên laptop, xếp mỗi máy một thư mục:
@@ -29,7 +30,7 @@ Dùng USB hoặc ổ cứng rời và chép thẳng cả thư mục. Tránh nén
 ~/chuyen-file/may-2/repository/Attachments
 ```
 
-Máy nào không có `repository` thì bỏ qua phần đó.
+Máy nào có `runtime\Attachments` thì đặt vào `~/chuyen-file/may-1/Attachments`, cạnh `Attachment`. Thư mục nào máy đó không có thì bỏ qua.
 
 ## Bước 2. Chuẩn bị trên laptop
 

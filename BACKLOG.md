@@ -17,15 +17,15 @@
 | BUG-012 | Form không báo gì khi lưu lúc mất mạng; thanh báo bị form che. Sửa lại quy tắc "một thông báo" của COL-016 | Bug | P2 | DONE — PO accepted 2026-12-24 · (#60, PR #61, merge `4595ae1`) | — |
 | BUG-013 | Nhãn mã lớp `CLSnnn` trong dòng thời gian lặp lại (lớp không có mã được lưu); đề xuất bỏ nhãn này. Không ảnh hưởng dữ liệu | Bug | P3 | NEW | — |
 | BUG-014 | Dashboard Tài chính: số tiền trên thẻ bị cắt chữ ở cửa sổ 1366×768 ("1,800,000 VN"); số lớn hơn có thể mất cả chữ số (chưa kiểm). Lỗi có từ trước, thấy khi review PR #72 | Bug | P3 | NEW | — |
-| BUG-015 | Quản trị: mục "Roles & Permissions" ở thanh bên hiện thành "Roles_Permissions" vì dấu & bị hiểu là phím tắt. Có từ trước, thấy khi review PR #74 | Bug | P3 | NEW | — |
-| BUG-016 | Form phụ huynh có ô Địa chỉ nhưng không lưu, cả khi thêm mới lẫn khi sửa, và không báo gì. Có từ trước, thấy khi review PR #80 | Bug | P2 | NEW | — |
+| BUG-015 | Quản trị: mục "Roles & Permissions" ở thanh bên hiện thành "Roles_Permissions" vì dấu & bị hiểu là phím tắt. Có từ trước, thấy khi review PR #74 | Bug | P3 | READY (#93) | — |
+| BUG-016 | Form phụ huynh có ô Địa chỉ nhưng không lưu, cả khi thêm mới lẫn khi sửa, và không báo gì. Thêm (Reviewer đọc code 2026-12-26): xóa trắng điện thoại, email, nghề nghiệp… rồi lưu thì giá trị cũ vẫn còn. Có từ trước, thấy khi review PR #80 | Bug | P2 | READY (#93) | — |
 | BUG-017 | Chế độ server: hai cửa sổ app trên cùng một tài khoản Windows dùng chung phiên đăng nhập đã lưu; sau khoảng 15 phút một cửa sổ tiếp tục với tài khoản và quyền của cửa sổ kia, dù vẫn hiện tên cũ. Đã đo khi review PR #81: từ PR đó xảy ra cả khi không ai bấm gì. Sửa cùng TECH-109d (#78) | Bug | P2 | DONE — PO accepted 2026-12-25 · (#78, PR #82, merge `49812c5`) | — |
 | BUG-018 | Chế độ server: mất mạng đúng lúc app gia hạn phiên thì lần gia hạn sau bị coi là dùng lại mã cũ, người dùng phải đăng nhập lại (Developer báo ở PR #81, chưa đo) | Bug | P3 | NEW | — |
 | BUG-019 | Danh sách lớp, tài khoản, vai trò, nhân viên: từ trang 2 trở đi, chọn dòng, bấm đúp hoặc menu chuột phải tác động lên bản ghi ở cùng vị trí của trang 1. Đã tái hiện ở danh sách lớp: chọn "ZZ 20" nhưng "Archive selected" nhận "ZZ 00", hộp xác nhận chỉ ghi số lượng. Ba danh sách còn lại mới đọc code. Có ở cả app local; Developer báo ở PR #82 | Bug | P1 | DONE — PO accepted 2026-12-25 · (#83, PR #84, merge `1715c0f`) | — |
-| BUG-020 | Một số hộp hỏi hiện nguyên chữ `\n` thay vì xuống dòng: lưu trữ một lớp từ menu (hộp này cũng chưa ghi tên lớp), hoàn tất buổi học, báo lỗi khi nhập học sinh. Có từ trước, Developer báo ở PR #84, Reviewer xác nhận bằng đọc code | Bug | P3 | NEW | — |
-| BUG-021 | Danh sách tài khoản, vai trò, nhân viên: bấm tiêu đề cột hiện mũi tên nhưng không sắp xếp. Có từ trước, Developer báo ở PR #84 | Bug | P3 | NEW | — |
-| BUG-022 | Chế độ server: đóng cửa sổ chính khi đang tải file lên hoặc đang xuất file thì file không được gửi hay tạo và app không báo. Cần hỏi lại trước khi đóng. Reviewer thấy khi đọc code PR #90 | Bug | P3 | NEW | — |
-| BUG-023 | Báo cáo PDF học sinh: cột "Quan hệ" của phụ huynh luôn trống (code đọc `relationship`, model có `relation_type`). Câu báo lỗi từng dòng khi nhập Excel còn bằng tiếng Anh. Có từ trước, Developer báo ở PR #91, Reviewer xác nhận bằng đọc code | Bug | P3 | NEW | — |
+| BUG-020 | Một số hộp hỏi hiện nguyên chữ `\n` thay vì xuống dòng: lưu trữ một lớp từ menu (hộp này cũng chưa ghi tên lớp), hoàn tất buổi học, báo lỗi khi nhập học sinh. Có từ trước, Developer báo ở PR #84, Reviewer xác nhận bằng đọc code | Bug | P3 | READY (#93) | — |
+| BUG-021 | Danh sách tài khoản, vai trò, nhân viên: bấm tiêu đề cột hiện mũi tên nhưng không sắp xếp. Có từ trước, Developer báo ở PR #84 | Bug | P3 | READY (#93) | — |
+| BUG-022 | Chế độ server: đóng cửa sổ chính khi đang tải file lên hoặc đang xuất file thì file không được gửi hay tạo và app không báo. Cần hỏi lại trước khi đóng. Reviewer thấy khi đọc code PR #90 | Bug | P3 | READY (#93) | — |
+| BUG-023 | Báo cáo PDF học sinh: cột "Quan hệ" của phụ huynh luôn trống (code đọc `relationship`, model có `relation_type`). Câu báo lỗi từng dòng khi nhập Excel còn bằng tiếng Anh. Có từ trước, Developer báo ở PR #91, Reviewer xác nhận bằng đọc code | Bug | P3 | READY (#93) | — |
 | QA-102 | Test `check_out` trong `tests_server` đỏ khi lượt CI chạy qua 0 giờ Việt Nam (dữ liệu mẫu "vào làm" thuộc ngày trước); phải không phụ thuộc giờ chạy. Thấy ở CI `14c8819` | QA | P3 | NEW | — |
 | TECH-002 | Đưa dữ liệu runtime giả ra khỏi Git | Maintenance | P2 | WAITING_PO (#558, PR #559) | — |
 | TECH-008 | Dọn snapshot mồ côi trong `runtime/snapshots/` | Bug | P2 | WAITING_PO (#560, PR #561) | — |
@@ -89,11 +89,11 @@
 | TECH-109b | Form sửa gửi bản đang xem, xử lý xung đột không mất nội dung | Feature | P1 | DONE — PO accepted 2026-12-25 · (#76, PR #80, merge `ca9b52e`) | TECH-109a |
 | TECH-109c | Server báo cho client biết phần nào vừa thay đổi | Feature | P1 | DONE — PO accepted 2026-12-25 · (#77, PR #81, merge `fc3dcad`) | TECH-109a, D-018 |
 | TECH-109d | Màn hình tự cập nhật khi người khác thay đổi | Feature | P1 | DONE — PO accepted 2026-12-25 · (#78, PR #82, merge `49812c5`) | TECH-109b, TECH-109c |
-| TECH-110 | File đính kèm, xuất file, báo cáo và nhập Excel ở chế độ server | Feature | P2 | ANALYZED — tách 110a–d (#85–#88), D-019 đã duyệt; 110a, 110b, 110c DONE; 110d chờ merge (PR #92) | TECH-106 |
+| TECH-110 | File đính kèm, xuất file, báo cáo và nhập Excel ở chế độ server | Feature | P2 | ANALYZED — tách 110a–d (#85–#88), D-019 đã duyệt; 110a, 110b, 110c DONE; 110d chờ PO nghiệm thu | TECH-106 |
 | TECH-110a | Server nhận, giữ và trả file đính kèm có kiểm quyền | Feature | P2 | DONE — PO accepted 2026-12-25 · (#85, PR #89, merge `78fde3c`) | D-019 |
 | TECH-110b | Mở khóa chứng từ, tài liệu, ảnh học sinh trên màn hình | Feature | P2 | DONE — PO accepted 2026-12-25 · (#86, PR #90, merge `aec5243`) | TECH-110a |
 | TECH-110c | Xuất Excel/CSV/ZIP, báo cáo PDF, nhập học sinh từ Excel | Feature | P2 | DONE — PO accepted 2026-12-25 · (#87, PR #91, merge `aec75c3`) | TECH-110a |
-| TECH-110d | Chuyển file đính kèm cũ từ các máy lên server, có đối soát | Feature | P1 | IN_REVIEW — PR #92, Reviewer PASS 2026-12-26 tại `b4f4502`, chờ PO cho merge (#88) | TECH-110a |
+| TECH-110d | Chuyển file đính kèm cũ từ các máy lên server, có đối soát | Feature | P1 | WAITING_PO — đã merge 2026-12-26 (#88, PR #92, merge `8aafc90`) | TECH-110a |
 | TECH-111 | Cài server trên laptop Ubuntu của PO (D-020), sao lưu PostgreSQL + file đính kèm ra ngoài máy, diễn tập khôi phục | Maintenance | P1 | NEW — PO chọn làm cuối cùng, trước QA-101 | TECH-102, TECH-110a |
 | QA-101 | Chạy song song, đối soát, UAT và cutover | QA | P1 | NEW | TECH-104, TECH-108, TECH-110d, TECH-111 |
 | TECH-112 | Gỡ Git sync, WRITE lease, recovery journal, Protected Data Service, SQLCipher client | Refactor | P2 | NEW | QA-101 |
@@ -426,7 +426,8 @@
 
 Chi tiết lý do ở bảng "đã đóng". Bằng chứng: kiểm tra mã trên `main_repos` @ `ac9e96d` (`core/crypto.py`, `database/seed.py`, `requirements.txt`, `.github/workflows/pytest-suite.yml`) và xác nhận của PO ngày 2026-11-04.
 - **Follow-up (TECH-111, từ review PR #57):** `windows-prototype-release.yml` còn trỏ `main_repos`, phải sửa trước khi phát hành EXE từ `main`.
+- **Follow-up (TECH-111, từ review PR #92):** chốt user Linux sở hữu `CM_SERVER_FILES_DIR`; lệnh `centermanager_migrate files` phải chạy bằng đúng user đó. Thử chuyển file bằng thư mục chép từ máy Windows thật.
 - **Follow-up (TECH-111, từ review PR #56):** kiểm app trên máy Windows thật với server HTTPS thật (chưa kiểm được trong TECH-106d).
 - **Follow-up (TECH-108, từ review PR #53):** `TuitionAdjustmentService.refund` báo lỗi kèm số tiền hoàn được cho role tùy chỉnh có `finance.income.create` nhưng không có `finance.view`; role mặc định không bị.
 - **Follow-up (TECH-106, từ review PR #35):** bọc `httpx.TransportError` ở `AuthClient.request`/manifest thành `ServerUnavailable`; UI báo rõ "đăng nhập lại" khi `SessionExpired`.
-- **Follow-up (chưa có task, từ TECH-104b):** chuyển tệp đính kèm trên đĩa (chứng từ, tài liệu) lên server; tool migrate chỉ chuyển dữ liệu DB. Tạo task khi tách TECH-111/112.
+- **Follow-up (đã làm ở TECH-110d, từ TECH-104b):** chuyển tệp đính kèm trên đĩa (chứng từ, tài liệu) lên server; tool migrate chỉ chuyển dữ liệu DB.
