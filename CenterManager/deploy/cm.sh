@@ -8,9 +8,10 @@
 #   backups/    dumps made here         releases/   the code of the kept versions
 #   compose.d/  own compose files       logs/       what docker said to these commands
 #   state       the running version and the one before it
-#   pending     exists only while the version is being changed
+#   pending     exists only while the version or all data is being changed
+#   backup/     backups outside this computer, see backup.sh
 #
-# A change of version writes each stage to "pending" before it begins. Whatever ends it
+# A change of version, or a restored backup, writes each stage to "pending" before it begins. Whatever ends it
 # early, a failure, Ctrl+C, a closed terminal or a power cut, `recover` reads that file
 # and puts the old version and its data back.
 
@@ -24,13 +25,16 @@ readonly CHECK=centermanager-check
 readonly CONFIRMATION="KHOI PHUC"
 readonly HEALTH_SECONDS=180 KEPT_DUMPS=5 NEEDED_GB=10
 CLONE=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-readonly CLONE
+readonly CLONE DEPLOY=$CLONE/deploy
 INTERRUPTED=0
+# shellcheck source-path=SCRIPTDIR
+. "$DEPLOY/backup.sh"
 
 use_folder() {
   HOME_DIR=$1
   ENV_FILE=$HOME_DIR/.env STATE=$HOME_DIR/state PENDING=$HOME_DIR/pending
   LOG=$HOME_DIR/logs/cm.log
+  use_backup_folder
 }
 
 # ----- Messages -----
@@ -169,21 +173,28 @@ remove_temporary_containers() {
   [ -z "$found" ] || quietly docker rm --force $found
 }
 
-migrate() { # version
+# A signal ends only the waiting for a command, so its containers are ended here.
+interruptible() { # command...
   local job code
-  quietly compose "$1" run --rm --no-deps -T server alembic -c alembic_server.ini upgrade head &
+  "$@" &
   job=$!
   wait "$job"
   code=$?
-  if [ "$INTERRUPTED" = 1 ]; then
-    # A signal ends only the waiting, so the migration itself is ended here.
-    while kill -0 "$job" 2>/dev/null; do
-      remove_temporary_containers
-      sleep 1
-    done
-    return 1
-  fi
-  return "$code"
+  [ "$INTERRUPTED" = 1 ] || return "$code"
+  while
+    quietly docker stop --time 20 "$BACKUP_CONTAINER"
+    remove_temporary_containers
+    kill -0 "$job" 2>/dev/null
+  do sleep 1; done
+  return 1
+}
+
+migrate() { # version, database if not the real one
+  # The address with the password is known in the container only.
+  # shellcheck disable=SC2016
+  interruptible quietly compose "$1" run --rm --no-deps -T server sh -c \
+    'CM_SERVER_DATABASE_URL=${CM_SERVER_DATABASE_URL%/*}/$0 exec alembic -c alembic_server.ini upgrade head' \
+    "${2:-$DATABASE}"
 }
 
 # The new version runs without a port, so nobody can save anything before it is accepted.
@@ -206,23 +217,28 @@ check_version() { # version
 
 # ----- Dumps -----
 
-dump_database() { # version, file
+dump_database() { # version, file, option of pg_dump
   (umask 077 && compose "$1" exec -T postgres \
-    pg_dump -U centermanager --format=custom "$DATABASE" </dev/null >"$2.partial" 2>>"$LOG") \
+    pg_dump -U centermanager --format=custom ${3:+"$3"} "$DATABASE" </dev/null >"$2.partial" 2>>"$LOG") \
     && compose "$1" exec -T postgres pg_restore --list <"$2.partial" >/dev/null 2>>"$LOG" \
-    && sync "$2.partial" && mv "$2.partial" "$2" && sync "$HOME_DIR/backups"
+    && sync "$2.partial" && mv "$2.partial" "$2" && sync "$(dirname "$2")"
 }
 
 # Into a second database first; the two change names in one transaction.
-restore_database() { # version, file
+restore_database() { load_database "$1" "$2" && swap_database "$1"; } # version, file
+
+load_database() { # version, file
   [ -s "$2" ] || { say "  Không thấy bản dự phòng $2"; return 1; }
-  sql "$1" postgres "DROP DATABASE IF EXISTS ${DATABASE}_restore WITH (FORCE)" \
-    "CREATE DATABASE ${DATABASE}_restore TEMPLATE template0" >/dev/null || return 1
-  compose "$1" exec -T postgres pg_restore -U centermanager -d "${DATABASE}_restore" \
-    --exit-on-error --single-transaction <"$2" >>"$LOG" 2>&1 || return 1
+  sql "$1" postgres "DROP DATABASE IF EXISTS $RESTORED WITH (FORCE)" \
+    "CREATE DATABASE $RESTORED TEMPLATE template0" >/dev/null || return 1
+  compose "$1" exec -T postgres pg_restore -U centermanager -d "$RESTORED" \
+    --exit-on-error --single-transaction <"$2" 2>&1 | without_names >>"$LOG"
+}
+
+swap_database() { # version
   sql "$1" postgres "DROP DATABASE IF EXISTS ${DATABASE}_replaced WITH (FORCE)" \
-    "SELECT pg_terminate_backend(pid, 10000) FROM pg_stat_activity WHERE datname = '$DATABASE'" \
-    "BEGIN; ALTER DATABASE $DATABASE RENAME TO ${DATABASE}_replaced; ALTER DATABASE ${DATABASE}_restore RENAME TO $DATABASE; COMMIT" \
+    "SELECT pg_terminate_backend(pid, 10000) FROM pg_stat_activity WHERE datname IN ('$DATABASE', '$RESTORED')" \
+    "BEGIN; ALTER DATABASE $DATABASE RENAME TO ${DATABASE}_replaced; ALTER DATABASE $RESTORED RENAME TO $DATABASE; COMMIT" \
     "DROP DATABASE ${DATABASE}_replaced WITH (FORCE)" >/dev/null
 }
 
@@ -265,6 +281,8 @@ find_version() { # tag or commit
 # The committed code and its image; the running server is not touched.
 prepare_version() { # version
   local version=$1 folder=$HOME_DIR/releases/$1
+  # An installation from before the backups has no such folder, and compose makes none.
+  install -d -m 755 "$HOME_DIR/backup-status" || fail "Không tạo được thư mục trong $HOME_DIR"
   if [ ! -d "$folder" ]; then
     in_clone cat-file -e "$version:CenterManager/deploy/compose.yml" 2>/dev/null \
       || fail "Bản ${version:0:12} chưa có bộ cài server (thư mục deploy)."
@@ -316,14 +334,15 @@ step() { # what to say, command...
   "$@" && [ "$INTERRUPTED" = 0 ]
 }
 
+name_dump() { DUMP=$HOME_DIR/backups/cm-$(date +%Y%m%d-%H%M%S)-${FROM:0:12}.dump; }
+
 change_version() { # update|rollback, version, dump to go back to or nothing
   local wanted=$3
   OPERATION=$1 TO=$2 FROM=$(value "$STATE" CURRENT)
   start_database "$FROM" || fail "PostgreSQL không chạy. Xem $LOG"
   require_space "$FROM"
   FROM_SCHEMA=$(schema_of_database "$FROM") || fail "Không đọc được database. Xem $LOG"
-  DUMP=$HOME_DIR/backups/cm-$(date +%Y%m%d-%H%M%S)-${FROM:0:12}.dump
-
+  name_dump
   trap 'INTERRUPTED=1' INT TERM HUP
   trap '' PIPE
   set_stage stopped || fail "Không ghi được vào $HOME_DIR. Chưa thay đổi gì."
@@ -337,14 +356,19 @@ change_version() { # update|rollback, version, dump to go back to or nothing
     fi \
     && step "Chạy thử bản $(name_of_version "$TO")" check_version "$TO" \
     && set_stage switched; then
-    # From here on people may save data in the new version, so nothing turns back lightly.
-    trap '' INT TERM HUP
-    say "- Mở server cho mọi người dùng"
-    if start_server "$TO"; then
-      finish_change
-      return 0
-    fi
+    open_server && return
   fi
+  give_up
+}
+
+open_server() {
+  # From here on people may save data in the new version, so nothing turns back lightly.
+  trap '' INT TERM HUP
+  say "- Mở server cho mọi người dùng"
+  start_server "$TO" && finish_change
+}
+
+give_up() {
   if [ "$INTERRUPTED" = 1 ]; then
     say "Đã bị ngắt giữa chừng."
   else
@@ -354,8 +378,30 @@ change_version() { # update|rollback, version, dump to go back to or nothing
   recover
 }
 
+# Exchange all data for the backup that fetch_and_check has prepared.
+replace_data() { # version
+  OPERATION=restore FROM=$1 TO=$1
+  FROM_SCHEMA=$(schema_of_database "$FROM") || fail "Không đọc được database. Xem $LOG"
+  name_dump
+  trap '' PIPE
+  set_stage stopped || fail "Không ghi được vào $HOME_DIR. Chưa thay đổi gì."
+  if step "Dừng server" stop_server "$FROM" \
+    && step "Chép dự phòng dữ liệu đang có" dump_database "$FROM" "$DUMP" \
+    && set_stage changing \
+    && step "Thay dữ liệu bằng bản sao lưu" put_restored_data_in_place "$FROM" \
+    && step "Chạy thử với dữ liệu đã khôi phục" check_version "$TO" \
+    && set_stage switched; then
+    open_server && return
+  fi
+  give_up
+}
+
 finish_change() {
-  if [ "$OPERATION" = update ]; then
+  if [ "$OPERATION" = restore ]; then
+    # The version stays, and with it what `rollback` can go back to.
+    drop_restored "$TO"
+    find "$HOME_DIR/backups" -maxdepth 1 -name 'cm-*-files' ! -path "${DUMP%.dump}-files" -exec rm -rf {} +
+  elif [ "$OPERATION" = update ]; then
     save "$STATE" "CURRENT=$TO" "SINCE=$(date '+%Y-%m-%d %H:%M')" \
       "PREVIOUS=$FROM" "PREVIOUS_DUMP=$DUMP" "PREVIOUS_SCHEMA=$FROM_SCHEMA"
   else
@@ -367,7 +413,7 @@ finish_change() {
 
 # Finish or undo what "pending" describes. Returns 0 only if the new version stays.
 recover() {
-  local stage unfinished="Chưa đưa được server về bản cũ. Dữ liệu cũ còn trong bản dự phòng.
+  local stage new_files="" unfinished="Chưa đưa được server về bản cũ. Dữ liệu cũ còn trong bản dự phòng.
 Sửa nguyên nhân rồi chạy lại: sudo deploy/cm.sh start"
   trap '' INT TERM HUP PIPE
   stage=$(value "$PENDING" STAGE)
@@ -387,6 +433,12 @@ Sửa nguyên nhân rồi chạy lại: sudo deploy/cm.sh start"
   if [ "$stage" = switched ]; then
     # Somebody may have saved something in the new version.
     dump_database "$FROM" "${DUMP%.dump}-moi.dump" || fail "$unfinished"
+    # From here on only going back is right, also for a command that has to finish this.
+    set_stage changing || fail "$unfinished"
+  fi
+  if [ "$OPERATION" = restore ]; then
+    [ "$stage" != switched ] || new_files=${DUMP%.dump}-moi-files
+    put_files_back "$new_files" || fail "$unfinished"
   fi
   if [ "$stage" != stopped ]; then
     restore_database "$FROM" "$DUMP" || fail "$unfinished"
@@ -394,6 +446,7 @@ Sửa nguyên nhân rồi chạy lại: sudo deploy/cm.sh start"
     set_stage stopped || fail "$unfinished"
   fi
   rm -f "$HOME_DIR"/backups/*.partial
+  [ "$OPERATION" != restore ] || drop_restored "$FROM"
   start_server "$FROM" || fail "$unfinished"
   rm -f "$PENDING"
   remove_old_versions
@@ -403,7 +456,7 @@ Sửa nguyên nhân rồi chạy lại: sudo deploy/cm.sh start"
 
 recover_if_unfinished() {
   [ -f "$PENDING" ] || return 0
-  say "Lần nâng cấp hoặc quay lui trước chưa xong."
+  say "Lần nâng cấp, quay lui hoặc khôi phục trước chưa xong."
   if recover; then say "Đã hoàn tất, server chạy bản $(name_of_version "$TO")."; fi
 }
 
@@ -422,8 +475,10 @@ require_docker() {
 require_installed() { [ -n "$(value "$STATE" CURRENT)" ] || fail "Chưa cài server. Chạy: sudo deploy/cm.sh install"; }
 
 only_one_command() {
-  exec 9>"$HOME_DIR/.lock"
-  flock --wait 5 9 || fail "Một lệnh cm.sh khác đang chạy. Chờ lệnh đó xong rồi thử lại."
+  exec 9>>"$HOME_DIR/.lock"
+  flock --wait 5 9 || fail "Một lệnh cm.sh khác đang chạy: $(tail -n 1 "$HOME_DIR/.lock"). Chờ lệnh đó xong rồi thử lại.
+Nếu là lần sao lưu theo lịch và bạn đang gấp, dừng nó bằng: sudo systemctl stop centermanager-backup"
+  printf '%s\n' "$1" >"$HOME_DIR/.lock"
   if [ -f "$LOG" ] && [ "$(stat -c %s "$LOG")" -gt 5000000 ]; then mv -f "$LOG" "$LOG.1"; fi
   (umask 077 && printf '\n===== %s: %s\n' "$(date '+%F %T')" "$1" >>"$LOG")
 }
@@ -531,6 +586,7 @@ command_install() {
   [ -n "$(value "$STATE" CURRENT)" ] \
     || save "$STATE" "CURRENT=$version" "SINCE=$(date '+%Y-%m-%d %H:%M')" \
     || fail "Không ghi được vào $HOME_DIR."
+  refresh_schedule
   say "Xong. Server chạy bản $(name_of_version "$version") tại $(address), chỉ máy này truy cập được."
 }
 
@@ -572,11 +628,12 @@ command_status() {
   say "Thư mục dữ liệu:   $HOME_DIR, còn trống $(free_gb "$HOME_DIR") GB"
   newest=$(find "$HOME_DIR/backups" -name 'cm-*.dump' -printf '%T@ %TY-%Tm-%Td %TH:%TM\n' | sort -n | tail -n 1 | cut -d' ' -f2-)
   say "Chép dự phòng:     ${newest:-chưa có}"
+  backup_lines_of_status
   low=$(low_space)
   [ -z "$low" ] || say "CẢNH BÁO: sắp hết chỗ trên ổ đĩa, và chưa nâng cấp được.
 $low"
   if [ -f "$PENDING" ]; then
-    say "CHÚ Ý: có lần đổi phiên bản đang chạy hoặc chưa xong. Nếu không có lệnh nào đang chạy, gõ: sudo deploy/cm.sh start"
+    say "CHÚ Ý: có lần đổi phiên bản hoặc khôi phục đang chạy hoặc chưa xong. Nếu không có lệnh nào đang chạy, gõ: sudo deploy/cm.sh start"
     return 1
   fi
   [ "$health" = ok ]
@@ -608,6 +665,7 @@ command_update() {
   prepare_version "$version"
   change_version update "$version" "" \
     || fail "Nâng cấp không thành công, server vẫn ở bản cũ."
+  refresh_schedule
   say "Xong. Server chạy bản $(name_of_version "$version")."
 }
 
@@ -652,13 +710,19 @@ Quản lý server CenterManager. Hướng dẫn: docs/DEPLOY_SERVER_VI.md
   sudo deploy/cm.sh logs [-f]                xem log
   sudo deploy/cm.sh update <tag|commit>      nâng cấp, hỏng thì tự về bản cũ
   sudo deploy/cm.sh rollback                 về bản liền trước
+
+  sudo deploy/cm.sh backup setup             cài sao lưu mã hóa ra Google Drive hoặc ổ rời
+  sudo deploy/cm.sh backup now | list        sao lưu ngay, xem các bản
+  sudo deploy/cm.sh backup check             đọc lại và kiểm tra toàn bộ kho
+  sudo deploy/cm.sh restore --test           khôi phục thử, không đụng dữ liệu đang chạy
+  sudo deploy/cm.sh restore <bản>            thay toàn bộ dữ liệu bằng một bản sao lưu
 TEXT
 }
 
 main() {
   local name=${1:-}
   case $name in
-    install | start | stop | status | logs | update | rollback) shift ;;
+    install | start | stop | status | logs | update | rollback | backup | restore) shift ;;
     *) usage; exit 2 ;;
   esac
   [ "$(id -u)" = 0 ] || fail "Hãy chạy bằng sudo: sudo deploy/cm.sh $name"

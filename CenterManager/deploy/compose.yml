@@ -47,6 +47,7 @@ services:
       CM_SERVER_DATABASE_URL: postgresql+psycopg://centermanager:${CM_DATABASE_PASSWORD:?run cm.sh}@postgres:5432/centermanager
       CM_SERVER_JWT_SECRET: ${CM_JWT_SECRET:?run cm.sh}
       CM_SERVER_FILES_DIR: /srv/files
+      CM_SERVER_BACKUP_STATUS_DIR: /srv/backup-status
       CM_SERVER_TIMEZONE: ${CM_SERVER_TIMEZONE:-Asia/Ho_Chi_Minh}
       CM_SERVER_MIN_CLIENT_VERSION: ${CM_SERVER_MIN_CLIENT_VERSION:-0.0.0}
       CM_SERVER_TRUSTED_PROXIES: ${CM_SERVER_TRUSTED_PROXIES:-}
@@ -60,6 +61,13 @@ services:
       - type: bind
         source: ${CM_HOME:?run cm.sh}/files
         target: /srv/files
+        bind:
+          create_host_path: false
+      # When the last backup was; nothing of the store or its key is in there.
+      - type: bind
+        source: ${CM_HOME:?run cm.sh}/backup-status
+        target: /srv/backup-status
+        read_only: true
         bind:
           create_host_path: false
     cap_drop: [ALL]

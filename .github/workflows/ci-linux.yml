@@ -288,7 +288,7 @@ jobs:
   deploy-kit:
     name: Server install kit (Docker)
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: CenterManager
@@ -304,7 +304,7 @@ jobs:
 
       - name: Check the script
         run: |
-          shellcheck --severity=warning deploy/cm.sh
+          shellcheck -x --severity=warning deploy/cm.sh
 
       - name: Install, update, interrupt and roll back a real server
         run: |

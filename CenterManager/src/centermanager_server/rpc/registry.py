@@ -138,6 +138,8 @@ RPC_METHODS: Mapping[str, Mapping[str, Requires | ServiceEnforced]] = MappingPro
         **_reads(Capability.SETTING_UPDATE, "load"),
         **_writes(Capability.SETTING_UPDATE, "save"),
     }),
+    # Administrators only: no other role can be given this capability.
+    "BackupStatusService": MappingProxyType(_reads(Capability.BACKUP_VIEW, "get_status")),
     "StudentService": MappingProxyType({
         **_reads(
             Capability.STUDENT_VIEW,

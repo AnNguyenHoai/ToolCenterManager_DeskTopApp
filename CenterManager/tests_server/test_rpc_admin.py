@@ -34,7 +34,7 @@ from staff_cases import WRITE_CASES as STAFF_WRITES
 from test_rpc_reads import MISSING_ID, PASSWORD
 from test_rpc_writes import ROLES, env, write_env  # noqa: F401 (fixtures)
 
-SERVICES = ("PermissionService", "AuditService", "CenterSettingsService")
+SERVICES = ("PermissionService", "AuditService", "CenterSettingsService", "BackupStatusService")
 SETTINGS = "CenterSettingsService"
 
 

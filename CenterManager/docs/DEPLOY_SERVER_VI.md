@@ -2,7 +2,7 @@
 
 Dành cho PO. Hướng dẫn này cài server thật trên laptop Ubuntu, nâng cấp và quay lui. Bản chạy thử trên Windows là việc khác, xem [TRIAL_SERVER_MODE_VI.md](TRIAL_SERVER_MODE_VI.md).
 
-Sau khi làm xong, server chỉ dùng được **trên chính laptop đó**. Tên miền và đường ra Internet làm ở TECH-111d, sao lưu ra ngoài máy ở TECH-111b. **Chưa đưa dữ liệu thật lên trước khi có sao lưu ra ngoài máy.**
+Sau khi làm xong, server chỉ dùng được **trên chính laptop đó**. Tên miền và đường ra Internet làm ở TECH-111d. **Chưa đưa dữ liệu thật lên trước khi cài sao lưu ra ngoài máy và khôi phục thử thành công**, theo [BACKUP_RESTORE_VI.md](BACKUP_RESTORE_VI.md).
 
 ## 1. Chuẩn bị Ubuntu
 
@@ -56,7 +56,9 @@ Mọi thứ nằm trong `/srv/centermanager`. Nếu bạn chọn thư mục khá
 | `.env` | Mật khẩu database, khóa đăng nhập và cấu hình. Chỉ root đọc được |
 | `postgres/` | Database |
 | `files/` | File đính kèm, thuộc user số 10001 của server |
-| `backups/` | Bản chép dự phòng tạo lúc nâng cấp, quay lui |
+| `backups/` | Bản chép dự phòng tạo lúc nâng cấp, quay lui, khôi phục |
+| `backup/` | Khóa, cấu hình và chỗ làm việc của sao lưu ra ngoài máy. Chỉ root đọc được |
+| `backup-status/` | Kết quả lần sao lưu gần nhất, để app báo cho quản trị viên |
 | `logs/cm.log` | Chi tiết của các lệnh `cm.sh` |
 | `compose.d/` | Chỗ thêm dịch vụ sau này, ví dụ đường ra Internet |
 
@@ -82,9 +84,10 @@ Mọi lệnh chạy trong `~/centermanager/CenterManager`.
 
 | Lệnh | Việc |
 |---|---|
-| `sudo deploy/cm.sh status` | Phiên bản, tình trạng, ổ đĩa còn trống (cảnh báo khi dưới 10 GB), lần chép dự phòng gần nhất |
+| `sudo deploy/cm.sh status` | Phiên bản, tình trạng, ổ đĩa còn trống (cảnh báo khi dưới 10 GB), lần chép dự phòng và lần sao lưu ra ngoài máy gần nhất |
 | `sudo deploy/cm.sh stop` | Dừng. Server vẫn dừng sau khi khởi động lại máy |
 | `sudo deploy/cm.sh start` | Chạy lại, hoặc áp dụng `.env` vừa sửa |
+| `sudo deploy/cm.sh backup ...`, `restore ...` | Sao lưu ra ngoài máy và khôi phục, xem [BACKUP_RESTORE_VI.md](BACKUP_RESTORE_VI.md) |
 | `sudo deploy/cm.sh logs` | 200 dòng log cuối. Thêm `-f` để xem tiếp, bấm Ctrl+C để thoát |
 
 Log server có thể chứa địa chỉ IP của người dùng. Đừng dán nguyên log lên GitHub.
@@ -120,7 +123,7 @@ Lệnh đưa về bản liền trước, chỉ lùi được một bản.
 
 Trong trường hợp thứ hai, database ngay trước khi quay lui vẫn được giữ trong `backups/`, tên file hiện ở cuối lệnh. File đính kèm không bị lùi theo: file thêm sau lúc nâng cấp còn trên đĩa nhưng không có bản ghi, còn file đã xóa sau lúc đó không trở lại.
 
-`backups/` giữ 5 bản mới nhất, cộng bản cần cho lần quay lui. Các bản này nằm trên cùng ổ đĩa, nên **không thay cho sao lưu ra ngoài máy**.
+`backups/` giữ 5 bản mới nhất, cộng bản cần cho lần quay lui. Các bản này nằm trên cùng ổ đĩa, nên **không thay cho [sao lưu ra ngoài máy](BACKUP_RESTORE_VI.md)**.
 
 ## 8. Khi có lỗi
 
@@ -129,7 +132,7 @@ Trong trường hợp thứ hai, database ngay trước khi quay lui vẫn đư�
 | `Docker chưa chạy` | `sudo systemctl start docker` |
 | `Cần Docker 28 trở lên` | Cập nhật Docker theo bước 2 |
 | `Server không chạy` khi cổng 8000 đã có chương trình khác dùng | Đổi `CM_PORT` trong `/srv/centermanager/.env`, rồi chạy lại lệnh vừa rồi |
-| `Một lệnh cm.sh khác đang chạy` | Chờ lệnh đó xong. Sau khi một lệnh bị tắt đột ngột, có thể phải chờ vài phút |
+| `Một lệnh cm.sh khác đang chạy` | Chờ lệnh đó xong; thông báo nêu tên lệnh. Nếu là `backup now` theo lịch và bạn đang gấp: `sudo systemctl stop centermanager-backup`. Sau khi một lệnh bị tắt đột ngột, có thể phải chờ vài phút |
 | `Đã có database nhưng mất file .env` | Chép lại `.env` đã cất ở bước 3. Đừng tạo file mới: khóa mới không mở được database cũ |
 | `Chưa đưa được server về bản cũ` | Dữ liệu cũ vẫn ở `backups/`. Sửa nguyên nhân (thường là ổ đĩa đầy hoặc Docker dừng), rồi `sudo deploy/cm.sh start` |
 | `Ổ đĩa không đủ chỗ trống` | Dọn ổ đĩa được nêu tên cho còn ít nhất 10 GB. Server đang chạy vẫn chạy tiếp |

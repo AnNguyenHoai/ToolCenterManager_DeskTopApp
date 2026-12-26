@@ -459,6 +459,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     services = build_rpc_services(
         session_factory, permission_service, timezone=config.timezone,
         attachments_root=file_storage.attachments_root,
+        backup_status_dir=config.backup_status_dir,
     )
     rpc_registry = RPCRegistry(services)
 

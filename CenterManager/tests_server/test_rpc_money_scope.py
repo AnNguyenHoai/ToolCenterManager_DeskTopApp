@@ -31,6 +31,7 @@ from centermanager.wire import decode, decode_exception, encode
 from centermanager_server.app import create_app
 from centermanager_server.rpc.registry import RPC_METHODS, Requires
 from centermanager_server.settings import Settings
+from admin_cases import EXPECTED_ADMIN_ONLY
 from test_rpc_reads import PARITY_CASES, READ_METHODS, TODAY, _Env
 from test_rpc_writes import ALLOWED_ROLES, DOMAIN_ERRORS, WRITE_CASES, _Database
 
@@ -172,8 +173,9 @@ def test_the_scan_recognizes_amounts_for_a_finance_user(env) -> None:
 def test_no_read_returns_an_amount(env, name: str, username: str) -> None:
     args, kwargs = PARITY_CASES[name](env.ids)
     response = env.rpc(username, name, *args, **kwargs)
-    # Limited roles may lack other capabilities; the custom role has them all.
-    assert response.status_code == 200 or username != "without_finance_view", response.text
+    # Limited roles may lack other capabilities; the custom role has all that a role can have.
+    allowed = username == "without_finance_view" and name not in EXPECTED_ADMIN_ONLY
+    assert response.status_code == 200 or not allowed, response.text
     assert env.leaks(response.text) == set()
 
 

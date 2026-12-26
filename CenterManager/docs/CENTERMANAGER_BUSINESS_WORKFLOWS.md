@@ -406,7 +406,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 
 ### WF-28 — Backup, diagnostic, deploy and release acceptance
 
-**Actors:** Admin, authorized maintainer/release owner. **Requirements:** SYS-001/005..009, COL-003/009..012.
+**Actors:** Admin, authorized maintainer/release owner. **Requirements:** SYS-001/005..009, COL-003/009..012, COL-022..024.
 
 1. For backup/export, capture and verify the proper data, WAL/SHM, attachment files, metadata/key provenance and Git OID evidence as required; do not assume a CSV/ZIP financial export is a restorable full backup.
 2. On suspected recovery/publish failure, diagnose before discarding local changes; compare to Git MAIN and manually reconcile missing domain operations.
@@ -416,6 +416,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 6. Do not deploy a speculative migration or branch guard because CI is green; CI is one gate, Windows on-disk and multi-machine acceptance are separate gates.
 7. Record test evidence and PO acceptance before merging/releasing critical change.
 8. The app for client computers (COL-022): raise `VERSION`, then run `windows-client-release.yml` from `main` or push the tag `v<VERSION>`. It runs all tests on that commit, installs, updates and uninstalls the built installer on Windows beside the older app, and publishes exactly these files on GitHub Releases. Raise `CM_SERVER_MIN_CLIENT_VERSION` on the server only after the release is there.
+9. Backup of the server (COL-024): set it up with `deploy/cm.sh backup setup`, put the key away outside the computer, and accept it only after `restore --test` has succeeded; no real data on the server before that. Repeat the test monthly. If the computer is lost: install on another one, connect it to the same store with the key, `restore latest`, and never let the old computer go on with the same store. Guide: `docs/BACKUP_RESTORE_VI.md`.
 
 **Exceptions:** mismatched source/data branch, earlier broken-source regression, wrong Alembic chain, Windows path-length error, missing attachment, disk full, interrupted publish, old EXE with Git credentials. No silent reset of database to “fix” app startup. **Code:** `build_release.py`, `.github/workflows/`, `platform/sync/`, `platform/write_recovery.py`.
 

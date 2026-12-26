@@ -30,6 +30,7 @@ def build_rpc_services(
     *,
     timezone: str,
     attachments_root: Path,
+    backup_status_dir: Path | None = None,
 ) -> dict[str, object]:
     """Build the canonical RPC services on the server DB."""
     # Import model modules and the DTO before any wire payload is decoded. This
@@ -85,6 +86,7 @@ def build_rpc_services(
     from centermanager.services.tuition_period_movement_service import (
         TuitionPeriodMovementService,
     )
+    from centermanager_server.center.backup_status import BackupStatusService
     from centermanager_server.center.service import CenterSettingsService
     from centermanager_server.rpc.adapters import (
         DebtScopedStudentOverviewService,
@@ -159,6 +161,7 @@ def build_rpc_services(
         "PermissionService": permission_service,
         "AuditService": AuditService(session_factory),
         "CenterSettingsService": CenterSettingsService(session_factory, timezone=timezone),
+        "BackupStatusService": BackupStatusService(backup_status_dir),
         "StudentService": student_service,
         "ParentService": parent_service,
         "StudentSummaryService": summary_service,

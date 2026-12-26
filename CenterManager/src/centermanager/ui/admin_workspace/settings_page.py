@@ -22,6 +22,7 @@ from centermanager.platform.collaboration import CollaborationManager
 from centermanager.platform.notification import NotificationService
 from centermanager.ui.admin_workspace.access import can_write, notify
 from centermanager.services.configuration_service import ConfigurationValidationError
+from centermanager.ui.backup_status_line import may_see_backups, settings_text
 from centermanager.ui.edit_access import server_mode
 from centermanager.ui.remote_errors import NOT_LOADED_TITLE, shown_by_main_window
 from centermanager.ui.unsaved_line import UnsavedLine
@@ -74,6 +75,10 @@ class SettingsPage(QWidget):
         container_layout.addWidget(header)
         self.status_label = QLabel("No unsaved changes")
         container_layout.addWidget(self.status_label)
+        self.backup_label = QLabel()
+        self.backup_label.setWordWrap(True)
+        self.backup_label.hide()
+        container_layout.addWidget(self.backup_label)
 
         # Tab widget
         self.tab_widget = QTabWidget()
@@ -239,6 +244,20 @@ class SettingsPage(QWidget):
         """Read the settings again, unless that would drop unsaved changes."""
         if not (self._loaded and self._dirty):
             self._load_settings()
+        self._show_backup_status()
+
+    def _show_backup_status(self) -> None:
+        """Nothing in the local app, which has its own page for its backups."""
+        if not may_see_backups():
+            return
+        try:
+            self.backup_label.setText(settings_text(self._configuration_service.backup_status()))
+        except Exception as exc:
+            logger.exception("Error loading the backup status")
+            self.backup_label.setText(
+                NOT_LOADED_TITLE if shown_by_main_window(exc) else str(exc)
+            )
+        self.backup_label.show()
 
     def has_unsaved_input(self) -> bool:
         return self._loaded and self._dirty
