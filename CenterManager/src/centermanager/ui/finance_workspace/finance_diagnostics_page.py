@@ -76,7 +76,8 @@ class FinanceDiagnosticsPage(QWidget):
     """One live diagnostic run per filter/page, independent of accounting period."""
 
     SHOWN_AREAS = frozenset({
-        DataArea.FINANCE, DataArea.ENROLLMENTS, DataArea.SESSIONS, DataArea.STUDENTS
+        DataArea.FINANCE, DataArea.CLASSES, DataArea.ENROLLMENTS, DataArea.SESSIONS,
+        DataArea.STUDENTS,
     })
 
     PAGE_SIZE = 50
