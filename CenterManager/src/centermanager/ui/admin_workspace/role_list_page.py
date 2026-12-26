@@ -11,10 +11,25 @@ from centermanager.models.role import Role
 from centermanager.services.permission_service import PermissionService, RoleLifecycleError
 from centermanager.ui.design_system import SearchBar, PrimaryButton, SecondaryButton
 from centermanager.ui.shared import DataTable
+from centermanager.ui.shared.sorting import sorted_records
 from centermanager.ui.admin_workspace.access import can_write, notify
 from centermanager.ui.edit_access import server_mode
 from centermanager.ui.remote_errors import show_not_loaded, shown_by_main_window
 from centermanager.ui.admin_workspace.role_form_dialog import RoleFormDialog
+
+
+def _type(role: Role) -> str:
+    return "System" if role.is_system else "Custom"
+
+
+_SORT_VALUES = {
+    "display_name": lambda role: role.display_name,
+    "name": lambda role: role.name,
+    "description": lambda role: role.description,
+    "permissions": lambda role: len(role.permissions),
+    "users": lambda role: len(role.users),
+    "type": _type,
+}
 
 
 class RoleListPage(QWidget):
@@ -30,6 +45,8 @@ class RoleListPage(QWidget):
         self._write_enabled = can_write(collaboration_manager)
         self._roles: List[Role] = []
         self._filtered: List[Role] = []
+        self._sort_key: Optional[str] = None
+        self._sort_ascending = True
         self._setup_ui()
         if not server_mode(): self.refresh()  # There a page loads when it is opened.
 
@@ -49,6 +66,7 @@ class RoleListPage(QWidget):
             {"key": "users", "label": "Users", "sortable": True},
             {"key": "type", "label": "Type", "sortable": True},
         ], page_size=20)
+        self.data_table.sort_requested.connect(self._on_sort)
         self.data_table.row_double_clicked.connect(self._edit_row)
         self.data_table.context_menu_requested.connect(self._context_menu)
         layout.addWidget(self.data_table)
@@ -64,8 +82,16 @@ class RoleListPage(QWidget):
     def _apply_filters(self):
         q = self.search_bar.text().strip().lower()
         self._filtered = [r for r in self._roles if not q or q in r.name.lower() or q in r.display_name.lower() or q in (r.description or "").lower()]
-        data = [{"display_name": r.display_name, "name": r.name, "description": r.description or "-", "permissions": len(r.permissions), "users": len(r.users), "type": "System" if r.is_system else "Custom", "_id": r.id} for r in self._filtered]
+        if self._sort_key is not None:
+            self._filtered = sorted_records(
+                self._filtered, _SORT_VALUES[self._sort_key], self._sort_ascending
+            )
+        data = [{"display_name": r.display_name, "name": r.name, "description": r.description or "-", "permissions": len(r.permissions), "users": len(r.users), "type": _type(r), "_id": r.id} for r in self._filtered]
         self.data_table.set_data(data, len(data))
+
+    def _on_sort(self, key: str, ascending: bool) -> None:
+        self._sort_key, self._sort_ascending = key, ascending
+        self._apply_filters()
 
     def _edit_row(self, row):
         data_index = self.data_table.data_index_for_visible_row(row)

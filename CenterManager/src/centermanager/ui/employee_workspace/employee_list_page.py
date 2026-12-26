@@ -30,6 +30,7 @@ from centermanager.ui.remote_errors import (
     NOT_LOADED_TITLE, show_not_loaded, shown_by_main_window,
 )
 from centermanager.ui.shared import DataTable, EntityHeader, SearchToolbar, TableDensity
+from centermanager.ui.shared.sorting import sorted_records
 from centermanager.ui.unsaved_line import UnsavedLine
 
 logger = logging.getLogger(__name__)
@@ -496,6 +497,18 @@ class EmployeeProfileDialog(QDialog):
         return lambda: self.ds.open_document(document.employee_id, document.id)
 
 
+_SORT_VALUES = {
+    "code": lambda employee: employee.employee_code,
+    "name": lambda employee: employee.full_name,
+    "position": lambda employee: employee.position,
+    "department": lambda employee: employee.department,
+    "phone": lambda employee: employee.phone,
+    "status": lambda employee: employee.employment_status,
+    "hire_date": lambda employee: employee.hire_date,
+    "account": lambda employee: employee.user.username if employee.user else None,
+}
+
+
 class EmployeeListPage(QWidget):
     SHOWN_AREAS = frozenset({DataArea.EMPLOYEES})
 
@@ -513,6 +526,8 @@ class EmployeeListPage(QWidget):
         self._profile_opener = None
         self.rows = []
         self.filtered = []
+        self._sort_key = None
+        self._sort_ascending = True
         self._setup()
         self.refresh()
 
@@ -573,6 +588,7 @@ class EmployeeListPage(QWidget):
             empty_title="No employees found",
             empty_message="Employee records matching the current view will appear here.",
         )
+        self.table.sort_requested.connect(self._on_sort)
         self.table.row_double_clicked.connect(self.edit_selected)
         self.table.selection_changed.connect(self._on_selection_changed)
         layout.addWidget(self.table, 1)
@@ -659,8 +675,11 @@ class EmployeeListPage(QWidget):
         if status_label:
             normalized = status_label.upper().replace(" ", "_")
             status = normalized if normalized in Employee.VALID_STATUSES else None
+        rows = self.rows
+        if self._sort_key is not None:
+            rows = sorted_records(rows, _SORT_VALUES[self._sort_key], self._sort_ascending)
         data = []
-        for e in self.rows:
+        for e in rows:
             if status is not None and e.employment_status != status:
                 continue
             blob = " ".join([e.employee_code,e.full_name,e.phone or "",e.email or "",e.position or "",e.department or ""]).lower()
@@ -671,6 +690,10 @@ class EmployeeListPage(QWidget):
                          "_id":e.id})
         self._selected_employee_id = None
         self.filtered=data; self.table.set_data(data,len(data)); self.count_label.setText("{} employee{}".format(len(data), "s" if len(data) != 1 else "")); self._update_actions()
+
+    def _on_sort(self, key, ascending):
+        self._sort_key, self._sort_ascending = key, ascending
+        self.apply()
 
     def edit_selected(self, row):
         data_index = self.table.data_index_for_visible_row(row)
