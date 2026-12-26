@@ -110,6 +110,8 @@ Task-specific requirements nằm trong GitHub Issue; approved domain specs vẫn
 
 `.github/workflows/windows-prototype-release.yml` build gói Windows khi gắn tag phát hành.
 
+`.github/workflows/windows-client-release.yml` phát hành bộ cài cho máy client của server lên GitHub Releases, chạy tay từ `main` hoặc theo tag `v*`.
+
 ## License
 
 Proprietary — internal AnTechKids project.

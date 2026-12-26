@@ -334,15 +334,15 @@ def test_the_refund_is_rounded_down_so_that_no_debt_appears(center):
     assert _refundable(center, enrollment_id) == D("2299999.04")
 
 
-def test_a_non_cash_credit_still_counts_as_settled(center):
-    """Unchanged: the limit is the canonical settled tuition minus the accrued one."""
+def test_a_non_cash_credit_settles_tuition_but_is_not_refunded(center):
+    """D-028: five sixths of the 300,000 that is not learned yet is money."""
     enrollment_id = _enroll(center)
     _pay(center, enrollment_id, 500_000)
     center.adjustments.credit_adjustment(
         enrollment_id, 100_000, center.today, reason="Makeup", idempotency_key="credit"
     )
     _teach(center, center.ids.old, 9, 8, 7)
-    assert _refundable(center, enrollment_id) == D("300000")
+    assert _refundable(center, enrollment_id) == D("250000")
 
 
 def test_the_older_refund_api_has_the_same_limit(center):

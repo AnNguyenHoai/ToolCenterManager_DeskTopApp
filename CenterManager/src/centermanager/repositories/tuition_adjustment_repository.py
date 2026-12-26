@@ -2,12 +2,11 @@
 """Persistence boundary for tuition adjustment ledger rows."""
 from __future__ import annotations
 
-from datetime import date
 from decimal import Decimal
 from typing import Optional, Tuple
 
 from sqlalchemy import func
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from centermanager.models.tuition_adjustment import TuitionAdjustment
 from centermanager.repositories.base import BaseRepository
@@ -98,13 +97,16 @@ class TuitionAdjustmentRepository(BaseRepository[TuitionAdjustment]):
         ).scalar()
         return Decimal(str(value or 0))
 
-    def sum_credit_for_enrollment(
-        self, enrollment_id: int, *, as_of_date: Optional[date] = None
-    ) -> Decimal:
-        query = self._session.query(func.coalesce(func.sum(TuitionAdjustment.amount), 0)).filter(
-            TuitionAdjustment.kind == TuitionAdjustment.KIND_CREDIT,
-            TuitionAdjustment.enrollment_id == enrollment_id,
+    def refund_reversed_credit(self, income_id: int) -> bool:
+        """Whether ``income_id`` is a refund that took credit back (D-028)."""
+        refund = aliased(TuitionAdjustment)
+        return (
+            self._session.query(TuitionAdjustment.id)
+            .join(refund, refund.id == TuitionAdjustment.origin_adjustment_id)
+            .filter(
+                TuitionAdjustment.kind == TuitionAdjustment.KIND_CREDIT_REVERSAL,
+                refund.linked_income_id == income_id,
+            )
+            .first()
+            is not None
         )
-        if as_of_date is not None:
-            query = query.filter(TuitionAdjustment.adjustment_date <= as_of_date)
-        return Decimal(str(query.scalar() or 0))

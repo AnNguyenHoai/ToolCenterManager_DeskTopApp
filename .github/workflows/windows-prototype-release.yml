@@ -39,14 +39,14 @@ jobs:
             if ($env:GITHUB_REF_NAME -ne $expectedTag) {
               throw "Release tag $env:GITHUB_REF_NAME does not match canonical VERSION $expectedTag"
             }
-            git fetch origin main_repos
-            $mainSha = (git rev-parse origin/main_repos).Trim()
+            git fetch origin main
+            $mainSha = (git rev-parse origin/main).Trim()
             if ($env:GITHUB_SHA -ne $mainSha) {
-              throw "Production release tag must point to current main_repos HEAD. tag=$env:GITHUB_SHA main_repos=$mainSha"
+              throw "Production release tag must point to current main HEAD. tag=$env:GITHUB_SHA main=$mainSha"
             }
           }
-          elseif ($env:GITHUB_REF_NAME -ne "main_repos") {
-            throw "Manual production release must run from main_repos, got $env:GITHUB_REF_NAME"
+          elseif ($env:GITHUB_REF_NAME -ne "main") {
+            throw "Manual production release must run from main, got $env:GITHUB_REF_NAME"
           }
 
       - name: Set up Python

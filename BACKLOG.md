@@ -15,12 +15,12 @@
 | BUG-010 | Hồ sơ học sinh: nút "Enroll in class" không mở sau khi chọn lớp (lỗi có từ trước; tạm ghi danh từ trang lớp) | Bug | P2 | DONE — PO accepted 2026-12-24 · (#58, PR #61, merge `4595ae1`) | — |
 | BUG-011 | Nhiều người thêm học sinh cùng lúc bị lỗi 500 vì cấp mã không khóa (đo: 14/40 lần lỗi, không lưu mã trùng); kiểm luôn số buổi học và mã lớp. Phải xong trước khi dùng thật | Bug | P1 | DONE — PO accepted 2026-12-24 · (#59, PR #62, merge `181f39e`) | — |
 | BUG-012 | Form không báo gì khi lưu lúc mất mạng; thanh báo bị form che. Sửa lại quy tắc "một thông báo" của COL-016 | Bug | P2 | DONE — PO accepted 2026-12-24 · (#60, PR #61, merge `4595ae1`) | — |
-| BUG-013 | Nhãn mã lớp `CLSnnn` trong dòng thời gian lặp lại (lớp không có mã được lưu); đề xuất bỏ nhãn này. Không ảnh hưởng dữ liệu | Bug | P3 | NEW | — |
-| BUG-014 | Dashboard Tài chính: số tiền trên thẻ bị cắt chữ ở cửa sổ 1366×768 ("1,800,000 VN"); số lớn hơn có thể mất cả chữ số (chưa kiểm). Lỗi có từ trước, thấy khi review PR #72 | Bug | P3 | NEW | — |
+| BUG-013 | Nhãn mã lớp `CLSnnn` trong dòng thời gian lặp lại (lớp không có mã được lưu); đề xuất bỏ nhãn này. Không ảnh hưởng dữ liệu | Bug | P3 | READY (#118) | — |
+| BUG-014 | Dashboard Tài chính: số tiền trên thẻ bị cắt chữ ở cửa sổ 1366×768 ("1,800,000 VN"); số lớn hơn có thể mất cả chữ số (chưa kiểm). Lỗi có từ trước, thấy khi review PR #72 | Bug | P3 | READY (#118) | — |
 | BUG-015 | Quản trị: mục "Roles & Permissions" ở thanh bên hiện thành "Roles_Permissions" vì dấu & bị hiểu là phím tắt. Có từ trước, thấy khi review PR #74 | Bug | P3 | DONE — PO accepted 2026-12-26 · (#93, PR #94, merge `2a75db5`) | — |
 | BUG-016 | Form phụ huynh có ô Địa chỉ nhưng không lưu, cả khi thêm mới lẫn khi sửa, và không báo gì. Thêm (Reviewer đọc code 2026-12-26): xóa trắng điện thoại, email, nghề nghiệp… rồi lưu thì giá trị cũ vẫn còn. Có từ trước, thấy khi review PR #80 | Bug | P2 | DONE — PO accepted 2026-12-26 · (#93, PR #94, merge `2a75db5`) | — |
 | BUG-017 | Chế độ server: hai cửa sổ app trên cùng một tài khoản Windows dùng chung phiên đăng nhập đã lưu; sau khoảng 15 phút một cửa sổ tiếp tục với tài khoản và quyền của cửa sổ kia, dù vẫn hiện tên cũ. Đã đo khi review PR #81: từ PR đó xảy ra cả khi không ai bấm gì. Sửa cùng TECH-109d (#78) | Bug | P2 | DONE — PO accepted 2026-12-25 · (#78, PR #82, merge `49812c5`) | — |
-| BUG-018 | Chế độ server: mất mạng đúng lúc app gia hạn phiên thì lần gia hạn sau bị coi là dùng lại mã cũ, người dùng phải đăng nhập lại (Developer báo ở PR #81, chưa đo) | Bug | P3 | NEW | — |
+| BUG-018 | Chế độ server: mất mạng đúng lúc app gia hạn phiên thì lần gia hạn sau bị coi là dùng lại mã cũ, người dùng phải đăng nhập lại (Developer báo ở PR #81, chưa đo) | Bug | P3 | READY (#118) | — |
 | BUG-019 | Danh sách lớp, tài khoản, vai trò, nhân viên: từ trang 2 trở đi, chọn dòng, bấm đúp hoặc menu chuột phải tác động lên bản ghi ở cùng vị trí của trang 1. Đã tái hiện ở danh sách lớp: chọn "ZZ 20" nhưng "Archive selected" nhận "ZZ 00", hộp xác nhận chỉ ghi số lượng. Ba danh sách còn lại mới đọc code. Có ở cả app local; Developer báo ở PR #82 | Bug | P1 | DONE — PO accepted 2026-12-25 · (#83, PR #84, merge `1715c0f`) | — |
 | BUG-020 | Một số hộp hỏi hiện nguyên chữ `\n` thay vì xuống dòng: lưu trữ một lớp từ menu (hộp này cũng chưa ghi tên lớp), hoàn tất buổi học, báo lỗi khi nhập học sinh. Có từ trước, Developer báo ở PR #84, Reviewer xác nhận bằng đọc code | Bug | P3 | DONE — PO accepted 2026-12-26 · (#93, PR #94, merge `2a75db5`) | — |
 | BUG-021 | Danh sách tài khoản, vai trò, nhân viên: bấm tiêu đề cột hiện mũi tên nhưng không sắp xếp. Có từ trước, Developer báo ở PR #84 | Bug | P3 | DONE — PO accepted 2026-12-26 · (#93, PR #94, merge `2a75db5`) | — |
@@ -32,15 +32,16 @@
 | BUG-027 | Lưu trữ học sinh không kết thúc ghi danh nên vẫn bị tính tiền các buổi sau | Bug | P1 | DONE — PO accepted 2026-12-26 · (#96, PR #110, merge `4ca9132`) | #95 |
 | BUG-028 | Buổi dạy thay cho buổi bị hủy nằm ngoài hợp đồng: không tính tiền, không có danh sách điểm danh | Bug | P1 | DONE — PO accepted 2026-12-26 · (#96, PR #110, merge `4ca9132`) | #95 |
 | BUG-029 | Khôi phục ghi danh tính tiền cả các buổi đã nghỉ; phải miễn (D-021) | Bug | P1 | DONE — PO accepted 2026-12-26 · (#96, PR #110, merge `4ca9132`) | BUG-028 |
-| BUG-030 | Báo cáo PDF học sinh bù trừ công nợ giữa các lớp và bỏ sót nợ của lớp đã nghỉ | Bug | P1 | READY — TẠM GIỮ (#97) | #109 |
-| BUG-031 | Xóa trắng ô rồi lưu thì giá trị cũ vẫn còn: chủ đề và ghi chú của buổi học, nhận xét đánh giá, email và điện thoại của tài khoản. Developer báo ở PR #94, Reviewer xác nhận bằng đọc code | Bug | P2 | NEW | — |
+| BUG-030 | Báo cáo PDF học sinh bù trừ công nợ giữa các lớp và bỏ sót nợ của lớp đã nghỉ | Bug | P1 | READY (#97) | #109 |
+| BUG-031 | Xóa trắng ô rồi lưu thì giá trị cũ vẫn còn: chủ đề và ghi chú của buổi học, nhận xét đánh giá, email và điện thoại của tài khoản. Developer báo ở PR #94, Reviewer xác nhận bằng đọc code | Bug | P2 | READY (#118) | — |
 | BUG-032 | Mũi tên sắp xếp không có tác dụng ở Audit Log, điểm danh và tài chính trong hồ sơ học sinh; danh sách tài khoản, vai trò, nhân viên xếp chữ có dấu (Đ, Á) sau chữ không dấu. Từ PR #94 | Bug | P3 | READY — TẠM GIỮ (#107, làm cùng FEAT-018) | — |
-| BUG-033 | Nhân viên chuyển sang "Đã nghỉ việc" vẫn đăng nhập được, không cần ngày nghỉ (QA-103 mục N5) | Bug | P2 | NEW | — |
+| BUG-033 | Nhân viên chuyển sang "Đã nghỉ việc" vẫn đăng nhập được, không cần ngày nghỉ (QA-103 mục N5) | Bug | P2 | READY (#118) | — |
 | BUG-034 | Xếp ca và công bố được vào ngày nghỉ phép; không xếp được người chưa đăng ký ca (QA-103 mục N6) | Bug | P3 | NEW | — |
 | BUG-035 | Đóng chi tiết ở Outstanding thì bị nhảy sang hồ sơ học sinh; mở khoản thu/chi từ Dashboard tài chính thì bị chuyển trang | Bug | P2 | DONE — PO accepted 2026-12-26 · (#106, PR #108, merge `408ad54`) | — |
-| BUG-036 | Hoàn học phí trả cả phần giảm giá bằng tiền thật: thực thu 2.000.000 + giảm 400.000, chưa học buổi nào, app cho hoàn 2.400.000 | Bug | P1 | READY (#109) | #96 |
-| BUG-037 | Buổi trong thời gian nghỉ mà giáo viên đánh dấu hoàn thành sau khi khôi phục thì vẫn bị tính tiền | Bug | P2 | READY — TẠM GIỮ (#97) | #109 |
-| QA-102 | Test `check_out` trong `tests_server` đỏ khi lượt CI chạy qua 0 giờ Việt Nam (dữ liệu mẫu "vào làm" thuộc ngày trước); phải không phụ thuộc giờ chạy. Thấy ở CI `14c8819` | QA | P3 | NEW | — |
+| BUG-036 | Hoàn học phí trả cả phần giảm giá bằng tiền thật: thực thu 2.000.000 + giảm 400.000, chưa học buổi nào, app cho hoàn 2.400.000 | Bug | P1 | WAITING_PO — PR #114 đã merge 2026-12-26 (`e841bc2`) · #109 | #96 |
+| BUG-037 | Buổi trong thời gian nghỉ mà giáo viên đánh dấu hoàn thành sau khi khôi phục thì vẫn bị tính tiền | Bug | P2 | READY (#97) | #109 |
+| BUG-038 | Nâng cấp database SQLite từ `1e10a046` bị dừng nếu đã có hoàn học phí; chặn việc chuyển dữ liệu thật | Bug | P1 | READY (#117) | — |
+| QA-102 | Test `check_out` trong `tests_server` đỏ khi lượt CI chạy qua 0 giờ Việt Nam (dữ liệu mẫu "vào làm" thuộc ngày trước); phải không phụ thuộc giờ chạy. Thấy ở CI `14c8819` | QA | P3 | READY (#118) | — |
 | QA-103 | Rà soát luồng nghiệp vụ Học sinh, Tài chính, Nhân sự; báo cáo chỗ chưa hợp lý để nâng cấp (22 mục, 7 mục sai số học phí/công nợ; 5 gói đề xuất). Báo cáo cho PO nằm ngoài repo; task con tạo sau khi PO chọn gói | QA | P2 | DONE — PO accepted 2026-12-26 | — |
 | TECH-002 | Đưa dữ liệu runtime giả ra khỏi Git | Maintenance | P2 | DONE — PO accepted 2026-12-26 · (#558, PR #559) | — |
 | TECH-008 | Dọn snapshot mồ côi trong `runtime/snapshots/` | Bug | P2 | DONE — PO accepted 2026-12-26 · (#560, PR #561) | — |
@@ -60,7 +61,7 @@
 | TECH-009 | Giám sát dung lượng chứng từ/repo + ngưỡng cảnh báo | Improvement | P2 | CANCELLED 2026-12-26 — chỉ cần khi đồng bộ bằng Git | FEAT-003 |
 | TECH-010 | Đồng bộ tài liệu nhân viên tăng dần | Improvement | P2 | CANCELLED 2026-12-26 — chỉ cần khi đồng bộ bằng Git | BUG-006 |
 | FEAT-005 | Đồng bộ tài liệu học sinh/giáo viên giữa các máy, xem theo quyền | Feature | P2 | CANCELLED 2026-12-26 — TECH-110 đã làm qua server | FEAT-003 |
-| FEAT-006 | Buổi quên điểm danh vẫn tính tiền nhưng phải được ghi nhận và hiện là bất thường (D-021) | Feature | P1 | READY — TẠM GIỮ (#97) | #109 |
+| FEAT-006 | Buổi quên điểm danh vẫn tính tiền nhưng phải được ghi nhận và hiện là bất thường (D-021) | Feature | P1 | READY (#97) | #109 |
 | FEAT-007 | Hoàn học phí và ghi tín dụng ngay trong mục Tài chính, để kế toán làm được mà không cần quyền vào mục Học sinh (D-022, QA-103 mục T6) | Feature | P2 | ANALYZED | #95 |
 | FEAT-008 | Part-time/full-time theo tháng áp dụng, quản lý trực tiếp của từng nhân viên, nối giáo viên với nhân viên (D-023, QA-103 mục N7) | Feature | P2 | READY — TẠM GIỮ (#100) | #107 |
 | FEAT-009 | Tính lương giáo viên | Feature | P2 | CANCELLED — PO 2026-12-26: chỉ ghi giờ, không tính tiền (D-023) | — |
@@ -124,11 +125,11 @@
 | TECH-110c | Xuất Excel/CSV/ZIP, báo cáo PDF, nhập học sinh từ Excel | Feature | P2 | DONE — PO accepted 2026-12-25 · (#87, PR #91, merge `aec75c3`) | TECH-110a |
 | TECH-110d | Chuyển file đính kèm cũ từ các máy lên server, có đối soát | Feature | P1 | DONE — PO accepted 2026-12-26 · (#88, PR #92, merge `8aafc90`) | TECH-110a |
 | TECH-111 | Cài server trên laptop Ubuntu của PO (D-020), sao lưu PostgreSQL + file đính kèm ra ngoài máy, diễn tập khôi phục | Maintenance | P1 | NEW — PO chọn làm cuối cùng, trước QA-101 | TECH-102, TECH-110a |
-| TECH-111a | Bộ cài server thật: Docker Compose, bí mật riêng, tự chạy khi bật máy, nâng cấp và quay lui, giới hạn đăng nhập theo địa chỉ thật | Maintenance | P1 | READY (#111) | — |
+| TECH-111a | Bộ cài server thật: Docker Compose, bí mật riêng, tự chạy khi bật máy, nâng cấp và quay lui, giới hạn đăng nhập theo địa chỉ thật | Maintenance | P1 | IN_REVIEW (#111, PR #116) | — |
 | TECH-111b | Sao lưu mã hóa hằng ngày database + file ra ngoài máy, cảnh báo khi hỏng, lệnh khôi phục | Maintenance | P1 | READY — TẠM GIỮ (#113) | #111 |
-| TECH-111c | Gói cài máy client: hỏi địa chỉ server ở lần mở đầu, bỏ phần Git khỏi hướng dẫn, hướng dẫn cài và cập nhật | Feature | P1 | READY (#112) | — |
-| TECH-111d | Cài lên laptop Ubuntu, tên miền và đường ra Internet, diễn tập khôi phục | Maintenance | P1 | ANALYZED — đã có báo cáo laptop; Cloudflare Tunnel với tên miền riêng (D-020); chờ PO mua tên miền và chọn phân vùng ổ đĩa | TECH-111a, TECH-111b |
-| QA-101 | Chạy song song, đối soát, UAT và cutover | QA | P1 | NEW | TECH-104, TECH-108, TECH-110d, TECH-111, BUG-024…030, BUG-036, FEAT-010, FEAT-013, FEAT-014, FEAT-017 |
+| TECH-111c | Gói cài máy client: hỏi địa chỉ server ở lần mở đầu, bỏ phần Git khỏi hướng dẫn, hướng dẫn cài và cập nhật | Feature | P1 | WAITING_PO — PR #115 đã merge 2026-12-26 (`6dfb69d`) · #112 | — |
+| TECH-111d | Cài lên laptop Ubuntu, tên miền và đường ra Internet, diễn tập khôi phục | Maintenance | P1 | READY — TẠM GIỮ (#119); cài thật chờ PO mua tên miền và chọn phân vùng | #111, #113 |
+| QA-101 | Chạy song song, đối soát, UAT và cutover | QA | P1 | NEW | TECH-104, TECH-108, TECH-110d, TECH-111, BUG-024…030, BUG-036, BUG-038, FEAT-010, FEAT-013, FEAT-014, FEAT-017 |
 | TECH-112 | Gỡ Git sync, WRITE lease, recovery journal, Protected Data Service, SQLCipher client | Refactor | P2 | NEW | QA-101 |
 | TECH-006 | Tách các hàm quá dài | Refactor | P3 | NEW | — |
 | TECH-007 | Thống nhất phiên bản Python (CI 3.10, ghi chú dev 3.14) | Maintenance | P3 | NEW | — |

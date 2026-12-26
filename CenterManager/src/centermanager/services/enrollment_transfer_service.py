@@ -24,6 +24,7 @@ from centermanager.services.session_scope import (
     next_session,
 )
 from centermanager.services.tuition_accrual_service import TuitionAccrualService, TuitionAccrualUnresolvedError
+from centermanager.services.tuition_refund_rule import transferred_money
 
 
 class EnrollmentTransferError(Exception):
@@ -387,6 +388,11 @@ class EnrollmentTransferService:
                     )
 
                 today = get_clock().today()
+                # The target receives money and credit in the proportion of the source (D-028).
+                settled = self._repository_provider.incomes(session).get_settled_tuition(
+                    int(source.id), as_of_date=today
+                )
+                moved_cash = transferred_money(moved_credit, settled.cash, settled.total)
                 target = Enrollment(
                     student_id=source.student_id,
                     class_id=target_class_id,
@@ -409,6 +415,7 @@ class EnrollmentTransferService:
                     target_enrollment_id=int(target.id),
                     idempotency_key=resolved_key,
                     transferred_credit=moved_credit,
+                    transferred_cash=moved_cash,
                     source_balance_before=source_balance,
                     reason=resolved_reason,
                     transferred_at=get_clock().now(),
@@ -434,6 +441,7 @@ class EnrollmentTransferService:
                         "source_balance_before": str(source_balance),
                         "source_withdrawn_from_session": source_withdrawn_from_session,
                         "transferred_credit": str(moved_credit),
+                        "transferred_cash": None if moved_cash is None else str(moved_cash),
                         "target_unit_fee": str(target.unit_fee),
                         "source_discount_amount": str(_money(source.discount_amount)),
                         "kept_discount_amount": str(kept_discount["discount_amount"]),

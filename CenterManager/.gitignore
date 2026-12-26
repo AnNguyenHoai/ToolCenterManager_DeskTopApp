@@ -66,3 +66,6 @@ runtime/repository/collaboration/heartbeat/
 
 # UI-PROD-00 reference screenshots may contain center data.
 artifacts/ui-baseline/
+
+# Output of build_release.py; both packages can be built one after the other.
+/release/

@@ -27,7 +27,21 @@ SUDO = [] if os.geteuid() == 0 else ["sudo", "-n"]
 PROJECT = "label=com.docker.compose.project=centermanager"
 RESTART_DOCKER = os.environ.get("CM_TEST_RESTART_DOCKER", "systemctl restart docker")
 PASSWORD = "Mat-Khau-Thu-111"
-SCHEMA_HEAD = "tech107b_center_settings"
+
+
+def _schema_head() -> str:
+    """The newest server migration, read from the files: this job installs no alembic."""
+    versions = ROOT / "src" / "centermanager_server" / "migrations" / "versions"
+    texts = [path.read_text(encoding="utf-8") for path in versions.glob("*.py")]
+    revisions, parents = (
+        {found[1] for text in texts if (found := re.search(pattern, text, re.M))}
+        for pattern in (r'^revision\b.*?= *"(\w+)"', r'^down_revision\b.*?= *"(\w+)"')
+    )
+    (head,) = revisions - parents
+    return head
+
+
+SCHEMA_HEAD = _schema_head()
 
 MIGRATION = '''
 from alembic import op

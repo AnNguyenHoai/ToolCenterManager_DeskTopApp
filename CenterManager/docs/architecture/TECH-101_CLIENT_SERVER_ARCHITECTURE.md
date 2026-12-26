@@ -219,6 +219,7 @@ docker compose (project "centermanager")        /srv/centermanager trên máy
   Lỗi, Ctrl+C và đóng terminal được xử lý ngay trong lệnh đó. Sau khi mất điện, container server không tồn tại nên không tự chạy; lệnh `cm.sh start` tiếp theo xử lý.
 - **Khôi phục** nạp dump vào database thứ hai rồi đổi tên hai database trong một transaction.
 - Client cấu hình `server_url` (HTTPS bắt buộc, kiểm tra chứng chỉ). Header `X-Client-Version`; server từ chối client cũ hơn `MIN_CLIENT_VERSION` với lỗi hướng dẫn cập nhật.
+- Máy client dùng gói riêng "CenterManager Online" (TECH-111c, #112): `build_release.py --server` tạo ZIP và bộ cài; `"edition": "server"` trong `RELEASE_MANIFEST.json` làm mặc định `backend.mode=remote`. Lần đầu app hỏi `server_url` và chỉ lưu khi `/api/v1/health` trả lời đúng. Phát hành bằng `windows-client-release.yml`; cài đặt theo `docs/INSTALL_CLIENT_VI.md`.
 
 ### AD-12 — Migrate dữ liệu từ hệ hiện tại
 
