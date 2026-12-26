@@ -166,12 +166,20 @@
   1. Không có học phí thỏa thuận riêng. Học phí thu theo giá niêm yết của lớp; muốn thu ít hơn thì dùng giảm giá.
   2. Lễ tân thu tiền tại quầy rồi báo kế toán; **kế toán** ghi vào app. Lễ tân không được xem tài chính và không được thay đổi học phí.
 - **Hệ quả:** quyền mặc định của lễ tân không thêm quyền thu. Giá niêm yết và học phí của ghi danh vẫn hiện với lễ tân như D-016, để báo giá cho phụ huynh. Kế toán cần chỗ hoàn học phí và ghi tín dụng ngay trong mục Tài chính (FEAT-007), vì không vào được mục Học sinh.
-- **Chưa quyết:** lễ tân và giáo viên có được bảo lưu, khôi phục, chuyển lớp không. Các việc này làm học phí thay đổi gián tiếp, hiện ai sửa được học sinh đều làm được.
+- **Bảo lưu, chuyển lớp, khôi phục:** xem D-024.
 - **Thực hiện:** #95 (bỏ override), FEAT-007.
 
 ## D-023 — Lương giáo viên theo hình thức part-time hoặc full-time
 - **Ngày:** 2026-12-26 · **Trạng thái:** ACCEPTED (PO, 2026-12-26)
 - **Quyết định:** mỗi giáo viên có hình thức **part-time** (lương theo giờ) hoặc **full-time** (lương theo tháng), chọn được và có **tháng bắt đầu áp dụng**.
 - **Cách hiểu của Reviewer:** đổi hình thức thì thêm một dòng mới từ tháng áp dụng, các tháng trước giữ hình thức cũ, để lương tháng đã qua không đổi. Giáo viên đang có chưa được phân loại cho tới khi có người chọn, không tự đoán.
-- **Chưa quyết:** giờ của part-time lấy từ buổi dạy đã hoàn thành hay từ chấm công; đơn giá theo giờ và lương tháng lưu ở đâu, ai được xem.
-- **Thực hiện:** FEAT-008 (hình thức và tháng áp dụng), FEAT-009 (tính lương).
+- **Nguồn giờ (PO, 2026-12-26):** giờ dạy lấy từ **buổi dạy đã hoàn thành**. Công việc khác ngoài giờ dạy cũng phải được **chấm công**.
+- **Cách làm Reviewer đề xuất, PO chưa duyệt:** giờ dạy không chấm tay; việc khác do giáo viên bấm vào/ra kèm loại việc và chỉ được tính khi quản lý duyệt; phần trùng giờ với buổi dạy không tính hai lần. Cần nối hồ sơ giáo viên với nhân viên trước.
+- **Chưa quyết:** đơn giá giờ dạy và giờ việc khác giống hay khác nhau; ai được xem lương.
+- **Thực hiện:** FEAT-008 (hình thức, tháng áp dụng, nối hồ sơ), FEAT-011 (chấm công việc khác), FEAT-009 (tính lương).
+
+## D-024 — Chỉ quản lý và admin được bảo lưu, chuyển lớp, khôi phục ghi danh
+- **Ngày:** 2026-12-26 · **Trạng thái:** ACCEPTED (PO, 2026-12-26)
+- **Bối cảnh:** các việc này làm học phí thay đổi gián tiếp, nhưng lễ tân và giáo viên đang làm được vì có `student.update`.
+- **Quyết định:** chỉ manager và admin. Ghi danh theo giá niêm yết và cho nghỉ giữ quyền hiện tại.
+- **Thực hiện:** FEAT-010 (#98).
