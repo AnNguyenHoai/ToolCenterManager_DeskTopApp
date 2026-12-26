@@ -6,9 +6,8 @@ import logging
 from datetime import date
 from typing import Optional
 
-from PySide6.QtCore import Qt, QDate
 from PySide6.QtWidgets import (
-    QDialog, QVBoxLayout, QFormLayout, QLineEdit, QDateEdit,
+    QDialog, QVBoxLayout, QFormLayout, QLineEdit,
     QComboBox, QPlainTextEdit, QPushButton, QHBoxLayout,
     QMessageBox, QWidget
 )
@@ -17,6 +16,7 @@ from centermanager.core.based_on import based_on
 from centermanager.core.clock import get_clock
 from centermanager.models.teacher import Teacher
 from centermanager.services.teacher_service import TeacherService, TeacherValidationError
+from centermanager.ui.optional_date import OptionalDateEdit
 from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
 from centermanager.ui.unsaved_line import UnsavedLine
 
@@ -64,11 +64,7 @@ class TeacherFormDialog(QDialog):
         form.addRow("Gender", self.gender_combo)
 
         # Date of Birth
-        self.dob_edit = QDateEdit()
-        self.dob_edit.setCalendarPopup(True)
-        self.dob_edit.setDisplayFormat("dd/MM/yyyy")
-        self.dob_edit.setSpecialValueText("")
-        self.dob_edit.setDate(QDate(2000, 1, 1))
+        self.dob_edit = OptionalDateEdit(suggest=lambda: date(2000, 1, 1))
         form.addRow("Date of Birth", self.dob_edit)
 
         # Phone
@@ -88,10 +84,8 @@ class TeacherFormDialog(QDialog):
         form.addRow("Address", self.address_edit)
 
         # Join Date
-        self.join_date_edit = QDateEdit()
-        self.join_date_edit.setCalendarPopup(True)
-        self.join_date_edit.setDisplayFormat("dd/MM/yyyy")
-        self.join_date_edit.setDate(get_clock().today())
+        self.join_date_edit = OptionalDateEdit(clearable=False)
+        self.join_date_edit.set_value(get_clock().today())
         form.addRow("Join Date *", self.join_date_edit)
 
         # Status
@@ -135,11 +129,11 @@ class TeacherFormDialog(QDialog):
         self.gender_combo.setCurrentIndex(
             max(self.gender_combo.findText(teacher.gender or ""), 0)
         )
-        self.dob_edit.setDate(teacher.date_of_birth or QDate(2000, 1, 1))
+        self.dob_edit.set_value(teacher.date_of_birth)
         self.phone_edit.setText(teacher.phone or "")
         self.email_edit.setText(teacher.email or "")
         self.address_edit.setPlainText(teacher.address or "")
-        self.join_date_edit.setDate(teacher.join_date or get_clock().today())
+        self.join_date_edit.set_value(teacher.join_date)
         self.status_combo.setCurrentIndex(
             max(self.status_combo.findText(teacher.status or "ACTIVE"), 0)
         )
@@ -148,11 +142,11 @@ class TeacherFormDialog(QDialog):
         self.unsaved_line.clear()
         full_name = self.full_name_edit.text().strip()
         gender = self.gender_combo.currentText().strip() or None
-        dob = self.dob_edit.date().toPython() if self.dob_edit.date().isValid() else None
+        dob = self.dob_edit.value()
         phone = self.phone_edit.text().strip() or None
         email = self.email_edit.text().strip() or None
         address = self.address_edit.toPlainText().strip() or None
-        join_date = self.join_date_edit.date().toPython()
+        join_date = self.join_date_edit.value()
         status = self.status_combo.currentText()
 
         try:

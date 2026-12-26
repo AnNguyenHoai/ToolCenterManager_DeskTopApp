@@ -6,9 +6,8 @@ import logging
 from datetime import date
 from typing import Optional
 
-from PySide6.QtCore import Qt, QDate
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QDateEdit,
     QDialog,
     QHBoxLayout,
     QLabel,
@@ -45,6 +44,7 @@ from centermanager.ui.design_system.tokens import (
     STATES,
     TYPOGRAPHY,
 )
+from centermanager.ui.optional_date import OptionalDateEdit
 from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
 from centermanager.ui.save_errors import save_error_text
 from centermanager.ui.unsaved_line import UnsavedLine
@@ -67,8 +67,6 @@ class StudentFormDialog(QDialog):
         self._student_id = student_id
         self._is_edit = student_id is not None
         self._student: Optional[Student] = None
-        self._dob_null = True
-        self._suppress_date_changed = False
         self._feedback = feedback_controller or FeedbackController(self)
         self._save_operation_id = f"student-form-save-{student_id or 'new'}"
 
@@ -119,14 +117,9 @@ class StudentFormDialog(QDialog):
         self.preferred_name_edit = Input("Optional", clearable=True)
         self.preferred_name_field = section.add_field(FormField("Preferred Name", self.preferred_name_edit))
 
-        self.dob_edit = QDateEdit()
+        # The button beside the box empties it.
+        self.dob_edit = OptionalDateEdit(suggest=lambda: date(2000, 1, 1), clearable=False)
         self.dob_edit.setObjectName("StudentDobInput")
-        self.dob_edit.setCalendarPopup(True)
-        self.dob_edit.setDisplayFormat("dd/MM/yyyy")
-        self.dob_edit.setSpecialValueText("")
-        self.dob_edit.setDate(QDate(2000, 1, 1))
-        self.dob_edit.setDateTime(QDate(2000, 1, 1).startOfDay())
-        self._update_dob_ui()
 
         dob_widget = QWidget()
         dob_layout = QHBoxLayout(dob_widget)
@@ -195,7 +188,6 @@ class StudentFormDialog(QDialog):
         )
 
     def _connect_signals(self) -> None:
-        self.dob_edit.dateChanged.connect(self._on_date_changed)
         self.clear_dob_btn.clicked.connect(self._clear_dob)
         self.save_btn.clicked.connect(self._save)
         self.cancel_btn.clicked.connect(self.reject)
@@ -216,31 +208,8 @@ class StudentFormDialog(QDialog):
         self.status_label.clear()
         self.status_label.hide()
 
-    def _on_date_changed(self) -> None:
-        if self._suppress_date_changed:
-            return
-        self._dob_null = False
-        self._update_dob_ui()
-
     def _clear_dob(self) -> None:
-        self._suppress_date_changed = True
-        self._dob_null = True
-        self.dob_edit.setDate(QDate(2000, 1, 1))
-        self._suppress_date_changed = False
-        self._update_dob_ui()
-
-    def _update_dob_ui(self) -> None:
-        if self._dob_null:
-            self.dob_edit.setSpecialValueText("")
-            self.dob_edit.setDate(QDate(2000, 1, 1))
-
-    def _get_dob(self) -> Optional[date]:
-        if self._dob_null:
-            return None
-        qdate = self.dob_edit.date()
-        if not qdate.isValid():
-            return None
-        return date(qdate.year(), qdate.month(), qdate.day())
+        self.dob_edit.set_value(None)
 
     def _load_student(self) -> None:
         try:
@@ -263,12 +232,7 @@ class StudentFormDialog(QDialog):
         self._student = student
         self.full_name_edit.setText(student.full_name)
         self.preferred_name_edit.setText(student.preferred_name or "")
-        if student.date_of_birth:
-            self._dob_null = False
-            self.dob_edit.setDate(QDate(student.date_of_birth.year, student.date_of_birth.month, student.date_of_birth.day))
-        else:
-            self._clear_dob()
-        self._update_dob_ui()
+        self.dob_edit.set_value(student.date_of_birth)
 
         gender_index = self.gender_combo.findText(student.gender or "", Qt.MatchFlag.MatchFixedString)
         self.gender_combo.setCurrentIndex(max(gender_index, 0))
@@ -278,7 +242,7 @@ class StudentFormDialog(QDialog):
     def _save(self) -> None:
         full_name = self.full_name_edit.text().strip()
         preferred_name = self.preferred_name_edit.text().strip() or None
-        dob = self._get_dob()
+        dob = self.dob_edit.value()
         gender = self.gender_combo.currentText().strip() or None
         level = self.level_edit.text().strip() or None
         notes = self.notes_edit.toPlainText().strip() or None

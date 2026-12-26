@@ -2,8 +2,9 @@
 from datetime import date
 from typing import Collection, List, Optional
 from sqlalchemy.orm import Session, joinedload
-from sqlalchemy import desc, asc
-from centermanager.models.session import Session
+from sqlalchemy import asc, desc, func, or_
+from centermanager.models.class_ import Class
+from centermanager.models.session import EARLIEST_ACTUAL_DATE, Session, SessionStatus
 from centermanager.repositories.allocation_lock import AllocationLock, lock_allocation
 from centermanager.repositories.base import BaseRepository
 
@@ -53,6 +54,36 @@ class SessionRepository(BaseRepository[Session]):
     def count_by_status(self, status: str) -> int:
         """Count sessions with a given lifecycle status."""
         return self._session.query(Session).filter(Session.status == status).count()
+
+    def _suspect_actual_date_query(self):
+        """Completed sessions whose actual date looks made up (BUG-039)."""
+        if self._session.get_bind().dialect.name == "sqlite":
+            days = func.julianday(Session.actual_date) - func.julianday(Session.scheduled_date)
+        else:
+            days = Session.actual_date - Session.scheduled_date
+        return self._session.query(
+            Session.id.label("session_id"),
+            Session.class_id.label("class_id"),
+            Class.name.label("class_name"),
+            Session.session_number.label("session_number"),
+            Session.scheduled_date.label("scheduled_date"),
+            Session.actual_date.label("actual_date"),
+        ).join(Class, Class.id == Session.class_id).filter(
+            Session.status == SessionStatus.COMPLETED.value,
+            Session.actual_date.is_not(None),
+            or_(Session.actual_date < EARLIEST_ACTUAL_DATE, days > 7, days < -7),
+        )
+
+    def count_suspect_actual_dates(self) -> int:
+        return self._suspect_actual_date_query().count()
+
+    def list_suspect_actual_dates(self, *, offset: int, limit: int):
+        if offset < 0 or not 1 <= limit <= 100:
+            raise ValueError("Invalid diagnostics page bounds.")
+        return (
+            self._suspect_actual_date_query()
+            .order_by(Session.id).offset(offset).limit(limit).all()
+        )
 
     def add(self, session: Session) -> Session:
         self._session.add(session)

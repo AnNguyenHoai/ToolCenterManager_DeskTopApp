@@ -4,13 +4,12 @@ from __future__ import annotations
 
 import logging
 
-from PySide6.QtCore import QDate, Signal, Qt
+from PySide6.QtCore import Signal, Qt
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QStackedWidget, QLabel,
     QFormLayout, QMessageBox, QPushButton
 )
 
-from centermanager.core.clock import get_clock
 from centermanager.core.current_user import get_current_user
 from centermanager.core.data_areas import DataArea
 from centermanager.services.employee_service import EmployeeServiceError
@@ -77,10 +76,7 @@ class LazyEmployeeProfileDialog(EmployeeProfileDialog):
         self.status_badge.setText((e.employment_status or "UNKNOWN").replace("_", " "))
         self.code.setText(e.employee_code or "-")
         self.name.setText(e.full_name or "")
-        if e.date_of_birth:
-            self.dob.setDate(QDate(e.date_of_birth.year, e.date_of_birth.month, e.date_of_birth.day))
-        else:
-            self.dob.setDate(QDate(2000, 1, 1))
+        self.dob.set_value(e.date_of_birth)
         self.gender.setText(e.gender or "")
         self.phone.setText(e.phone or "")
         self.email.setText(e.email or "")
@@ -88,10 +84,7 @@ class LazyEmployeeProfileDialog(EmployeeProfileDialog):
         self.department.setText(e.department or "")
         self.position.setText(e.position or "")
         self.status.setCurrentText(e.employment_status or "ACTIVE")
-        if e.hire_date:
-            self.hire.setDate(QDate(e.hire_date.year, e.hire_date.month, e.hire_date.day))
-        else:
-            self.hire.setDate(get_clock().today())
+        self.hire.set_value(e.hire_date)
         self._loaded_payload = self._payload()
         self._apply_edit_state()
         self._load_documents()

@@ -120,13 +120,13 @@ def test_shell_lazy_loads_each_operational_page_on_navigation():
     assert 'if page_id == "schedule":' in source
 
 
-def test_profile_shell_resolves_qdate_for_missing_birth_and_hire_dates():
+def test_profile_shell_shows_missing_birth_and_hire_dates_as_empty():
     source = SHELL.read_text(encoding="utf-8")
 
-    assert "from PySide6.QtCore import QDate, Signal, Qt" in source
-    assert "from PySide6.QtCore import QDate\n" not in source
-    assert "self.dob.setDate(QDate(2000, 1, 1))" in source
-    assert "self.hire.setDate(get_clock().today())" in source
+    # BUG-039: a made-up date in an empty box was saved with the profile.
+    assert "self.dob.set_value(e.date_of_birth)" in source
+    assert "self.hire.set_value(e.hire_date)" in source
+    assert "QDate(2000, 1, 1)" not in source
 
 
 def test_shell_uses_capability_policy_for_navigation():
