@@ -3,7 +3,6 @@
 from datetime import date
 from typing import Optional
 
-from PySide6.QtCore import QDate
 from PySide6.QtWidgets import (
     QDialog, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QDateEdit, QSpinBox,
     QPushButton, QTableWidget, QTableWidgetItem, QMessageBox, QHeaderView,
@@ -47,7 +46,7 @@ class FinancePeriodConfigDialog(QDialog):
         self.effective_from = QDateEdit()
         self.effective_from.setCalendarPopup(True)
         self.effective_from.setDisplayFormat("dd/MM/yyyy")
-        self.effective_from.setDate(QDate.currentDate())
+        self.effective_from.setDate(get_clock().today())
         form.addWidget(self.effective_from)
         form.addWidget(QLabel("Độ dài kỳ:"))
         self.duration = QSpinBox()

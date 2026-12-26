@@ -18,6 +18,7 @@ from reportlab.pdfbase.ttfonts import TTFont
 
 from centermanager.core.clock import get_clock
 from centermanager.export.pdf import PDF_BUILD_LOCK, plain
+from centermanager.models.session import session_effective_date
 
 logger = logging.getLogger(__name__)
 
@@ -123,14 +124,14 @@ class SessionReportGenerator:
             ["Khóa học", class_obj.course or ""],
             ["Buổi học", f"Buổi {session.session_number}: {session.title or ''}"],
         ]
-        if session.actual_date and session.scheduled_date and session.actual_date != session.scheduled_date:
+        taught_on = session_effective_date(session)
+        if taught_on and session.scheduled_date and taught_on != session.scheduled_date:
             info.extend([
                 ["Ngày dự kiến", session.scheduled_date.strftime("%d/%m/%Y")],
-                ["Ngày thực tế", session.actual_date.strftime("%d/%m/%Y")],
+                ["Ngày thực tế", taught_on.strftime("%d/%m/%Y")],
             ])
         else:
-            date_value = session.actual_date or session.scheduled_date
-            info.append(["Ngày học", date_value.strftime("%d/%m/%Y") if date_value else ""])
+            info.append(["Ngày học", taught_on.strftime("%d/%m/%Y") if taught_on else ""])
         info.extend([
             ["Thời gian", time_value],
             ["Giáo viên", teacher_name],

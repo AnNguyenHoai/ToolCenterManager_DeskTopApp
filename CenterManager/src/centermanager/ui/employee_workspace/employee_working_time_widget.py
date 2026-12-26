@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 from calendar import monthrange
-from datetime import date
+from datetime import date, time
 
 from PySide6.QtCore import QDate, QTime, Qt
 from PySide6.QtWidgets import (
@@ -26,6 +26,7 @@ from centermanager.ui.employee_workspace.table_layout import (
     set_employee_row,
 )
 
+from centermanager.ui.optional_date import OptionalTimeEdit
 from centermanager.ui.remote_errors import NOT_LOADED_TITLE, shown_by_main_window
 from centermanager.ui.unsaved_line import found
 
@@ -57,9 +58,9 @@ class WorkingTimeBookingDialog(SavingDialog):
         self.start = QTimeEdit()
         self.start.setDisplayFormat("HH:mm")
         self.start.setTime(QTime(9, 0))
-        self.end = QTimeEdit()
-        self.end.setDisplayFormat("HH:mm")
-        self.end.setTime(QTime(17, 0))
+        # Empty while the employee has not checked out.
+        self.end = OptionalTimeEdit(suggest=time(17, 0))
+        self.end.set_value(time(17, 0))
         self.typ = QComboBox()
         self.typ.addItems(["WORK", "TEACHING", "MEETING", "TRAINING", "ADMIN", "OTHER"])
         self.notes = QLineEdit()
@@ -81,8 +82,7 @@ class WorkingTimeBookingDialog(SavingDialog):
         self.entry = entry
         self.day.setDate(QDate(entry.work_date.year, entry.work_date.month, entry.work_date.day))
         self.start.setTime(QTime(entry.start_time.hour, entry.start_time.minute))
-        end = entry.end_time
-        self.end.setTime(QTime(end.hour, end.minute) if end else QTime(17, 0))
+        self.end.set_value(entry.end_time)
         self.typ.setCurrentText(entry.work_type)
         self.notes.setText(entry.notes or "")
 
@@ -90,7 +90,7 @@ class WorkingTimeBookingDialog(SavingDialog):
         return (
             self.day.date().toPython(),
             self.start.time().toPython(),
-            self.end.time().toPython(),
+            self.end.value(),
             self.typ.currentText(),
             self.notes.text().strip() or None,
         )

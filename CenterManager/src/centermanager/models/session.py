@@ -33,6 +33,22 @@ class SessionStatus(str, Enum):
         return [e.value for e in cls]
 
 
+# Nothing was taught before this day; an earlier date is a slip or an old default.
+EARLIEST_ACTUAL_DATE = date(2020, 1, 1)
+
+
+def session_effective_date(session) -> Optional[date]:
+    """The day a session counts for: tuition, attendance, reports, restore (BUG-039).
+
+    Only a taught session has an actual date. Whatever ``actual_date`` holds before
+    that means nothing, so the schedule decides.
+    """
+    scheduled = getattr(session, "scheduled_date", None)
+    if getattr(session, "status", None) != SessionStatus.COMPLETED.value:
+        return scheduled
+    return getattr(session, "actual_date", None) or scheduled
+
+
 class Session(Base, TimestampMixin):
     __tablename__ = "sessions"
 

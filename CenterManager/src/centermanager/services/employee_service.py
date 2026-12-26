@@ -369,6 +369,13 @@ class EmployeeService:
             record_for_active_write(s, module="employee", action="CHANGE_STATUS", entity_type="Employee", entity_id=e.id, entity_object=e, summary_args={"employee_id": e.id})
             s.commit(); mirror_after_successful_commit(s); self._repository_provider.employees(s).refresh(e); return e
 
+    @staticmethod
+    def _profile(employee: Employee) -> tuple:
+        return tuple(getattr(employee, name) for name in (
+            "full_name", "date_of_birth", "gender", "phone", "email", "address",
+            "department", "position", "employment_status", "hire_date",
+        ))
+
     def update_employee(self, employee_id: int, **data) -> Employee:
         actor = self._require_user(None)
         status = None
@@ -392,6 +399,7 @@ class EmployeeService:
                     raise EmployeeAccessDeniedError("Employees may only update personal profile information.")
             else:
                 raise EmployeeAccessDeniedError("You do not have permission to update this employee profile.")
+            before = self._profile(e)
             for key in ("full_name", "phone", "email", "address", "department", "position", "gender"):
                 if key in data:
                     setattr(e, key, self._text(data[key]))
@@ -406,5 +414,8 @@ class EmployeeService:
             if "hire_date" in data:
                 self._require_capability(actor, self.UPDATE)
                 e.hire_date = data["hire_date"]
-            record_for_active_write(s, module="employee", action="UPDATE", entity_type="Employee", entity_id=e.id, entity_object=e, summary_args={"employee_id": e.id})
+            if "date_of_birth" in data:
+                e.date_of_birth = data["date_of_birth"]
+            if self._profile(e) != before:
+                record_for_active_write(s, module="employee", action="UPDATE", entity_type="Employee", entity_id=e.id, entity_object=e, summary_args={"employee_id": e.id})
             s.commit(); mirror_after_successful_commit(s); repo.refresh(e); return e

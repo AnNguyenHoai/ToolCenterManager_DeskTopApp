@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import Iterable, List, Mapping, Optional
 
 from centermanager.models.attendance import AttendanceStatus
-from centermanager.models.session import SessionStatus
+from centermanager.models.session import SessionStatus, session_effective_date
 
 
 LEGACY_SESSION_ONLY_POLICY = "legacy_session_only_v1"
@@ -83,7 +83,7 @@ class BillableSessionPolicy:
                 policy_version=version,
             )
         enrollment_end = getattr(enrollment, "end_date", None)
-        session_date = getattr(session, "actual_date", None) or getattr(session, "scheduled_date", None)
+        session_date = session_effective_date(session)
         if enrollment_end is not None and session_date is not None and session_date > enrollment_end:
             return BillableSessionDecision(
                 False,

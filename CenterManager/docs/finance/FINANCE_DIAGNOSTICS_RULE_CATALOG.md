@@ -17,6 +17,7 @@ This catalog records the rule design and current implementation status. D01/D02 
 | D11 | ACTIVE Enrollment of a Student with status ARCHIVED (left behind before BUG-027 was fixed). | HIGH. The Student is still billed for new sessions. | Implemented read-only (Issue #96). Shows the present state, not that of the as-of date. |
 | D12 | ACTIVE Enrollment whose session range does not hold `planned_sessions` sessions that are not cancelled, or ends on a cancelled one (BUG-028). | REVIEW. The next cancelled session of that range corrects it; before that, compare the contract with the class schedule. | Implemented read-only (Issue #96). Shows the present state, not that of the as-of date. |
 | D13 | Enrollment, open or ended, whose tuition refunds exceed the real money it received, transferred money included (BUG-036). | HIGH. A payment voided after the refund gives the same picture. Money of a transfer that is not known counts in favour of the refund. | Implemented read-only (Issue #109). Shows the present state, not that of the as-of date. Earlier refunds are not corrected; the PO decides. |
+| D14 | Completed Session whose actual date is before 2020 or more than 7 days before or after its scheduled date (BUG-039: the old form filled the date in by itself). | REVIEW. A make-up lesson held much later gives the same picture. | Implemented read-only (Issue #123). Shows the present state, not that of the as-of date. The PO corrects the date in the Session form; tuition of the Session then accrues on the corrected day. |
 
 ## Phase 0B contract
 
