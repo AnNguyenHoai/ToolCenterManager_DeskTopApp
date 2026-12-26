@@ -52,9 +52,14 @@ class TuitionDetailDialog(QDialog):
         self,
         detail: TuitionDetailReadModel,
         parent: Optional[QWidget] = None,
+        *,
+        can_open_student: bool,
     ) -> None:
         super().__init__(parent)
         self._detail = detail
+        self._can_open_student = can_open_student
+        # The user closed the dialog with "Mở học sinh"; the caller opens the record.
+        self.student_requested = False
         self.setWindowTitle(f"Chi tiết học phí · {detail.student_name}")
         self.resize(1040, 740)
         self._setup_ui()
@@ -147,7 +152,17 @@ class TuitionDetailDialog(QDialog):
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         buttons.rejected.connect(self.reject)
+        if self._can_open_student:
+            open_student = buttons.addButton(
+                "Mở học sinh", QDialogButtonBox.ButtonRole.ActionRole
+            )
+            open_student.setAutoDefault(False)  # Enter still closes the dialog.
+            open_student.clicked.connect(self._request_student)
         layout.addWidget(buttons)
+
+    def _request_student(self) -> None:
+        self.student_requested = True
+        self.accept()
 
     def _session_tab(self) -> QWidget:
         widget = QWidget()

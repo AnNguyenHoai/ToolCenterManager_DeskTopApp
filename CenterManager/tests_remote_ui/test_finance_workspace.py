@@ -232,12 +232,12 @@ def test_finance_role_works_only_in_finance(desktop) -> None:
 
 
 @contextmanager
-def _local_finance(books):  # noqa: F811
+def _local_finance(books, username="admin"):  # noqa: F811
     """The workspace as app.py builds it, on the SQLite copy of the same books."""
     services = books.desktop.desktop
     permissions = PermissionService(books.desktop.factory)
     use_server_permissions(None)
-    set_current_user(permissions.get_user(permissions.get_user_by_username("admin").id))
+    set_current_user(permissions.get_user(permissions.get_user_by_username(username).id))
     shell = FinanceWorkspaceShell(
         income_service=services["IncomeService"], student_service=services["StudentService"],
         class_service=services["ClassService"], expense_service=services["ExpenseService"],

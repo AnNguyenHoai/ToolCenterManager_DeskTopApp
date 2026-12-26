@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from centermanager.core.capabilities import Capability
 from centermanager.core.clock import get_clock
 from centermanager.core.data_areas import DataArea
 from centermanager.dto.outstanding_dto import (
@@ -34,6 +35,7 @@ from centermanager.services.tuition_detail_service import TuitionDetailService
 from centermanager.ui.design_system import SecondaryButton
 from centermanager.ui.design_system.tokens import COLORS, SPACING
 from centermanager.ui.edit_access import restrict, server_mode
+from centermanager.ui.finance_workspace.action_state import has_capability
 from centermanager.ui.finance_workspace.tuition_detail_dialog import TuitionDetailDialog
 from centermanager.ui.finance_workspace.tuition_period_movement_dialog import TuitionPeriodMovementDialog
 from centermanager.ui.remote_errors import show_not_loaded, shown_by_main_window
@@ -451,15 +453,17 @@ class OutstandingListPage(QWidget):
                 item.enrollment_id,
                 as_of_date=self._target_date,
             )
-            TuitionDetailDialog(detail, self).exec()
+            dialog = TuitionDetailDialog(
+                detail, self, can_open_student=has_capability(Capability.STUDENT_VIEW)
+            )
+            dialog.exec()
         except Exception as exc:
             logger.exception("Tuition detail drill-down failed")
             if not shown_by_main_window(exc):
                 QMessageBox.critical(self, "Lỗi", f"Không thể tải chi tiết học phí.\n{exc}")
             return
-        # Preserve the legacy outward selection signal after the enrollment detail
-        # closes, so existing Student navigation integrations remain compatible.
-        self.student_selected.emit(item.student_id)
+        if dialog.student_requested:
+            self.student_selected.emit(item.student_id)
 
     def _clear_filters(self) -> None:
         status_blocked = self.status_combo.blockSignals(True)

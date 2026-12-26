@@ -41,3 +41,10 @@ def test_navigation_uses_existing_detail_dialogs():
     source = read("src/centermanager/ui/finance_workspace/finance_workspace_shell.py")
     assert "self.income_page._show_detail_dialog(income_id)" in source
     assert "self.expense_page._show_detail_dialog(expense_id)" in source
+
+
+def test_dashboard_details_do_not_change_the_page():
+    """BUG-035: only the drill-down buttons of the Dashboard change the page."""
+    source = read("src/centermanager/ui/finance_workspace/finance_workspace_shell.py")
+    assert 'self.navigate_to("income")' not in source
+    assert 'self.navigate_to("expense")' not in source
