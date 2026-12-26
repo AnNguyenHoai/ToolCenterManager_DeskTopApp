@@ -111,7 +111,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 **Import:**
 1. Enter Student List → Import (WRITE/capability required); choose **.xlsx** workbook only.
 2. File header/column order: Code | Full Name | Preferred Name | Date of Birth | Gender | Status | Level | Notes.
-3. Preflight: required full name, optional `HS...` unique code, valid status (ACTIVE/ARCHIVED), date format `YYYY-MM-DD`/supported Excel date, intra-file duplicates and correct template. Show count/errors before mutation.
+3. Preflight: required full name, optional `HS...` unique code, valid status (ACTIVE/ARCHIVED), date format `YYYY-MM-DD`/supported Excel date, intra-file duplicates and correct template. Show count/errors before mutation. Messages are in Vietnamese, with the Excel line and the heading.
 4. User explicitly confirms; for each valid new Student, preserve supplied unique code or allocate canonical code if absent. Existing code is not overwritten. Record errors and successes.
 5. Refresh Student table and show accurate result; close/cancel without imports must **not** be reported as success. Import does not auto-create class enrollment/tuition/debt.
 6. **[CODE-OBSERVED]** Local mode: some runtime validation/DB errors may lead to per-row partial success after confirmation; document exact success/failure count. Atomic bulk import remains an unapproved separate enhancement.

@@ -387,27 +387,33 @@ class ClassListPage(QWidget):
             f"debt {row['owed_after']} VND; credit {row['credit_after']} VND"
             for row in owed_rows + credit_rows
         ]
+        others = len(detail_lines) - MAX_NAMES_IN_QUESTION
+        if others > 0:  # A box does not scroll; its buttons must stay on the screen.
+            detail_lines[MAX_NAMES_IN_QUESTION:] = [f"và {others} học sinh khác"]
+        class_obj = next(item for item in self._classes if item.id == class_id)
+        course = f" ({class_obj.course})" if class_obj.course else ""
         finance_message = (
-            f"Receivables before/after: {impact['owed_before']} / {impact['owed_after']} VND\\n"
-            f"Prepaid credit before/after: {impact['credit_before']} / {impact['credit_after']} VND\\n"
-            f"Net balance before/after: {impact['outstanding_before']} / {impact['outstanding_after']} VND\\n"
-            f"Difference: {impact['outstanding_change']} VND\\n"
-            f"Changed student balances: {len(changed_rows)}\\n"
-            f"Students still owing: {len(owed_rows)}; with credit: {len(credit_rows)}\\n"
-            + ("\\n".join(detail_lines) if detail_lines else "No debt or prepaid credit")
-            + "\\n\\n"
+            f"Receivables before/after: {impact['owed_before']} / {impact['owed_after']} VND\n"
+            f"Prepaid credit before/after: {impact['credit_before']} / {impact['credit_after']} VND\n"
+            f"Net balance before/after: {impact['outstanding_before']} / {impact['outstanding_after']} VND\n"
+            f"Difference: {impact['outstanding_change']} VND\n"
+            f"Changed student balances: {len(changed_rows)}\n"
+            f"Students still owing: {len(owed_rows)}; with credit: {len(credit_rows)}\n"
+            + ("\n".join(detail_lines) if detail_lines else "No debt or prepaid credit")
+            + "\n\n"
             + "These figures are calculated from the existing tuition rules. "
-            "Please verify the impact before confirming.\\n\\n"
+            "Please verify the impact before confirming.\n\n"
         )
         reply = QMessageBox.question(
             self, "Confirm Archive",
+            f"Archive this class?\n- {class_obj.name}{course}\n\n" +
             finance_message +
             "Archiving this class will make its enrollment and class records "
             "read-only until restored. Active enrollments WILL be withdrawn "
-            "automatically. Outstanding tuition remains collectible.\\n\\n"
-            f"Active enrollments: {impact['active_enrollments']}\\n"
-            f"Teacher assignments: {impact['teacher_assignments']}\\n"
-            f"Class sessions: {impact['sessions']}\\n\\n"
+            "automatically. Outstanding tuition remains collectible.\n\n"
+            f"Active enrollments: {impact['active_enrollments']}\n"
+            f"Teacher assignments: {impact['teacher_assignments']}\n"
+            f"Class sessions: {impact['sessions']}\n\n"
             "Archive this class anyway?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
         )

@@ -541,12 +541,12 @@ class SessionDetailDialog(QDialog):
                 QMessageBox.warning(
                     self, "Chưa xác minh điểm danh",
                     "Không thể kiểm tra danh sách học sinh chưa điểm danh. "
-                    "Chưa chuyển Session sang Completed.\\n" + str(exc),
+                    "Chưa chuyển Session sang Completed.\n" + str(exc),
                 )
             return
         unmarked = int(overview.get("Unmarked", 0))
         warning = (
-            f"\\n\\n⚠ Có {unmarked} học sinh chưa điểm danh. "
+            f"\n\n⚠ Có {unmarked} học sinh chưa điểm danh. "
             "Theo chính sách hiện tại, thiếu điểm danh vẫn có thể bị tính phí. "
             "Vui lòng kiểm tra Attendance trước khi xác nhận."
             if unmarked else ""
@@ -555,7 +555,7 @@ class SessionDetailDialog(QDialog):
             self,
             "Xác nhận hoàn thành buổi học",
             f"Xác nhận buổi #{current.session_number} đã được tổ chức "
-            "và kết thúc thực tế?\\n\\n"
+            "và kết thúc thực tế?\n\n"
             "Sau khi Completed, hệ thống sẽ tính học phí theo "
             "chính sách của từng Enrollment. Không tự thay đổi điểm danh."
             + warning,
@@ -579,7 +579,7 @@ class SessionDetailDialog(QDialog):
                 QMessageBox.warning(
                     self, "Chưa hoàn tất Session",
                     save_error_text(
-                        exc, "Không thay đổi Attendance hoặc học phí.\\n" + str(exc)
+                        exc, "Không thay đổi Attendance hoặc học phí.\n" + str(exc)
                     ),
                 )
             self.refresh_completion_controls()
@@ -665,8 +665,8 @@ class SessionDetailDialog(QDialog):
         answer = QMessageBox.question(
             self,
             "Xác nhận hoàn tất buổi học",
-            "Điểm danh đã lưu thành công nhưng Session vẫn là Scheduled.\\n\\n"
-            "Buổi học này đã kết thúc thực tế chưa?\\n"
+            "Điểm danh đã lưu thành công nhưng Session vẫn là Scheduled.\n\n"
+            "Buổi học này đã kết thúc thực tế chưa?\n"
             "Chọn Yes để chuyển sang Completed và cho phép hệ thống tính "
             "học phí theo chính sách Enrollment. Chọn No để giữ Scheduled "
             "và xử lý sau.",
@@ -689,7 +689,7 @@ class SessionDetailDialog(QDialog):
                     self, "Chưa hoàn tất buổi học",
                     save_error_text(
                         exc,
-                        "Điểm danh đã được lưu. Session chưa được xác nhận Completed.\\n"
+                        "Điểm danh đã được lưu. Session chưa được xác nhận Completed.\n"
                         f"Chi tiết: {exc}",
                     ),
                 )
