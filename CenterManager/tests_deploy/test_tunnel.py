@@ -36,6 +36,20 @@ IMAGE = re.search(
     r"image: (cloudflare/\S+)", (ROOT / "deploy/tunnel.yml").read_text(encoding="utf-8")
 )[1]
 VISITOR = "203.0.113.7"
+# A version that answers people at once and calls itself healthy only after a while, so its
+# trial lasts long enough to knock at it.
+LONG_TRIAL = '''
+import time
+_create_app = create_app
+def create_app(settings=None):
+    app, began = _create_app(settings), time.monotonic()
+    @app.middleware("http")
+    async def not_yet(request, call_next):
+        if request.url.path == "/api/v1/health" and time.monotonic() - began < 20:
+            return JSONResponse({}, status_code=503)
+        return await call_next(request)
+    return app
+'''
 
 
 # --- Cloudflare -------------------------------------------------------------------------
@@ -181,7 +195,8 @@ def cloud(tmp_path_factory):
 def kit(cloud, tmp_path_factory):
     base._require_clean_computer()
     kit = base.Kit(tmp_path_factory.mktemp("tunnel"))
-    kit.publish("schema", "1.1.0", '    op.execute("ALTER TABLE classes ADD COLUMN probe text")')
+    kit.publish("schema", "1.1.0", '    op.execute("ALTER TABLE classes ADD COLUMN probe text")',
+                ending=LONG_TRIAL)
     # The address of the app leads to the thread above, as DNS would lead to Cloudflare.
     script = kit.clone / "CenterManager/deploy/tunnel.sh"
     text = script.read_text(encoding="utf-8")
@@ -523,7 +538,6 @@ def test_setup_again_takes_a_new_token_and_keeps_the_address(played, cloud) -> N
 
 
 def test_nobody_gets_in_through_the_tunnel_while_the_version_changes(played, cloud) -> None:
-    # Every event and no look from time to time: the trial takes a few seconds only.
     events = subprocess.Popen(
         [*SUDO, "docker", "events", "--filter", "type=container", "--filter", "event=create",
          "--filter", "type=network", "--filter", "event=connect", "--format", "{{json .Actor}}"],
@@ -536,7 +550,7 @@ def test_nobody_gets_in_through_the_tunnel_while_the_version_changes(played, clo
     answers = []
     while process.poll() is None:
         before = _pending().get("STAGE")
-        status = _visit(cloud, "/api/v1/health")[0]
+        status = _visit(cloud, "/api/v1/caller")[0]
         if before == _pending().get("STAGE") == "changing":
             answers.append(status)
         time.sleep(0.1)
