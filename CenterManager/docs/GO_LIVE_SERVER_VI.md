@@ -83,6 +83,20 @@ Nếu cả ổ Ubuntu đã được mã hóa lúc cài Ubuntu và còn đủ ch�
 
 **Xong khi** `findmnt /mnt/data` hiện một dòng có `/dev/mapper/cm-data` và `ext4`.
 
+### Nếu máy còn dùng Windows
+
+Windows không đọc được phân vùng này, dù có mã hóa hay không, nên có thể hiện hộp thoại "You need to format the disk in drive … before you can use it".
+
+**Luôn bấm Cancel. Bấm Format là xóa hết dữ liệu của trung tâm.** Trong Disk Management cũng không chọn Format, Delete Volume hay Initialize Disk cho phân vùng này.
+
+Để Windows không hỏi nữa, bỏ ký tự ổ đĩa của nó:
+
+1. Trong Windows, bấm chuột phải vào nút Start → **Disk Management**.
+2. Tìm đúng phân vùng theo dung lượng. Windows ghi nó là **RAW** hoặc không ghi hệ tệp. Không chắc thì dừng lại.
+3. Bấm chuột phải → **Change Drive Letter and Paths** → **Remove** → **Yes**. Việc này không đụng tới nội dung. Không có ký tự ổ đĩa nào thì không cần làm gì.
+
+**Xong khi** File Explorer không còn hiện ổ đó.
+
 Không muốn mã hóa mà vẫn dùng phân vùng riêng: làm theo mục "Đặt dữ liệu ở phân vùng khác" trong [DEPLOY_SERVER_VI.md](DEPLOY_SERVER_VI.md).
 
 ### Sau mỗi lần bật máy
