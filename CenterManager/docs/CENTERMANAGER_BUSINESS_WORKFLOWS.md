@@ -233,6 +233,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 4. For refund/credit/fee adjustment, preserve original reference and adjustment type, authorize and audit; classify Wallet effect separately from academic credit effect.
 5. Archived Student, archived Class, withdrawn/completed and re-enrolled histories remain traceable; do not lose old debt when operational default is Active.
 6. If the outcome of a refund or credit is unknown (“Chưa chắc đã lưu”), entering the same content again repeats the same command and never pays twice; the app then says that the earlier attempt had been saved.
+7. A double click on an Outstanding row opens the tuition detail; closing it returns to the same page, filter, sort order and row. Only its “Mở học sinh” button, shown with `student.view`, goes on to the Student record (BUG-035).
 
 **Exceptions:** voided payment, already refunded credit, duplicate Enrollment, fee-history ambiguity, historical discount mismatch; do not silently apply credits across different enrollments. **Code:** `services/outstanding_service.py`, `tuition_adjustment_service.py`, `income_service.py`, `ui/finance_workspace/outstanding_list_page.py`.
 
@@ -258,6 +259,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 3. Read Cash/Bank realized results and relevant finance projections; these are **accounting** totals, not fresh per-period tuition repricing.
 4. Change period to an actual configured period; refresh all dependent panels/exports and indicate closed/no-configuration state.
 5. In client-server mode the current period, “today” and default dates follow the center’s time zone (COL-017), and each Finance read is checked against its permission on the server (FIN-015). The workspace opens for `finance.view`, also for a user without Student or Class access; only the visible page is read, and there is no Start Editing (FIN-018).
+6. A recent income or expense opens its detail on the Dashboard; closing it returns to the Dashboard as it was (BUG-035).
 
 **Exceptions:** no covering FinancePeriod → explicit “not configured” and restrict operations needing a period, without fabricating one. **Code:** `ui/finance_workspace/finance_workspace_shell.py`, `finance_period_service.py`, `finance_dashboard_service.py`.
 

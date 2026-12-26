@@ -1824,6 +1824,7 @@ class MainWindow(QMainWindow):
 
     def _show_student_from_finance(self, student_id: int) -> None:
         """Open Student Detail from Finance Outstanding workflow."""
+        self.global_sidebar.set_active("student")
         self.central_stack.setCurrentWidget(self.student_workspace)
         self.student_workspace.show_student(student_id)
         self.statusBar().showMessage("Student Workspace")

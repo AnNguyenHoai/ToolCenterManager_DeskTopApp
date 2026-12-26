@@ -387,11 +387,9 @@ class FinanceWorkspaceShell(QWidget):
         self._refresh_all_period_pages()
 
     def _open_income_from_dashboard(self, income_id: int) -> None:
-        self.navigate_to("income")
         self.income_page._show_detail_dialog(income_id)
 
     def _open_expense_from_dashboard(self, expense_id: int) -> None:
-        self.navigate_to("expense")
         self.expense_page._show_detail_dialog(expense_id)
 
     def navigate_to(self, page_id: str) -> None:
