@@ -27,6 +27,7 @@
 | BUG-022 | Chế độ server: đóng cửa sổ chính khi đang tải file lên hoặc đang xuất file thì file không được gửi hay tạo và app không báo. Cần hỏi lại trước khi đóng. Reviewer thấy khi đọc code PR #90 | Bug | P3 | READY (#93) | — |
 | BUG-023 | Báo cáo PDF học sinh: cột "Quan hệ" của phụ huynh luôn trống (code đọc `relationship`, model có `relation_type`). Câu báo lỗi từng dòng khi nhập Excel còn bằng tiếng Anh. Có từ trước, Developer báo ở PR #91, Reviewer xác nhận bằng đọc code | Bug | P3 | READY (#93) | — |
 | QA-102 | Test `check_out` trong `tests_server` đỏ khi lượt CI chạy qua 0 giờ Việt Nam (dữ liệu mẫu "vào làm" thuộc ngày trước); phải không phụ thuộc giờ chạy. Thấy ở CI `14c8819` | QA | P3 | NEW | — |
+| QA-103 | Rà soát luồng nghiệp vụ Học sinh, Tài chính, Nhân sự; báo cáo chỗ chưa hợp lý để nâng cấp (22 mục, 7 mục sai số học phí/công nợ; 5 gói đề xuất). Báo cáo cho PO nằm ngoài repo; task con tạo sau khi PO chọn gói | QA | P2 | WAITING_PO — báo cáo xong 2026-12-26 trên `f00964c`, chờ PO trả lời 6 câu hỏi và chọn gói | — |
 | TECH-002 | Đưa dữ liệu runtime giả ra khỏi Git | Maintenance | P2 | WAITING_PO (#558, PR #559) | — |
 | TECH-008 | Dọn snapshot mồ côi trong `runtime/snapshots/` | Bug | P2 | WAITING_PO (#560, PR #561) | — |
 | TECH-003 | Làm sạch & cập nhật hệ thống tài liệu | Maintenance | P2 | WAITING_PO (#562, PR #563) | — |
