@@ -70,14 +70,24 @@ def test_the_dashboard_shows_every_digit_on_a_small_screen(qapp, amount) -> None
     page.close()
 
 
-def test_usual_amounts_keep_four_cards_in_a_row(qapp) -> None:
-    page = FinanceDashboardPage(_Money(Decimal("4525000")))
-    page.resize(*SMALL_SCREEN)
+@pytest.mark.parametrize("width", [560, 700])
+def test_wide_charts_do_not_push_the_cards_out_of_sight(qapp, width) -> None:
+    """The page needs more width than this; the cards do not."""
+    page = FinanceDashboardPage(_Money(HUNDREDS_OF_BILLIONS))
+    page.resize(width, 494)
     page.show()
     page.refresh()
     _settle(qapp)
 
-    assert len({card.y() for card in page.stats_grid._cards}) == 2
+    scroll = page.findChild(QScrollArea)
+    assert scroll.horizontalScrollBar().maximum() > 0
+    for card in page.stats_grid._cards:
+        left = card.mapTo(scroll.viewport(), QPoint(0, 0)).x()
+        assert _is_whole(card.value_label)
+        assert 0 <= left and left + card.width() <= scroll.viewport().width()
+    page.resize(1600, 494)
+    _settle(qapp)
+    assert page.stats_grid.width() > 1400, "the cards use the room again"
     page.close()
 
 
@@ -110,10 +120,10 @@ def test_a_single_card_never_gets_too_narrow_for_its_value(qapp) -> None:
     card.resize(card.minimumSizeHint().width(), card.height())
     _settle(qapp)
 
-    small = card.value_label.fontInfo().pixelSize()
+    small = card.value_label.font().pixelSize()
     assert _is_whole(card.value_label)
     card.resize(600, card.height())
     _settle(qapp)
     assert _is_whole(card.value_label)
-    assert card.value_label.fontInfo().pixelSize() > small
+    assert card.value_label.font().pixelSize() > small
     card.close()

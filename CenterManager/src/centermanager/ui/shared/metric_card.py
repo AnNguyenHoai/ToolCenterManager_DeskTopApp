@@ -37,6 +37,10 @@ _SMALLEST_VALUE = 14
 class _MetricValue(QLabel):
     """One line that writes smaller where room is short and never loses a digit."""
 
+    def __init__(self, text: str, parent: QWidget) -> None:
+        super().__init__(text, parent)
+        self._size = TYPOGRAPHY["stat_value"]
+
     def _width_at(self, size: int) -> int:
         self.ensurePolished()
         font = QFont(self.font())
@@ -62,7 +66,8 @@ class _MetricValue(QLabel):
         size = TYPOGRAPHY["stat_value"]
         while size > _SMALLEST_VALUE and self._width_at(size) > self.width():
             size -= 1
-        if size != self.fontInfo().pixelSize():
+        if size != self._size:
+            self._size = size
             self.setStyleSheet(f"font-size: {size}px;")
 
 

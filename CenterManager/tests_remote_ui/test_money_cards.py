@@ -1,4 +1,4 @@
-"""BUG-014: the money cards of the Finance dashboard in the real window at 1366x768."""
+"""BUG-014: the money cards of the Finance dashboard in the real window at 1366x768 and smaller."""
 
 from __future__ import annotations
 
@@ -12,10 +12,11 @@ from PySide6.QtWidgets import QScrollArea
 
 
 @pytest.mark.parametrize("amount", [Decimal("45250000"), Decimal("987654321098")])
-def test_every_digit_is_on_the_screen(desktop, amount) -> None:
+@pytest.mark.parametrize("width", [1366, 1000])
+def test_every_digit_is_on_the_screen(desktop, amount, width) -> None:
     app = desktop("admin")
     page = app.open_finance("dashboard")
-    app.window.resize(1366, 768)
+    app.window.resize(width, 768)
     app.window.show()
     page._update_kpis({
         "revenue_period": amount, "expense_period": amount,
