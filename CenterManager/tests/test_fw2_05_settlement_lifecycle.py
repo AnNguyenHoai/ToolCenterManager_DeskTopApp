@@ -59,6 +59,15 @@ class _Settlements:
     def get_by_period_start(self, period_start):
         return self.row
 
+    def lock_chain(self):
+        pass
+
+    def latest_confirmed_before(self, _period_start):
+        return None
+
+    def latest_confirmed_after(self, _period_start):
+        return None
+
     def add(self, row):
         if row.id is None:
             row.id = 41

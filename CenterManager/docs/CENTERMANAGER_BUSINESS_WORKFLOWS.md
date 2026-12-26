@@ -315,23 +315,23 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 
 ### WF-21 — Wallet balance, Settlement draft/confirm/reopen
 
-**Actors:** finance role; confirmation/reopen needs the stronger configured capability/admin rule. **Requirements:** FIN-001..007/016/018.
+**Actors:** finance role; confirmation/reopen needs the stronger configured capability/admin rule. **Requirements:** FIN-001..007/016/018/019.
 
-1. Select exact FinancePeriod. Compute complete starting balances and realized CASH/BANK Income/Expense from repositories.
+1. Select exact FinancePeriod. Compute complete starting balances and realized CASH/BANK Income/Expense from repositories. The opening balance is the actual closing balance of the period before and cannot be edited; only the first closed period takes one by hand. If the period before is not closed, the page shows “Chưa có, cần chốt kỳ …” instead (D-025, FEAT-013).
 2. Show expected closing balances and enter actual physical Cash/Bank closing amounts; compute differences and require reason where difference nonzero.
-3. Save draft without closing ledger.
-4. Confirm Settlement with domain permission, audit and atomic snapshot; period then closes normal realized Income/Expense changes. On the server, confirming waits for entries being saved in the period; an entry that arrives later is refused, so the snapshot equals the ledger.
-5. Read/export confirmed history; administrative reopen requires explicit reason, audit and authorized guard; re-evaluate period state.
+3. Save draft without closing ledger, also while the period before is still open. If the draft held another opening balance, the page shows the carried one and names the replaced figure.
+4. Confirm Settlement after the last day of the period, once the period before is closed and while no later one is, with domain permission, audit and atomic snapshot; period then closes normal realized Income/Expense changes. On the server, confirming waits for entries being saved in the period; an entry that arrives later is refused, so the snapshot equals the ledger.
+5. Read/export confirmed history; administrative reopen requires explicit reason, audit and authorized guard; re-evaluate period state. Only the latest closed period can be reopened: to correct an older one, reopen one after the other from the latest back, then close them again in order.
 6. After a draft, confirmation, reopening or period configuration the open page reads itself again. If a save fails because the connection is lost, the counted amounts and the comment stay on the page until they are saved (client-server mode, COL-016). If somebody else changes the finance data meanwhile, the page offers “Tải lại” and does not replace them by itself (COL-019).
 
-**Exceptions:** incomplete period, wrong wallet aliases, future transactions, nonmatching dates, another writer, unapproved reopen. Reopen may affect downstream period carry-forward and must be tested. **Code:** `wallet_service.py`, `financial_settlement_service.py`, `finance_period_service.py`.
+**Exceptions:** incomplete period, wrong wallet aliases, future transactions, nonmatching dates, another writer, unapproved reopen. An opening balance that has changed since the page was read, a period that has not ended, a later closed period, days without a period configuration between two periods. **Code:** `opening_balance.py`, `wallet_service.py`, `financial_settlement_service.py`, `finance_period_service.py`.
 
 ### WF-22 — Finance Diagnostics, closed-period history and exceptions
 
 **Actors:** authorized finance reader/admin. **Requirements:** FIN-007/008/014.
 
 1. Access Finance Diagnostics under `finance.view` and inspect issue classifications and financial invariant checks.
-2. Inspect source entities/transactions for unpaid legacy/unknown funding sources, unmatched enrollment, missing voucher evidence or other emitted diagnostics. D11 and D12 list open Enrollments that BUG-027 and BUG-028 left behind; they are listed only, never changed.
+2. Inspect source entities/transactions for unpaid legacy/unknown funding sources, unmatched enrollment, missing voucher evidence or other emitted diagnostics. D11 and D12 list open Enrollments that BUG-027 and BUG-028 left behind; they are listed only, never changed. D15 and D16 list closed periods that do not continue the closed period before; the way to correct them is to reopen and close again in order (WF-21).
 3. Diagnostics only reads and reports; fixes must be separately authorized WRITE business operations with audit.
 4. Archived/withdrawn student/class and closed period records remain historically available; do not apply UI Active default as an accounting exclusion.
 

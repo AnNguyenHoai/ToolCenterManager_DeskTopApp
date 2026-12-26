@@ -82,8 +82,11 @@ Trang Audit không tự cập nhật; bấm Refresh khi cần.
 
 1. **Thu học phí:** ở trang Income bấm "Thêm thu nhập", tìm `HS003`, nhập số tiền rồi Lưu. Mở Outstanding: công nợ của học sinh này giảm đúng số vừa thu.
 2. **Chi:** ở trang Expense thêm một khoản chi. Dashboard và Settlement đổi theo ngay. Chọn khoản "Giáo viên mua dây cáp" rồi bấm "Hoàn trả khoản đã chọn".
-3. **Lưu nháp chốt sổ:** ở trên cùng chọn kỳ tháng trước, vào Settlement, nhập số dư thực tế và bấm "Save Draft". Nút "Confirm Settlement" bị khóa với kế toán là đúng.
+3. **Lưu nháp chốt sổ:** ở trên cùng chọn kỳ tháng trước, vào Settlement, nhập số dư đầu kỳ (chỉ kỳ đầu tiên phải nhập tay), số dư thực tế và bấm "Save Draft". Nút "Confirm Settlement" bị khóa với kế toán là đúng.
 4. **Chốt sổ:** đăng nhập `admin`, chọn cùng kỳ đó rồi bấm "Confirm Settlement". Nút thêm thu, chi của kỳ này bị khóa, rê chuột vào nút sẽ thấy lý do. Bấm "Reopen Settlement" để mở lại kỳ.
+   - **Số dư đầu kỳ:** chốt lại kỳ tháng trước rồi chọn kỳ hiện tại. Số dư đầu kỳ đúng bằng số thực tế vừa chốt, không sửa tay được, và Dashboard hiện cùng số đó.
+   - **Chưa hết kỳ:** ở kỳ hiện tại lưu nháp được, nhưng "Confirm Settlement" bị khóa và trang ghi rõ chốt được sau ngày nào.
+   - **Mở lại kỳ trước:** mở lại kỳ tháng trước rồi xem kỳ hiện tại: không còn kỳ nào được chốt nên số dư đầu kỳ lại nhập tay. Khi đã chốt nhiều kỳ, chỉ kỳ chốt gần nhất mở lại được.
 5. **Xuất CSV:** thử ở Income, Expense, Outstanding và Diagnostics. File được lưu ở nơi bạn chọn trên máy.
 6. **Mất mạng khi thu tiền:** dừng server khi form thu đang mở, bấm Lưu, chạy lại server rồi bấm Lưu lần nữa. Danh sách chỉ có **một** khoản thu.
 

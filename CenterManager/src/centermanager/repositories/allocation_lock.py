@@ -39,6 +39,8 @@ class AllocationLock(IntEnum):
     FINANCE_PERIOD_SETUP = 1202
     # Owner: the first day of the period, as an ordinal.
     FINANCE_PERIOD = 1203
+    # The settlements of all periods, each of which opens with the one before.
+    SETTLEMENT_CHAIN = 1204
     # Accounts and roles: their names, the last administrator, the users of a role.
     # Taken before the row lock of an account and before EMPLOYEE_CODE.
     ACCOUNTS = 1301

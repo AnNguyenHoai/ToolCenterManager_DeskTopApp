@@ -16,6 +16,7 @@ from centermanager.models.finance_period import (
 )
 from centermanager.repositories.provider import RepositoryProvider, create_default_repository_provider
 from centermanager.services.finance_ledger_guard import FinanceLedgerGuard
+from centermanager.services.opening_balance import format_bounds
 
 
 class FinancePeriodService:
@@ -124,6 +125,31 @@ class FinancePeriodService:
         with self._session_factory() as session:
             return self._repository_provider.finance_periods(session).list_all()
 
+    def _closed_periods(self, session, configurations) -> dict[tuple[date, date], tuple]:
+        """The bounds that each closed period has under ``configurations``."""
+        result = {}
+        for row in self._repository_provider.financial_settlements(session).list_confirmed():
+            start = row.finance_period_start
+            bounds = None
+            for configuration in configurations:
+                if configuration.contains(start):
+                    period = FinancePeriodDefinition.resolved_for_configuration(
+                        configuration, start
+                    )
+                    bounds = (period.period_start, period.period_end)
+            result[start, row.finance_period_end] = bounds
+        return result
+
+    @staticmethod
+    def _require_same_closed_periods(before: dict, after: dict) -> None:
+        """A closed period keeps its days: the next one opens with its balance."""
+        moved = [key for key, bounds in before.items() if after[key] != bounds]
+        if moved:
+            raise ValueError(
+                f"Không đổi được cấu hình: kỳ {format_bounds(*moved[-1])} đã chốt. "
+                "Mở lại kỳ đó trước, hoặc chọn ngày sau kỳ đã chốt."
+            )
+
     @require_permission("finance.period.manage")
     def configure(
         self,
@@ -144,6 +170,8 @@ class FinancePeriodService:
             if repo.exists_effective_from(effective_from):
                 raise ValueError("A finance period configuration already exists for this effective date.")
 
+            configurations = repo.list_all()
+            closed = self._closed_periods(session, configurations)
             covering = repo.get_effective(effective_from)
             next_period = repo.get_next(effective_from)
             new_effective_to = (
@@ -165,6 +193,9 @@ class FinancePeriodService:
             if covering is not None and covering.effective_from < effective_from:
                 covering.effective_to = effective_from - timedelta(days=1)
                 covering.status = FinancePeriod.STATUS_INACTIVE
+            self._require_same_closed_periods(
+                closed, self._closed_periods(session, [*configurations, period])
+            )
 
             repo.add(period)
             record_for_active_write(
@@ -200,8 +231,13 @@ class FinancePeriodService:
                     "effective_to must be earlier than the next Finance period effective date."
                 )
 
+            configurations = repo.list_all()
+            closed = self._closed_periods(session, configurations)
             period.status = FinancePeriod.STATUS_INACTIVE
             period.effective_to = end_date
+            self._require_same_closed_periods(
+                closed, self._closed_periods(session, configurations)
+            )
             record_for_active_write(
                 session, module="finance", action="DEACTIVATE_PERIOD",
                 entity_type="FinancePeriod", entity_id=period.id, entity_object=period,

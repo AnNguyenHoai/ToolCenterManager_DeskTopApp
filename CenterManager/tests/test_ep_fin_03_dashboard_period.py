@@ -3,6 +3,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from centermanager.services.finance_dashboard_service import FinanceDashboardService
+from tests.opening_stub import NoOpening
 
 
 class FakeFinancePeriodService:
@@ -92,6 +93,7 @@ def test_dashboard_resolves_selected_month_to_canonical_finance_period():
         expense,
         outstanding,
         finance_period_service=period_service,
+        wallet_service=NoOpening(),
     )
     service._get_today_date = lambda: date(2026, 9, 18)
 
@@ -122,6 +124,7 @@ def test_dashboard_income_uses_canonical_period_start_and_expense_uses_period_bo
         income,
         expense,
         finance_period_service=FakeFinancePeriodService(),
+        wallet_service=NoOpening(),
     )
     service._get_today_date = lambda: date(2026, 9, 18)
 
@@ -159,6 +162,7 @@ def test_current_finance_period_caps_actuals_at_today():
         income,
         expense,
         finance_period_service=CurrentPeriodService(),
+        wallet_service=NoOpening(),
     )
     service._get_today_date = lambda: date(2026, 9, 18)
 
@@ -172,6 +176,7 @@ def test_missing_finance_period_is_explicit_not_calendar_month_fallback():
         FakeExpenseService(),
         FakeOutstandingService(),
         finance_period_service=FakeFinancePeriodService(configured=False),
+        wallet_service=NoOpening(),
     )
     service._get_today_date = lambda: date(2026, 9, 18)
 
