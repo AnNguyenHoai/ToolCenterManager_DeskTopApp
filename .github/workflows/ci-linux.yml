@@ -284,3 +284,30 @@ jobs:
       - name: Run isolated server tests
         run: |
           pytest tests_server -c /dev/null --rootdir . -p no:cacheprovider --timeout=60
+
+  deploy-kit:
+    name: Server install kit (Docker)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: CenterManager
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check the script
+        run: |
+          shellcheck --severity=warning deploy/cm.sh
+
+      - name: Install, update, interrupt and roll back a real server
+        run: |
+          sudo apt-get update && sudo apt-get install --yes dosfstools
+          python -m pip install pytest pytest-timeout
+          pytest tests_deploy -c /dev/null --rootdir . -p no:cacheprovider --timeout=600 -rs -v
