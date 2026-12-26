@@ -209,7 +209,7 @@ class FileTransfer(QFrame):
         self._show(text, "info")
         run_in_background(
             self, work, lambda result: finish(None, result), lambda error: finish(error, None),
-            orphaned=orphaned,
+            started_by_user=text, orphaned=orphaned,
         )
 
     def _set_busy(self, busy: bool) -> None:

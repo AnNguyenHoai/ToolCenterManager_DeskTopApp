@@ -8,12 +8,15 @@ import time
 
 import pytest
 from PySide6.QtCore import QTimer
+from PySide6.QtWidgets import QMessageBox
 from sqlalchemy import func, select
 
 from centermanager.models.finance_attachment import FinanceAttachment
+from centermanager.models.document import Document
 from centermanager.models.income import Income
 from centermanager.ui.finance_workspace.income_form_dialog import IncomeFormDialog
-from desktop_app import DesktopApp
+from centermanager.ui.student_workspace.documents_widget import UploadDocumentDialog
+from desktop_app import DesktopApp, button
 from file_steps import (
     add_employee_document, add_student_document, add_voucher, open_newest_student_document,
     wait_for,
@@ -169,3 +172,40 @@ def test_a_slow_line_is_waited_for_while_the_window_goes_on(
     assert app.boxes == []
     # The app has exited.
     assert not [path for path in temporary_folder.rglob("*") if path.is_file()]
+
+
+def test_closing_during_an_upload_asks_and_then_exits_at_once(
+    server, link, database, tmp_path,
+) -> None:
+    network = link()
+    app = DesktopApp(network.url)
+    app.chosen = [tmp_path / "large.pdf"]
+    app.chosen[0].write_bytes(PDF + os.urandom(FIVE_MB - len(PDF)))
+    asked: list[str] = []
+    chosen_at: list[float] = []
+
+    def press(text: str):
+        def act(question) -> None:
+            asked.append(question.text())
+            button(question, text).click()
+            chosen_at.append(time.monotonic())
+        return act
+
+    def use(app) -> None:
+        widget = app.open_student(database.ids.student).documents_widget
+        network.bytes_per_second = FIVE_MB // 18
+        app.answer(UploadDocumentDialog, lambda dialog: dialog.accept())
+        widget.upload_btn.click()
+        app.answer(QMessageBox, press("Ở lại"))
+        assert app.window.close() is False
+        assert app.window.isVisible() and widget.transfer.busy
+        # The run closes the window after this, and then signs out.
+        app.answer(QMessageBox, press("Vẫn đóng"))
+
+    app.run("teacher", PASSWORD, use)
+    assert time.monotonic() - chosen_at[-1] < 5
+    assert len(asked) == 2 and all("“large.pdf”" in text for text in asked)
+    with database.factory() as db:
+        assert db.scalar(
+            select(func.count()).select_from(Document).where(Document.file_name == "large.pdf")
+        ) == 0
