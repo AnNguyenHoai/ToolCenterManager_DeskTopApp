@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 import logging
 from datetime import datetime, time
-from typing import List, Dict, Optional, TYPE_CHECKING, Any, Tuple
+from typing import List, Dict, Optional, TYPE_CHECKING, Any, Collection, Iterable, Tuple
 
 if TYPE_CHECKING:
     from centermanager.services.report_policy import ReportPolicy
@@ -480,6 +480,24 @@ class AttendanceService:
             students.append(student)
         return students
 
+    @classmethod
+    def students_without_record(
+        cls, enrollments: Iterable[Any], session_obj: Any, recorded: Collection[int]
+    ) -> List[Student]:
+        """Roster students whose attendance was forgotten (FEAT-006).
+
+        A tuition pause leaves nothing to record, so paused enrollments do not count.
+        """
+        number = session_obj.session_number
+        attending = [
+            item for item in enrollments
+            if not any(freeze.contains_session(number) for freeze in item.freezes)
+        ]
+        return [
+            student for student in cls._roster_students_for_session(attending, session_obj)
+            if student.id not in recorded
+        ]
+
     @staticmethod
     def _summary_for_roster(roster: List[Student], attendances: List[Attendance]) -> Dict[str, Any]:
         """Numerator, recorded and denominator all use the exact same roster IDs."""
@@ -567,6 +585,31 @@ class AttendanceService:
     def get_session_attendance_overview(self, session_id: int) -> Dict[str, Any]:
         """One canonical, roster-scoped numerator/denominator for every status."""
         return self._attendance_overview(session_id)
+
+    @require_permission("attendance.view")
+    def get_missing_attendance_counts(self, class_id: int) -> Dict[int, int]:
+        """How many students each completed session of the class has no record for.
+
+        Sessions with a complete sheet are left out.
+        """
+        with self._session_factory() as session:
+            lessons = [
+                item for item in self._repository_provider.sessions(session).get_by_class(class_id)
+                if item.status == SessionStatus.COMPLETED.value
+            ]
+            enrollments = self._repository_provider.enrollments(session).get_by_class_with_student(
+                class_id
+            )
+            recorded: Dict[int, set] = {item.id: set() for item in lessons}
+            for row in self._repository_provider.attendance(session).list_for_session_ids(
+                list(recorded)
+            ):
+                recorded[row.session_id].add(row.student_id)
+            counts = {
+                item.id: len(self.students_without_record(enrollments, item, recorded[item.id]))
+                for item in lessons
+            }
+            return {session_id: count for session_id, count in counts.items() if count}
 
     @require_permission("attendance.view")
     def get_attendance_rate_for_student(self, student_id: int) -> float:

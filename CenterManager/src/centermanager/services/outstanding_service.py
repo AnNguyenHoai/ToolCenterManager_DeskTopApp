@@ -10,6 +10,7 @@ from __future__ import annotations
 import csv
 import io
 import logging
+from collections import defaultdict
 from datetime import date
 from decimal import Decimal
 from typing import Dict, List, Optional, Tuple
@@ -17,6 +18,7 @@ from typing import Dict, List, Optional, Tuple
 from sqlalchemy.orm import sessionmaker
 
 from centermanager.core.clock import get_clock
+from centermanager.core.permission_guard import require_permission
 from centermanager.core.spreadsheet_text import text_cell
 from centermanager.dto.outstanding_dto import (
     BALANCE_STATE_NO_TUITION_CONFIGURED,
@@ -26,6 +28,7 @@ from centermanager.dto.outstanding_dto import (
     OUTSTANDING_STATUS_NO_TUITION_CONFIGURED,
     OutstandingDTO,
     StudentOutstandingSummary,
+    TuitionStatementLine,
 )
 from centermanager.models.enrollment import Enrollment
 from centermanager.models.finance_period import FinancePeriodDefinition
@@ -587,6 +590,39 @@ class OutstandingService:
             has_unconfigured_tuition=has_unconfigured_tuition,
             balance_state=balance_state,
         )
+
+    @require_permission("finance.view")
+    def get_student_statement(self, student_id: int) -> List[TuitionStatementLine]:
+        """Every Enrollment of the student, also ended ones, never netted (TUI-006).
+
+        The parts come from the ledger behind the settled amount, so they add up to it.
+        """
+        today = get_clock().today()
+        with self._session_factory() as session:
+            rows = self._collect_outstanding(
+                session, class_id=None, status_filter=None, search_text=None,
+                course_name=None, student_id=student_id, resolved_period_start=None,
+                resolved_period_end=None, as_of_date=today, sort_by="class_name",
+                ascending=True, view=self.VIEW_COURSE_BALANCES,
+            )
+            incomes = self._repository_provider.incomes(session)
+            lines = []
+            for row in rows:
+                parts: Dict[str, Decimal] = defaultdict(Decimal)
+                for item in incomes.list_active_tuition_settlement_components(
+                    row.enrollment_id, as_of_date=today
+                ):
+                    parts[item.kind] += item.amount
+                lines.append(TuitionStatementLine(
+                    balance=row,
+                    money=parts["PAYMENT"],
+                    refunded=-parts["REFUND"],
+                    discount=parts["CREDIT_ADJUSTMENT"]
+                    + parts["CREDIT_REVERSAL"],
+                    transferred=parts["TRANSFER_IN"]
+                    + parts["TRANSFER_OUT"],
+                ))
+            return lines
 
     def get_receivable_stats(self, *, on_date: Optional[date] = None) -> Dict[str, int]:
         """All still-owed Enrollment balances as of date, regardless of FinancePeriod.

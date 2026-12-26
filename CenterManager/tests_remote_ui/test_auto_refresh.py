@@ -40,7 +40,7 @@ READ_BUT_NOT_SHOWN = {
     "*": {A.ADMINISTRATION, A.EMPLOYEES},
     # Classes bring their teachers along, and incomes the contracts of the student.
     **dict.fromkeys((
-        "student.dashboard", "student.overview", "class.dashboard", "class.monthly_attendance",
+        "student.dashboard", "student.overview", "class.dashboard",
         "finance.dashboard", "finance.outstanding",
     ), {A.TEACHERS}),
     "finance.income": {A.ENROLLMENTS},

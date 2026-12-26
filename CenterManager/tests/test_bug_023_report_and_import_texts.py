@@ -45,7 +45,7 @@ def test_the_report_names_the_relationship(factory, tmp_path) -> None:
         ])
     nothing = SimpleNamespace(
         get_attendance_for_student=lambda _id: [], get_notes_for_student=lambda _id: [],
-        get_student_summary=lambda _id: None, list_incomes=lambda **_kwargs: ([], 0),
+        get_student_statement=lambda _id: [], list_incomes=lambda **_kwargs: ([], 0),
     )
     report = StudentReportDataService(
         StudentService(factory, attachments_root=tmp_path), ParentService(factory), nothing, nothing, nothing, nothing,

@@ -128,3 +128,17 @@ class StudentOutstandingSummary:
             (item.prepaid_amount for item in self.details if item.tuition_configured),
             0,
         )
+
+
+@dataclass(frozen=True)
+class TuitionStatementLine:
+    """One Enrollment balance and the parts of what was settled.
+
+    ``balance.paid`` = money + discount - refunded + transferred.
+    """
+
+    balance: OutstandingDTO
+    money: Decimal  # real money received
+    refunded: Decimal  # real money paid back, positive
+    discount: Decimal  # given at payment, without what refunds took back
+    transferred: Decimal  # from (+) or to (-) other classes

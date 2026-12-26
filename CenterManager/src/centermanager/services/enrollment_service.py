@@ -793,6 +793,7 @@ class EnrollmentService:
             new_end=last,
             exclude_enrollment_id=enrollment.id,
         )
+        self._require_absence_settled(sessions, first, last, withdrawn_from, ended_on)
         waived = tuple(sorted(
             int(item.session_number)
             for item in sessions
@@ -805,6 +806,34 @@ class EnrollmentService:
             and not any(freeze.contains_session(item.session_number) for freeze in enrollment.freezes)
         ))
         return _RestorePlan(first, last, waived)
+
+    def _require_absence_settled(
+        self, sessions, first: int, last: int, withdrawn_from: Optional[int], ended_on: Optional[date]
+    ) -> None:
+        """Refuse a restore while a session of the absence is still open (BUG-037).
+
+        If it was taught and is marked only after the restore, it would be billed.
+        """
+        today = get_clock().today()
+        pending = [
+            item for item in sessions
+            if item.status not in (SessionStatus.COMPLETED.value, SessionStatus.CANCELLED.value)
+            and first <= int(item.session_number) <= last
+            and self._session_effective_date(item) < today
+            and (
+                self._session_effective_date(item) > ended_on if ended_on is not None
+                else int(item.session_number) >= int(withdrawn_from)
+            )
+        ]
+        if pending:
+            names = ", ".join(
+                f"#{item.session_number} ({self._session_effective_date(item):%d/%m/%Y})"
+                for item in pending
+            )
+            raise EnrollmentValidationError(
+                f"Trong thời gian nghỉ còn {len(pending)} buổi đã qua ngày mà chưa đánh dấu: {names}. "
+                "Hãy đánh dấu hoàn thành, dời ngày hoặc hủy các buổi này trước, rồi khôi phục."
+            )
 
     def preview_restore(self, enrollment_id: int) -> dict:
         """What ``restore`` would do now: the new range and the sessions it waives."""

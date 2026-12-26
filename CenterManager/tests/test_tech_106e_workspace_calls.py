@@ -454,6 +454,7 @@ def test_schedule_table_shows_each_assessment_state(make_app) -> None:
     shell = app.class_workspace()
     shell.show_class(app.ids.class_)
     expected = []
+    missing = app._shared["attendance_service"].get_missing_attendance_counts(app.ids.class_)
     for lesson in app.local.sessions.get_sessions_for_class(app.ids.class_):
         note = app.local.notes.get_note(lesson.id)
         highlights = app.local.highlights.get_highlights_for_session(lesson.id)
@@ -463,8 +464,10 @@ def test_schedule_table_shows_each_assessment_state(make_app) -> None:
             {(True, True): "✅ Complete", (True, False): "📝 Note only",
              (False, True): "⭐ Highlights only", (False, False): "❌ No assessment"}[
                  bool(note), bool(highlights)],
-            lesson.status, "",
+            f"{lesson.status} · Thiếu điểm danh: {missing[lesson.id]}" if lesson.id in missing
+            else lesson.status, "",
         ])
+    assert missing
     assert len({row[4] for row in expected}) == 4
     assert _table(shell.detail_page.schedule_widget.table) == expected
 

@@ -160,6 +160,7 @@ class TuitionDetailService:
         start = enrollment.enrolled_from_session
         end = enrollment.enrolled_until_session
         billable_set = set(billable_numbers)
+        recorded_ids = TuitionAccrualService._attendance_from_sessions(enrollment, sessions)
         rows: List[TuitionSessionDetail] = []
         for teaching_session in sorted(
             sessions, key=lambda item: (item.session_number, item.id or 0)
@@ -177,6 +178,8 @@ class TuitionDetailService:
                 explanation = f"Không tính phí: {teaching_session.status}"
             elif not enrollment.has_tuition_contract:
                 explanation = "Chưa có snapshot học phí"
+            elif billable and teaching_session.id not in recorded_ids:
+                explanation = "Đã hoàn thành · tính phí · chưa điểm danh"
             elif billable:
                 explanation = "Đã hoàn thành · tính phí"
             else:

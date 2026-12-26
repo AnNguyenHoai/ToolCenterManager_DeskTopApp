@@ -11,6 +11,8 @@ from centermanager.models.session import Session, SessionStatus
 from centermanager.repositories.provider import RepositoryProvider, create_default_repository_provider
 from centermanager.events.dispatcher import EventDispatcherProtocol
 from centermanager.events.class_events import ClassSessionChanged
+from centermanager.services.attendance_service import AttendanceService
+from centermanager.services.audit_service import AuditService
 from centermanager.services.class_timeline_service import ClassTimelineService
 from centermanager.services.recovery_change_outbox import record_for_active_write, mirror_after_successful_commit
 from centermanager.core.permission_guard import require_permission
@@ -82,6 +84,10 @@ class SessionService:
         """Keep the status of sessions still while enrollments of the class are priced."""
         self._repository_provider.enrollments(db_session).lock_scope(class_ids=[class_id])
 
+    def _lock_sheet(self, db_session, session_id: int) -> None:
+        """Wait for a sheet being saved right now, so that its students count as marked."""
+        self._repository_provider.attendance(db_session).lock_sheet(session_id)
+
     def _enrollment_service(self):
         from centermanager.services.enrollment_service import EnrollmentService
 
@@ -96,6 +102,45 @@ class SessionService:
         session_obj.status = SessionStatus.CANCELLED.value
         return self._enrollment_service().follow_cancelled_session(
             db_session, session_obj.class_id, session_obj.session_number
+        )
+
+    def _record_missing_attendance(self, db_session, session_obj: Session) -> None:
+        """Log a session completed before every student was marked (D-021, FEAT-006).
+
+        Part of the transaction that completes the session. Marking the students
+        later keeps the entry. It holds no names.
+        """
+        attendance = self._repository_provider.attendance(db_session)
+        missing = len(AttendanceService.students_without_record(
+            self._repository_provider.enrollments(db_session).get_by_class_with_student(
+                session_obj.class_id
+            ),
+            session_obj,
+            {item.student_id for item in attendance.list_for_session_ids([session_obj.id])},
+        ))
+        if not missing:
+            return
+        class_name = self._repository_provider.classes(db_session).get_by_id(
+            session_obj.class_id
+        ).name
+        AuditService(self._session_factory, self._repository_provider).record_in_session(
+            db_session,
+            action="SESSION_COMPLETED_WITHOUT_ATTENDANCE",
+            module="session",
+            target_type="session",
+            target_id=session_obj.id,
+            target_name=f"{class_name} · #{session_obj.session_number}",
+            details={
+                "session_id": session_obj.id,
+                "session_number": session_obj.session_number,
+                "class_id": session_obj.class_id,
+                "class_name": class_name,
+                "missing_attendance": missing,
+            },
+            summary=(
+                f"Session#{session_obj.id} completed: "
+                f"{missing} student(s) without attendance"
+            ),
         )
 
     def _publish_moved_enrollments(self, enrollments: list) -> None:
@@ -136,8 +181,9 @@ class SessionService:
         status = self._validate_status(status)
 
         cancelled = status == SessionStatus.CANCELLED.value
+        completed = status == SessionStatus.COMPLETED.value
         with self._session_factory() as db_session:
-            if cancelled:
+            if cancelled or completed:
                 self._lock_class(db_session, class_id)
             self._require_active_class(db_session, class_id)
 
@@ -160,6 +206,8 @@ class SessionService:
             )
             repo.add(session_obj)
             moved = self._cancel(db_session, session_obj) if cancelled else []
+            if completed:
+                self._record_missing_attendance(db_session, session_obj)
             record_for_active_write(
                 db_session, module="session", action="CREATE",
                 entity_type="TeachingSession", entity_id=session_obj.id, entity_object=session_obj,
@@ -221,6 +269,7 @@ class SessionService:
         with self._session_factory() as db_session:
             repo = self._repository_provider.sessions(db_session)
             self._lock_class(db_session, repo.get_class_id(session_id))
+            self._lock_sheet(db_session, session_id)
             session_obj = repo.get_by_id(session_id)
             if session_obj is None:
                 raise SessionNotFoundError(f"Session {session_id} not found.")
@@ -234,6 +283,7 @@ class SessionService:
                     "A future teaching session cannot be marked Completed."
                 )
             session_obj.status = SessionStatus.COMPLETED.value
+            self._record_missing_attendance(db_session, session_obj)
             record_for_active_write(
                 db_session, module="session", action="UPDATE",
                 entity_type="TeachingSession", entity_id=session_obj.id,
@@ -273,6 +323,8 @@ class SessionService:
             repo = self._repository_provider.sessions(db_session)
             if status is not None:
                 self._lock_class(db_session, repo.get_class_id(session_id))
+            if status == SessionStatus.COMPLETED.value:
+                self._lock_sheet(db_session, session_id)
             session_obj = repo.get_by_id(session_id)
             if session_obj is None:
                 raise SessionNotFoundError(f"Session {session_id} not found.")
@@ -280,6 +332,7 @@ class SessionService:
 
             changes = []
             moved = []
+            completed = False
 
             if title is not None:
                 new_title = self._validate_title(title)
@@ -338,6 +391,7 @@ class SessionService:
                     if new_status == SessionStatus.CANCELLED.value:
                         moved = self._cancel(db_session, session_obj)
                     session_obj.status = new_status
+                    completed = new_status == SessionStatus.COMPLETED.value
 
             if teacher_id is not None:
                 old = session_obj.teacher_id or "(none)"
@@ -356,6 +410,8 @@ class SessionService:
 
             if not changes:
                 return session_obj
+            if completed:
+                self._record_missing_attendance(db_session, session_obj)
 
             record_for_active_write(
                 db_session, module="session", action="UPDATE",

@@ -32,7 +32,7 @@ from centermanager.dto.session_report_dto import (
 )
 from centermanager.dto.student_report_dto import (
     ReportAssessment, ReportAttendance, ReportClass, ReportEnrollment, ReportNote, ReportParent,
-    ReportStudent, ReportTuition, StudentReportData,
+    ReportStudent, ReportTuition, ReportTuitionLine, StudentReportData,
 )
 from centermanager.export.pdf import session_report_generator, student_report_generator
 from centermanager.export.pdf.session_report_generator import SessionReportGenerator
@@ -49,7 +49,7 @@ from centermanager.ui.finance_workspace.tuition_period_movement_dialog import (
     TuitionPeriodMovementDialog,
 )
 
-TUITION_WORDS = ("HỌC PHÍ", "Học phí", "VND", "Đã đóng", "Ngày đóng", "thanh toán", "1,234,567")
+TUITION_WORDS = ("HỌC PHÍ", "Học phí", "VND", "đã đóng", "Đóng học phí", "Còn nợ", "Trả trước", "1,234,567")
 
 DATA = StudentReportData(
     student=ReportStudent(
@@ -66,7 +66,19 @@ DATA = StudentReportData(
     total_sessions=4, present_count=3,
     latest_attendances=[ReportAttendance(date(2025, 1, 3), "Buổi 4", "Có mặt", "Cô Quỳnh", "Đúng giờ")],
     latest_notes=[ReportNote("Học tập", datetime(2025, 1, 4), "Thích vẽ <img src='x'/> & đọc")],
-    tuition=ReportTuition(Decimal("1234567"), Decimal("1000000"), Decimal("234567"), date(2025, 1, 5), "CASH"),
+    tuition=ReportTuition(
+        [
+            ReportTuitionLine(
+                "Lớp Rô-bốt", date(2024, 9, 1), "ACTIVE", Decimal("1234567"), Decimal("900000"),
+                Decimal("150000"), Decimal("50000"), Decimal(0), Decimal("234567"), Decimal(0),
+            ),
+            ReportTuitionLine(
+                "Lớp <Vẽ>", date(2024, 1, 1), "WITHDRAWN", None, Decimal("70000"),
+                Decimal(0), Decimal(0), Decimal(0), None, None,
+            ),
+        ],
+        Decimal("234567"), Decimal("80000"), date(2025, 1, 5), "CASH",
+    ),
 )
 
 
@@ -97,7 +109,12 @@ def test_the_student_report_can_be_read_in_vietnamese(tmp_path) -> None:
     text = _text(tmp_path / "r.pdf")
     for expected in (
         "HỒ SƠ HỌC SINH", "Nguyễn Thị Bưởi Đặng", "Trần Văn Ướt", "Lớp Rô-bốt", "Khóa Lập trình",
-        "Rất chăm chỉ", "THÔNG TIN HỌC PHÍ", "Học phí dự kiến", "1,234,567 VND", "234,567 VND",
+        "Rất chăm chỉ", "THÔNG TIN HỌC PHÍ",
+        # Every contract on a line of its own, then two sums.
+        "Lớp Rô-bốt (Đang học từ 01/09/2024) 1,234,567 900,000 150,000 50,000 0 234,567 0",
+        "Lớp <Vẽ> (Đã nghỉ từ 01/01/2024) Chưa xác định 70,000 0 0 0 Chưa xác định Chưa xác định",
+        "Có 1 ghi danh chưa xác định học phí", "Tổng còn nợ: 234,567 VND", "Tổng trả trước: 80,000 VND",
+        "Đóng học phí gần nhất: 05/01/2025 (CASH)",
         "ĐIỂM DANH GẦN ĐÂY", "Đúng giờ", "75.0%",
         # What people typed is printed, not taken for markup.
         "Giải <b>nhanh & gọn", "x < y", "<img src='x'/> & đọc",

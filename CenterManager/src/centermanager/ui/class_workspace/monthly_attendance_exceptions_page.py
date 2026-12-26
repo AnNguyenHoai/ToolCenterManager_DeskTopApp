@@ -1,5 +1,5 @@
 """Monthly attendance exceptions table — read-only operations report."""
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from datetime import date
 from pathlib import Path
 
@@ -10,8 +10,9 @@ from PySide6.QtWidgets import (
 from centermanager.core.clock import get_clock
 from centermanager.core.data_areas import DataArea
 from centermanager.services.monthly_attendance_exception_service import MonthlyAttendanceExceptionService
+from centermanager.ui.design_system.foundation import Tabs
 from centermanager.ui.shared import DataTable, TableDensity
-from centermanager.ui.edit_access import restrict, server_mode
+from centermanager.ui.edit_access import can, restrict, server_mode
 from centermanager.ui.file_transfer import FileTransfer
 from centermanager.ui.remote_errors import shown_by_main_window
 
@@ -19,13 +20,17 @@ from centermanager.ui.remote_errors import shown_by_main_window
 class MonthlyAttendanceExceptionsPage(QWidget):
     SHOWN_AREAS = frozenset({
         DataArea.CLASSES, DataArea.ENROLLMENTS, DataArea.SESSIONS, DataArea.STUDENTS,
+        DataArea.TEACHERS,
     })
+
+    session_requested = Signal(int, int)  # class id, session id
 
     def __init__(self, service: MonthlyAttendanceExceptionService, class_service, parent=None):
         super().__init__(parent)
         self._service = service
         self._classes = class_service
         self._rows = []
+        self._sessions = []
         today = get_clock().today()
         layout = QVBoxLayout(self)
         toolbar = QHBoxLayout()
@@ -58,7 +63,11 @@ class MonthlyAttendanceExceptionsPage(QWidget):
         export = QPushButton("Xuất CSV")
         export.clicked.connect(self.export_csv)
         self.export_btn = export
-        restrict(export, "MonthlyAttendanceExceptionService.list_rows")
+        restrict(
+            export,
+            "MonthlyAttendanceExceptionService.list_rows",
+            "MonthlyAttendanceExceptionService.list_sessions",
+        )
         toolbar.addWidget(export)
         layout.addLayout(toolbar)
         self.summary = QLabel("Chọn tháng để xem học sinh cần theo dõi.")
@@ -66,6 +75,8 @@ class MonthlyAttendanceExceptionsPage(QWidget):
         self.transfer = FileTransfer(self, title="Xuất CSV")
         self.transfer.busy_changed.connect(lambda busy: export.setEnabled(not busy))
         layout.addWidget(self.transfer)
+        self.tabs = Tabs(self)
+        layout.addWidget(self.tabs, 1)
         columns = [
             {"key": key, "label": title, "sortable": False}
             for key, title in [
@@ -76,16 +87,72 @@ class MonthlyAttendanceExceptionsPage(QWidget):
                 ("recording_rate", "Đã ghi nhận %"),
             ]
         ]
-        self.table = DataTable(columns, page_size=100, density=TableDensity.COMPACT)
         # Nine attendance columns cannot safely fit into a narrow window.
-        grid = self.table.table
+        self.table = self._scrolling_table(columns, (110, 190, 175, 125, 90, 85, 105, 115, 135))
+        self.tabs.addTab(self.table, "Theo học sinh")
+        self.tabs.addTab(self._session_tab(), "")
+        self._show_session_count()
+
+    @staticmethod
+    def _scrolling_table(columns, widths) -> DataTable:
+        table = DataTable(columns, page_size=100, density=TableDensity.COMPACT)
+        grid = table.table
         grid.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         grid.horizontalHeader().setStretchLastSection(False)
         grid.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         grid.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
-        for index, width in enumerate((110, 190, 175, 125, 90, 85, 105, 115, 135)):
+        for index, width in enumerate(widths):
             grid.setColumnWidth(index, width)
-        layout.addWidget(self.table)
+        return table
+
+    def _session_tab(self) -> QWidget:
+        """Completed sessions with missing records, each a double click from its sheet."""
+        tab = QWidget()
+        layout = QVBoxLayout(tab)
+        layout.setContentsMargins(0, 0, 0, 0)
+        header = QHBoxLayout()
+        hint = QLabel(
+            "Buổi đã hoàn thành vẫn được tính học phí khi chưa điểm danh. "
+            "Mở buổi để điểm danh bù; đủ rồi thì buổi rời danh sách."
+        )
+        hint.setWordWrap(True)
+        header.addWidget(hint, 1)
+        self.open_session_btn = QPushButton("Mở buổi học")
+        self.open_session_btn.clicked.connect(self._open_selected_session)
+        header.addWidget(self.open_session_btn)
+        layout.addLayout(header)
+        self.session_table = self._scrolling_table(
+            [
+                {"key": key, "label": title, "sortable": False}
+                for key, title in [
+                    ("date", "Ngày"), ("class_name", "Lớp"), ("session", "Buổi"),
+                    ("teacher_name", "Giáo viên"), ("missing", "Số em thiếu"),
+                ]
+            ],
+            (100, 210, 250, 180, 120),
+        )
+        self.session_table.selection_changed.connect(self._update_open_button)
+        self.session_table.row_double_clicked.connect(self._open_session_at)
+        layout.addWidget(self.session_table)
+        self._update_open_button()
+        return tab
+
+    def _show_session_count(self) -> None:
+        self.tabs.setTabText(1, f"Buổi thiếu điểm danh ({len(self._sessions)})")
+
+    def _update_open_button(self, _rows=None) -> None:
+        self.open_session_btn.setEnabled(len(self.session_table.selected_data_indices()) == 1)
+        restrict(self.open_session_btn, "SessionService.get_session")
+
+    def _open_selected_session(self) -> None:
+        rows = self.session_table.selected_data_indices()
+        if len(rows) == 1:
+            self._open_session_at(rows[0])
+
+    def _open_session_at(self, row: int) -> None:
+        if can("SessionService.get_session") and 0 <= row < len(self._sessions):
+            session = self._sessions[row]
+            self.session_requested.emit(session["class_id"], session["session_id"])
 
     def refresh(self):
         try:
@@ -104,6 +171,7 @@ class MonthlyAttendanceExceptionsPage(QWidget):
                 class_id=self.class_filter.currentData(),
                 minimum_rate=self.threshold.value(), issue=self.issue.currentData(),
             )
+            self._sessions = self._service.list_sessions(**self._session_filters())
             rendered = []
             for row in self._rows:
                 rendered.append({
@@ -113,6 +181,19 @@ class MonthlyAttendanceExceptionsPage(QWidget):
                     "recording_rate": f'{row["recording_rate"]:.1f}%',
                 })
             self.table.set_server_data(rendered, len(rendered), page=1, page_size=max(1, len(rendered)))
+            self.session_table.set_server_data(
+                [
+                    {
+                        **row,
+                        "_id": row["session_id"],
+                        "date": row["date"].strftime("%d/%m/%Y"),
+                        "session": f'#{row["session_number"]} · {row["title"]}',
+                    }
+                    for row in self._sessions
+                ],
+                len(self._sessions), page=1, page_size=max(1, len(self._sessions)),
+            )
+            self._show_session_count()
             self.summary.setText(
                 f'{len(self._rows)} học sinh cần theo dõi · '
                 'Có mặt và thiếu ghi nhận là hai chỉ số độc lập.'
@@ -120,6 +201,13 @@ class MonthlyAttendanceExceptionsPage(QWidget):
         except Exception as exc:
             if not shown_by_main_window(exc):
                 QMessageBox.critical(self, "Monthly Attendance", str(exc))
+
+    def _session_filters(self) -> dict:
+        """Threshold and kind of issue are about students only."""
+        return dict(
+            year=self.year.value(), month=self.month.value(),
+            class_id=self.class_filter.currentData(),
+        )
 
     def export_csv(self):
         # Requery without pagination to avoid a stale subset or partial table export.
@@ -137,6 +225,7 @@ class MonthlyAttendanceExceptionsPage(QWidget):
                 )
                 return
             rows = self._service.list_rows(**filters)
+            sessions = self._service.list_sessions(**self._session_filters())
             filename, _ = QFileDialog.getSaveFileName(
                 self, "Xuất Monthly Attendance CSV",
                 proposed,
@@ -144,6 +233,6 @@ class MonthlyAttendanceExceptionsPage(QWidget):
             )
             if filename:
                 path = Path(filename if filename.lower().endswith(".csv") else filename + ".csv")
-                path.write_text(self._service.to_csv(rows), encoding="utf-8-sig")
+                path.write_text(self._service.to_csv(rows, sessions), encoding="utf-8-sig")
         except Exception as exc:
             QMessageBox.critical(self, "Xuất CSV", str(exc))
