@@ -204,6 +204,8 @@ docker compose (project "centermanager")        /srv/centermanager trên máy
 
 - **Mạng:** `data` là mạng nội bộ, không có đường ra; PostgreSQL không mở cổng nào. Dịch vụ thêm sau (tunnel) đặt trong `compose.d/*.yml`, nối vào `edge` và không thấy database. Cần Docker 28 trở lên, vì bản cũ hơn để máy cùng mạng LAN vào được cổng mở trên `127.0.0.1`.
 - **Bí mật** (mật khẩu database, khóa JWT) do `cm.sh install` tạo vào `.env` quyền 600, không có trong Git, image hay log.
+- **Thư mục dữ liệu** chọn được lúc `install` và lưu trong `/etc/centermanager.conf` cùng điểm gắn và UUID của phân vùng. Phân vùng chưa gắn thì mọi lệnh dừng và nêu lý do, còn Docker không chạy được container vì compose không tự tạo thư mục (`create_host_path: false`).
+- **Kiểm trước** khi `install` và `update`: còn 10 GB ở thư mục dữ liệu và ở nơi Docker giữ image. `install` còn từ chối hệ tệp không giữ được quyền và chủ sở hữu của Linux.
 - **Phiên bản** là một commit: `cm.sh` lấy mã đã commit vào `releases/<commit>` và tạo image cùng tên. Image của bản liền trước được giữ để quay lui không cần mạng.
 - **Migration** chỉ chạy trong `install` và `update`, không chạy khi container khởi động.
 - **Đổi phiên bản** (`update`, `rollback`) ghi giai đoạn vào file `pending` trước khi làm:

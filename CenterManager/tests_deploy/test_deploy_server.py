@@ -21,6 +21,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 HOME = Path("/srv/centermanager")
+CONFIG = Path("/etc/centermanager.conf")
 URL = "http://127.0.0.1:8000"
 SUDO = [] if os.geteuid() == 0 else ["sudo", "-n"]
 PROJECT = "label=com.docker.compose.project=centermanager"
@@ -157,6 +158,12 @@ def _request(path: str, body: dict | None = None) -> tuple[int, str]:
         return 0, ""
 
 
+def _images() -> set[str]:
+    return set(_run(
+        "docker", "image", "ls", "--format", "{{.Tag}}", "centermanager-server"
+    ).stdout.split())
+
+
 def _healthy() -> bool:
     return _request("/api/v1/health")[0] == 200
 
@@ -176,11 +183,25 @@ def _dumps() -> list[str]:
     return _run("ls", str(HOME / "backups")).stdout.split()
 
 
+def _require_clean_computer() -> None:
+    # Never on a computer that has a server: the end deletes everything.
+    assert not HOME.exists() and not CONFIG.exists(), "this is not a clean computer"
+    assert not _run("docker", "ps", "--all", "--quiet", "--filter", PROJECT).stdout
+
+
+def _remove_server(kit: Kit) -> None:
+    containers = _run("docker", "ps", "--all", "--quiet", "--filter", PROJECT).stdout.split()
+    if containers:
+        _run("docker", "rm", "--force", *containers)
+    _run("docker", "network", "prune", "--force", "--filter", PROJECT)
+    _run("rm", "-rf", str(HOME), str(CONFIG))
+    for commit in kit.versions.values():
+        _run("docker", "image", "rm", f"centermanager-server:{commit}", check=False)
+
+
 @pytest.fixture(scope="module")
 def kit(tmp_path_factory):
-    # Never on a computer that has a server: the end deletes everything.
-    assert not HOME.exists(), f"{HOME} exists, so this is not a clean computer"
-    assert not _run("docker", "ps", "--all", "--quiet", "--filter", PROJECT).stdout
+    _require_clean_computer()
     kit = Kit(tmp_path_factory.mktemp("deploy"))
     kit.publish("code", "1.0.1")
     kit.publish("schema", "1.1.0", '    op.execute("ALTER TABLE classes ADD COLUMN probe text")')
@@ -188,13 +209,7 @@ def kit(tmp_path_factory):
     kit.publish("dead", "1.3.0", DESTROY, broken=True)
     kit.publish("slow", "1.4.0", DESTROY + '    op.execute("SELECT pg_sleep(300)")')
     yield kit
-    containers = _run("docker", "ps", "--all", "--quiet", "--filter", PROJECT).stdout.split()
-    if containers:
-        _run("docker", "rm", "--force", *containers)
-    _run("docker", "network", "prune", "--force", "--filter", PROJECT)
-    _run("rm", "-rf", str(HOME))
-    for commit in kit.versions.values():
-        _run("docker", "image", "rm", f"centermanager-server:{commit}", check=False)
+    _remove_server(kit)
 
 
 def test_install_on_a_clean_computer(kit) -> None:
@@ -308,6 +323,7 @@ def test_a_failed_update_returns_to_the_old_version(kit, version) -> None:
     assert _data() == data and _can_sign_in()
     assert _pending() == {}
     kit.cm("status")
+    assert _images() == {kit.start}, "the image of the failed version is gone"
 
 
 def _interrupted_update(kit, signal: str) -> str:
@@ -370,6 +386,7 @@ def test_update_and_rollback_without_a_schema_change_keep_all_data(kit) -> None:
     data = _data()
     kit.cm("update", kit.versions["code"][:10])
     assert _healthy() and kit.running() == "code" and _data() == data
+    assert _images() == {kit.start, kit.versions["code"]}
     status = kit.cm("status")
     assert "1.0.1" in status and "chưa có" not in status
 

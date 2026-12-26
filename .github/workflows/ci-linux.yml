@@ -305,5 +305,6 @@ jobs:
 
       - name: Install, update, interrupt and roll back a real server
         run: |
+          sudo apt-get update && sudo apt-get install --yes dosfstools
           python -m pip install pytest pytest-timeout
           pytest tests_deploy -c /dev/null --rootdir . -p no:cacheprovider --timeout=600 -rs -v

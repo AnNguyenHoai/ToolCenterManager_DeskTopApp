@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Install and run the real CenterManager server on Ubuntu. Guide: docs/DEPLOY_SERVER_VI.md
 #
-# Everything lives in one folder, $CM_HOME (/srv/centermanager by default):
+# Everything lives in one folder, /srv/centermanager unless `install` was given another;
+# $CONFIG remembers which one, and on which disk it is:
 #   .env        the secrets and settings, mode 600
 #   postgres/   the database            files/      attached files, owned by uid 10001
 #   backups/    dumps made here         releases/   the code of the kept versions
@@ -15,19 +16,22 @@
 
 set -uo pipefail
 
-CM_HOME=${CM_HOME:-/srv/centermanager}
-readonly HOME_DIR=$CM_HOME
 # Settings come from .env alone; a variable of the caller would silently win over it.
 unset "${!CM_@}" "${!COMPOSE_@}"
-readonly ENV_FILE=$HOME_DIR/.env STATE=$HOME_DIR/state PENDING=$HOME_DIR/pending
-readonly LOG=$HOME_DIR/logs/cm.log
+readonly CONFIG=/etc/centermanager.conf DEFAULT_FOLDER=/srv/centermanager
 readonly FILES_UID=10001 DATABASE=centermanager PROJECT=centermanager
 readonly CHECK=centermanager-check
 readonly CONFIRMATION="KHOI PHUC"
-readonly HEALTH_SECONDS=180 KEPT_DUMPS=5
+readonly HEALTH_SECONDS=180 KEPT_DUMPS=5 NEEDED_GB=10
 CLONE=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 readonly CLONE
 INTERRUPTED=0
+
+use_folder() {
+  HOME_DIR=$1
+  ENV_FILE=$HOME_DIR/.env STATE=$HOME_DIR/state PENDING=$HOME_DIR/pending
+  LOG=$HOME_DIR/logs/cm.log
+}
 
 # ----- Messages -----
 
@@ -50,6 +54,72 @@ save() { # file, lines...
 set_stage() {
   save "$PENDING" "STAGE=$1" "OPERATION=$OPERATION" "FROM=$FROM" "TO=$TO" \
     "DUMP=$DUMP" "FROM_SCHEMA=$FROM_SCHEMA"
+}
+
+# ----- The disk below the data -----
+
+nearest_folder() { # path that may not exist yet
+  local path=$1
+  while [ ! -d "$path" ]; do path=$(dirname "$path"); done
+  printf '%s\n' "$path"
+}
+
+on_disk() { findmnt --noheadings --output "$2" --target "$(nearest_folder "$1")" | tail -n 1 | xargs; }
+
+free_gb() { echo $(($(df --output=avail -k "$(nearest_folder "$1")" | tail -n 1) / 1024 / 1024)); }
+
+# Every folder in which this Docker keeps images: its own, or that of containerd.
+folders_of_docker() {
+  local details
+  details=$(docker info --format '{{.DockerRootDir}} {{.DriverStatus}}')
+  echo "${details%% *}"
+  if [[ $details == *io.containerd.snapshotter* ]]; then
+    sed -n "s/^root *= *[\"']\(.*\)[\"'].*/\1/p" /etc/containerd/config.toml 2>/dev/null | grep . \
+      || echo /var/lib/containerd
+  fi
+}
+
+low_space() { # one line for every place with too little
+  local folder free
+  { echo "$HOME_DIR"; folders_of_docker; } | while read -r folder; do
+    free=$(free_gb "$folder")
+    [ "$free" -ge "$NEEDED_GB" ] || echo "  $folder: còn $free GB, cần ít nhất $NEEDED_GB GB"
+  done
+}
+
+require_free_space() {
+  local low
+  low=$(low_space)
+  [ -z "$low" ] || fail "Ổ đĩa không đủ chỗ trống. Chưa thay đổi gì.
+$low"
+}
+
+# PostgreSQL and the private folders need real Linux owners and permissions.
+require_linux_disk() {
+  local parent type probe seen
+  parent=$(nearest_folder "$HOME_DIR")
+  type=$(on_disk "$HOME_DIR" FSTYPE)
+  case $type in
+    ntfs* | fuseblk | vfat | msdos | exfat) seen="" ;;
+    *)
+      probe=$(mktemp -d "$parent/.cm-check.XXXXXX") || fail "Không ghi được vào $parent. Chưa thay đổi gì."
+      seen=$(chown "$FILES_UID" "$probe" 2>/dev/null && chmod 710 "$probe" && stat -c '%u %a' "$probe")
+      rmdir "$probe"
+      ;;
+  esac
+  [ "$seen" = "$FILES_UID 710" ] || fail "Phân vùng chứa $HOME_DIR có hệ tệp ${type:-lạ}, không giữ được quyền và chủ sở hữu file của Linux.
+Hãy dùng phân vùng ext4. Chưa thay đổi gì."
+}
+
+# Without its partition the folder would look empty, or like a new installation.
+require_same_disk() {
+  local mount disk now
+  mount=$(value "$CONFIG" MOUNT) disk=$(value "$CONFIG" DISK) now=$(on_disk "$HOME_DIR" UUID)
+  if [ "$(on_disk "$HOME_DIR" TARGET)" != "$mount" ] \
+    || { [ -n "$disk" ] && [ -n "$now" ] && [ "$disk" != "$now" ]; }; then
+    fail "Phân vùng chứa dữ liệu chưa được gắn vào $mount, nên không thấy dữ liệu ở $HOME_DIR.
+Dữ liệu không mất. Gắn lại phân vùng (sudo mount $mount), rồi chạy: sudo deploy/cm.sh start"
+  fi
 }
 
 # ----- Docker -----
@@ -386,11 +456,58 @@ create_secrets() {
 
 address() { printf 'http://127.0.0.1:%s' "$(value "$ENV_FILE" CM_PORT)"; }
 
+choose_folder() { # the folder given to install, or nothing
+  local wanted=$1 known
+  [ "$wanted" = / ] || wanted=${wanted%/}
+  known=$(value "$CONFIG" DATA)
+  if [ -n "$known" ]; then
+    [ -z "$wanted" ] || [ "$wanted" = "$known" ] \
+      || fail "Server đã được cài ở $known, không cài thêm ở $wanted."
+    return
+  fi
+  use_folder "${wanted:-$DEFAULT_FOLDER}"
+  [[ $HOME_DIR =~ ^(/[A-Za-z0-9_-][A-Za-z0-9._-]*)+$ ]] \
+    || fail "Thư mục phải là đường dẫn đầy đủ, chỉ gồm chữ không dấu, số và . _ -"
+  # The data of an earlier Ubuntu on this computer may be taken over; anything else not.
+  [ -f "$ENV_FILE" ] || [ -z "$(ls -A "$HOME_DIR" 2>/dev/null)" ] \
+    || fail "Thư mục $HOME_DIR đang có file khác. Hãy chọn một thư mục mới, ví dụ $HOME_DIR/centermanager."
+}
+
+offer_to_stay_awake() {
+  local target sleepy="" answer
+  [ -d /run/systemd/system ] || return 0
+  for target in sleep suspend hibernate hybrid-sleep; do
+    [ "$(systemctl is-enabled "$target.target" 2>/dev/null)" = masked ] || sleepy+=" $target.target"
+  done
+  [ -n "$sleepy" ] || return 0
+  say "Máy này có thể ngủ khi gập nắp hoặc không dùng, và khi đó không ai vào được server."
+  say "Tắt chế độ ngủ của máy? Gõ C rồi Enter để tắt, gõ gì khác để giữ nguyên:"
+  read -r answer || answer=""
+  if [[ $answer != [Cc] ]]; then
+    say "Giữ nguyên chế độ ngủ. Chạy lại install nếu muốn tắt."
+    return 0
+  fi
+  # shellcheck disable=SC2086  # several names
+  mkdir -p /etc/systemd/logind.conf.d \
+    && printf '[Login]\nHandleLidSwitch=ignore\nHandleLidSwitchExternalPower=ignore\n' \
+      >/etc/systemd/logind.conf.d/centermanager.conf \
+    && quietly systemctl mask $sleepy \
+    || fail "Không tắt được chế độ ngủ. Xem $LOG"
+  say "Đã tắt chế độ ngủ. Phần gập nắp có hiệu lực đầy đủ sau khi khởi động lại máy."
+}
+
 command_install() {
   local version
+  [ $# -le 1 ] || fail "Cách dùng: sudo deploy/cm.sh install [thư mục dữ liệu]"
+  choose_folder "${1:-}"
   require_docker
+  require_linux_disk
+  require_free_space
   create_folders
   only_one_command install
+  [ -f "$CONFIG" ] || printf '%s\n' "DATA=$HOME_DIR" "MOUNT=$(on_disk "$HOME_DIR" TARGET)" \
+    "DISK=$(on_disk "$HOME_DIR" UUID)" >"$CONFIG" || fail "Không ghi được $CONFIG"
+  offer_to_stay_awake
   create_secrets
   if [ -d /run/systemd/system ] && ! systemctl is-enabled --quiet docker; then
     quietly systemctl enable docker || fail "Không bật được Docker cùng máy."
@@ -433,7 +550,7 @@ command_stop() {
 }
 
 command_status() {
-  local current health newest previous container
+  local current health newest previous container low
   require_installed
   current=$(value "$STATE" CURRENT)
   previous=$(value "$STATE" PREVIOUS)
@@ -452,9 +569,12 @@ command_status() {
     error) say "Tình trạng:        CÓ LỖI, server hoặc database không trả lời. Xem: sudo deploy/cm.sh logs" ;;
     stopped) say "Tình trạng:        ĐANG DỪNG" ;;
   esac
-  say "Ổ đĩa còn trống:   $(df --output=avail -h "$HOME_DIR" | tail -n 1 | tr -d ' ')"
+  say "Thư mục dữ liệu:   $HOME_DIR, còn trống $(free_gb "$HOME_DIR") GB"
   newest=$(find "$HOME_DIR/backups" -name 'cm-*.dump' -printf '%T@ %TY-%Tm-%Td %TH:%TM\n' | sort -n | tail -n 1 | cut -d' ' -f2-)
   say "Chép dự phòng:     ${newest:-chưa có}"
+  low=$(low_space)
+  [ -z "$low" ] || say "CẢNH BÁO: sắp hết chỗ trên ổ đĩa, và chưa nâng cấp được.
+$low"
   if [ -f "$PENDING" ]; then
     say "CHÚ Ý: có lần đổi phiên bản đang chạy hoặc chưa xong. Nếu không có lệnh nào đang chạy, gõ: sudo deploy/cm.sh start"
     return 1
@@ -475,6 +595,7 @@ command_update() {
   [ $# -eq 1 ] || fail "Cần tên bản: sudo deploy/cm.sh update <tag hoặc commit>"
   require_docker
   require_installed
+  require_free_space
   only_one_command "update $1"
   recover_if_unfinished
   in_clone fetch --quiet --tags origin >>"$LOG" 2>&1 \
@@ -525,7 +646,7 @@ usage() {
   cat <<'TEXT'
 Quản lý server CenterManager. Hướng dẫn: docs/DEPLOY_SERVER_VI.md
 
-  sudo deploy/cm.sh install                  cài server, chạy lại vẫn giữ khóa và dữ liệu
+  sudo deploy/cm.sh install [thư mục]        cài server, chạy lại vẫn giữ khóa và dữ liệu
   sudo deploy/cm.sh start | stop             chạy, dừng
   sudo deploy/cm.sh status                   phiên bản, tình trạng, ổ đĩa, lần chép dự phòng
   sudo deploy/cm.sh logs [-f]                xem log
@@ -541,7 +662,12 @@ main() {
     *) usage; exit 2 ;;
   esac
   [ "$(id -u)" = 0 ] || fail "Hãy chạy bằng sudo: sudo deploy/cm.sh $name"
-  [[ $HOME_DIR =~ ^/[A-Za-z0-9._/-]+$ ]] || fail "CM_HOME phải là đường dẫn đầy đủ, không có dấu cách."
+  use_folder "$(value "$CONFIG" DATA)"
+  if [ -n "$HOME_DIR" ]; then
+    require_same_disk
+  elif [ "$name" != install ]; then
+    fail "Chưa cài server. Chạy: sudo deploy/cm.sh install"
+  fi
   "command_$name" "$@"
   exit
 }

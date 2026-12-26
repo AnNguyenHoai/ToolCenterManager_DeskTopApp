@@ -7,16 +7,21 @@ Sau khi làm xong, server chỉ dùng được **trên chính laptop đó**. Tê
 ## 1. Chuẩn bị Ubuntu
 
 - Ubuntu 22.04 hoặc 24.04, 64-bit, đã cập nhật: `sudo apt update && sudo apt upgrade`.
-- Trống ít nhất 20 GB ổ đĩa, có mạng Internet.
-- Đặt để laptop không ngủ khi gập máy:
+- Có mạng Internet.
+- Còn trống ít nhất 10 GB ở nơi đặt dữ liệu **và** ở nơi Docker giữ phần mềm (thường là ổ hệ thống). `cm.sh` tự kiểm, thiếu thì dừng và nói rõ chỗ nào thiếu.
 
-  ```
-  sudo mkdir -p /etc/systemd/logind.conf.d
-  printf '[Login]\nHandleLidSwitch=ignore\nHandleLidSwitchExternalPower=ignore\n' | sudo tee /etc/systemd/logind.conf.d/server.conf
-  sudo systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target
-  ```
+### Đặt dữ liệu ở phân vùng khác
 
-  Khởi động lại máy để có hiệu lực.
+Chỉ cần khi ổ hệ thống ít chỗ. Phân vùng phải là **ext4**; phân vùng NTFS, FAT hay exFAT của Windows không dùng được. Định dạng lại sẽ xóa hết nội dung cũ, nên chép dữ liệu cần giữ đi trước.
+
+Phân vùng phải tự gắn khi bật máy. Xem UUID của nó bằng `lsblk -f`, rồi:
+
+```
+sudo mkdir -p /mnt/data
+echo 'UUID=<uuid của phân vùng> /mnt/data ext4 defaults 0 2' | sudo tee -a /etc/fstab
+sudo systemctl daemon-reload
+sudo mount /mnt/data
+```
 
 ## 2. Cài Docker
 
@@ -38,9 +43,13 @@ cd ~/centermanager/CenterManager
 sudo deploy/cm.sh install
 ```
 
+Muốn đặt dữ liệu ở phân vùng khác thì thêm thư mục vào lệnh, ví dụ `sudo deploy/cm.sh install /mnt/data/centermanager`. Chỉ chọn được ở lần cài đầu; các lệnh sau tự nhớ (trong `/etc/centermanager.conf`).
+
+Lệnh hỏi có tắt chế độ ngủ của máy không. Nên gõ `C`: khi máy ngủ, không ai vào được server. Khởi động lại máy sau khi cài để phần gập nắp có hiệu lực.
+
 Lần đầu mất vài phút. Khi xong, lệnh báo phiên bản và địa chỉ `http://127.0.0.1:8000`.
 
-Mọi thứ nằm trong `/srv/centermanager`:
+Mọi thứ nằm trong `/srv/centermanager`. Nếu bạn chọn thư mục khác, thay nó vào mọi đường dẫn `/srv/centermanager` trong hướng dẫn này:
 
 | Đường dẫn | Nội dung |
 |---|---|
@@ -73,7 +82,7 @@ Mọi lệnh chạy trong `~/centermanager/CenterManager`.
 
 | Lệnh | Việc |
 |---|---|
-| `sudo deploy/cm.sh status` | Phiên bản, tình trạng, ổ đĩa còn trống, lần chép dự phòng gần nhất |
+| `sudo deploy/cm.sh status` | Phiên bản, tình trạng, ổ đĩa còn trống (cảnh báo khi dưới 10 GB), lần chép dự phòng gần nhất |
 | `sudo deploy/cm.sh stop` | Dừng. Server vẫn dừng sau khi khởi động lại máy |
 | `sudo deploy/cm.sh start` | Chạy lại, hoặc áp dụng `.env` vừa sửa |
 | `sudo deploy/cm.sh logs` | 200 dòng log cuối. Thêm `-f` để xem tiếp, bấm Ctrl+C để thoát |
@@ -123,6 +132,8 @@ Trong trường hợp thứ hai, database ngay trước khi quay lui vẫn đư�
 | `Một lệnh cm.sh khác đang chạy` | Chờ lệnh đó xong. Sau khi một lệnh bị tắt đột ngột, có thể phải chờ vài phút |
 | `Đã có database nhưng mất file .env` | Chép lại `.env` đã cất ở bước 3. Đừng tạo file mới: khóa mới không mở được database cũ |
 | `Chưa đưa được server về bản cũ` | Dữ liệu cũ vẫn ở `backups/`. Sửa nguyên nhân (thường là ổ đĩa đầy hoặc Docker dừng), rồi `sudo deploy/cm.sh start` |
+| `Ổ đĩa không đủ chỗ trống` | Dọn ổ đĩa được nêu tên cho còn ít nhất 10 GB. Server đang chạy vẫn chạy tiếp |
+| `Phân vùng chứa dữ liệu chưa được gắn` | Dữ liệu không mất. Chạy lệnh `sudo mount ...` mà thông báo nêu, rồi `sudo deploy/cm.sh start`. Nếu lặp lại sau mỗi lần bật máy, xem lại dòng trong `/etc/fstab` ở bước 1 |
 | Lỗi khác | Xem cuối file log: `sudo tail -n 50 /srv/centermanager/logs/cm.log`. File có thể chứa dữ liệu của trung tâm, đừng dán lên GitHub |
 
 ## 9. Cấu hình trong `.env`

@@ -45,7 +45,7 @@ sudo chown 10001 ~/chuyen-file/bao-cao
 
 ## Bước 3. Kiểm tra trước, chưa chép
 
-Mỗi máy cũ là một dòng `--source`, đường dẫn bắt đầu bằng `/nguon`:
+Nếu lúc cài server đã chọn thư mục khác `/srv/centermanager`, thay nó vào lệnh. Mỗi máy cũ là một dòng `--source`, đường dẫn bắt đầu bằng `/nguon`:
 
 ```
 sudo docker run --rm --user 10001:10001 \
