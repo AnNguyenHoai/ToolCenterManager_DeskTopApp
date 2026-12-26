@@ -199,3 +199,11 @@
 - **Cách thực hiện (Reviewer chọn):** là nhãn trên khoản thu, mọi khoản vẫn nằm trong một sổ; áp dụng cho cả tiền mặt và ngân hàng; dữ liệu cũ là "Chưa phân loại"; chỉ tách phần thu, không tách số dư.
 - **Lưu ý:** nhãn không quyết định khoản nào được miễn xuất hóa đơn. Việc đó do kế toán của trung tâm xác định theo quy định thuế.
 - **Thực hiện:** #105 (FEAT-017).
+
+## D-027 — Vai trò được thu học phí thì được giảm giá
+- **Ngày:** 2026-12-26 · **Trạng thái:** ACCEPTED (PO, 2026-12-26)
+- **Bối cảnh:** quyền giảm giá trước đây chỉ có ở admin.
+- **Quyết định:** vai trò nào được thu học phí thì cũng được giảm giá.
+- **Cách hiểu trong app (Reviewer):** "được thu học phí" là có quyền ghi thu `finance.income.create`, mặc định là admin, manager và kế toán. Lễ tân nhận tiền tại quầy nhưng không có quyền này, nên không giảm giá được (D-022). Lý do vẫn bắt buộc.
+- **Còn mở:** kế toán không vào được màn hình ghi danh, nên cần chỗ giảm giá trong mục Tài chính (FEAT-007).
+- **Thực hiện:** FEAT-019 (#98), FEAT-007.

@@ -26,12 +26,12 @@
 | BUG-021 | Danh sách tài khoản, vai trò, nhân viên: bấm tiêu đề cột hiện mũi tên nhưng không sắp xếp. Có từ trước, Developer báo ở PR #84 | Bug | P3 | DONE — PO accepted 2026-12-26 · (#93, PR #94, merge `2a75db5`) | — |
 | BUG-022 | Chế độ server: đóng cửa sổ chính khi đang tải file lên hoặc đang xuất file thì file không được gửi hay tạo và app không báo. Cần hỏi lại trước khi đóng. Reviewer thấy khi đọc code PR #90 | Bug | P3 | DONE — PO accepted 2026-12-26 · (#93, PR #94, merge `2a75db5`) | — |
 | BUG-023 | Báo cáo PDF học sinh: cột "Quan hệ" của phụ huynh luôn trống (code đọc `relationship`, model có `relation_type`). Câu báo lỗi từng dòng khi nhập Excel còn bằng tiếng Anh. Có từ trước, Developer báo ở PR #91, Reviewer xác nhận bằng đọc code | Bug | P3 | DONE — PO accepted 2026-12-26 · (#93, PR #94, merge `2a75db5`) | — |
-| BUG-024 | Chuyển lớp làm mất giảm giá; phải giữ cùng tỉ lệ giảm (D-021) | Bug | P1 | IN_REVIEW (#95, PR #99) | BUG-015…023 (#93) |
-| BUG-025 | Hoàn học phí đề nghị trả cả phần đã học; chỉ được hoàn phần chưa học (D-021) | Bug | P1 | IN_REVIEW (#95, PR #99) | — |
-| BUG-026 | Lệnh ghi danh nhận `discount_amount` không cần quyền và lý do; bỏ luôn học phí thỏa thuận riêng khi ghi danh mới (D-022) | Bug | P1 | IN_REVIEW (#95, PR #99) | — |
-| BUG-027 | Lưu trữ học sinh không kết thúc ghi danh nên vẫn bị tính tiền các buổi sau | Bug | P1 | READY — TẠM GIỮ (#96) | #95 |
-| BUG-028 | Buổi dạy thay cho buổi bị hủy nằm ngoài hợp đồng: không tính tiền, không có danh sách điểm danh | Bug | P1 | READY — TẠM GIỮ (#96) | #95 |
-| BUG-029 | Khôi phục ghi danh tính tiền cả các buổi đã nghỉ; phải miễn (D-021) | Bug | P1 | READY — TẠM GIỮ (#96) | BUG-028 |
+| BUG-024 | Chuyển lớp làm mất giảm giá; phải giữ cùng tỉ lệ giảm (D-021) | Bug | P1 | WAITING_PO — PR #99 đã merge 2026-12-26 (`823f9d6`) · #95 | BUG-015…023 (#93) |
+| BUG-025 | Hoàn học phí đề nghị trả cả phần đã học; chỉ được hoàn phần chưa học (D-021) | Bug | P1 | WAITING_PO — PR #99 đã merge 2026-12-26 (`823f9d6`) · #95 | — |
+| BUG-026 | Lệnh ghi danh nhận `discount_amount` không cần quyền và lý do; bỏ luôn học phí thỏa thuận riêng khi ghi danh mới (D-022) | Bug | P1 | WAITING_PO — PR #99 đã merge 2026-12-26 (`823f9d6`) · #95 | — |
+| BUG-027 | Lưu trữ học sinh không kết thúc ghi danh nên vẫn bị tính tiền các buổi sau | Bug | P1 | READY (#96) | #95 |
+| BUG-028 | Buổi dạy thay cho buổi bị hủy nằm ngoài hợp đồng: không tính tiền, không có danh sách điểm danh | Bug | P1 | READY (#96) | #95 |
+| BUG-029 | Khôi phục ghi danh tính tiền cả các buổi đã nghỉ; phải miễn (D-021) | Bug | P1 | READY (#96) | BUG-028 |
 | BUG-030 | Báo cáo PDF học sinh bù trừ công nợ giữa các lớp và bỏ sót nợ của lớp đã nghỉ | Bug | P1 | READY — TẠM GIỮ (#97) | #96 |
 | BUG-031 | Xóa trắng ô rồi lưu thì giá trị cũ vẫn còn: chủ đề và ghi chú của buổi học, nhận xét đánh giá, email và điện thoại của tài khoản. Developer báo ở PR #94, Reviewer xác nhận bằng đọc code | Bug | P2 | NEW | — |
 | BUG-032 | Mũi tên sắp xếp không có tác dụng ở Audit Log, điểm danh và tài chính trong hồ sơ học sinh; danh sách tài khoản, vai trò, nhân viên xếp chữ có dấu (Đ, Á) sau chữ không dấu. Từ PR #94 | Bug | P3 | READY — TẠM GIỮ (#107, làm cùng FEAT-018) | — |
@@ -59,7 +59,7 @@
 | TECH-010 | Đồng bộ tài liệu nhân viên tăng dần | Improvement | P2 | NEW | BUG-006 |
 | FEAT-005 | Đồng bộ tài liệu học sinh/giáo viên giữa các máy, xem theo quyền | Feature | P2 | ANALYZED — PO xác nhận cần (D-009) | FEAT-003 |
 | FEAT-006 | Buổi quên điểm danh vẫn tính tiền nhưng phải được ghi nhận và hiện là bất thường (D-021) | Feature | P1 | READY — TẠM GIỮ (#97) | #96 |
-| FEAT-007 | Hoàn học phí và ghi tín dụng ngay trong mục Tài chính, để kế toán làm được mà không cần quyền vào mục Học sinh (D-022, QA-103 mục T6) | Feature | P2 | ANALYZED | #95 |
+| FEAT-007 | Hoàn học phí và ghi tín dụng ngay trong mục Tài chính, để kế toán làm được mà không cần quyền vào mục Học sinh (D-022, QA-103 mục T6). Thêm chỗ giảm giá cho kế toán (D-027), chờ PO chốt cách áp dụng | Feature | P2 | ANALYZED | #95 |
 | FEAT-008 | Part-time/full-time theo tháng áp dụng, quản lý trực tiếp của từng nhân viên, nối giáo viên với nhân viên (D-023, QA-103 mục N7) | Feature | P2 | READY — TẠM GIỮ (#100) | #107 |
 | FEAT-009 | Tính lương giáo viên | Feature | P2 | CANCELLED — PO 2026-12-26: chỉ ghi giờ, không tính tiền (D-023) | — |
 | FEAT-010 | Chỉ manager và admin được bảo lưu, chuyển lớp, khôi phục ghi danh (D-024) | Feature | P1 | READY — TẠM GIỮ (#98) | #97 |
@@ -71,6 +71,7 @@
 | FEAT-016 | Đếm két cuối ngày, bảng đối chiếu sổ thủ quỹ với sổ kế toán, xuất Excel | Feature | P2 | CANCELLED — PO 2026-12-26 (D-026) | FEAT-015 |
 | FEAT-017 | Khi ghi thu chọn có hoặc không xuất hóa đơn; Settlement tách dòng theo hai phần (D-026) | Feature | P1 | READY — TẠM GIỮ (#105) | #104 |
 | FEAT-018 | Bấm đúp và menu chuột phải thống nhất cho mọi bảng; Quay lại đúng nơi xuất phát | Feature | P2 | READY — TẠM GIỮ (#107) | #105 |
+| FEAT-019 | Vai trò được thu học phí (`finance.income.create`) thì được giảm giá khi ghi danh; trước đây chỉ admin (D-027) | Feature | P1 | READY — TẠM GIỮ (#98, làm cùng FEAT-010) | #97 |
 | TECH-101 | ADR + thiết kế chi tiết client–server (D-011) | Refactor | P1 | DONE — PO accepted 2026-12-21 · (#2) — thiết kế APPROVED 2026-12-20 | — |
 | TECH-102 | Nền server: CI, event bus không Qt, test PostgreSQL, server skeleton, Alembic baseline (tách 102a–e, xem thiết kế §6); chọn VPS | Refactor | P1 | DONE — PO accepted 2026-12-21 · 102a–e đã merge; còn chọn VPS (chuyển sang TECH-111) | TECH-101 |
 | TECH-102a | CI GitHub Actions Linux + Windows | Maintenance | P1 | DONE — PO accepted 2026-12-21 · (#3, PR #8, merge `371dcb7`) | TECH-101 |
