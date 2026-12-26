@@ -46,6 +46,7 @@ from centermanager.services.permission_service import (
 )
 from centermanager.wire import WireEncodeError, encode
 from centermanager_server.app import create_app
+from centermanager_server.auth import session_service
 from centermanager_server.db import create_session_factory
 from centermanager_server.rpc.registry import RPC_METHODS
 from centermanager_server.settings import Settings
@@ -56,6 +57,7 @@ NEW_PASSWORD = "Another-Horse-456!"
 LOGIN, ME, MANIFEST, RPC = (
     "/api/v1/auth/login", "/api/v1/auth/me", "/api/v1/rpc/manifest", "/api/v1/rpc",
 )
+REFRESH = "/api/v1/auth/refresh"
 CHANGE_PASSWORD = "/api/v1/auth/change-password"
 
 
@@ -169,6 +171,33 @@ def test_all_proxies_share_one_manifest_request(server) -> None:
         for method in methods:
             assert callable(getattr(proxies[service], method))
     assert backend.auth.transport.paths == [LOGIN, ME, MANIFEST]
+
+
+@pytest.mark.parametrize(("silence", "goes_on"), [(45, True), (75, False)])
+def test_a_renewal_whose_answer_was_lost_does_not_end_the_session(
+    server, monkeypatch, silence, goes_on
+) -> None:
+    """BUG-018: the server renewed, the client still holds the old token."""
+    backend = server.backend()
+    backend.login(server.add_user("teacher").username, PASSWORD)
+    students = backend.service("StudentService")
+    before = students.list_students()
+    transport = backend.auth.transport
+    backend.auth._access_token = "outdated"
+    transport.lose_answer_of = {REFRESH: httpx.ReadTimeout("lost")}
+    with pytest.raises(ServerUnavailable):
+        students.list_students()
+
+    transport.lose_answer_of = {}
+    moment = session_service._utcnow() + timedelta(seconds=silence)
+    monkeypatch.setattr(session_service, "_utcnow", lambda: moment)
+    if goes_on:
+        assert len(students.list_students()) == len(before)
+        assert not backend.auth.session_expired.is_set()
+    else:
+        with pytest.raises(SessionExpired):
+            students.list_students()
+    assert transport.paths.count(REFRESH) == 2
 
 
 def test_new_sign_in_reloads_the_manifest_for_existing_proxies(server) -> None:
