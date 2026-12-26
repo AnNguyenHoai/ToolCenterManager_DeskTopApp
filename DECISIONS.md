@@ -145,6 +145,7 @@
   5. Chạy song song trên máy này trước. Không ổn định thì khôi phục bản sao lưu lên VPS và giữ nguyên địa chỉ app.
 - **Đánh đổi:** không tốn phí thuê, dữ liệu ở trung tâm. Đổi lại, mất điện hoặc mất Internet ở trung tâm thì cả app lẫn website ngừng; Cloudflare đứng giữa nên về kỹ thuật có thể đọc lưu lượng đi qua.
 - **Hệ quả kỹ thuật (TECH-111):** giới hạn đăng nhập hiện tính theo địa chỉ kết nối trực tiếp (`request.client.host`); sau Tunnel mọi người có cùng địa chỉ, nên phải lấy địa chỉ thật từ proxy tin cậy.
+- **Cập nhật 2026-12-26 (PO):** website vẫn chạy ở VPS hiện có và giữ tên miền ở đó; app dùng địa chỉ con. Bản sao lưu để ở **Google Drive**, mã hóa trước khi gửi. Đường ra Internet: **tên miền riêng cho app, do Cloudflare quản lý, nối laptop bằng Cloudflare Tunnel** (PO chốt, thay phương án đi qua VPS của website cùng ngày). Website và tên miền của nó không bị đụng tới, nên mục 1 của đề xuất không còn áp dụng. PO tự tạo tài khoản và mua tên miền.
 - **Thực hiện:** TECH-111, PO chọn làm cuối cùng, sau các phần còn lại của chương trình và trước QA-101 (cutover). Chia Issue khi PO yêu cầu.
 
 ## D-021 — Quy tắc học phí khi vắng, nghỉ, chuyển lớp và hoàn tiền
