@@ -36,6 +36,9 @@ class EnrollmentTransfer(Base, TimestampMixin):
     transferred_credit: Mapped[Decimal] = mapped_column(
         Numeric(14, 4), nullable=False, default=Decimal("0"), server_default="0"
     )
+    # The real money in ``transferred_credit``; the rest is non-cash credit (D-028).
+    # None: a transfer made before this was recorded, whose share is not known.
+    transferred_cash: Mapped[Optional[Decimal]] = mapped_column(Numeric(14, 4), nullable=True)
     source_balance_before: Mapped[Decimal] = mapped_column(Numeric(14, 4), nullable=False)
     reason: Mapped[str] = mapped_column(Text, nullable=False)
     transferred_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)

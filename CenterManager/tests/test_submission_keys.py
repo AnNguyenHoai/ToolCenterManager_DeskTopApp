@@ -53,7 +53,8 @@ class _Adjustments:
         self.keys, self.error = [], None
 
     def preview(self, _enrollment_id):
-        return {"refundable_amount": 500}
+        return {"refundable_amount": 500, "cash_collected": 500, "credit_balance": 0,
+                "accrued_tuition": 0, "credit_reversed": 0}
 
     def refund(self, *_args, idempotency_key, **_kwargs):
         self.keys.append(idempotency_key)

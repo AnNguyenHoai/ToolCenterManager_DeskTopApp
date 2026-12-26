@@ -19,9 +19,9 @@ from centermanager.repositories.provider import (
 
 _LOGGER = logging.getLogger(__name__)
 _INCOME_RULES = ("D01", "D02")
-# Open Enrollments as they are now, whatever the as-of date (Issue #96). Only listed:
-# the PO decides what to do with each one.
-_ENROLLMENT_RULES = ("D11", "D12")
+# Enrollments as they are now, whatever the as-of date (Issues #96 and #109). Only
+# listed: the PO decides what to do with each one.
+_ENROLLMENT_RULES = ("D11", "D12", "D13")
 _RULES = _INCOME_RULES + _ENROLLMENT_RULES
 _SOURCE_VERSION = "finance-diagnostics-attribution-v1"
 _EXPORT_COLUMNS = (
@@ -94,6 +94,11 @@ class FinanceDiagnosticsService:
                 "học sinh để kết thúc ghi danh; học phí đã phát sinh cần xem riêng."
             )
             false_positive = "Có thể lưu trữ nhầm một học sinh đang học."
+        elif rule_id == "D13":
+            excess = Decimal(str(row.excess)).quantize(Decimal("0.01"))
+            evidence = f"Đã hoàn nhiều hơn số tiền thật đã thu {excess:,.2f} VND."
+            guidance = "So các lần thu, giảm giá và hoàn của ghi danh; PO quyết định cách xử lý."
+            false_positive = "Có thể một khoản thu đã bị hủy hoặc xóa sau khi hoàn."
         else:
             evidence = (
                 f"Hợp đồng {row.planned_sessions} buổi, nhưng phạm vi buổi {row.first_session}–"
@@ -107,13 +112,13 @@ class FinanceDiagnosticsService:
             source_version=_SOURCE_VERSION,
             as_of_date=as_of_date,
             detected_at=detected_at,
-            severity="HIGH" if rule_id == "D11" else "REVIEW",
+            severity="REVIEW" if rule_id == "D12" else "HIGH",
             entity_type="Enrollment",
             entity_id=int(row.enrollment_id),
             student_id=row.student_id,
             class_id=row.class_id,
             enrollment_id=int(row.enrollment_id),
-            observed_amount=None,
+            observed_amount=excess if rule_id == "D13" else None,
             payment_date=None,
             evidence=evidence,
             review_guidance=guidance,

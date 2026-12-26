@@ -6,7 +6,7 @@ import re
 import subprocess
 import sys
 import uuid
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 
@@ -22,7 +22,15 @@ from sqlalchemy.engine import make_url
 # PostgreSQL test schema.
 
 from centermanager.database.base import Base
-from centermanager.models import Class, Enrollment, FinancialSettlement, Student, TuitionAdjustment
+from centermanager.models import (
+    Class,
+    Enrollment,
+    EnrollmentTransfer,
+    FinancialSettlement,
+    Income,
+    Student,
+    TuitionAdjustment,
+)
 from centermanager_migrate.preflight import _expected_revision, inspect_source_database
 from centermanager_migrate.load import (
     MigrationLoadError,
@@ -184,6 +192,70 @@ def test_load_preserves_money_self_reference_and_resets_sequences(tmp_path, monk
                          "VALUES ('LOAD-002', 'Second Fixture', 'ACTIVE') RETURNING id")
                 ).scalar_one()
                 assert new_id > 1
+        finally:
+            engine.dispose()
+    finally:
+        _drop_database(admin_dsn, database_name)
+
+
+def _add_refund_with_reversal(path: Path) -> None:
+    """A refund that took credit back, and transfers with a known and an unknown share of money."""
+    engine = create_engine(f"sqlite:///{path}")
+    try:
+        with Session(engine) as session:
+            source = session.query(Enrollment).one()
+            targets = [Enrollment(student_id=source.student_id, class_name=name, status="WITHDRAWN")
+                       for name in ("known", "unknown")]
+            income = Income(
+                student_id=source.student_id, class_id=source.class_id, enrollment_id=source.id,
+                amount=Decimal("-300.0000"), income_type="Tuition", payment_method="CASH",
+                payment_date=date(2026, 12, 3), status="ACTIVE",
+            )
+            session.add_all([income, *targets])
+            session.flush()
+            common = {"adjustment_date": date(2026, 12, 3), "reason": "Stops",
+                      "enrollment_id": source.id}
+            session.add(TuitionAdjustment(
+                id=40, kind="REFUND", linked_income_id=income.id, wallet="CASH",
+                amount=Decimal("300"), idempotency_key="load-refund", **common))
+            session.flush()
+            session.add(TuitionAdjustment(
+                id=30, kind="CREDIT_REVERSAL", origin_adjustment_id=40,
+                amount=Decimal("66.6666"), idempotency_key="load-reversal", **common))
+            for number, (before, after, cash) in enumerate((
+                (source, targets[0], Decimal("33.3333")), (targets[0], targets[1], None),
+            )):
+                session.add(EnrollmentTransfer(
+                    source_enrollment_id=before.id, target_enrollment_id=after.id,
+                    idempotency_key=f"load-move-{number}", transferred_credit=Decimal("40"),
+                    transferred_cash=cash, source_balance_before=Decimal("-40"), reason="Level",
+                    transferred_at=datetime(2026, 12, 4),
+                ))
+            session.commit()
+    finally:
+        engine.dispose()
+
+
+def test_load_carries_reversed_credit_and_the_money_of_transfers(tmp_path, monkeypatch):
+    source = tmp_path / "frozen-source.db"
+    _source_database(source)
+    _add_refund_with_reversal(source)
+    database_name = "cm_tech104b_" + uuid.uuid4().hex[:12]
+    target_url, admin_dsn = _postgres_target(monkeypatch, database_name)
+    monkeypatch.setenv("CM_MIGRATE_TARGET_URL", target_url)
+    try:
+        assert _load_from_real_sqlite(monkeypatch, source)["status"] == "LOADED"
+        engine = create_engine(target_url, hide_parameters=True)
+        try:
+            with engine.connect() as connection:
+                assert connection.execute(text(
+                    "SELECT id, kind, origin_adjustment_id, amount FROM tuition_adjustments"
+                    " WHERE id >= 30 ORDER BY id"
+                )).all() == [(30, "CREDIT_REVERSAL", 40, Decimal("66.6666")),
+                             (40, "REFUND", None, Decimal("300.0000"))]
+                assert connection.execute(text(
+                    "SELECT transferred_cash FROM enrollment_transfers ORDER BY id"
+                )).scalars().all() == [Decimal("33.3333"), None]
         finally:
             engine.dispose()
     finally:

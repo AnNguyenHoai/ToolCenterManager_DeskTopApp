@@ -44,6 +44,7 @@ class TuitionDetailDialog(QDialog):
         "PAYMENT": "Thanh toán",
         "REFUND": "Hoàn tiền",
         "CREDIT_ADJUSTMENT": "Điều chỉnh tín dụng",
+        "CREDIT_REVERSAL": "Thu hồi giảm giá",
         "TRANSFER_IN": "Chuyển vào",
         "TRANSFER_OUT": "Chuyển ra",
     }
@@ -136,7 +137,8 @@ class TuitionDetailDialog(QDialog):
         note = QLabel(
             f"Số liệu tại ngày {self._detail.as_of_date:%d/%m/%Y}. "
             "Học phí phát sinh theo chính sách tính phí chuẩn. Số đã đối soát là tổng có dấu "
-            "của thanh toán, hoàn tiền, điều chỉnh tín dụng và tín dụng chuyển lớp thuộc Enrollment."
+            "của thanh toán, hoàn tiền, điều chỉnh tín dụng và tín dụng chuyển lớp thuộc Enrollment, "
+            "trừ giảm giá bị thu hồi khi hoàn tiền."
         )
         note.setWordWrap(True)
         note.setStyleSheet(

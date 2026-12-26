@@ -390,9 +390,12 @@ def test_reception_moves_the_same_credit_as_a_manager(env) -> None:
     assert response.status_code == 200, response.text
     moved = decode(response.json()["result"])
     assert moved.transferred_credit is None and moved.source_balance_before is None
+    assert moved.transferred_cash is None
     assert _debts(env) == expected
     with env.factory() as db:
         assert db.scalars(select(EnrollmentTransfer.transferred_credit)).all() == [credit]
+        assert db.scalars(select(EnrollmentTransfer.transferred_cash)).all() == [chosen.transferred_cash]
+        assert chosen.transferred_cash is not None
 
 
 def test_a_student_without_credit_transfers_nothing(env) -> None:

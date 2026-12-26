@@ -2,8 +2,9 @@
 """First-class tuition refund and non-cash credit adjustment workflow."""
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import date
-from decimal import Decimal, ROUND_DOWN, ROUND_HALF_UP
+from decimal import Decimal, ROUND_HALF_UP
 from typing import Optional
 
 from sqlalchemy.orm import sessionmaker
@@ -21,6 +22,12 @@ from centermanager.repositories.provider import RepositoryProvider, create_defau
 from centermanager.services.audit_service import AuditService
 from centermanager.services.finance_ledger_guard import FinanceLedgerGuard
 from centermanager.services.tuition_accrual_service import TuitionAccrualService, TuitionAccrualUnresolvedError
+from centermanager.services.tuition_refund_rule import (
+    credit_to_reverse,
+    money_part,
+    refundable_money,
+    round_refund,
+)
 
 _MONEY_QUANTUM = Decimal("0.01")
 
@@ -39,6 +46,17 @@ class RefundExceedsAvailableError(TuitionAdjustmentValidationError):
 
 def _money(value) -> Decimal:
     return Decimal(str(value or 0)).quantize(_MONEY_QUANTUM, rounding=ROUND_HALF_UP)
+
+
+@dataclass(frozen=True)
+class _RefundLimit:
+    cash: Decimal
+    total: Decimal
+    accrued: Decimal
+    refundable: Decimal
+
+    def credit_to_reverse(self, refund: Decimal) -> Decimal:
+        return credit_to_reverse(refund, self.cash, self.total)
 
 
 class TuitionAdjustmentService:
@@ -148,8 +166,8 @@ class TuitionAdjustmentService:
             "Concurrent adjustment conflicted with the current command; retry with the same idempotency key."
         ) from exc
 
-    def _refundable(self, session, enrollment, effective_date: date) -> Decimal:
-        """Settled tuition minus the tuition already accrued, never negative (D-021).
+    def _refund_limit(self, session, enrollment, effective_date: date) -> _RefundLimit:
+        """The money that may be refunded, and the balance it is taken from (D-021, D-028).
 
         A back-dated refund is also held to today's figures. Otherwise lessons and
         refunds after its date would not count, and learned tuition could be refunded.
@@ -161,20 +179,43 @@ class TuitionAdjustmentService:
             )
         sessions = self._repository_provider.sessions(session).get_by_class(enrollment.class_id)
         incomes = self._repository_provider.incomes(session)
-        unearned = []
-        for as_of in {effective_date, get_clock().today()}:
+
+        def balance_on(day: date):
             try:
-                accrual = TuitionAccrualService.calculate_from_records(enrollment, sessions, as_of)
+                accrual = TuitionAccrualService.calculate_from_records(enrollment, sessions, day)
             except TuitionAccrualUnresolvedError as exc:
                 raise TuitionAdjustmentValidationError(
                     "Tuition contract is not configured; the refundable tuition cannot be calculated."
                 ) from exc
-            settled = incomes.sum_active_tuition_for_enrollment(int(enrollment.id), as_of_date=as_of)
-            unearned.append(settled - accrual.net_accrued)
-        return max(min(unearned), Decimal("0")).quantize(_MONEY_QUANTUM, rounding=ROUND_DOWN)
+            settled = incomes.get_settled_tuition(int(enrollment.id), as_of_date=day)
+            if settled.cash is None:
+                raise TuitionAdjustmentValidationError(
+                    "Chưa thể hoàn tiền: học phí của ghi danh này có phần đã chuyển lớp trước đây "
+                    "mà không xác định được bao nhiêu là tiền thật, bao nhiêu là giảm giá. "
+                    "Cần đối chiếu lại lần chuyển lớp đó."
+                )
+            return settled, accrual.net_accrued
+
+        current_date = get_clock().today()
+        today, accrued_today = balance_on(current_date)
+        limits = [refundable_money(today.cash, today.total, accrued_today)]
+        if effective_date != current_date:
+            then, accrued_then = balance_on(effective_date)
+            limits.append(refundable_money(then.cash, then.total, accrued_then))
+            # The credit is taken back in today's proportion; on the earlier date, too,
+            # money and credit together must not exceed what was unlearned.
+            limits.append(money_part(max(then.total - accrued_then, Decimal("0")), today.cash, today.total))
+        return _RefundLimit(
+            cash=today.cash, total=today.total, accrued=accrued_today,
+            refundable=round_refund(min(limits)),
+        )
 
     def preview(self, enrollment_id: int, *, origin_income_id: Optional[int] = None,
-                as_of_date: Optional[date] = None) -> dict:
+                as_of_date: Optional[date] = None, amount=None) -> dict:
+        """What can be refunded and why; ``amount`` asks about a smaller refund.
+
+        ``credit_reversed`` is the discount that is taken back with the refund.
+        """
         cutoff = as_of_date or get_clock().today()
         with self._session_factory() as session:
             enrollment = self._repository_provider.enrollments(session).get_by_id(enrollment_id)
@@ -188,8 +229,16 @@ class TuitionAdjustmentService:
                 )
             incomes = self._repository_provider.incomes(session)
             adjustments = self._repository_provider.tuition_adjustments(session)
-            result = {"enrollment_id": enrollment_id,
-                      "refundable_amount": self._refundable(session, enrollment, cutoff), "as_of_date": cutoff}
+            limit = self._refund_limit(session, enrollment, cutoff)
+            refund = limit.refundable if amount is None else self._validate_amount(amount)
+            if refund > limit.refundable:
+                raise RefundExceedsAvailableError(
+                    f"Refund amount {refund} exceeds refundable tuition {limit.refundable}."
+                )
+            result = {"enrollment_id": enrollment_id, "refundable_amount": limit.refundable,
+                      "as_of_date": cutoff, "cash_collected": limit.cash,
+                      "credit_balance": limit.total - limit.cash, "accrued_tuition": limit.accrued,
+                      "credit_reversed": limit.credit_to_reverse(refund)}
             if origin_income_id is not None:
                 origin = incomes.get_by_id(origin_income_id)
                 if (origin is None or origin.income_type != "Tuition" or origin.status != Income.STATUS_ACTIVE
@@ -202,7 +251,9 @@ class TuitionAdjustmentService:
     @require_permission("finance.income.create")
     def refund(self, enrollment_id: int, amount, payment_method: str, adjustment_date: date, *, reason: str,
                idempotency_key: str, origin_income_id: Optional[int] = None, prepaid_only: bool = False) -> TuitionAdjustment:
-        """Refund tuition that has been paid but not yet learned (D-021).
+        """Refund tuition that has been paid in real money but not yet learned (D-021).
+
+        The discount of those lessons is taken back in the same transaction (D-028).
 
         ``prepaid_only`` changes nothing: every refund has that limit. It stays
         so that older callers and clients can still send it.
@@ -242,9 +293,11 @@ class TuitionAdjustmentService:
                     remaining = max(_money(origin.amount) - already_refunded, Decimal("0.00"))
                     if value > remaining:
                         raise RefundExceedsAvailableError(f"Refund amount {value} exceeds origin remaining refundable {remaining}.")
-                refundable = self._refundable(session, enrollment, effective_date)
-                if value > refundable:
-                    raise RefundExceedsAvailableError(f"Refund amount {value} exceeds refundable tuition {refundable}.")
+                limit = self._refund_limit(session, enrollment, effective_date)
+                if value > limit.refundable:
+                    raise RefundExceedsAvailableError(
+                        f"Refund amount {value} exceeds refundable tuition {limit.refundable}."
+                    )
                 accounting_config, accounting_period_start = self._ensure_date_mutable(session, effective_date)
                 actor = get_current_user()
                 income = Income(student_id=enrollment.student_id, class_id=enrollment.class_id, enrollment_id=enrollment.id,
@@ -261,11 +314,22 @@ class TuitionAdjustmentService:
                                                created_by=getattr(actor, "username", None))
                 adjustments.add(adjustment)
                 adjustments.flush()
+                credit_reversed = limit.credit_to_reverse(value)
+                if credit_reversed > 0:
+                    adjustments.add(TuitionAdjustment(
+                        enrollment_id=enrollment.id, origin_adjustment_id=adjustment.id,
+                        kind=TuitionAdjustment.KIND_CREDIT_REVERSAL, amount=credit_reversed,
+                        adjustment_date=effective_date, reason=resolved_reason,
+                        idempotency_key=f"credit-reversal:refund:{adjustment.id}",
+                        created_by=getattr(actor, "username", None),
+                    ))
+                    adjustments.flush()
                 self._audit_service.record_in_session(
                     session, action="TUITION_REFUND", module="tuition", target_type="tuition_adjustment",
                     target_id=adjustment.id, target_name=f"Tuition Refund #{adjustment.id}", actor=actor,
                     details={"enrollment_id": enrollment.id, "origin_income_id": origin_income_id,
                              "linked_income_id": income.id, "amount": str(value), "wallet": wallet,
+                             "credit_reversed": str(credit_reversed),
                              "adjustment_date": effective_date.isoformat(),
                              "accounting_period_start": accounting_period_start.isoformat(),
                              "idempotency_key": key, "reason": resolved_reason},

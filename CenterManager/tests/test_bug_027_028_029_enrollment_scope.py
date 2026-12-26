@@ -624,7 +624,7 @@ def test_the_diagnostics_list_older_rows_and_change_nothing(center):
     service = FinanceDiagnosticsService(center.factory)
     page = service.get_findings(as_of_date=center.today)
     assert page.state == "OK"
-    assert page.counts_by_rule == {"D01": 0, "D02": 0, "D11": 2, "D12": 1}
+    assert page.counts_by_rule == {"D01": 0, "D02": 0, "D11": 2, "D12": 1, "D13": 0}
     assert [(item.rule_id, item.enrollment_id) for item in page.findings] == [
         ("D11", archived), ("D11", right), ("D12", moved)
     ]

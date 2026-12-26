@@ -200,7 +200,9 @@ class FinanceScopedEnrollmentTransferService(EnrollmentTransferService):
         )
         if can_view_finance:
             return result
-        return _withhold(result, "transferred_credit", "source_balance_before")
+        return _withhold(
+            result, "transferred_credit", "transferred_cash", "source_balance_before"
+        )
 
 
 class ProfileScopedEmployeeDocumentService:

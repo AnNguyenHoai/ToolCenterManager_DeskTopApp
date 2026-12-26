@@ -355,9 +355,25 @@ class EnrollmentWidget(QWidget):
         else:
             self._feedback.success(saved_text, key="student-enrollment")
 
-    def _ask_refund_amount(self, available: Decimal) -> Optional[Decimal]:
+    @staticmethod
+    def _refund_basis(preview: dict) -> str:
+        """The figures behind the refundable amount."""
+        lines = [
+            f"Tiền thật đã thu (đã trừ các lần hoàn): {preview['cash_collected']:,.0f}",
+            f"Phần giảm giá: {preview['credit_balance']:,.0f}",
+            f"Học phí đã học: {preview['accrued_tuition']:,.0f}",
+            f"Được hoàn tối đa: {preview['refundable_amount']:,.2f}",
+        ]
+        if preview["credit_reversed"] > 0:
+            lines.append(
+                f"Phần giảm giá bị thu hồi nếu hoàn tối đa: {preview['credit_reversed']:,.0f} "
+                "(hoàn ít hơn thì thu hồi theo cùng tỉ lệ)"
+            )
+        return "\n".join(lines) + "\n\n"
+
+    def _ask_refund_amount(self, available: Decimal, basis: str = "") -> Optional[Decimal]:
         """Ask until the amount is valid; None when the user cancels."""
-        label = f"Số tiền hoàn (tối đa {available:,.2f}, là phần đã đóng mà chưa học):"
+        label = f"{basis}Số tiền hoàn (tối đa {available:,.2f}, là phần đã đóng mà chưa học):"
         text, problem = f"{available:,.2f}", ""
         while True:
             text, ok = QInputDialog.getText(
@@ -384,12 +400,28 @@ class EnrollmentWidget(QWidget):
             self._feedback.warning(str(exc), title="Refund unavailable", key="student-enrollment")
             return
         if available <= 0:
-            self._feedback.info("This enrollment has no refundable tuition balance.", key="student-enrollment")
+            self._feedback.info(
+                "Ghi danh này không còn tiền thật chưa học để hoàn. "
+                "Phần giảm giá không được hoàn bằng tiền."
+                if preview["credit_balance"] > 0
+                else "This enrollment has no refundable tuition balance.",
+                key="student-enrollment",
+            )
             return
-        amount = self._ask_refund_amount(available)
+        amount = self._ask_refund_amount(available, self._refund_basis(preview))
         if amount is None:
             return
-        wallet, ok = QInputDialog.getItem(self, "Refund tuition", "Refund from wallet:", ["CASH", "BANK"], 0, False)
+        wallet_label = "Refund from wallet:"
+        if preview["credit_balance"] > 0:
+            try:
+                chosen = self._adjustment_service.preview(enrollment.id, amount=amount)
+            except TuitionAdjustmentValidationError as exc:
+                self._feedback.warning(str(exc), title="Refund unavailable", key="student-enrollment")
+                return
+            wallet_label = (
+                f"Hoàn {amount:,.2f} và thu hồi {chosen['credit_reversed']:,.0f} giảm giá.\n{wallet_label}"
+            )
+        wallet, ok = QInputDialog.getItem(self, "Refund tuition", wallet_label, ["CASH", "BANK"], 0, False)
         if not ok:
             return
         reason, ok = QInputDialog.getMultiLineText(self, "Refund tuition", "Refund reason:")
