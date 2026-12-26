@@ -78,7 +78,7 @@ def read_student_excel(file_path: Path) -> Tuple[List[StudentImportRow], List[st
 
     path = Path(file_path)
     if path.suffix.lower() != ".xlsx":
-        raise ValueError("Only .xlsx Excel files are supported.")
+        raise ValueError("Chỉ nhập được file Excel dạng .xlsx.")
     wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
     try:
         ws = wb.active
@@ -86,20 +86,23 @@ def read_student_excel(file_path: Path) -> Tuple[List[StudentImportRow], List[st
             ws.iter_rows(min_row=1, max_row=1, values_only=True), ()
         )[:8])
         if headers != IMPORT_HEADERS:
-            raise ValueError("Invalid Student Excel template; expected: " + ", ".join(IMPORT_HEADERS))
+            raise ValueError(
+                "File không đúng mẫu nhập học sinh. Dòng đầu phải có các cột: "
+                + ", ".join(IMPORT_HEADERS)
+            )
         rows: List[StudentImportRow] = []
         errors: List[str] = []
         for number, cells in enumerate(ws.iter_rows(min_row=2, values_only=True), 2):
             if not cells or not any(cell is not None and str(cell).strip() for cell in cells):
                 continue
             if len(cells) < 8:
-                errors.append(f"Row {number}: expected 8 columns")
+                errors.append(f"Dòng {number}: thiếu cột, cần đủ {len(IMPORT_HEADERS)} cột như file mẫu")
                 cells = (*cells, *[None] * (8 - len(cells)))
             code, name, preferred, born, gender, status, level, notes = map(_text, cells[:8])
             try:
                 born = _birth_date(cells[3], born)
             except ValueError:
-                errors.append(f"Row {number}: Invalid date format (use YYYY-MM-DD)")
+                errors.append(_wrong_date(number))
                 born = None
             rows.append(StudentImportRow(
                 number, code.upper() if code else None, name, preferred, born, gender,
@@ -113,7 +116,9 @@ def read_student_excel(file_path: Path) -> Tuple[List[StudentImportRow], List[st
 def check_import_rows(rows: List[StudentImportRow]) -> List[str]:
     """What the server refuses; the client asks before it sends the rows."""
     if len(rows) > MAX_IMPORT_ROWS:
-        return [f"At most {MAX_IMPORT_ROWS} students can be imported at once; this file has {len(rows)}."]
+        return [
+            f"Mỗi lần chỉ nhập được tối đa {MAX_IMPORT_ROWS} học sinh; file này có {len(rows)}."
+        ]
     errors = _row_errors(rows)
     for row in rows:
         for field, (heading, longest) in _TEXTS.items():
@@ -121,9 +126,9 @@ def check_import_rows(rows: List[StudentImportRow]) -> List[str]:
             if value is None:
                 continue
             if longest is not None and len(value) > longest:
-                errors.append(f"Row {row.number}: {heading} is longer than {longest} characters")
+                errors.append(f"Dòng {row.number}: {heading} dài quá {longest} ký tự")
             if "\0" in value:
-                errors.append(f"Row {row.number}: {heading} contains an invalid character")
+                errors.append(f"Dòng {row.number}: {heading} có ký tự không hợp lệ")
     return errors
 
 
@@ -131,17 +136,33 @@ def _row_errors(rows: List[StudentImportRow]) -> List[str]:
     errors, seen = [], set()
     for row in rows:
         if not (row.full_name or "").strip():
-            errors.append(f"Row {row.number}: Full name is required")
+            errors.append(_without_name(row.number))
         code = row.student_code
         if code is not None:
             if not re.fullmatch(r"HS[0-9]+", code):
-                errors.append(f"Row {row.number}: Invalid Student code (expected HS followed by digits)")
+                errors.append(
+                    f"Dòng {row.number}: Code “{code}” không hợp lệ, cần HS và các chữ số, ví dụ HS001"
+                )
             if code in seen:
-                errors.append(f"Row {row.number}: duplicate Student code within file: {code}")
+                errors.append(f"Dòng {row.number}: Code “{code}” bị trùng trong file")
             seen.add(code)
         if row.status not in _STATUSES:
-            errors.append(f"Row {row.number}: Invalid status {row.status}")
+            errors.append(
+                f"Dòng {row.number}: Status “{row.status}” không hợp lệ, cần {' hoặc '.join(_STATUSES)}"
+            )
     return errors
+
+
+def _without_name(number: int) -> str:
+    return f"Dòng {number}: Full Name không được để trống"
+
+
+def _wrong_date(number: int) -> str:
+    return f"Dòng {number}: Date of Birth không đúng dạng ngày YYYY-MM-DD, ví dụ 2015-09-30"
+
+
+def _known_code(number: int, code: str) -> str:
+    return f"Dòng {number}: Code “{code}” đã có trong danh sách học sinh"
 
 
 def _is_row(row: Any) -> bool:
@@ -265,7 +286,7 @@ class StudentImportService:
         return StudentImportResult(
             created=len(new),
             skipped=[
-                f"Row {row.number}: Student code {row.student_code} already exists"
+                _known_code(row.number, row.student_code)
                 for row in rows if row.student_code in codes
             ],
         )
@@ -297,7 +318,7 @@ class StudentImportService:
                 code = str(row[0]).strip().upper() if row[0] else None
                 full_name = row[1]
                 if not full_name:
-                    errors.append(f"Row {row_idx}: Full name is required")
+                    errors.append(_without_name(row_idx))
                     continue
 
                 if code:
@@ -305,7 +326,7 @@ class StudentImportService:
                         repo = self._repository_provider.students(session)
                         existing = repo.get_by_code(str(code))
                     if existing:
-                        errors.append(f"Row {row_idx}: Student code {code} already exists")
+                        errors.append(_known_code(row_idx, code))
                         continue
 
                 dob = None
@@ -316,7 +337,7 @@ class StudentImportService:
                         else:
                             dob = datetime.strptime(str(row[3]), "%Y-%m-%d").date()
                     except ValueError:
-                        errors.append(f"Row {row_idx}: Invalid date format (use YYYY-MM-DD)")
+                        errors.append(_wrong_date(row_idx))
                         continue
 
                 student = self._student_service.create_student(
@@ -332,10 +353,10 @@ class StudentImportService:
                 success += 1
                 logger.info("Imported student %s: %s", student.student_code, student.full_name)
             except StudentValidationError as e:
-                errors.append(f"Row {row_idx}: {str(e)}")
+                errors.append(f"Dòng {row_idx}: {e}")
             except Exception as e:
                 logger.exception("Error importing row %s", row_idx)
-                errors.append(f"Row {row_idx}: {str(e)}")
+                errors.append(f"Dòng {row_idx}: {e}")
 
         wb.close()
         return success, len(errors), errors

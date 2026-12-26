@@ -75,7 +75,7 @@ class StudentReportDataService:
             parents=[
                 ReportParent(
                     name=parent.name,
-                    relationship=getattr(parent, "relationship", "") or "",
+                    relationship=parent.relation_type or "",
                     phone=parent.phone,
                     email=parent.email,
                     is_primary_contact=bool(parent.is_primary_contact),

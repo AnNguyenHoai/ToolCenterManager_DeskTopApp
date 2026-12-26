@@ -614,7 +614,7 @@ def test_an_import_asks_first_and_says_who_was_skipped(open_as, monkeypatch, tmp
     question = dialog.questions[0]
     assert "Sẽ nhập 2 học sinh" in question and "Bỏ qua 1 dòng" in question
     assert "1 dòng trùng cả họ tên và ngày sinh" in question and "(dòng 3)" in question
-    assert f"{code} already exists" in dialog.log_text.toPlainText()
+    assert f"Code “{code}” đã có" in dialog.log_text.toPlainText()
     assert _students(opened) == before + 2
     assert not dialog.import_btn.isEnabled()  # until another file is chosen
     # The server got the rows; neither the file nor its path left this computer.
@@ -643,7 +643,7 @@ def test_a_wrong_file_is_refused_before_anything_is_sent(open_as, monkeypatch, t
     dialog = _open_import(opened, monkeypatch, path)
     dialog.import_btn.click()
     _until(lambda: "sửa các lỗi" in dialog.transfer.text())
-    assert "Row 3" in dialog.log_text.toPlainText() and dialog.questions == []
+    assert "Dòng 3" in dialog.log_text.toPlainText() and dialog.questions == []
     path.write_bytes(b"not an Excel file")
     dialog.import_btn.click()
     _until(lambda: "Chưa nhập học sinh nào: " in dialog.transfer.text())

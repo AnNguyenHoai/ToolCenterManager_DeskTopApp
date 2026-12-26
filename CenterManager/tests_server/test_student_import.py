@@ -69,7 +69,7 @@ def test_a_failure_at_the_last_of_500_students_adds_none(env, monkeypatch, fail:
     rows, before = [_row(number) for number in range(2, 502)], env.database.fingerprint()
     if fail == "check":
         rows[-1] = replace(rows[-1], full_name=" ")
-        assert "Row 501: Full name is required" in _refused(env.rpc("manager", IMPORT, rows))
+        assert "Dòng 501: Full Name không được để trống" in _refused(env.rpc("manager", IMPORT, rows))
     else:
         add = StudentRepository.add
 
@@ -100,7 +100,8 @@ def test_known_codes_are_skipped_and_named_also_of_deleted_students(env) -> None
     result = env.result("manager", IMPORT, rows)
     assert result.created == 1 and _count(env, Student) == before + 1
     assert result.skipped == [
-        "Row 2: Student code HS8001 already exists", "Row 3: Student code HS8002 already exists",
+        "Dòng 2: Code “HS8001” đã có trong danh sách học sinh",
+        "Dòng 3: Code “HS8002” đã có trong danh sách học sinh",
     ]
 
 
@@ -156,22 +157,22 @@ def test_the_limits_of_one_import(env) -> None:  # noqa: F811
 
 
 @pytest.mark.parametrize(("change", "message"), [
-    ({"full_name": None}, "Full name is required"),
-    ({"full_name": "x" * 201}, "longer than 200"),
-    ({"preferred_name": "x" * 101}, "longer than 100"),
-    ({"gender": "x" * 21}, "longer than 20"),
-    ({"current_level": "x" * 51}, "longer than 50"),
-    ({"student_code": "HS" + "1" * 19}, "longer than 20"),
-    ({"student_code": "AB1"}, "Invalid Student code"),
-    ({"student_code": "HS-MAIN"}, "Invalid Student code"),
-    ({"student_code": "HS9"}, "duplicate"),
-    ({"status": "DELETED"}, "Invalid status"),
-    ({"notes": "a\0b"}, "invalid character"),
+    ({"full_name": None}, "Full Name không được để trống"),
+    ({"full_name": "x" * 201}, "dài quá 200"),
+    ({"preferred_name": "x" * 101}, "dài quá 100"),
+    ({"gender": "x" * 21}, "dài quá 20"),
+    ({"current_level": "x" * 51}, "dài quá 50"),
+    ({"student_code": "HS" + "1" * 19}, "dài quá 20"),
+    ({"student_code": "AB1"}, "Code “AB1” không hợp lệ"),
+    ({"student_code": "HS-MAIN"}, "Code “HS-MAIN” không hợp lệ"),
+    ({"student_code": "HS9"}, "bị trùng trong file"),
+    ({"status": "DELETED"}, "Status “DELETED” không hợp lệ"),
+    ({"notes": "a\0b"}, "ký tự không hợp lệ"),
 ])
 def test_a_row_that_breaks_a_rule_is_refused_with_its_number(env, change, message) -> None:  # noqa: F811
     before = env.database.fingerprint()
     text = _refused(env.rpc("manager", IMPORT, [_row(2, "HS9"), _row(3, **change)]))
-    assert "Row 3" in text and message in text
+    assert "Dòng 3" in text and message in text
     assert env.database.fingerprint() == before
 
 
