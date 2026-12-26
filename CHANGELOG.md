@@ -5,6 +5,7 @@
 ## [Unreleased]
 
 ### Changed
+- 2026-12-26 — BUG-035: đóng chi tiết ở Outstanding và Dashboard tài chính thì ở lại trang đang xem; sang hồ sơ học sinh bằng nút "Mở học sinh", chỉ hiện khi có quyền xem học sinh. (Issue #106, PR #108)
 - 2026-12-26 — BUG-024, 025, 026: chuyển lớp giữ giảm giá theo cùng tỉ lệ; chỉ hoàn được học phí chưa học; mọi giảm giá cần quyền và lý do; bỏ học phí thỏa thuận riêng khi ghi danh mới, hợp đồng cũ giữ nguyên. (Issue #95, PR #99)
 - 2026-12-26 — BUG-015, 016, 020–023: form phụ huynh lưu địa chỉ và cho xóa trắng ô; hộp hỏi xuống dòng đúng và ghi tên lớp khi lưu trữ; danh sách tài khoản, vai trò, nhân viên sắp xếp theo tiêu đề cột; app hỏi lại khi đóng lúc đang gửi hoặc xuất file; báo cáo PDF có cột "Quan hệ", lỗi nhập Excel bằng tiếng Việt; tên mục có dấu `&` hiện đúng. Không migration, không đổi hợp đồng RPC. (Issue #93, PR #94)
 - 2026-12-26 — TECH-110d: lệnh `python -m centermanager_migrate files` chép chứng từ, tài liệu và ảnh cũ từ một hoặc nhiều máy lên server, báo file thiếu, hỏng hoặc khác nhau giữa các máy theo loại và id; nguồn chỉ đọc, chạy lại được, có chế độ chỉ kiểm. `reconcile --files-dir` kiểm thêm file. Hướng dẫn: `CenterManager/docs/MIGRATE_FILES_VI.md`. Không migration, màn hình không đổi. (Issue #88, PR #92)
