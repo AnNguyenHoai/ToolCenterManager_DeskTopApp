@@ -15,7 +15,6 @@ from centermanager.services.attendance_service import AttendanceService
 from centermanager.services.audit_service import AuditService
 from centermanager.services.class_timeline_service import ClassTimelineService
 from centermanager.services.recovery_change_outbox import record_for_active_write, mirror_after_successful_commit
-from centermanager.services.unset import UNSET
 from centermanager.core.permission_guard import require_permission
 
 class SessionServiceError(Exception):
@@ -311,16 +310,15 @@ class SessionService:
         self,
         session_id: int,
         title: Optional[str] = None,
-        lesson_topic: Optional[str] = UNSET,
+        lesson_topic: Optional[str] = None,
         scheduled_date: Optional[date] = None,
         start_time: Optional[time] = None,
         end_time: Optional[time] = None,
         actual_date: Optional[date] = None,
         status: Optional[str] = None,
         teacher_id: Optional[int] = None,
-        note: Optional[str] = UNSET,
+        note: Optional[str] = None,
     ) -> Session:
-        """Change what is passed; None empties the topic or the note (BUG-031)."""
         with self._session_factory() as db_session:
             repo = self._repository_provider.sessions(db_session)
             if status is not None:
@@ -342,7 +340,7 @@ class SessionService:
                     changes.append(f"title: '{session_obj.title}' -> '{new_title}'")
                 session_obj.title = new_title
 
-            if lesson_topic is not UNSET:
+            if lesson_topic is not None:
                 new_topic = self._normalize_text(lesson_topic)
                 old = session_obj.lesson_topic or "(none)"
                 new = new_topic or "(none)"
@@ -402,7 +400,7 @@ class SessionService:
                     changes.append(f"teacher: {old} -> {new}")
                 session_obj.teacher_id = teacher_id
 
-            if note is not UNSET:
+            if note is not None:
                 new_note = self._normalize_text(note)
                 old = session_obj.note or "(none)"
                 new = new_note or "(none)"

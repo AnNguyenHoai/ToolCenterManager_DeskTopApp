@@ -22,9 +22,7 @@ def test_employee_service_uses_injected_repository_provider_for_reads():
     repo.list_all.return_value = [employee]
     provider.employees.return_value = repo
 
-    service = EmployeeService(
-        session_factory, repository_provider=provider, permission_service=MagicMock()
-    )
+    service = EmployeeService(session_factory, repository_provider=provider)
     actor = MagicMock(id=7)
 
     with patch.object(service, "can_view_all", return_value=True):

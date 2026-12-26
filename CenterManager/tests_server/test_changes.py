@@ -13,7 +13,7 @@ from centermanager.core.data_areas import DataArea
 from centermanager.database.base import Base
 from centermanager_server.changes import ChangeLog, keep_change_requests_out_of_the_access_log
 from centermanager_server.rpc.registry import CHANGED_AREAS
-from test_rpc_reads import PASSWORD
+from test_rpc_reads import PASSWORD, TODAY
 from test_rpc_writes import ALLOWED_ROLES, ROLES, WRITE_CASES, env, write_env  # noqa: F401
 
 CHANGES = "/api/v1/changes"
@@ -92,7 +92,11 @@ def test_every_table_belongs_to_an_area() -> None:
 
 
 @pytest.mark.parametrize("name", sorted(WRITE_CASES))
-def test_a_write_reaches_the_other_sessions_and_not_its_own(env, name: str) -> None:  # noqa: F811
+def test_a_write_reaches_the_other_sessions_and_not_its_own(  # noqa: F811
+    env, at_center_time, name: str
+) -> None:
+    # A check-out has to be on the day of the seeded check-in, also around midnight.
+    at_center_time(*TODAY.timetuple()[:3], 10, 30)
     author = next(role for role in ("admin", *ROLES) if role in ALLOWED_ROLES[name])
     listener = "teacher" if author != "teacher" else "admin"
     args, kwargs = env.write_case(name)

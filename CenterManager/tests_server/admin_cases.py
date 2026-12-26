@@ -11,11 +11,16 @@ from centermanager.core.capabilities import Capability
 from centermanager.models.audit_log import AuditLog
 from centermanager.services.audit_service import AuditService
 from centermanager.services.permission_service import PermissionService
+from centermanager_server.center.backup_status import BackupStatusService
 from centermanager_server.center.service import CenterSettingsService
 
 EXPECTED_CAPABILITY = {
     Capability.AUDIT_VIEW: {"AuditService.search_logs_page"},
     Capability.SETTING_UPDATE: {"CenterSettingsService.load"},
+}
+# No role can be given these, so only the administrator reads them.
+EXPECTED_ADMIN_ONLY = {
+    "BackupStatusService.get_status": Capability.BACKUP_VIEW,
 }
 EXPECTED_SEVERAL = {
     **{
@@ -38,6 +43,7 @@ PARITY_CASES = {
         ("BULK",), {"module": "admin", "result": "success"}
     ),
     "CenterSettingsService.load": lambda i: ((), {}),
+    "BackupStatusService.get_status": lambda i: ((), {}),
 }
 READ_ROLES = {
     **{name: {"admin"} for name in PARITY_CASES},
@@ -90,4 +96,6 @@ def desktop_admin_services(factory) -> dict[str, object]:
         "AuditService": AuditService(factory),
         # Has no desktop counterpart: there the settings are a file on the computer.
         "CenterSettingsService": CenterSettingsService(factory, timezone="Asia/Ho_Chi_Minh"),
+        # Has none either: the local app has other backups.
+        "BackupStatusService": BackupStatusService(None),
     }

@@ -138,6 +138,8 @@ RPC_METHODS: Mapping[str, Mapping[str, Requires | ServiceEnforced]] = MappingPro
         **_reads(Capability.SETTING_UPDATE, "load"),
         **_writes(Capability.SETTING_UPDATE, "save"),
     }),
+    # Administrators only: no other role can be given this capability.
+    "BackupStatusService": MappingProxyType(_reads(Capability.BACKUP_VIEW, "get_status")),
     "StudentService": MappingProxyType({
         **_reads(
             Capability.STUDENT_VIEW,
@@ -790,12 +792,7 @@ CHANGED_AREAS: Mapping[str, frozenset[DataArea]] = MappingProxyType({
     ),
     **_changes(
         "EmployeeService", {DataArea.EMPLOYEES},
-        "get_current_employee",
-    ),
-    # Ending the employment deactivates the account.
-    **_changes(
-        "EmployeeService", {DataArea.EMPLOYEES, DataArea.ADMINISTRATION},
-        "update_employee",
+        "get_current_employee", "update_employee",
     ),
     **_changes(
         "EmployeeWorkingTimeService", {DataArea.EMPLOYEES},

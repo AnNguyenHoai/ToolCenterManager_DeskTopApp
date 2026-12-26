@@ -293,8 +293,11 @@ def test_opening_a_page_reads_each_thing_once(broken) -> None:
         ]
         read(lambda: window.employee_workspace.navigate_to("registrations"))
         read(lambda: window._on_workspace_selected("admin"))
-        for page_id in ("roles", "audit", "settings"):
+        for page_id in ("roles", "audit"):
             assert len(read(lambda page_id=page_id: window.admin_workspace.navigate_to(page_id))) == 1
+        assert read(lambda: window.admin_workspace.navigate_to("settings")) == [
+            "CenterSettingsService.load", "BackupStatusService.get_status"
+        ]
     # Closing the program or opening it loads none of these pages.
     assert "PermissionService.get_all_users" not in _calls_of(
         broken, lambda: window._on_workspace_selected("class")

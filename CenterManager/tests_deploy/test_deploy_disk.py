@@ -131,8 +131,8 @@ def test_the_server_never_runs_without_its_partition(kit, partition) -> None:
         _run(*shlex.split(RESTART_DOCKER))
 
     assert base._container("server") == base._container("postgres") == ""
-    for command in ("status", "start", "install", "stop"):
-        said = kit.cm(command, ok=False)
+    for command in ("status", "start", "install", "stop", "backup now", "restore latest"):
+        said = kit.cm(*command.split(), ok=False)
         assert "chưa được gắn" in said and "Dữ liệu không mất" in said
     assert not _healthy() and list(PARTITION.iterdir()) == [], "no empty folder was made"
 

@@ -791,7 +791,8 @@ def test_every_read_method_has_a_parity_case() -> None:
     assert set(PARITY_CASES) == READ_METHODS
 
 
-@pytest.mark.parametrize("name", sorted(READ_METHODS))
+# Whoever holds the capability can be in no custom role; test_rpc_admin.py reads them.
+@pytest.mark.parametrize("name", sorted(READ_METHODS - set(admin_cases.EXPECTED_ADMIN_ONLY)))
 def test_read_over_http_equals_direct_service_call(env, name: str) -> None:
     args, kwargs = PARITY_CASES[name](env.ids)
     env.token("all_reads")  # signing in changes the account, so do it before both calls
@@ -827,6 +828,9 @@ def test_allowlist_matches_the_approved_capability_table() -> None:
     } | {
         name: Requires(first, also=tuple(others))
         for name, (first, *others) in EXPECTED_SEVERAL.items()
+    } | {
+        name: Requires(capability)
+        for name, capability in admin_cases.EXPECTED_ADMIN_ONLY.items()
     }
     enforced = {name for name, policy in declared.items() if isinstance(policy, ServiceEnforced)}
     assert enforced == SERVICE_ENFORCED

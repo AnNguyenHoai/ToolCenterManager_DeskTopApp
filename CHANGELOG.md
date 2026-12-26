@@ -5,7 +5,6 @@
 ## [Unreleased]
 
 ### Changed
-- 2026-12-26 — BUG-013, 014, 018, 031, 033, QA-102: gói lỗi nhỏ trước khi chạy thật. Xóa trắng ô rồi lưu thì giá trị cũ được xóa; nhân viên chuyển sang "Đã nghỉ việc" thì tài khoản bị khóa ngay; test không còn phụ thuộc giờ chạy. (Issue #118, PR #122)
 - 2026-12-26 — BUG-030, BUG-037, FEAT-006: PDF học sinh liệt kê công nợ từng ghi danh, tổng nợ và tổng trả trước là hai dòng riêng; buổi hoàn thành mà thiếu điểm danh được ghi nhận và liệt kê; khôi phục ghi danh bị từ chối khi còn buổi đã qua ngày chưa đánh dấu. (Issue #97, PR #121)
 - 2026-12-26 — BUG-038: nâng cấp database SQLite chạy trọn trong một transaction, có hoàn học phí vẫn nâng cấp được, lỗi giữa chừng thì giữ nguyên dữ liệu. (Issue #117, PR #120)
 - 2026-12-26 — TECH-111a: bộ cài server cho Ubuntu `CenterManager/deploy/cm.sh` (cài, nâng cấp, quay lui, xem tình trạng); giới hạn đăng nhập theo địa chỉ thật sau proxy tin cậy; tắt trang tài liệu API. Hướng dẫn `CenterManager/docs/DEPLOY_SERVER_VI.md`. (Issue #111, PR #116)

@@ -434,9 +434,7 @@ def main() -> int:
 
         analytics_service = StudentAnalyticsService(session_factory)
 
-        employee_service = EmployeeService(
-            session_factory, permission_service=permission_service
-        )
+        employee_service = EmployeeService(session_factory)
         employee_document_service = EmployeeDocumentService(session_factory, paths.runtime_root / "Attachments")
         employee_schedule_service = EmployeeScheduleService(session_factory)
         employee_working_time_service = EmployeeWorkingTimeService(session_factory, employee_schedule_service)
