@@ -58,6 +58,17 @@ def mutation_permissions(table, action, column=None):
             'students': {'deleted_at': ('student.delete', 'student.update'),
                          'status': ('student.update', 'student.archive'),
                          'updated_at': ('student.update', 'student.archive', 'student.delete')},
+            # Cancelling a session moves the range of the enrollments that covered it,
+            # and archiving a student ends the open ones.
+            'enrollments': {
+                'enrolled_until_session': groups['enrollments'] + (
+                    'lesson.create', 'lesson.update', 'lesson.cancel'),
+                'status': groups['enrollments'] + ('student.archive',),
+                'end_date': groups['enrollments'] + ('student.archive',),
+                'withdrawn_from_session': groups['enrollments'] + ('student.archive',),
+                'updated_at': groups['enrollments'] + (
+                    'lesson.create', 'lesson.update', 'lesson.cancel', 'student.archive'),
+            },
             'classes': {'deleted_at': ('class.delete', 'class.update'),
                         'updated_at': ('class.update', 'class.delete')},
             'teachers': {'deleted_at': ('teacher.delete', 'teacher.update'),

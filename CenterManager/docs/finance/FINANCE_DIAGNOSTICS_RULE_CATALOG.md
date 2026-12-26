@@ -14,6 +14,8 @@ This catalog records the rule design and current implementation status. D01/D02 
 | D08 | Money value has fractional precision incompatible with a selected VND policy. | REVIEW; Float representation is not proof of business error. | Audit representation and actual rounding policy first; do not flag every binary Float artifact. |
 | D09 | Transaction lacks required evidence/document. | Policy dependent. Current schema does not establish a complete document attachment contract. | BLOCKED until evidence model and mandatory-document policy exist. |
 | D10 | Bank statement line unmatched to Income/Expense. | Not measurable without imported bank statement records. | BLOCKED until Bank Reconciliation design and data source exist. |
+| D11 | ACTIVE Enrollment of a Student with status ARCHIVED (left behind before BUG-027 was fixed). | HIGH. The Student is still billed for new sessions. | Implemented read-only (Issue #96). Shows the present state, not that of the as-of date. |
+| D12 | ACTIVE Enrollment whose session range does not hold `planned_sessions` sessions that are not cancelled, or ends on a cancelled one (BUG-028). | REVIEW. The next cancelled session of that range corrects it; before that, compare the contract with the class schedule. | Implemented read-only (Issue #96). Shows the present state, not that of the as-of date. |
 
 ## Phase 0B contract
 

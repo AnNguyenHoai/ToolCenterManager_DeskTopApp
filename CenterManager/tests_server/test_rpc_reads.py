@@ -178,6 +178,7 @@ EXPECTED_CAPABILITY = {
         "ClassService.get_active_enrollment",
         "ClassService.get_student_enrollments",
         "ClassService.get_latest_restorable_enrollment",
+        "ClassService.preview_restore_student",
         "ClassService.find_legacy_enrollment_duplicates",
         "ClassService.preview_enrollment_pricing",
         "ClassTimelineService.get_class_timeline",
@@ -235,6 +236,7 @@ EXPECTED_CAPABILITY = {
         "TuitionPeriodMovementService.build",
         "TuitionAdjustmentService.preview",
     },
+    Capability.STUDENT_ARCHIVE: {"StudentService.preview_archive_student"},
     Capability.STUDENT_EXPORT: {"StudentExportService.list_rows"},
     Capability.STUDENT_IMPORT: {"StudentImportService.preview_rows"},
     **staff_cases.EXPECTED_CAPABILITY,
@@ -278,6 +280,7 @@ PARITY_CASES = {
         (), {"enrollment_status": "enrolled", "assessment_status": "has_assessment"}
     ),
     "StudentService.get_student_with_relations": lambda i: ((i.student,), {}),
+    "StudentService.preview_archive_student": lambda i: ((i.student,), {}),
     "ParentService.get_parents_for_student": lambda i: ((i.student,), {}),
     "StudentSummaryService.get_summary": lambda i: ((i.student,), {}),
     "AssessmentService.get_assessment": lambda i: ((i.assessment,), {}),
@@ -324,6 +327,9 @@ PARITY_CASES = {
     "ClassService.get_active_enrollment": lambda i: ((i.class_, i.student), {}),
     "ClassService.get_student_enrollments": lambda i: ((i.student,), {}),
     "ClassService.get_latest_restorable_enrollment": lambda i: ((i.class_, i.withdrawn), {}),
+    "ClassService.preview_restore_student": lambda i: (
+        (i.class_, i.withdrawn, i.withdrawn_enrollment), {}
+    ),
     "ClassService.find_legacy_enrollment_duplicates": lambda i: ((i.class_,), {}),
     "ClassService.preview_enrollment_pricing": lambda i: (
         (i.class_,), {"discount_amount": Decimal("50000")}
@@ -510,7 +516,7 @@ def _seed(factory, existing_permissions: bool = False) -> SimpleNamespace:
 
         active = enroll(main, class_, "ACTIVE")
         enroll(main, archived, "WITHDRAWN", withdrawn_from_session=3)
-        enroll(withdrawn, class_, "WITHDRAWN", withdrawn_from_session=3)
+        withdrawal = enroll(withdrawn, class_, "WITHDRAWN", withdrawn_from_session=3)
         enroll(completed, class_, "COMPLETED", end=2)
         # A legacy remove/add duplicate: withdrawn contract inside the active one.
         enroll(rejoined, class_, "WITHDRAWN", withdrawn_from_session=3)
@@ -601,6 +607,7 @@ def _seed(factory, existing_permissions: bool = False) -> SimpleNamespace:
         )
         db.add_all([document, voucher])
         db.flush()
+        ids.withdrawn_enrollment = withdrawal.id
         ids.document, ids.voucher = document.id, voucher.id
         ids.student, ids.withdrawn, ids.bulk_payer = main.id, withdrawn.id, bulk[0].id
         ids.class_, ids.target_class, ids.archived_class = class_.id, target.id, archived.id

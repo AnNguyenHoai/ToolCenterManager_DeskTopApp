@@ -18,7 +18,11 @@ from centermanager.repositories.provider import (
 
 
 _LOGGER = logging.getLogger(__name__)
-_RULES = ("D01", "D02")
+_INCOME_RULES = ("D01", "D02")
+# Open Enrollments as they are now, whatever the as-of date (Issue #96). Only listed:
+# the PO decides what to do with each one.
+_ENROLLMENT_RULES = ("D11", "D12")
+_RULES = _INCOME_RULES + _ENROLLMENT_RULES
 _SOURCE_VERSION = "finance-diagnostics-attribution-v1"
 _EXPORT_COLUMNS = (
     "rule_id", "severity", "entity_type", "entity_id", "student_id",
@@ -82,6 +86,46 @@ class FinanceDiagnosticsService:
         )
 
     @staticmethod
+    def _enrollment_finding(rule_id: str, row, as_of_date: date, detected_at: datetime) -> FinanceFinding:
+        if rule_id == "D11":
+            evidence = "Học sinh đã lưu trữ nhưng ghi danh này còn ACTIVE nên vẫn phát sinh học phí."
+            guidance = (
+                "Kiểm tra học sinh còn học không. Nếu đã nghỉ, kích hoạt lại rồi lưu trữ lại "
+                "học sinh để kết thúc ghi danh; học phí đã phát sinh cần xem riêng."
+            )
+            false_positive = "Có thể lưu trữ nhầm một học sinh đang học."
+        else:
+            evidence = (
+                f"Hợp đồng {row.planned_sessions} buổi, nhưng phạm vi buổi {row.first_session}–"
+                f"{row.last_session} có {row.covered_sessions} buổi không bị hủy hoặc kết thúc "
+                "bằng một buổi đã hủy."
+            )
+            guidance = "So với lịch dạy và các buổi đã hủy của lớp; PO quyết định cách xử lý."
+            false_positive = "Buổi có thể đã bị hủy trước khi quy tắc buổi dạy thay được áp dụng."
+        return FinanceFinding(
+            rule_id=rule_id,
+            source_version=_SOURCE_VERSION,
+            as_of_date=as_of_date,
+            detected_at=detected_at,
+            severity="HIGH" if rule_id == "D11" else "REVIEW",
+            entity_type="Enrollment",
+            entity_id=int(row.enrollment_id),
+            student_id=row.student_id,
+            class_id=row.class_id,
+            enrollment_id=int(row.enrollment_id),
+            observed_amount=None,
+            payment_date=None,
+            evidence=evidence,
+            review_guidance=guidance,
+            false_positive_note=false_positive,
+        )
+
+    def _count(self, session, repo, rule_id: str, as_of_date: date) -> int:
+        if rule_id in _ENROLLMENT_RULES:
+            return self._repository_provider.enrollments(session).count_diagnostic_cases(rule_id)
+        return repo.count_tuition_attribution_cases(rule_id, as_of_date)
+
+    @staticmethod
     def _validate_scope(as_of_date: date, rule_id: str | None) -> tuple[str, ...]:
         if not isinstance(as_of_date, date) or isinstance(as_of_date, datetime):
             raise ValueError("as_of_date must be a date.")
@@ -89,19 +133,25 @@ class FinanceDiagnosticsService:
             raise ValueError("Unsupported diagnostics rule.")
         return (rule_id,) if rule_id else _RULES
 
-    @classmethod
-    def _read_rows(cls, repo, selected, counts, as_of_date, detected_at, offset, limit):
+    def _read_rows(self, session, repo, selected, counts, as_of_date, detected_at, offset, limit):
         findings = []
         for code in selected:
             count = counts[code]
             if offset >= count:
                 offset -= count
                 continue
-            rows = repo.list_tuition_attribution_cases(
-                code, as_of_date, offset=offset,
-                limit=min(limit - len(findings), count - offset),
-            )
-            findings.extend(cls._finding(code, row, as_of_date, detected_at) for row in rows)
+            size = min(limit - len(findings), count - offset)
+            if code in _ENROLLMENT_RULES:
+                rows = self._repository_provider.enrollments(session).list_diagnostic_cases(
+                    code, offset=offset, limit=size
+                )
+                finding = self._enrollment_finding
+            else:
+                rows = repo.list_tuition_attribution_cases(
+                    code, as_of_date, offset=offset, limit=size
+                )
+                finding = self._finding
+            findings.extend(finding(code, row, as_of_date, detected_at) for row in rows)
             offset = 0
             if len(findings) == limit:
                 break
@@ -125,11 +175,11 @@ class FinanceDiagnosticsService:
                 with repo.query_only():
                     with session.no_autoflush:
                         counts = {
-                            code: repo.count_tuition_attribution_cases(code, as_of_date)
+                            code: self._count(session, repo, code, as_of_date)
                             for code in selected
                         }
                         findings = self._read_rows(
-                            repo, selected, counts, as_of_date, detected_at,
+                            session, repo, selected, counts, as_of_date, detected_at,
                             (page - 1) * per_page, per_page,
                         )
             return FinanceFindingsPage(
@@ -164,7 +214,7 @@ class FinanceDiagnosticsService:
                 with repo.query_only():
                     with session.no_autoflush:
                         counts = {
-                            code: repo.count_tuition_attribution_cases(code, as_of_date)
+                            code: self._count(session, repo, code, as_of_date)
                             for code in selected
                         }
                         total = sum(counts.values())
@@ -180,7 +230,7 @@ class FinanceDiagnosticsService:
                         writer.writerow(_EXPORT_COLUMNS)
                         for offset in range(0, total, 100):
                             findings = self._read_rows(
-                                repo, selected, counts, as_of_date, detected_at,
+                                session, repo, selected, counts, as_of_date, detected_at,
                                 offset, min(100, total - offset),
                             )
                             if len(findings) != min(100, total - offset):

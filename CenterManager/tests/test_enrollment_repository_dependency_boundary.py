@@ -69,9 +69,9 @@ def test_enrollment_service_uses_injected_repository_provider():
     assert result.planned_sessions == 24
     assert result.unit_fee == Decimal("150000.0000")
     assert provider.calls == [
+        ("enrollments", session),  # first, because it locks the student and the class
         ("classes", session),
         ("students", session),
-        ("enrollments", session),
     ]
     enrollment_repo.add.assert_called_once()
     session.commit.assert_called_once()

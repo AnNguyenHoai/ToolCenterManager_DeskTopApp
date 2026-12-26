@@ -161,7 +161,7 @@ def test_the_same_user_on_another_computer_is_another_session(env) -> None:  # n
     env.client.post("/api/v1/rpc", headers={"Authorization": f"Bearer {second['access_token']}"},
                     json={"service": "StudentService", "method": "archive_student",
                           "args": [env.ids.student]}).raise_for_status()
-    assert _heard(env, "manager", mark) == STUDENTS
+    assert _heard(env, "manager", mark) == ["enrollments", "students"]
     after_own = _ask(env, "manager", mark, token=renewed)
     assert after_own["areas"] == STUDENTS  # of the first computer
     assert _ask(env, "manager", after_own["mark"], token=renewed)["areas"] == []
@@ -235,7 +235,7 @@ def test_a_write_that_fails_after_it_has_saved_something_is_told(
         student.notes = "saved"
         db.commit()
 
-    for save, heard in ((in_a_savepoint_only, []), (committed, STUDENTS)):
+    for save, heard in ((in_a_savepoint_only, []), (committed, ["enrollments", "students"])):
         monkeypatch.setattr(service, "archive_student", fail_after(save))
         assert env.rpc("admin", "StudentService.archive_student", env.ids.student).status_code == 500
         assert _heard(env, "teacher", mark) == heard

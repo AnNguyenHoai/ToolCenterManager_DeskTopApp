@@ -492,6 +492,13 @@ class ConfirmationDialog(Dialog):
             self.cancel_button.setAutoDefault(False)
             self.cancel_button.setDefault(False)
 
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        # Qt does not give a window the height that its wrapped text needs.
+        needed = self.layout().heightForWidth(self.width())
+        if needed > self.height():
+            self.resize(self.width(), needed)
+
 
 __all__ = [
     "ConfirmationDialog",

@@ -78,6 +78,30 @@ class SessionService:
             raise SessionValidationError(f"Status must be one of: {', '.join(valid)}")
         return status
 
+    def _lock_class(self, db_session, class_id: int) -> None:
+        """Keep the status of sessions still while enrollments of the class are priced."""
+        self._repository_provider.enrollments(db_session).lock_scope(class_ids=[class_id])
+
+    def _enrollment_service(self):
+        from centermanager.services.enrollment_service import EnrollmentService
+
+        return EnrollmentService(
+            self._session_factory,
+            event_bus=self._event_bus,
+            repository_provider=self._repository_provider,
+        )
+
+    def _cancel(self, db_session, session_obj: Session) -> list:
+        """Cancel for good and move the contracts that covered the session (BUG-028)."""
+        session_obj.status = SessionStatus.CANCELLED.value
+        return self._enrollment_service().follow_cancelled_session(
+            db_session, session_obj.class_id, session_obj.session_number
+        )
+
+    def _publish_moved_enrollments(self, enrollments: list) -> None:
+        for enrollment in enrollments:
+            self._enrollment_service()._publish_change(enrollment, "RANGE_MOVED", enrollment.status)
+
     def _require_active_class(self, db_session, class_id: int):
         class_obj = self._repository_provider.classes(db_session).get_by_id(class_id)
         if class_obj is None:
@@ -111,7 +135,10 @@ class SessionService:
         start_time, end_time = self._validate_time(start_time, end_time) if start_time and end_time else (None, None)
         status = self._validate_status(status)
 
+        cancelled = status == SessionStatus.CANCELLED.value
         with self._session_factory() as db_session:
+            if cancelled:
+                self._lock_class(db_session, class_id)
             self._require_active_class(db_session, class_id)
 
             # The number is read and saved in one transaction, under the lock.
@@ -132,6 +159,7 @@ class SessionService:
                 note=norm_note,
             )
             repo.add(session_obj)
+            moved = self._cancel(db_session, session_obj) if cancelled else []
             record_for_active_write(
                 db_session, module="session", action="CREATE",
                 entity_type="TeachingSession", entity_id=session_obj.id, entity_object=session_obj,
@@ -150,6 +178,7 @@ class SessionService:
                 metadata={"session_id": session_obj.id}
             )
             self._publish_class_session_changed(session_obj, action="created")
+            self._publish_moved_enrollments(moved)
             return session_obj
 
     @require_permission("lesson.view")
@@ -191,6 +220,7 @@ class SessionService:
 
         with self._session_factory() as db_session:
             repo = self._repository_provider.sessions(db_session)
+            self._lock_class(db_session, repo.get_class_id(session_id))
             session_obj = repo.get_by_id(session_id)
             if session_obj is None:
                 raise SessionNotFoundError(f"Session {session_id} not found.")
@@ -241,12 +271,15 @@ class SessionService:
     ) -> Session:
         with self._session_factory() as db_session:
             repo = self._repository_provider.sessions(db_session)
+            if status is not None:
+                self._lock_class(db_session, repo.get_class_id(session_id))
             session_obj = repo.get_by_id(session_id)
             if session_obj is None:
                 raise SessionNotFoundError(f"Session {session_id} not found.")
             self._require_active_class(db_session, session_obj.class_id)
 
             changes = []
+            moved = []
 
             if title is not None:
                 new_title = self._validate_title(title)
@@ -297,8 +330,14 @@ class SessionService:
             if status is not None:
                 new_status = self._validate_status(status)
                 if session_obj.status != new_status:
+                    if session_obj.status == SessionStatus.CANCELLED.value:
+                        raise SessionValidationError(
+                            "Buổi đã hủy không mở lại được. Muốn dạy lại, hãy tạo buổi mới."
+                        )
                     changes.append(f"status: '{session_obj.status}' -> '{new_status}'")
-                session_obj.status = new_status
+                    if new_status == SessionStatus.CANCELLED.value:
+                        moved = self._cancel(db_session, session_obj)
+                    session_obj.status = new_status
 
             if teacher_id is not None:
                 old = session_obj.teacher_id or "(none)"
@@ -336,18 +375,21 @@ class SessionService:
                 metadata={"session_id": session_obj.id}
             )
             self._publish_class_session_changed(session_obj, action="updated")
+            self._publish_moved_enrollments(moved)
             return session_obj
 
     @require_permission("lesson.cancel")
     def cancel_session(self, session_id: int) -> Session:
         with self._session_factory() as db_session:
             repo = self._repository_provider.sessions(db_session)
+            self._lock_class(db_session, repo.get_class_id(session_id))
             session_obj = repo.get_by_id(session_id)
             if session_obj is None:
                 raise SessionNotFoundError(f"Session {session_id} not found.")
+            self._require_active_class(db_session, session_obj.class_id)
             if session_obj.status == SessionStatus.CANCELLED.value:
                 raise SessionValidationError("Session already cancelled.")
-            session_obj.status = SessionStatus.CANCELLED.value
+            moved = self._cancel(db_session, session_obj)
             record_for_active_write(
                 db_session, module="session", action="CANCEL",
                 entity_type="TeachingSession", entity_id=session_obj.id, entity_object=session_obj,
@@ -366,6 +408,7 @@ class SessionService:
                 metadata={"session_id": session_obj.id}
             )
             self._publish_class_session_changed(session_obj, action="cancelled")
+            self._publish_moved_enrollments(moved)
             return session_obj
 
     @require_permission("lesson.delete")

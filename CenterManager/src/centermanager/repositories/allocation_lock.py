@@ -26,6 +26,11 @@ class AllocationLock(IntEnum):
     SCHEDULE_WEEK = 1109
     # Owner: the session whose attendance sheet is read and then written.
     ATTENDANCE_SHEET = 1110
+    # Taken in this order, after the finance locks and before any row lock.
+    # Owner: the student whose enrollments are opened or ended together.
+    ENROLLMENTS_OF_STUDENT = 1111
+    # Owner: the class whose enrollments depend on the status of its sessions.
+    ENROLLMENTS_OF_CLASS = 1112
     # The finance locks are taken in this order, and before any row lock.
     # Owner: the submission key of the form, so its second copy finds the first.
     FINANCE_SUBMISSION = 1201

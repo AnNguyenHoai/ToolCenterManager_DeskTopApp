@@ -35,6 +35,10 @@ class SessionRepository(BaseRepository[Session]):
     def get_by_id(self, session_id: int) -> Optional[Session]:
         return self._session.get(Session, session_id)
 
+    def get_class_id(self, session_id: int) -> Optional[int]:
+        """The class of a session, without loading a row that may change before a lock."""
+        return self._session.query(Session.class_id).filter(Session.id == session_id).scalar()
+
     def lock_session_numbers(self, class_id: int) -> None:
         """Hold the right to number sessions of this class until this transaction ends."""
         lock_allocation(self._session, AllocationLock.SESSION_NUMBER, class_id)

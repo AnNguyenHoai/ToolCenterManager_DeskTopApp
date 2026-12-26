@@ -149,6 +149,8 @@ RPC_METHODS: Mapping[str, Mapping[str, Requires | ServiceEnforced]] = MappingPro
             "search_students_page",
             "get_student_with_relations",
         ),
+        # It answers amounts only to users with finance.view (D-016).
+        **_reads(Capability.STUDENT_ARCHIVE, "preview_archive_student"),
         **_writes(Capability.STUDENT_CREATE, "create_student"),
         # Changing the status through an edit would archive or reactivate (D-015).
         "update_student": Requires(
@@ -271,6 +273,7 @@ RPC_METHODS: Mapping[str, Mapping[str, Requires | ServiceEnforced]] = MappingPro
             "get_active_enrollment",
             "get_student_enrollments",
             "get_latest_restorable_enrollment",
+            "preview_restore_student",
             "find_legacy_enrollment_duplicates",
             "preview_enrollment_pricing",
         ),
@@ -680,9 +683,11 @@ EDITED_TABLES: Mapping[str, str] = MappingProxyType({
 CHANGED_AREAS: Mapping[str, frozenset[DataArea]] = MappingProxyType({
     **_changes(
         "StudentService", {DataArea.STUDENTS},
-        "create_student", "update_student", "archive_student", "activate_student",
+        "create_student", "update_student", "activate_student",
         "restore_student", "delete_student", "remove_profile_image",
     ),
+    # It ends the open enrollments of the student.
+    **_changes("StudentService", {DataArea.STUDENTS, DataArea.ENROLLMENTS}, "archive_student"),
     **_changes("StudentDocumentService", {DataArea.STUDENTS}, "delete_document"),
     **_changes("StudentImportService", {DataArea.STUDENTS}, "import_rows"),
     **_changes(
@@ -732,7 +737,12 @@ CHANGED_AREAS: Mapping[str, frozenset[DataArea]] = MappingProxyType({
     ),
     **_changes(
         "SessionService", {DataArea.SESSIONS, DataArea.CLASSES},
-        "create_session", "complete_scheduled_session", "update_session", "cancel_session",
+        "complete_scheduled_session",
+    ),
+    # A cancelled session moves the range of the enrollments that covered it.
+    **_changes(
+        "SessionService", {DataArea.SESSIONS, DataArea.CLASSES, DataArea.ENROLLMENTS},
+        "create_session", "update_session", "cancel_session",
     ),
     **_changes(
         "SessionNoteService", {DataArea.SESSIONS},

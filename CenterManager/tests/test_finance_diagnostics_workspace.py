@@ -169,7 +169,7 @@ def test_export_real_10000_boundary_and_no_finance_mutation(db):
     print(f"10,000-finding export: {(perf_counter() - start)*1000:.1f} ms, {len(statements)} SQL calls")
     assert accepted.state == "OK" and accepted.total_count == 10000
     assert len(list(csv.DictReader(io.StringIO(accepted.csv_text)))) == 10000
-    assert len(statements) <= 105  # 2 counts, 100 bounded pages, query_only toggles.
+    assert len(statements) <= 107  # 4 counts, 100 bounded pages, query_only toggles.
     assert sum("LIMIT" in statement.upper() for statement in statements) == 100
     assert not any(statement.lstrip().upper().startswith(("INSERT", "UPDATE", "DELETE"))
                    for statement in statements)

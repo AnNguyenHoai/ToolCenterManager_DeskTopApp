@@ -2,21 +2,137 @@
 Enrollment repository - data access for Enrollment entity.
 """
 from datetime import date
-from typing import List, Optional, Tuple
+from typing import Iterable, List, Optional, Tuple
 
 from sqlalchemy.orm import Session, joinedload
-from sqlalchemy import case, desc, or_
+from sqlalchemy import and_, case, desc, func, or_, select
 
 from centermanager.models.enrollment import Enrollment
 from centermanager.models.student import Student
 from centermanager.models.class_ import Class
 from centermanager.models.parent import Parent
+from centermanager.models.session import Session as TeachingSession, SessionStatus
+from centermanager.repositories.allocation_lock import (
+    AllocationLock,
+    has_advisory_locks,
+    lock_allocation,
+)
 from centermanager.repositories.base import BaseRepository
 
 
 class EnrollmentRepository(BaseRepository[Enrollment]):
     def __init__(self, session: Session) -> None:
         super().__init__(session, Enrollment)
+
+    def lock_scope(
+        self, *, student_id: Optional[int] = None, class_ids: Iterable[Optional[int]] = ()
+    ) -> None:
+        """Keep others from opening or ending these enrollments, or changing the status
+        of a session of these classes, until this transaction ends.
+
+        Call it before the reads the write depends on.
+        """
+        if student_id is not None:
+            lock_allocation(self._session, AllocationLock.ENROLLMENTS_OF_STUDENT, student_id)
+        for class_id in sorted({item for item in class_ids if item is not None}):
+            lock_allocation(self._session, AllocationLock.ENROLLMENTS_OF_CLASS, class_id)
+
+    def lock_scope_of(self, enrollment_id: int, *, other_class_id: Optional[int] = None) -> None:
+        """``lock_scope`` for the student and the class of one enrollment."""
+        if not has_advisory_locks(self._session):
+            return
+        # Columns only: a row loaded here would hide what others save before the lock.
+        owner = self._session.execute(
+            select(Enrollment.student_id, Enrollment.class_id).where(Enrollment.id == enrollment_id)
+        ).first()
+        if owner is not None:
+            self.lock_scope(
+                student_id=owner.student_id, class_ids=(owner.class_id, other_class_id)
+            )
+
+    def list_active_of_student(self, student_id: int) -> List[Enrollment]:
+        return self._session.query(Enrollment).options(
+            joinedload(Enrollment.freezes)
+        ).filter(
+            Enrollment.student_id == student_id,
+            Enrollment.status == "ACTIVE",
+            Enrollment.reconciled_into_enrollment_id.is_(None),
+        ).order_by(Enrollment.id).all()
+
+    def lock_active_of_student(self, student_id: int) -> List[Enrollment]:
+        """Every open enrollment of the student, with its student and classes locked."""
+        self.lock_scope(student_id=student_id)
+        class_ids = self._session.scalars(
+            select(Enrollment.class_id).where(
+                Enrollment.student_id == student_id, Enrollment.status == "ACTIVE"
+            )
+        ).all()
+        self.lock_scope(class_ids=class_ids)
+        return self.list_active_of_student(student_id)
+
+    def _diagnostic_query(self, rule_id: str):
+        """Scalar evidence about open enrollments as they are now."""
+        query = self._session.query(
+            Enrollment.id.label("enrollment_id"),
+            Enrollment.student_id.label("student_id"),
+            Enrollment.class_id.label("class_id"),
+            Enrollment.planned_sessions.label("planned_sessions"),
+            Enrollment.enrolled_from_session.label("first_session"),
+            Enrollment.enrolled_until_session.label("last_session"),
+        ).filter(
+            Enrollment.status == "ACTIVE",
+            Enrollment.reconciled_into_enrollment_id.is_(None),
+        )
+        if rule_id == "D11":
+            return query.join(Student, Student.id == Enrollment.student_id).filter(
+                Student.status == "ARCHIVED"
+            )
+        if rule_id != "D12":
+            raise ValueError("Unsupported enrollment diagnostics rule.")
+        cancelled = (
+            select(func.count(TeachingSession.id))
+            .where(
+                TeachingSession.class_id == Enrollment.class_id,
+                TeachingSession.status == SessionStatus.CANCELLED.value,
+                TeachingSession.session_number >= Enrollment.enrolled_from_session,
+                TeachingSession.session_number <= Enrollment.enrolled_until_session,
+            )
+            .correlate(Enrollment)
+            .scalar_subquery()
+        )
+        last_is_cancelled = (
+            select(TeachingSession.id)
+            .where(
+                TeachingSession.class_id == Enrollment.class_id,
+                TeachingSession.status == SessionStatus.CANCELLED.value,
+                TeachingSession.session_number == Enrollment.enrolled_until_session,
+            )
+            .correlate(Enrollment)
+            .exists()
+        )
+        covered = (
+            Enrollment.enrolled_until_session - Enrollment.enrolled_from_session + 1 - cancelled
+        )
+        return query.filter(
+            Enrollment.class_id.is_not(None),
+            and_(
+                Enrollment.planned_sessions.is_not(None),
+                Enrollment.enrolled_from_session.is_not(None),
+                Enrollment.enrolled_until_session.is_not(None),
+            ),
+            or_(covered != Enrollment.planned_sessions, last_is_cancelled),
+        ).add_columns(covered.label("covered_sessions"))
+
+    def count_diagnostic_cases(self, rule_id: str) -> int:
+        return self._diagnostic_query(rule_id).count()
+
+    def list_diagnostic_cases(self, rule_id: str, *, offset: int, limit: int):
+        if offset < 0 or not 1 <= limit <= 100:
+            raise ValueError("Invalid diagnostics page bounds.")
+        return (
+            self._diagnostic_query(rule_id)
+            .order_by(Enrollment.id).offset(offset).limit(limit).all()
+        )
 
     def exists(self, student_id: int, class_id: int, active_only: bool = True) -> bool:
         query = self._session.query(Enrollment).filter(

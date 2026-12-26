@@ -235,10 +235,14 @@ WRITE_CASES = {
         (i.enrollment, i.target_class), {"transfer_all_credit": True, "reason": "Level"}
     ),
     "SessionService.create_session": lambda i: (
-        (i.class_, "Lesson new", TODAY), {"start_time": time(18), "end_time": time(19, 30)}
+        (i.class_, "Lesson new", TODAY),
+        # Saved as cancelled it also moves the range of the enrollments.
+        {"start_time": time(18), "end_time": time(19, 30), "status": "Cancelled"},
     ),
     "SessionService.complete_scheduled_session": lambda i: ((i.due_session,), {}),
-    "SessionService.update_session": lambda i: ((i.due_session,), {"title": "Renamed lesson"}),
+    "SessionService.update_session": lambda i: (
+        (i.due_session,), {"title": "Renamed lesson", "status": "Cancelled"}
+    ),
     "SessionService.cancel_session": lambda i: ((i.due_session,), {}),
     "SessionNoteService.create_note": lambda i: (
         (i.second_session, "COMPLETED", "GOOD"), {"homework": "Exercise 2"}
@@ -408,7 +412,6 @@ def _seed_writes(factory):
 
         ids.archived_student = students["HS-DONE"].id
         ids.deleted_student = students["HS-BULK-02"].id
-        ids.withdrawn_enrollment = enrollment("HS-WD", "WITHDRAWN")
         ids.duplicate_enrollment = enrollment("HS-DUP", "WITHDRAWN")
         ids.canonical_enrollment = enrollment("HS-DUP", "ACTIVE")
         ids.frozen_enrollment = frozen.id
@@ -659,7 +662,8 @@ def test_write_is_allowed_for_exactly_the_approved_roles(env, name: str, role: s
 
 @pytest.mark.parametrize("status", ["ARCHIVED", "ACTIVE"])
 def test_an_edit_cannot_archive_or_reactivate_without_that_permission(env, status) -> None:
-    student = env.ids.archived_student if status == "ACTIVE" else env.ids.student
+    # A student with an open enrollment is archived by the command only (BUG-027).
+    student = env.ids.archived_student if status == "ACTIVE" else env.ids.withdrawn
     name = "StudentService.update_student"
     for role in ("teacher", "reception"):
         assert env.rpc(role, name, student, status=status).status_code == 403
@@ -667,6 +671,9 @@ def test_an_edit_cannot_archive_or_reactivate_without_that_permission(env, statu
         positional = env.rpc(role, name, student, "Renamed", None, None, None, status)
         assert positional.status_code == 403
     assert env.remote.fingerprint() == env.remote.seeded
+    if status == "ARCHIVED":
+        assert env.rpc("manager", name, env.ids.student, status=status).status_code == 422
+        assert env.remote.fingerprint() == env.remote.seeded
     assert env.result("manager", name, student, status=status).status == status
 
 

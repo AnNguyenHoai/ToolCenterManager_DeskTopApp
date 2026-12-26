@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
 from enum import Enum
-from typing import Callable, List, Optional
+from typing import Callable, Collection, List, NamedTuple, Optional
 
 from centermanager.core.capabilities import Capability
 from centermanager.core.clock import get_clock
@@ -19,6 +19,12 @@ from centermanager.events.student_events import StudentEnrollmentChanged
 from centermanager.services.audit_service import AuditService
 from centermanager.services.recovery_change_outbox import record_for_active_write, mirror_after_successful_commit
 from centermanager.services.authorization_service import AuthorizationService
+from centermanager.services.session_scope import (
+    cancelled_numbers,
+    count_sessions,
+    last_session,
+    next_session,
+)
 from centermanager.services.tuition_discount_policy import (
     TuitionDiscountPolicy,
     TuitionDiscountPolicyError,
@@ -45,6 +51,12 @@ _MONEY_QUANTUM = Decimal("0.0001")
 
 def _money(value: Decimal) -> Decimal:
     return value.quantize(_MONEY_QUANTUM, rounding=ROUND_HALF_UP)
+
+
+class _RestorePlan(NamedTuple):
+    first_session: int
+    last_session: int
+    waived: tuple[int, ...]
 
 
 class EnrollmentService:
@@ -147,27 +159,33 @@ class EnrollmentService:
         *,
         enrolled_from_session: int,
         enrolled_until_session: Optional[int],
+        cancelled: Collection[int] = frozenset(),
         discount_amount: Decimal | int = 0,
         discount_type: Optional[str] = None,
         discount_value: Optional[Decimal | int] = None,
         discount_source: Optional[str] = None,
         discount_reason: Optional[str] = None,
     ) -> dict:
+        """Price the sessions from the first to the last one that are not ``cancelled``."""
         if not class_obj.has_course_contract:
             raise EnrollmentValidationError(
                 "Class course contract is incomplete; complete tuition terms before enrolling students."
             )
         class_planned_sessions = int(class_obj.planned_sessions)
-        effective_until = class_planned_sessions if enrolled_until_session is None else enrolled_until_session
-        if enrolled_from_session < 1 or enrolled_from_session > class_planned_sessions:
+        class_last = last_session(1, class_planned_sessions, cancelled)
+        effective_until = class_last if enrolled_until_session is None else enrolled_until_session
+        if enrolled_from_session < 1 or enrolled_from_session > class_last:
             raise EnrollmentValidationError(
-                f"Enrollment start session must be between 1 and {class_planned_sessions}."
+                f"Enrollment start session must be between 1 and {class_last}."
             )
-        if effective_until < enrolled_from_session or effective_until > class_planned_sessions:
+        if effective_until < enrolled_from_session or effective_until > class_last:
             raise EnrollmentValidationError(
-                f"Enrollment end session must be between {enrolled_from_session} and {class_planned_sessions}."
+                f"Enrollment end session must be between {enrolled_from_session} and {class_last}."
             )
-        contracted_sessions = effective_until - enrolled_from_session + 1
+        contracted_sessions = count_sessions(enrolled_from_session, effective_until, cancelled)
+        if contracted_sessions < 1:
+            raise EnrollmentValidationError("Every session of the chosen range is cancelled.")
+        effective_until = last_session(enrolled_from_session, contracted_sessions, cancelled)
         class_fee = Decimal(class_obj.course_fee)
         agreed_course_fee = _money(class_fee * Decimal(contracted_sessions) / Decimal(class_planned_sessions))
         unit_fee = _money(agreed_course_fee / Decimal(contracted_sessions))
@@ -194,15 +212,16 @@ class EnrollmentService:
             raise EnrollmentValidationError(
                 "Class course contract is incomplete; complete tuition terms before enrolling students."
             )
+        cancelled = cancelled_numbers(sessions)
         completed_numbers = [int(item.session_number) for item in sessions if item.status == SessionStatus.COMPLETED.value]
         if not completed_numbers:
-            return 1, "NO_COMPLETED_SESSIONS"
-        next_session = max(completed_numbers) + 1
-        if next_session > int(class_obj.planned_sessions):
+            return next_session(1, cancelled), "NO_COMPLETED_SESSIONS"
+        first = next_session(max(completed_numbers) + 1, cancelled)
+        if first > last_session(1, int(class_obj.planned_sessions), cancelled):
             raise EnrollmentValidationError(
                 "The class has already completed all planned sessions; a new enrollment cannot be created."
             )
-        return next_session, "AFTER_LAST_COMPLETED_SESSION"
+        return first, "AFTER_LAST_COMPLETED_SESSION"
 
     def preview_enrollment_pricing(
         self,
@@ -222,13 +241,15 @@ class EnrollmentService:
                 raise EnrollmentError("Class not found or archived.")
             resolution = "EXPLICIT"
             effective_from = enrolled_from_session
+            sessions = self._repository_provider.sessions(session).get_by_class(class_id)
+            cancelled = cancelled_numbers(sessions)
             if effective_from is None:
-                sessions = self._repository_provider.sessions(session).get_by_class(class_id)
                 effective_from, resolution = self._resolved_start_session(class_obj, sessions)
             snapshot = self._snapshot_tuition_contract(
                 class_obj,
                 enrolled_from_session=int(effective_from),
                 enrolled_until_session=enrolled_until_session,
+                cancelled=cancelled,
                 discount_amount=discount_amount,
                 discount_type=discount_type,
                 discount_value=discount_value,
@@ -240,6 +261,7 @@ class EnrollmentService:
                 "suggested_agreed_course_fee": snapshot["agreed_course_fee"],
                 "net_course_fee": _money(snapshot["agreed_course_fee"] - snapshot["discount_amount"]),
                 "class_planned_sessions": int(class_obj.planned_sessions),
+                "class_last_session": last_session(1, int(class_obj.planned_sessions), cancelled),
                 "class_course_fee": _money(Decimal(class_obj.course_fee)),
                 "resolution": resolution,
             }
@@ -303,6 +325,13 @@ class EnrollmentService:
                     "Restore the existing enrollment or choose a non-overlapping session range."
                 )
 
+    @staticmethod
+    def _require_not_archived(student) -> None:
+        if getattr(student, "status", None) == "ARCHIVED":
+            raise EnrollmentValidationError(
+                "Học sinh đang được lưu trữ. Hãy kích hoạt lại học sinh trước khi ghi danh."
+            )
+
     def get_latest_restorable(self, student_id: int, class_id: int) -> Optional[Enrollment]:
         """Return the latest withdrawn contract that may be restored by the UI."""
         with self._session_factory() as session:
@@ -341,29 +370,33 @@ class EnrollmentService:
                 "muốn thu ít hơn, hãy dùng giảm giá."
             )
         with self._session_factory() as session:
+            repo = self._repository_provider.enrollments(session)
+            lock_scope = getattr(repo, "lock_scope", None)
+            if callable(lock_scope):
+                lock_scope(student_id=student_id, class_ids=[class_id])
             class_obj = self._repository_provider.classes(session).get_by_id(class_id)
             if class_obj is None or class_obj.deleted_at is not None:
                 raise EnrollmentError("Class not found or archived.")
             student = self._repository_provider.students(session).get_by_id(student_id)
             if student is None or student.deleted_at is not None:
                 raise EnrollmentError("Student not found or inactive.")
-            repo = self._repository_provider.enrollments(session)
+            self._require_not_archived(student)
             if repo.exists(student_id, class_id, active_only=True):
                 raise EnrollmentAlreadyActiveError("Student already has an active enrollment in this class.")
             if class_obj.capacity is not None and len(repo.get_active_by_class(class_id)) >= class_obj.capacity:
                 raise EnrollmentCapacityError(f"Class capacity ({class_obj.capacity}) reached.")
+            session_factory = getattr(self._repository_provider, "sessions", None)
+            sessions = (
+                session_factory(session).get_by_class(class_id) if callable(session_factory) else []
+            )
             effective_from = enrolled_from_session
             if effective_from is None:
-                session_factory = getattr(self._repository_provider, "sessions", None)
-                if callable(session_factory):
-                    sessions = session_factory(session).get_by_class(class_id)
-                    effective_from, _ = self._resolved_start_session(class_obj, sessions)
-                else:
-                    effective_from = 1
+                effective_from, _ = self._resolved_start_session(class_obj, sessions)
             tuition_snapshot = self._snapshot_tuition_contract(
                 class_obj,
                 enrolled_from_session=int(effective_from),
                 enrolled_until_session=enrolled_until_session,
+                cancelled=cancelled_numbers(sessions),
                 discount_amount=discount_amount,
                 discount_type=discount_type,
                 discount_value=discount_value,
@@ -371,9 +404,7 @@ class EnrollmentService:
                 discount_reason=discount_reason,
             )
             history_getter = getattr(repo, "get_by_student_and_class", None)
-            session_factory = getattr(self._repository_provider, "sessions", None)
             if callable(history_getter) and callable(session_factory):
-                sessions = session_factory(session).get_by_class(class_id)
                 self._ensure_no_overlapping_contract(
                     history_getter(student_id, class_id),
                     sessions,
@@ -490,6 +521,7 @@ class EnrollmentService:
         self._require_freeze_capability(resolved_actor)
         with self._session_factory() as session:
             enrollment_repo = self._repository_provider.enrollments(session)
+            enrollment_repo.lock_scope_of(enrollment_id)
             enrollment = enrollment_repo.get_by_id(enrollment_id)
             if enrollment is None:
                 raise EnrollmentNotFoundError(f"Enrollment {enrollment_id} not found.")
@@ -721,6 +753,172 @@ class EnrollmentService:
             actor=actor,
         )
 
+    def _restore_plan(self, session, enrollment: Enrollment) -> "_RestorePlan":
+        """The scope and the waived sessions of a restore; refuse one that is not possible.
+
+        Sessions taught while the student was away are waived (D-021): the completed
+        ones that the withdrawal keeps out of the bill today. A session that has not
+        taken place yet stays part of the contract.
+        """
+        if enrollment.status != EnrollmentStatus.WITHDRAWN.value:
+            raise InvalidEnrollmentTransitionError("Only a WITHDRAWN enrollment can be restored.")
+        class_obj = self._repository_provider.classes(session).get_by_id(enrollment.class_id)
+        if class_obj is None or class_obj.deleted_at is not None:
+            raise EnrollmentValidationError("Class not found or archived.")
+        self._require_not_archived(
+            self._repository_provider.students(session).get_by_id(enrollment.student_id)
+        )
+        repo = self._repository_provider.enrollments(session)
+        if repo.exists(enrollment.student_id, enrollment.class_id, active_only=True):
+            raise EnrollmentAlreadyActiveError("Student already has an active enrollment in this class.")
+        if (
+            enrollment.enrolled_from_session is None
+            or enrollment.enrolled_until_session is None
+            or not enrollment.planned_sessions
+        ):
+            raise EnrollmentValidationError("Enrollment tuition session range is unresolved.")
+        withdrawn_from, ended_on = enrollment.withdrawn_from_session, enrollment.end_date
+        if withdrawn_from is None and ended_on is None:
+            raise EnrollmentValidationError(
+                "Không xác định được học sinh nghỉ từ buổi nào, vì ghi danh không lưu buổi "
+                "bắt đầu nghỉ và ngày nghỉ. Không thể khôi phục; hãy tạo ghi danh mới."
+            )
+        sessions = self._repository_provider.sessions(session).get_by_class(enrollment.class_id)
+        first = int(enrollment.enrolled_from_session)
+        last = last_session(first, int(enrollment.planned_sessions), cancelled_numbers(sessions))
+        self._ensure_no_overlapping_contract(
+            repo.get_by_student_and_class(enrollment.student_id, enrollment.class_id),
+            sessions,
+            new_start=first,
+            new_end=last,
+            exclude_enrollment_id=enrollment.id,
+        )
+        waived = tuple(sorted(
+            int(item.session_number)
+            for item in sessions
+            if item.status == SessionStatus.COMPLETED.value
+            and first <= int(item.session_number) <= last
+            and (
+                (withdrawn_from is not None and int(item.session_number) >= int(withdrawn_from))
+                or (ended_on is not None and self._session_effective_date(item) > ended_on)
+            )
+            and not any(freeze.contains_session(item.session_number) for freeze in enrollment.freezes)
+        ))
+        return _RestorePlan(first, last, waived)
+
+    def preview_restore(self, enrollment_id: int) -> dict:
+        """What ``restore`` would do now: the new range and the sessions it waives."""
+        with self._session_factory() as session:
+            enrollment = self._repository_provider.enrollments(session).get_by_id(enrollment_id)
+            if enrollment is None:
+                raise EnrollmentNotFoundError(f"Enrollment {enrollment_id} not found.")
+            plan = self._restore_plan(session, enrollment)
+            return {
+                "enrollment_id": enrollment_id,
+                "enrolled_from_session": plan.first_session,
+                "enrolled_until_session": plan.last_session,
+                "waived_sessions": list(plan.waived),
+            }
+
+    @staticmethod
+    def _waive_sessions(enrollment: Enrollment, numbers, reason: str, actor) -> None:
+        """Record each unbroken run of ``numbers`` as a tuition pause that is over."""
+        username = getattr(actor, "username", None)
+        text = f"Miễn học phí các buổi trong thời gian nghỉ do khôi phục ghi danh: {reason}"
+        runs: list[list[int]] = []
+        for number in numbers:
+            if runs and number == runs[-1][1] + 1:
+                runs[-1][1] = number
+            else:
+                runs.append([number, number])
+        for start, end in runs:
+            enrollment.freezes.append(EnrollmentFreeze(
+                start_session=start, end_session=end, reason=text, created_by=username,
+                resumed_at=get_clock().now(), resume_reason=text, resumed_by=username,
+            ))
+
+    def follow_cancelled_session(self, session, class_id: int, session_number: int) -> List[Enrollment]:
+        """Give every open enrollment that covered the session a later one instead.
+
+        Runs in the transaction that cancels the session. Only the last session of the
+        range moves; the agreed fee, the discount, the unit fee and the number of
+        sessions stay as agreed (D-021). The caller publishes the returned changes.
+        """
+        cancelled = cancelled_numbers(
+            self._repository_provider.sessions(session).get_by_class(class_id)
+        ) | {int(session_number)}
+        moved = []
+        for enrollment in self._repository_provider.enrollments(session).get_active_by_class(class_id):
+            if not enrollment.has_tuition_contract or not (
+                enrollment.enrolled_from_session <= session_number <= enrollment.enrolled_until_session
+            ):
+                continue
+            previous = enrollment.enrolled_until_session
+            last = last_session(
+                enrollment.enrolled_from_session, enrollment.planned_sessions, cancelled
+            )
+            if last == previous:
+                continue
+            enrollment.enrolled_until_session = last
+            moved.append(enrollment)
+            self._audit_service.record_in_session(
+                session,
+                action="ENROLLMENT_RANGE_MOVED",
+                module="enrollment",
+                target_type="enrollment",
+                target_id=enrollment.id,
+                target_name=enrollment.class_name or f"Class #{class_id}",
+                actor=get_current_user(),
+                details={
+                    "student_id": enrollment.student_id,
+                    "class_id": class_id,
+                    "cancelled_session": int(session_number),
+                    "previous_until_session": previous,
+                    "enrolled_until_session": last,
+                },
+                summary=f"Session {session_number} cancelled: Enrollment#{enrollment.id} until session {last}",
+            )
+            self._record_enrollment_change(session, enrollment, "RANGE_MOVED")
+        return moved
+
+    def withdraw_all_of_student(self, session, student_id: int, reason: str) -> List[Enrollment]:
+        """End every open enrollment of a student by the rules of ``withdraw``.
+
+        Runs in the transaction that archives the student, so either all of it is
+        saved or nothing. The caller publishes the returned changes.
+        """
+        enrollments = self._repository_provider.enrollments(session).lock_active_of_student(student_id)
+        frozen = [item for item in enrollments if item.has_open_freeze]
+        if frozen:
+            names = ", ".join(item.class_name or f"#{item.class_id}" for item in frozen)
+            raise InvalidEnrollmentTransitionError(
+                f"Học sinh đang bảo lưu ở lớp: {names}. "
+                "Hãy kết thúc bảo lưu trước khi lưu trữ; chưa có gì thay đổi."
+            )
+        for enrollment in enrollments:
+            boundary = self._resolve_withdrawn_from_session(
+                enrollment,
+                self._repository_provider.sessions(session).get_by_class(enrollment.class_id),
+            )
+            self._apply_transition(
+                session, enrollment, EnrollmentStatus.WITHDRAWN, None,
+                transition_reason=reason, actor=get_current_user(),
+                withdrawn_from_session=boundary,
+            )
+        return enrollments
+
+    @staticmethod
+    def _record_enrollment_change(session, enrollment: Enrollment, action: str) -> None:
+        record_for_active_write(
+            session, module="enrollment", action=action,
+            entity_type="Enrollment", entity_id=enrollment.id, entity_object=enrollment,
+            summary_args={
+                "enrollment_id": enrollment.id,
+                "student_id": enrollment.student_id,
+                "class_id": enrollment.class_id,
+            },
+        )
+
     def restore(
         self,
         enrollment_id: int,
@@ -732,28 +930,19 @@ class EnrollmentService:
         resolved_actor = actor if actor is not None else get_current_user()
         with self._session_factory() as session:
             repo = self._repository_provider.enrollments(session)
+            repo.lock_scope_of(enrollment_id)
             enrollment = repo.get_by_id(enrollment_id)
             if enrollment is None:
                 raise EnrollmentNotFoundError(f"Enrollment {enrollment_id} not found.")
-            if enrollment.status != EnrollmentStatus.WITHDRAWN.value:
-                raise InvalidEnrollmentTransitionError("Only a WITHDRAWN enrollment can be restored.")
-            if repo.exists(enrollment.student_id, enrollment.class_id, active_only=True):
-                raise EnrollmentAlreadyActiveError("Student already has an active enrollment in this class.")
-            if enrollment.enrolled_from_session is None or enrollment.enrolled_until_session is None:
-                raise EnrollmentValidationError("Enrollment tuition session range is unresolved.")
-            sessions = self._repository_provider.sessions(session).get_by_class(enrollment.class_id)
-            self._ensure_no_overlapping_contract(
-                repo.get_by_student_and_class(enrollment.student_id, enrollment.class_id),
-                sessions,
-                new_start=int(enrollment.enrolled_from_session),
-                new_end=int(enrollment.enrolled_until_session),
-                exclude_enrollment_id=enrollment.id,
-            )
+            plan = self._restore_plan(session, enrollment)
             previous_status = enrollment.status
             previous_end_date = enrollment.end_date
             enrollment.status = EnrollmentStatus.ACTIVE.value
             enrollment.end_date = None
             enrollment.withdrawn_from_session = None
+            previous_until = enrollment.enrolled_until_session
+            enrollment.enrolled_until_session = plan.last_session
+            self._waive_sessions(enrollment, plan.waived, restore_reason, resolved_actor)
             audit_factory = getattr(self._repository_provider, "audit_logs", None)
             if callable(audit_factory):
                 self._audit_service.record_in_session(
@@ -773,6 +962,9 @@ class EnrollmentService:
                         "previous_status": previous_status,
                         "current_status": enrollment.status,
                         "previous_end_date": previous_end_date.isoformat() if previous_end_date else None,
+                        "previous_until_session": previous_until,
+                        "enrolled_until_session": enrollment.enrolled_until_session,
+                        "waived_sessions": list(plan.waived),
                         "reason": restore_reason,
                     },
                     summary=f"Restore Enrollment#{enrollment.id}",
@@ -792,6 +984,57 @@ class EnrollmentService:
             self._publish_change(enrollment, "RESTORED", previous_status)
             return enrollment
 
+    def _apply_transition(
+        self,
+        session,
+        enrollment: Enrollment,
+        target: EnrollmentStatus,
+        end_date: Optional[date],
+        *,
+        transition_reason: str,
+        actor,
+        withdrawn_from_session: Optional[int],
+    ) -> None:
+        """Write one checked transition and its history in the caller's transaction."""
+        previous_status = enrollment.status
+        previous_end_date = enrollment.end_date
+        enrollment.status = target.value
+        enrollment.end_date = end_date or get_clock().today()
+        if target == EnrollmentStatus.WITHDRAWN:
+            enrollment.withdrawn_from_session = withdrawn_from_session
+        action = (
+            "ENROLLMENT_WITHDRAWN"
+            if target == EnrollmentStatus.WITHDRAWN
+            else "ENROLLMENT_COMPLETED"
+        )
+        audit_factory = getattr(self._repository_provider, "audit_logs", None)
+        if callable(audit_factory):
+            self._audit_service.record_in_session(
+                session,
+                action=action,
+                module="enrollment",
+                target_type="enrollment",
+                target_id=enrollment.id,
+                target_name=(
+                    getattr(enrollment, "class_name", None)
+                    or getattr(getattr(enrollment, "class_", None), "name", None)
+                    or f"Class #{enrollment.class_id}"
+                ),
+                actor=actor,
+                details={
+                    "student_id": enrollment.student_id,
+                    "class_id": enrollment.class_id,
+                    "previous_status": previous_status,
+                    "current_status": enrollment.status,
+                    "previous_end_date": previous_end_date.isoformat() if previous_end_date else None,
+                    "end_date": enrollment.end_date.isoformat(),
+                    "withdrawn_from_session": enrollment.withdrawn_from_session,
+                    "reason": transition_reason,
+                },
+                summary=f"{action}: Enrollment#{enrollment.id}",
+            )
+        self._record_enrollment_change(session, enrollment, "CHANGE_STATUS")
+
     def _transition(
         self,
         enrollment_id: int,
@@ -808,6 +1051,9 @@ class EnrollmentService:
         )
         with self._session_factory() as session:
             repo = self._repository_provider.enrollments(session)
+            lock_scope_of = getattr(repo, "lock_scope_of", None)
+            if callable(lock_scope_of):
+                lock_scope_of(enrollment_id)
             enrollment = repo.get_by_id(enrollment_id)
             if enrollment is None:
                 raise EnrollmentNotFoundError(f"Enrollment {enrollment_id} not found.")
@@ -826,50 +1072,10 @@ class EnrollmentService:
                     "Resume the open tuition freeze before completing or withdrawing this enrollment."
                 )
             previous_status = enrollment.status
-            previous_end_date = enrollment.end_date
-            enrollment.status = target.value
-            enrollment.end_date = end_date or get_clock().today()
-            if target == EnrollmentStatus.WITHDRAWN:
-                enrollment.withdrawn_from_session = withdrawn_from_session
-            action = (
-                "ENROLLMENT_WITHDRAWN"
-                if target == EnrollmentStatus.WITHDRAWN
-                else "ENROLLMENT_COMPLETED"
-            )
-            audit_factory = getattr(self._repository_provider, "audit_logs", None)
-            if callable(audit_factory):
-                self._audit_service.record_in_session(
-                    session,
-                    action=action,
-                    module="enrollment",
-                    target_type="enrollment",
-                    target_id=enrollment.id,
-                    target_name=(
-                        getattr(enrollment, "class_name", None)
-                        or getattr(class_obj, "name", None)
-                        or f"Class #{enrollment.class_id}"
-                    ),
-                    actor=resolved_actor,
-                    details={
-                        "student_id": enrollment.student_id,
-                        "class_id": enrollment.class_id,
-                        "previous_status": previous_status,
-                        "current_status": enrollment.status,
-                        "previous_end_date": previous_end_date.isoformat() if previous_end_date else None,
-                        "end_date": enrollment.end_date.isoformat(),
-                        "withdrawn_from_session": enrollment.withdrawn_from_session,
-                        "reason": transition_reason,
-                    },
-                    summary=f"{action}: Enrollment#{enrollment.id}",
-                )
-            record_for_active_write(
-                session, module="enrollment", action="CHANGE_STATUS",
-                entity_type="Enrollment", entity_id=enrollment.id, entity_object=enrollment,
-                summary_args={
-                    "enrollment_id": enrollment.id,
-                    "student_id": enrollment.student_id,
-                    "class_id": enrollment.class_id,
-                },
+            self._apply_transition(
+                session, enrollment, target, end_date,
+                transition_reason=transition_reason, actor=resolved_actor,
+                withdrawn_from_session=withdrawn_from_session,
             )
             session.commit()
             mirror_after_successful_commit(session)
