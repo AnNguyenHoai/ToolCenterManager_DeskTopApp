@@ -16,6 +16,7 @@ This catalog records the rule design and current implementation status. D01/D02 
 | D10 | Bank statement line unmatched to Income/Expense. | Not measurable without imported bank statement records. | BLOCKED until Bank Reconciliation design and data source exist. |
 | D11 | ACTIVE Enrollment of a Student with status ARCHIVED (left behind before BUG-027 was fixed). | HIGH. The Student is still billed for new sessions. | Implemented read-only (Issue #96). Shows the present state, not that of the as-of date. |
 | D12 | ACTIVE Enrollment whose session range does not hold `planned_sessions` sessions that are not cancelled, or ends on a cancelled one (BUG-028). | REVIEW. The next cancelled session of that range corrects it; before that, compare the contract with the class schedule. | Implemented read-only (Issue #96). Shows the present state, not that of the as-of date. |
+| D13 | Enrollment, open or ended, whose tuition refunds exceed the real money it received, transferred money included (BUG-036). | HIGH. A payment voided after the refund gives the same picture. Money of a transfer that is not known counts in favour of the refund. | Implemented read-only (Issue #109). Shows the present state, not that of the as-of date. Earlier refunds are not corrected; the PO decides. |
 
 ## Phase 0B contract
 

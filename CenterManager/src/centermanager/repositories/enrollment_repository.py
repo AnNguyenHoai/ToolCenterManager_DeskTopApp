@@ -2,12 +2,15 @@
 Enrollment repository - data access for Enrollment entity.
 """
 from datetime import date
+from decimal import Decimal
 from typing import Iterable, List, Optional, Tuple
 
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import and_, case, desc, func, or_, select
 
 from centermanager.models.enrollment import Enrollment
+from centermanager.models.enrollment_transfer import EnrollmentTransfer
+from centermanager.models.income import Income
 from centermanager.models.student import Student
 from centermanager.models.class_ import Class
 from centermanager.models.parent import Parent
@@ -71,7 +74,9 @@ class EnrollmentRepository(BaseRepository[Enrollment]):
         return self.list_active_of_student(student_id)
 
     def _diagnostic_query(self, rule_id: str):
-        """Scalar evidence about open enrollments as they are now."""
+        """Scalar evidence about enrollments as they are now; D11 and D12 look at open ones."""
+        if rule_id == "D13":
+            return self._refunded_beyond_money_query()
         query = self._session.query(
             Enrollment.id.label("enrollment_id"),
             Enrollment.student_id.label("student_id"),
@@ -122,6 +127,43 @@ class EnrollmentRepository(BaseRepository[Enrollment]):
             ),
             or_(covered != Enrollment.planned_sessions, last_is_cancelled),
         ).add_columns(covered.label("covered_sessions"))
+
+    def _refunded_beyond_money_query(self):
+        """Refunds above the real money received (BUG-036), also of ended enrollments.
+
+        A transfer whose share of money is unknown counts in favour of the refund.
+        """
+        def total(column, *conditions):
+            return (
+                select(func.coalesce(func.sum(column), 0)).where(*conditions)
+                .correlate(Enrollment).scalar_subquery()
+            )
+
+        tuition = (
+            Income.enrollment_id == Enrollment.id,
+            Income.income_type == "Tuition",
+            Income.status == Income.STATUS_ACTIVE,
+            Income.deleted_at.is_(None),
+        )
+        money = EnrollmentTransfer.transferred_cash
+        remaining = (
+            total(Income.amount, *tuition)
+            + total(func.coalesce(money, EnrollmentTransfer.transferred_credit),
+                    EnrollmentTransfer.target_enrollment_id == Enrollment.id)
+            - total(func.coalesce(money, 0),
+                    EnrollmentTransfer.source_enrollment_id == Enrollment.id)
+        )
+        return self._session.query(
+            Enrollment.id.label("enrollment_id"),
+            Enrollment.student_id.label("student_id"),
+            Enrollment.class_id.label("class_id"),
+            (-remaining).label("excess"),
+        ).filter(
+            Enrollment.reconciled_into_enrollment_id.is_(None),
+            select(Income.id).where(*tuition, Income.amount < 0).correlate(Enrollment).exists(),
+            # Less than the smallest amount is rounding.
+            remaining <= Decimal("-0.01"),
+        )
 
     def count_diagnostic_cases(self, rule_id: str) -> int:
         return self._diagnostic_query(rule_id).count()

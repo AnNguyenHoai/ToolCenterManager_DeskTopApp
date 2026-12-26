@@ -120,7 +120,7 @@ def test_legacy_attribution_is_evidence_not_automatic_repair(db):
 
     page = _read(FinanceDiagnosticsService(factory))
     assert page.state == "OK" and page.error_code is None
-    assert page.total_count == 1 and page.counts_by_rule == {"D01": 1, "D02": 0, "D11": 0, "D12": 0}
+    assert page.total_count == 1 and page.counts_by_rule == {"D01": 1, "D02": 0, "D11": 0, "D12": 0, "D13": 0}
     finding, = page.findings
     assert finding.rule_id == "D01" and finding.entity_id == legacy_id
     assert finding.candidate_count == 2 and finding.enrollment_id is None
@@ -263,8 +263,8 @@ def test_large_legacy_fixture_uses_bounded_sql_page(db):
         event.remove(engine, "before_cursor_execute", record)
     assert first.state == "OK" and first.total_count == 250
     assert len(first.findings) == 100
-    # Read-only guard + one count for each of four rules + bounded page.
-    assert len(statements) <= 7  # No per-finding query or unbounded ORM materialization.
+    # Read-only guard + one count for each of five rules + bounded page.
+    assert len(statements) <= 8  # No per-finding query or unbounded ORM materialization.
     assert sum("LIMIT" in sql.upper() for sql in statements) == 1
 
 
@@ -290,14 +290,14 @@ def test_export_is_complete_ordered_and_bounded_without_pii_or_writes(db):
     finally:
         event.remove(engine, "before_cursor_execute", record)
     assert result.state == "OK" and result.total_count == 250
-    assert result.counts_by_rule == {"D01": 250, "D02": 0, "D11": 0, "D12": 0}
+    assert result.counts_by_rule == {"D01": 250, "D02": 0, "D11": 0, "D12": 0, "D13": 0}
     rows = list(csv.DictReader(io.StringIO(result.csv_text)))
     assert len(rows) == 250 and [int(r["entity_id"]) for r in rows] == sorted(
         int(r["entity_id"]) for r in rows
     )
     assert all(r["rule_id"] == "D01" and r["source_version"] == result.source_version for r in rows)
     assert "Synthetic Student" not in result.csv_text
-    assert len(statements) <= 9  # Read-only guard, four counts, three bounded pages.
+    assert len(statements) <= 10  # Read-only guard, five counts, three bounded pages.
     assert sum("LIMIT" in sql.upper() for sql in statements) == 3
     with factory() as session:
         assert session.query(Income).count() == 250

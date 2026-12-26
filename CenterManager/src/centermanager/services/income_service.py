@@ -1194,6 +1194,13 @@ class IncomeService:
             if amount is not None:
                 amount = self._validate_amount(amount)
                 if income.amount != amount:
+                    if self._repository_provider.tuition_adjustments(session).refund_reversed_credit(
+                        income.id
+                    ):
+                        raise IncomeValidationError(
+                            "Không sửa được số tiền của lần hoàn học phí đã thu hồi giảm giá. "
+                            "Hãy hủy lần hoàn này rồi ghi lần hoàn mới."
+                        )
                     changed.append(f"amount: {income.amount} -> {amount}")
                     income.amount = amount
 

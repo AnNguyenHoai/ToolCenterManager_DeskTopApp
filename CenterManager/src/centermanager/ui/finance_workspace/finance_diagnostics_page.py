@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Read-only, bounded evidence of the rules D01, D02, D11 and D12 in the Finance Workspace."""
+"""Read-only, bounded evidence of the rules D01, D02 and D11 to D13 in the Finance Workspace."""
 from __future__ import annotations
 
 import os
@@ -25,7 +25,7 @@ from centermanager.ui.edit_access import restrict, server_mode
 from centermanager.ui.shared import DataTable, TableDensity
 
 
-_RULES = ("D01", "D02", "D11", "D12")
+_RULES = ("D01", "D02", "D11", "D12", "D13")
 
 
 def _summary(total: str, counts: dict[str, str]) -> str:
@@ -131,7 +131,7 @@ class FinanceDiagnosticsPage(QWidget):
         self.summary_label = QLabel(_summary("—", {}))
         self.metadata_label = QLabel("As of: —  ·  Detected: —  ·  Source: —")
         self.note_label = QLabel("Observed Income amounts are evidence, not confirmed losses. Live diagnostic run. "
-                                 "D11/D12 show open Enrollments as they are now, not as of the chosen date.")
+                                 "D11/D12/D13 show Enrollments as they are now, not as of the chosen date.")
         for label in (self.summary_label, self.metadata_label, self.note_label):
             layout.addWidget(label)
 
@@ -147,7 +147,7 @@ class FinanceDiagnosticsPage(QWidget):
         ]
         self.data_table = DataTable(
             columns, page_size=self.PAGE_SIZE, density=TableDensity.COMPACT,
-            empty_title="No findings", empty_message="No D01, D02, D11 or D12 candidates for this filter and date.",
+            empty_title="No findings", empty_message="No D01, D02, D11, D12 or D13 candidates for this filter and date.",
         )
         layout.addWidget(self.data_table)
         self.detail_label = QLabel("Select a finding to inspect its persisted IDs and review guidance.")

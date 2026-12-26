@@ -6,8 +6,8 @@ from datetime import date, datetime, time
 from decimal import Decimal
 from typing import List, Optional, Tuple
 
-from sqlalchemy import asc, desc, func, or_, select
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy import and_, asc, case, desc, func, or_, select
+from sqlalchemy.orm import Session, aliased, joinedload
 
 from centermanager.core.clock import get_clock
 from centermanager.core.wallet import WalletMappingError, wallet_aliases
@@ -23,12 +23,21 @@ from centermanager.repositories.sort_order import sort_order
 
 
 @dataclass(frozen=True)
+class SettledTuition:
+    """The settled tuition of an Enrollment, and how much of it is real money."""
+
+    total: Decimal
+    cash: Optional[Decimal]  # None: a transfer does not say how much money it moved.
+
+
+@dataclass(frozen=True)
 class TuitionSettlementComponent:
     """One signed component contributing to an Enrollment's settled tuition."""
 
     KIND_PAYMENT = "PAYMENT"
     KIND_REFUND = "REFUND"
     KIND_CREDIT_ADJUSTMENT = "CREDIT_ADJUSTMENT"
+    KIND_CREDIT_REVERSAL = "CREDIT_REVERSAL"
     KIND_TRANSFER_IN = "TRANSFER_IN"
     KIND_TRANSFER_OUT = "TRANSFER_OUT"
 
@@ -60,8 +69,9 @@ class IncomeRepository(BaseRepository[Income]):
         TuitionSettlementComponent.KIND_PAYMENT: 0,
         TuitionSettlementComponent.KIND_REFUND: 1,
         TuitionSettlementComponent.KIND_CREDIT_ADJUSTMENT: 2,
-        TuitionSettlementComponent.KIND_TRANSFER_IN: 3,
-        TuitionSettlementComponent.KIND_TRANSFER_OUT: 4,
+        TuitionSettlementComponent.KIND_CREDIT_REVERSAL: 3,
+        TuitionSettlementComponent.KIND_TRANSFER_IN: 4,
+        TuitionSettlementComponent.KIND_TRANSFER_OUT: 5,
     }
 
     def __init__(self, session: Session) -> None:
@@ -372,6 +382,37 @@ class IncomeRepository(BaseRepository[Income]):
         """Normalize an individual ledger value to the canonical money scale."""
         return IncomeRepository._money(value)
 
+    def _non_cash_query(self, enrollment_id: int, as_of_date: Optional[date], *entities):
+        """Credits and their reversals. ``refund_income`` belongs to the refund of a reversal.
+
+        A reversal follows that Income: voiding or deleting the refund gives the
+        credit back, and both count from the same date.
+        """
+        refund, refund_income = aliased(TuitionAdjustment), aliased(Income)
+        is_credit = [TuitionAdjustment.kind == TuitionAdjustment.KIND_CREDIT]
+        is_reversal = [
+            TuitionAdjustment.kind == TuitionAdjustment.KIND_CREDIT_REVERSAL,
+            refund_income.deleted_at.is_(None),
+            refund_income.status == Income.STATUS_ACTIVE,
+        ]
+        if as_of_date is not None:
+            is_credit.append(TuitionAdjustment.adjustment_date <= as_of_date)
+            is_reversal.append(refund_income.payment_date <= as_of_date)
+        effective_date = case(
+            (TuitionAdjustment.kind == TuitionAdjustment.KIND_CREDIT, TuitionAdjustment.adjustment_date),
+            else_=refund_income.payment_date,
+        )
+        return (
+            self._session.query(*(entities or (TuitionAdjustment, effective_date)))
+            .select_from(TuitionAdjustment)
+            .outerjoin(refund, refund.id == TuitionAdjustment.origin_adjustment_id)
+            .outerjoin(refund_income, refund_income.id == refund.linked_income_id)
+            .filter(
+                TuitionAdjustment.enrollment_id == enrollment_id,
+                or_(and_(*is_credit), and_(*is_reversal)),
+            )
+        )
+
     def list_active_tuition_settlement_components(
         self,
         enrollment_id: int,
@@ -413,20 +454,20 @@ class IncomeRepository(BaseRepository[Income]):
                 )
             )
 
-        credit_query = self._session.query(TuitionAdjustment).filter(
-            TuitionAdjustment.kind == TuitionAdjustment.KIND_CREDIT,
-            TuitionAdjustment.enrollment_id == enrollment_id,
-        )
-        if as_of_date is not None:
-            credit_query = credit_query.filter(TuitionAdjustment.adjustment_date <= as_of_date)
-        for adjustment in credit_query.all():
+        for adjustment, effective_date in self._non_cash_query(enrollment_id, as_of_date).all():
+            is_credit = adjustment.kind == TuitionAdjustment.KIND_CREDIT
             components.append(
                 TuitionSettlementComponent(
-                    kind=TuitionSettlementComponent.KIND_CREDIT_ADJUSTMENT,
+                    kind=(
+                        TuitionSettlementComponent.KIND_CREDIT_ADJUSTMENT
+                        if is_credit
+                        else TuitionSettlementComponent.KIND_CREDIT_REVERSAL
+                    ),
                     source=TuitionSettlementComponent.SOURCE_ADJUSTMENT,
                     source_id=int(adjustment.id),
-                    effective_date=adjustment.adjustment_date,
-                    amount=self._decimal(adjustment.amount),
+                    effective_date=effective_date,
+                    amount=self._decimal(adjustment.amount) if is_credit
+                    else -self._decimal(adjustment.amount),
                     note=adjustment.reason,
                 )
             )
@@ -495,6 +536,12 @@ class IncomeRepository(BaseRepository[Income]):
         return tuple(key for (key,) in rows)
 
     def sum_active_tuition_for_enrollment(self, enrollment_id: int, *, as_of_date: Optional[date] = None) -> Decimal:
+        """Return effective settled tuition: money, credits and transfers together."""
+        return self.get_settled_tuition(enrollment_id, as_of_date=as_of_date).total
+
+    def get_settled_tuition(
+        self, enrollment_id: int, *, as_of_date: Optional[date] = None
+    ) -> SettledTuition:
         """Return effective settled tuition without materializing ledger ORM rows.
 
         The filters intentionally mirror ``list_active_tuition_settlement_components``.
@@ -511,23 +558,25 @@ class IncomeRepository(BaseRepository[Income]):
             payment_query = payment_query.filter(Income.payment_date <= as_of_date)
         paid = self._decimal(payment_query.scalar())
 
-        credit_query = self._session.query(func.coalesce(func.sum(TuitionAdjustment.amount), 0)).filter(
-            TuitionAdjustment.kind == TuitionAdjustment.KIND_CREDIT,
-            TuitionAdjustment.enrollment_id == enrollment_id,
+        signed_credit = case(
+            (TuitionAdjustment.kind == TuitionAdjustment.KIND_CREDIT, TuitionAdjustment.amount),
+            else_=-TuitionAdjustment.amount,
         )
-        if as_of_date is not None:
-            credit_query = credit_query.filter(TuitionAdjustment.adjustment_date <= as_of_date)
-        non_cash_credit = self._decimal(credit_query.scalar())
+        non_cash_credit = self._decimal(self._non_cash_query(
+            enrollment_id, as_of_date, func.coalesce(func.sum(signed_credit), 0)
+        ).scalar())
 
-        incoming_query = self._session.query(
-            func.coalesce(func.sum(EnrollmentTransfer.transferred_credit), 0)
-        ).filter(
+        moved = (
+            func.coalesce(func.sum(EnrollmentTransfer.transferred_credit), 0),
+            func.coalesce(func.sum(EnrollmentTransfer.transferred_cash), 0),
+            # Rows that do not say how much money they moved.
+            func.count(EnrollmentTransfer.id) - func.count(EnrollmentTransfer.transferred_cash),
+        )
+        incoming_query = self._session.query(*moved).filter(
             EnrollmentTransfer.target_enrollment_id == enrollment_id,
             EnrollmentTransfer.transferred_credit != 0,
         )
-        outgoing_query = self._session.query(
-            func.coalesce(func.sum(EnrollmentTransfer.transferred_credit), 0)
-        ).filter(
+        outgoing_query = self._session.query(*moved).filter(
             EnrollmentTransfer.source_enrollment_id == enrollment_id,
             EnrollmentTransfer.transferred_credit != 0,
         )
@@ -536,12 +585,18 @@ class IncomeRepository(BaseRepository[Income]):
             incoming_query = incoming_query.filter(EnrollmentTransfer.transferred_at <= cutoff)
             outgoing_query = outgoing_query.filter(EnrollmentTransfer.transferred_at <= cutoff)
 
-        return (
+        total_in, cash_in, unknown_in = incoming_query.one()
+        total_out, cash_out, unknown_out = outgoing_query.one()
+        total = (
             paid
             + non_cash_credit
-            + self._decimal(incoming_query.scalar())
-            - self._decimal(outgoing_query.scalar())
+            + self._decimal(total_in)
+            - self._decimal(total_out)
         )
+        cash = None
+        if not unknown_in and not unknown_out:
+            cash = paid + self._decimal(cash_in) - self._decimal(cash_out)
+        return SettledTuition(total=total, cash=cash)
 
     def aggregate_active_tuition_by_student_class(self, *, finance_period_start: date, date_from: date,
                                                   date_to: date, income_type: str = "Tuition",
