@@ -824,6 +824,23 @@ class ClassService:
             repository_provider=self._repository_provider,
         ).get_latest_restorable(student_id, class_id)
 
+    def preview_restore_student(self, class_id: int, student_id: int, enrollment_id: int) -> dict:
+        """The sessions that restoring this Enrollment waives, for the confirmation."""
+        from centermanager.services.enrollment_service import EnrollmentService
+
+        with self._session_factory() as session:
+            candidate = self._repository_provider.enrollments(session).get_by_id(enrollment_id)
+            if (
+                candidate is None
+                or candidate.student_id != student_id
+                or candidate.class_id != class_id
+            ):
+                raise ClassNotFoundError("Enrollment does not belong to this student/class.")
+        return EnrollmentService(
+            self._session_factory,
+            repository_provider=self._repository_provider,
+        ).preview_restore(enrollment_id)
+
     def restore_student(
         self,
         class_id: int,

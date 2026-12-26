@@ -17,8 +17,9 @@ class FinanceFinding:
     student_id: Optional[int]
     class_id: Optional[int]
     enrollment_id: Optional[int]
-    observed_amount: Decimal
-    payment_date: date
+    # None for a finding about an Enrollment, which is no payment.
+    observed_amount: Optional[Decimal]
+    payment_date: Optional[date]
     evidence: str
     review_guidance: str
     false_positive_note: str

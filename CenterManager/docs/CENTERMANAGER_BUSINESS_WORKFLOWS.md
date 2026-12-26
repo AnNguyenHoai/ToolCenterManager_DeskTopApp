@@ -95,7 +95,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 2. Search by code/name/guardian contact, apply filters/sort/pagination; exact Student ID is kept for detail navigation.
 3. Create/update Student profile and guardian links under authorized WRITE; validate required name, code identity and uniqueness.
 4. In Detail view, inspect enrollments, session attendance, assessments, notes, timeline, related financial view.
-5. Archive a Student through lifecycle command; archive hides it from normal Active list **but not** historical debt, payment, audit or completed session records. Reactivate explicitly.
+5. Archive a Student through lifecycle command; archive hides it from normal Active list **but not** historical debt, payment, audit or completed session records. The question names the classes whose Enrollments end, with debt or prepaid balance only for users with `finance.view`; the same transaction ends them like a withdrawal. A Student with an open tuition pause is refused until the pause ends. Reactivate explicitly; the question says that Enrollments stay ended (D-021, BUG-027).
 6. Export selected/filtered records under permitted READ without altering database.
 
 **Exceptions:** soft-deleted Student, duplicated code, archived class, missing parent, read-only mode → service-specific user-facing rejection. Do not reclassify archived records as deleted.
@@ -152,7 +152,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 3. Validate capacity/active class, duplicate or overlapping live/historical enrollment segments; persist **new Enrollment ID** and agreed tuition snapshot.
 4. Teacher/session roster reflects eligibility range; tuition accrual is tied to billable completed sessions within that Enrollment range.
 5. On freeze/resume, validate service policy and record explicit exemption/interval; on withdrawal, record effective boundary; on completion, close appropriate lifecycle.
-6. On rejoin, restore only when service explicitly permits or create separate historical contract. Never identify all payments by Student+Class only.
+6. On rejoin, restore only when service explicitly permits or create separate historical contract. Never identify all payments by Student+Class only. Before a restore the screen states how many completed sessions of the absence are waived; the service writes them as closed pauses and sets the range again before it activates the Enrollment (D-021, BUG-029).
 7. Class transfer in client-server mode (STU-013): a user without `finance.view` does not see the balance, so the service moves the whole available prepaid credit (if any); only a user with `finance.view` may choose the amount.
 8. Class transfer keeps the discount of the old Enrollment as the same share of the new agreed fee (D-021). The preview shows the kept discount and the fee after it, and says when the old Enrollment had an individually agreed fee: the new class uses its list price (D-022).
 
@@ -179,6 +179,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 3. During teaching, open exact session; set teaching note/progress and outcomes with explicit Save/Close behavior, using relevant services.
 4. Complete/cancel session through allowed state transitions; completion and actual date affect tuition billing eligibility. When Attendance is saved successfully on an eligible Scheduled Session, prompt separately **"Buổi học đã kết thúc?"** default No. Yes invokes permission/WRITE guarded SessionService completion with in-transaction Scheduled/active-class/not-future recheck; No keeps Scheduled. Attendance saving is never rolled back or re-run if completion is declined or fails.
 5. Changes update Class/Student projections and timeline; do not mark an unheld/canceled session billable merely because it was scheduled.
+   Cancelling asks first and is final. It adds one session to the end of every ACTIVE Enrollment that covered the cancelled one, whether it is cancelled through the form, the cancel command or saved as cancelled at once; completed and withdrawn Enrollments stay as they are (D-021, BUG-028).
 
 5. Class Schedule shows past-dated **Scheduled** lessons, even with no attendance, as a read-only warning list with a Session Status column and a View route. Never auto-finish based only on date or presence of attendance. Cancelled/Postponed are not unfinished-delivery alerts.
 6. Session Detail (before tabs) exposes a prominent independent **Hoàn thành buổi học** action for due Scheduled sessions. READ shows the button disabled with guidance, archived history is immutable, and future/Cancelled/Postponed have no completion action. A Completed session shows a green success banner instead. Clicking the independent button re-reads persisted state, verifies roster attendance coverage (warn for unmarked rows and refuse to proceed if coverage cannot be checked), confirms with **No default**, checks live WRITE again and calls the **same** `SessionService.complete_scheduled_session()` used by the post-Attendance prompt. Refresh lifecycle UI and Class Schedule on accepted completion even when dialog is closed with X/Esc. Attendance and accounting are not rewritten by displaying or declining this action.
@@ -189,7 +190,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 
 **Actors:** assigned teacher/authorized operator. **Requirements:** ATT-001..003, TEA-001/002.
 
-1. Open session → load eligible roster using historical Enrollment start/end/withdrawal range.
+1. Open session → load eligible roster using historical Enrollment start/end/withdrawal range. A replacement for a cancelled session is within that range, also when its number is above the planned sessions of the Class (BUG-028).
 2. Enter attendance status (present/late/absent/excused as supported) and optional arrival context; batch save through AttendanceService atomically.
 3. Add assessments/teaching feedback to appropriate Student/Session identities; save intentionally, not via unsafe unreviewed autosave.
 4. On completed Session, TuitionAccrualService delegates chargeability to versioned BillableSessionPolicy: attendance semantics and missing status fallback depend on Enrollment policy version.
@@ -203,7 +204,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 
 **Actors:** domain service; no separate monthly operator. **Requirements:** TUI-001..004/010.
 
-1. New Enrollment stores agreed course fee, discount, planned eligible session count/range, unit fee and billing-policy version at confirmation. A discount above 0 is refused without `tuition.enrollment.override` or without a reason (Issue #95). An individually agreed fee is refused for every role (D-022).
+1. New Enrollment stores agreed course fee, discount, planned eligible session count/range, unit fee and billing-policy version at confirmation. A discount above 0 is refused without `tuition.enrollment.override` or without a reason (Issue #95). An individually agreed fee is refused for every role (D-022). The range holds that number of sessions without the cancelled ones; the preview, the enrollment and a transfer count them in the same way (BUG-028).
 2. At as-of date, get sessions for exact class/enrollment; exclude future, canceled/uncompleted and out-of-range sessions.
 3. For each eligible completed session evaluate `BillableSessionPolicy.evaluate` with attendance if applicable; count billable sessions.
 4. Accrued-to-date tuition = canonical billable-session amount after agreed fee/discount policy. Preserve money precision and historical snapshots; no direct FinancePeriod multiplication.
@@ -326,7 +327,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 **Actors:** authorized finance reader/admin. **Requirements:** FIN-007/008/014.
 
 1. Access Finance Diagnostics under `finance.view` and inspect issue classifications and financial invariant checks.
-2. Inspect source entities/transactions for unpaid legacy/unknown funding sources, unmatched enrollment, missing voucher evidence or other emitted diagnostics.
+2. Inspect source entities/transactions for unpaid legacy/unknown funding sources, unmatched enrollment, missing voucher evidence or other emitted diagnostics. D11 and D12 list open Enrollments that BUG-027 and BUG-028 left behind; they are listed only, never changed.
 3. Diagnostics only reads and reports; fixes must be separately authorized WRITE business operations with audit.
 4. Archived/withdrawn student/class and closed period records remain historically available; do not apply UI Active default as an accounting exclusion.
 
@@ -448,12 +449,13 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 | Local file differs from clean receipt | Diagnose/preserve; never assert a lost business row from hash alone; no unverified replacement | WF-01, 04, 28 |
 | Another machine currently edits | Current user READ / queue; never dual WRITE | WF-02, 03 |
 | Old source branch `main_coursefee` but DB branch `main` | Valid independence; no forced branch rename | WF-01, 05 |
-| Student Archived | Hidden from default operational Student list; old class/payment/debt remains queryable | WF-06, 10, 15, 22 |
+| Student Archived | Hidden from default operational Student list; open Enrollments end, old class/payment/debt remains queryable | WF-06, 10, 15, 22 |
 | Import two existing HS codes | Clearly report duplicates; do not silently overwrite students or create tuition | WF-07 |
 | Export filtered with >250 results | Export all qualifying pages or explicitly fail on changed pagination | WF-07 |
 | Course spans multiple months | Tuition remains course/Enrollment/session based, FinancePeriod only accounts for payments | WF-13..17 |
 | Student withdraws with debt | Preserve exact old Enrollment and collectable debt; new contract remains separate | WF-09, 10, 14, 15 |
-| Session canceled by center | Not counted as completed billable session | WF-11..13 |
+| Session canceled by center | Not counted as completed billable session; ACTIVE Enrollments get one session more at the end, for the same fee | WF-11..13 |
+| Withdrawn student is restored | Sessions completed during the absence are waived and can be refunded | WF-09, 13, 15 |
 | Student absent/excused | Apply stored BillableSessionPolicy version, not fixed UI assumption | WF-12, 13 |
 | FinancePeriod confirmed | Normal realized ledger mutation denied; permitted read/export unchanged | WF-18..22 |
 | Expense paid personally, later reimbursed | No double company-wallet subtraction | WF-19, 21 |

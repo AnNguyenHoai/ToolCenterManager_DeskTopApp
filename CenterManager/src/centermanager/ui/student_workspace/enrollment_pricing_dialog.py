@@ -126,7 +126,7 @@ class EnrollmentPricingDialog(QDialog):
         try:
             preview = self._service.preview_enrollment_pricing(self._class_id)
             self.start_session.blockSignals(True)
-            self.start_session.setMaximum(preview["class_planned_sessions"])
+            self.start_session.setMaximum(preview["class_last_session"])
             self.start_session.setValue(preview["enrolled_from_session"])
             self.start_session.blockSignals(False)
             self._apply_preview(preview)
@@ -184,10 +184,8 @@ class EnrollmentPricingDialog(QDialog):
     def enrollment_kwargs(self) -> dict:
         if self._preview is None:
             raise EnrollmentValidationError("Enrollment pricing is unavailable.")
-        result = {
-            "enrolled_from_session": self._preview["enrolled_from_session"],
-            "enrolled_until_session": self._preview["enrolled_until_session"],
-        }
+        # The service sets the last session, also when a session was cancelled meanwhile.
+        result = {"enrolled_from_session": self._preview["enrolled_from_session"]}
         if self.discount_enabled.isChecked():
             result.update(self._discount_preview_kwargs())
         return result

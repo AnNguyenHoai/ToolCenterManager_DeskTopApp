@@ -584,11 +584,23 @@ class StudentListPage(WorkspaceBase):
     def _archive_student(self, student_id: int) -> None:
         if not self._require_write_action("archive"):
             return
+        try:
+            preview = self._student_service.preview_archive_student(student_id)
+        except Exception as exc:
+            logger.exception("Archive preview failed")
+            self._feedback.system_error(exc, message="The student could not be archived.", key="student-lifecycle")
+            return
+        frozen = [item["class_name"] for item in preview["enrollments"] if item["open_freeze"]]
+        if frozen:
+            self._feedback.warning(
+                f"Học sinh đang bảo lưu ở lớp: {', '.join(frozen)}. "
+                "Hãy kết thúc bảo lưu trước khi lưu trữ.",
+                title="Chưa lưu trữ được học sinh",
+                key="student-lifecycle",
+            )
+            return
         if not self._confirm(
-            "Archive student",
-            "Archive this student? They will no longer appear in the default active list.",
-            "Archive",
-            dangerous=False,
+            "Archive student", self._archive_question(preview), "Archive", dangerous=False
         ):
             return
         try:
@@ -599,8 +611,38 @@ class StudentListPage(WorkspaceBase):
             logger.exception("Archive failed")
             self._feedback.system_error(exc, message="The student could not be archived.", key="student-lifecycle")
 
+    @staticmethod
+    def _archive_question(preview: dict) -> str:
+        lines = [f"Lưu trữ học sinh {preview['student_name']}? Học sinh sẽ không còn trong danh sách mặc định."]
+        if preview["enrollments"]:
+            lines.append("\nCác ghi danh sau sẽ kết thúc từ hôm nay:")
+            for item in preview["enrollments"]:
+                balance = item["balance"]
+                if not preview["amounts_visible"]:
+                    amount = ""
+                elif balance is None:
+                    amount = ": chưa xác định được số dư"
+                elif balance > 0:
+                    amount = f": còn nợ {balance:,.0f}"
+                elif balance < 0:
+                    amount = f": còn dư {-balance:,.0f}"
+                else:
+                    amount = ": không nợ, không dư"
+                lines.append(f"• {item['class_name']}{amount}")
+            lines.append("Số nợ và số dư cũ được giữ nguyên.")
+        lines.append("\nKích hoạt lại học sinh sau này không tự mở lại ghi danh.")
+        return "\n".join(lines)
+
     def _activate_student(self, student_id: int) -> None:
         if not self._require_write_action("activate"):
+            return
+        if not self._confirm(
+            "Activate student",
+            "Kích hoạt lại học sinh này? Các ghi danh đã kết thúc không tự mở lại; "
+            "nếu học tiếp, hãy khôi phục hoặc ghi danh lại ở từng lớp.",
+            "Activate",
+            dangerous=False,
+        ):
             return
         try:
             self._student_service.activate_student(student_id)

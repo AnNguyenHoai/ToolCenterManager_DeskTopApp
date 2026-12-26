@@ -151,7 +151,24 @@ class SessionDialog(QDialog):
         else:
             self.actual_date_edit.setDate(QDate(2000, 1, 1))
         self.status_combo.setCurrentIndex(max(self.status_combo.findText(session.status), 0))
+        cancelled = session.status == SessionStatus.CANCELLED.value
+        self.status_combo.setEnabled(not cancelled)
+        self.status_combo.setToolTip(
+            "Buổi đã hủy không mở lại được. Muốn dạy lại, hãy tạo buổi mới." if cancelled else ""
+        )
         self.note_edit.setPlainText(session.note or "")
+
+    def _confirm_cancellation(self, status: str) -> bool:
+        if status != SessionStatus.CANCELLED.value or status == self._session.status:
+            return True
+        return QMessageBox.question(
+            self,
+            "Hủy buổi học",
+            "Hủy buổi này? Buổi đã hủy không mở lại được; muốn dạy lại thì tạo buổi mới.\n\n"
+            "Buổi hủy không tính học phí. Các ghi danh đang học được cộng thêm một buổi ở cuối.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        ) == QMessageBox.StandardButton.Yes
 
     def _save(self) -> None:
         self.unsaved_line.clear()
@@ -172,6 +189,9 @@ class SessionDialog(QDialog):
             return
         if start_time and end_time and start_time >= end_time:
             QMessageBox.warning(self, "Validation Error", "Start time must be before end time.")
+            return
+
+        if self._is_edit and not self._confirm_cancellation(status):
             return
 
         try:

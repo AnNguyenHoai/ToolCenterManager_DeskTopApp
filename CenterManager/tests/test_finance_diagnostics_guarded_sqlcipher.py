@@ -24,7 +24,7 @@ def test_finance_diagnostics_reads_real_guarded_sqlcipher_without_write(reportin
     )
     assert report.state == "OK", report.error_code
     assert report.total_count == 0
-    assert report.counts_by_rule == {"D01": 0, "D02": 0}
+    assert report.counts_by_rule == {"D01": 0, "D02": 0, "D11": 0, "D12": 0}
     assert report.findings == ()
 
 

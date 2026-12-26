@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Read-only, bounded D01/D02 evidence in the Finance Workspace."""
+"""Read-only, bounded evidence of the rules D01, D02, D11 and D12 in the Finance Workspace."""
 from __future__ import annotations
 
 import os
@@ -23,6 +23,13 @@ from centermanager.ui.design_system import SecondaryButton
 from centermanager.ui.design_system.tokens import COLORS, SPACING
 from centermanager.ui.edit_access import restrict, server_mode
 from centermanager.ui.shared import DataTable, TableDensity
+
+
+_RULES = ("D01", "D02", "D11", "D12")
+
+
+def _summary(total: str, counts: dict[str, str]) -> str:
+    return "  ·  ".join([f"Total: {total}", *(f"{rule}: {counts.get(rule, '—')}" for rule in _RULES)])
 
 
 class _Signals(QObject):
@@ -68,7 +75,9 @@ def _principal_snapshot():
 class FinanceDiagnosticsPage(QWidget):
     """One live diagnostic run per filter/page, independent of accounting period."""
 
-    SHOWN_AREAS = frozenset({DataArea.FINANCE, DataArea.ENROLLMENTS})
+    SHOWN_AREAS = frozenset({
+        DataArea.FINANCE, DataArea.ENROLLMENTS, DataArea.SESSIONS, DataArea.STUDENTS
+    })
 
     PAGE_SIZE = 50
 
@@ -108,7 +117,7 @@ class FinanceDiagnosticsPage(QWidget):
         controls.addWidget(self.as_of_edit)
         controls.addWidget(QLabel("Rule:"))
         self.rule_combo = QComboBox()
-        for label, value in (("All findings", None), ("D01", "D01"), ("D02", "D02")):
+        for label, value in (("All findings", None), *((rule, rule) for rule in _RULES)):
             self.rule_combo.addItem(label, value)
         controls.addWidget(self.rule_combo)
         self.refresh_btn = SecondaryButton("Refresh")
@@ -119,9 +128,10 @@ class FinanceDiagnosticsPage(QWidget):
         controls.addStretch()
         layout.addWidget(toolbar)
 
-        self.summary_label = QLabel("Total: —  ·  D01: —  ·  D02: —")
+        self.summary_label = QLabel(_summary("—", {}))
         self.metadata_label = QLabel("As of: —  ·  Detected: —  ·  Source: —")
-        self.note_label = QLabel("Observed Income amounts are evidence, not confirmed losses. Live diagnostic run.")
+        self.note_label = QLabel("Observed Income amounts are evidence, not confirmed losses. Live diagnostic run. "
+                                 "D11/D12 show open Enrollments as they are now, not as of the chosen date.")
         for label in (self.summary_label, self.metadata_label, self.note_label):
             layout.addWidget(label)
 
@@ -137,7 +147,7 @@ class FinanceDiagnosticsPage(QWidget):
         ]
         self.data_table = DataTable(
             columns, page_size=self.PAGE_SIZE, density=TableDensity.COMPACT,
-            empty_title="No findings", empty_message="No D01/D02 candidates for this filter and date.",
+            empty_title="No findings", empty_message="No D01, D02, D11 or D12 candidates for this filter and date.",
         )
         layout.addWidget(self.data_table)
         self.detail_label = QLabel("Select a finding to inspect its persisted IDs and review guidance.")
@@ -167,7 +177,7 @@ class FinanceDiagnosticsPage(QWidget):
             self._findings = ()
             self._detail_of = None
             self.detail_label.setText("Select a finding to inspect its persisted IDs and review guidance.")
-            self.summary_label.setText("Total: —  ·  D01: —  ·  D02: —")
+            self.summary_label.setText(_summary("—", {}))
             self.metadata_label.setText("Loading diagnostics…")
             self.data_table.set_loading(True)
         else:
@@ -207,6 +217,10 @@ class FinanceDiagnosticsPage(QWidget):
     def _id(value):
         return "—" if value is None else str(value)
 
+    @staticmethod
+    def _income_id(finding) -> str:
+        return str(finding.entity_id) if finding.entity_type == "Income" else "—"
+
     def _finished(self, generation, kind, result, error):
         # A previous filter/page may finish after a later one was requested.
         self._tasks = {task for task in self._tasks if not (
@@ -226,21 +240,20 @@ class FinanceDiagnosticsPage(QWidget):
                 )
                 return
             self._findings = result.findings
-            count_d01 = result.counts_by_rule.get("D01", 0)
-            count_d02 = result.counts_by_rule.get("D02", 0)
-            self.summary_label.setText(
-                f"Total: {result.total_count:,}  ·  D01: {count_d01:,}  ·  D02: {count_d02:,}"
-            )
+            self.summary_label.setText(_summary(
+                f"{result.total_count:,}",
+                {rule: f"{result.counts_by_rule.get(rule, 0):,}" for rule in _RULES},
+            ))
             self.metadata_label.setText(
                 f"As of: {result.as_of_date.isoformat()}  ·  "
                 f"Detected UTC: {result.detected_at.isoformat()}  ·  Source: {result.source_version}"
             )
             rows = [{
                 "_id": self._key(f),
-                "rule": f"{f.rule_id} / {f.severity}", "income": f.entity_id,
+                "rule": f"{f.rule_id} / {f.severity}", "income": self._income_id(f),
                 "student": self._id(f.student_id), "class": self._id(f.class_id),
-                "enrollment": self._id(f.enrollment_id), "amount": str(f.observed_amount),
-                "payment_date": f.payment_date.isoformat(), "evidence": f.evidence,
+                "enrollment": self._id(f.enrollment_id), "amount": self._id(f.observed_amount),
+                "payment_date": "—" if f.payment_date is None else f.payment_date.isoformat(), "evidence": f.evidence,
             } for f in result.findings]
             self.data_table.set_server_data(rows, result.total_count, result.page, result.per_page)
             for row, finding in enumerate(self._findings):
@@ -276,7 +289,7 @@ class FinanceDiagnosticsPage(QWidget):
         f = self._findings[row]
         self._detail_of = self._key(f)
         self.detail_label.setText(
-            f"{f.rule_id} / {f.severity} · Income ID: {f.entity_id} · "
+            f"{f.rule_id} / {f.severity} · Income ID: {self._income_id(f)} · "
             f"Student ID: {self._id(f.student_id)} · Class ID: {self._id(f.class_id)} · "
             f"Enrollment ID: {self._id(f.enrollment_id)} · "
             f"Linked Student/Class IDs: {self._id(f.linked_student_id)}/{self._id(f.linked_class_id)} · "

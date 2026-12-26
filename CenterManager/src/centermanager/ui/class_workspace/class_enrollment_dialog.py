@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
 )
 
 from centermanager.services.class_service import ClassService
+from centermanager.services.enrollment_service import EnrollmentError
 from centermanager.platform.collaboration import CollaborationManager
 from centermanager.platform.notification import NotificationService
 from centermanager.ui.student_workspace.enrollment_pricing_dialog import EnrollmentPricingDialog
@@ -162,7 +163,25 @@ class ClassEnrollmentDialog(QDialog):
             if item.data(Qt.ItemDataRole.UserRole) in student_ids:
                 item.setSelected(True)
 
+    def _restore_note(self, enrollment) -> tuple[str, bool]:
+        """What restoring would do, and whether it is possible at all."""
+        try:
+            preview = self._class_service.preview_restore_student(
+                self._class_id, enrollment.student_id, enrollment.id
+            )
+        except EnrollmentError as exc:
+            return f"Không thể khôi phục: {exc}", False
+        waived = preview["waived_sessions"]
+        if not waived:
+            return "Khôi phục: không có buổi nào đã dạy trong thời gian nghỉ.", True
+        return (
+            f"Khôi phục: {len(waived)} buổi đã dạy trong thời gian nghỉ được miễn học phí "
+            f"(buổi {', '.join(map(str, waived))}).",
+            True,
+        )
+
     def _ask_existing_enrollment_action(self, enrollment) -> str:
+        note, can_restore = self._restore_note(enrollment)
         box = QMessageBox(self)
         box.setWindowTitle("Existing Enrollment History")
         box.setIcon(QMessageBox.Icon.Question)
@@ -173,9 +192,11 @@ class ClassEnrollmentDialog(QDialog):
             f"–{enrollment.enrolled_until_session or '-'}\n"
             f"Withdrawn on: {enrollment.end_date or '-'}\n\n"
             "Restore the existing contract if the withdrawal was a mistake. "
-            "Create a new Enrollment only for a genuine re-enrollment."
+            "Create a new Enrollment only for a genuine re-enrollment.\n\n"
+            f"{note}"
         )
         restore_btn = box.addButton("Restore existing", QMessageBox.ButtonRole.AcceptRole)
+        restore_btn.setEnabled(can_restore)
         new_btn = box.addButton("Create new Enrollment", QMessageBox.ButtonRole.ActionRole)
         box.addButton(QMessageBox.StandardButton.Cancel)
         box.exec()

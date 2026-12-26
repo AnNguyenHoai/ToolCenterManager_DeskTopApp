@@ -5,6 +5,7 @@ Now with ReportPolicy integration and event publishing.
 """
 import logging
 from datetime import date, datetime, timezone
+from decimal import Decimal
 from typing import List, Optional, Any
 from pathlib import Path
 
@@ -28,7 +29,13 @@ from centermanager.services.exceptions import (
 )
 from centermanager.services.timeline_service import TimelineService
 from centermanager.services.recovery_change_outbox import mirror_after_successful_commit
-from centermanager.events.student_events import StudentArchived, StudentActivated, StudentDeleted, StudentUpdated
+from centermanager.events.student_events import (
+    StudentActivated,
+    StudentArchived,
+    StudentDeleted,
+    StudentEnrollmentChanged,
+    StudentUpdated,
+)
 from centermanager.events.dispatcher import EventDispatcherProtocol
 from typing import TYPE_CHECKING
 if TYPE_CHECKING:
@@ -201,9 +208,61 @@ class StudentService:
             repo = self._repository_provider.students(session)
             return repo.list_active_non_archived()
 
+    def preview_archive_student(self, student_id: int) -> dict:
+        """The enrollments that archiving ends, for the confirmation.
+
+        ``balance`` is what the student owes (above 0) or has left (below 0) in the
+        class. It is None without finance.view (D-016) and when it is not known.
+        """
+        from centermanager.core.capabilities import Capability
+        from centermanager.core.current_user import get_current_user
+        from centermanager.services.authorization_service import AuthorizationService
+        from centermanager.services.outstanding_service import OutstandingService
+
+        amounts_visible = AuthorizationService.allows(get_current_user(), Capability.FINANCE_VIEW)
+        outstanding = OutstandingService(
+            self._session_factory, repository_provider=self._repository_provider
+        )
+        with self._session_factory() as session:
+            student = self._repository_provider.students(session).get_by_id(student_id)
+            if student is None or student.deleted_at is not None:
+                raise StudentNotFoundError(f"Student {student_id} not found.")
+            enrollments = []
+            for item in self._repository_provider.enrollments(session).list_active_of_student(student_id):
+                balance = None
+                if amounts_visible and item.has_tuition_contract:
+                    row = outstanding._calculate_from_enrollment(session, item)
+                    balance = None if row is None else Decimal(str(row.outstanding))
+                enrollments.append({
+                    "enrollment_id": item.id,
+                    "class_name": item.class_name or f"#{item.class_id}",
+                    "open_freeze": item.has_open_freeze,
+                    "balance": balance,
+                })
+            return {
+                "student_name": student.full_name,
+                "amounts_visible": amounts_visible,
+                "enrollments": enrollments,
+            }
+
+    def _enrollment_service(self):
+        from centermanager.services.enrollment_service import EnrollmentService
+
+        return EnrollmentService(
+            self._session_factory,
+            event_bus=self._event_bus,
+            repository_provider=self._repository_provider,
+        )
+
     def archive_student(self, student_id: int) -> None:
+        """Archive the student and end every open enrollment, or change nothing.
+
+        What the student owes or has left stays with the ended enrollments (BUG-027).
+        """
         with self._session_factory() as session:
             repo = self._repository_provider.students(session)
+            # Before the student is read: it keeps a new enrollment out until the commit.
+            self._repository_provider.enrollments(session).lock_scope(student_id=student_id)
             student = repo.get_by_id_including_deleted(student_id)
             if student is None:
                 raise StudentNotFoundError(f"Student {student_id} not found.")
@@ -211,6 +270,9 @@ class StudentService:
                 raise StudentAlreadyDeletedError("Student already archived.")
 
             previous_status = student.status
+            ended = self._enrollment_service().withdraw_all_of_student(
+                session, student_id, "Lưu trữ học sinh"
+            )
             student.status = "ARCHIVED"
             self._record_recovery_change(session, student, "ARCHIVE")
             session.commit()
@@ -222,7 +284,14 @@ class StudentService:
                     student_id=student.id,
                     event_type=TimelineEventType.STUDENT_UPDATED,
                     title="Student Archived",
-                    description=f"{student.full_name} ({student.student_code}) was archived.",
+                    description=(
+                        f"{student.full_name} ({student.student_code}) was archived."
+                        + (
+                            " Ended enrollments: "
+                            + ", ".join(item.class_name or f"#{item.class_id}" for item in ended) + "."
+                            if ended else ""
+                        )
+                    ),
                     metadata={"previous_status": previous_status},
                 )
 
@@ -234,6 +303,15 @@ class StudentService:
                     previous_status=previous_status,
                 ))
                 logger.info(f"StudentArchived event published for student {student.id}")
+                for item in ended:
+                    self._event_bus.publish(StudentEnrollmentChanged(
+                        student_id=student.id,
+                        enrollment_id=item.id,
+                        class_id=item.class_id,
+                        action="WITHDRAWN",
+                        previous_status="ACTIVE",
+                        current_status=item.status,
+                    ))
 
     def activate_student(self, student_id: int) -> None:
         with self._session_factory() as session:
@@ -356,6 +434,8 @@ class StudentService:
     ) -> Student:
         with self._session_factory() as session:
             repo = self._repository_provider.students(session)
+            if status is not UNSET:
+                self._repository_provider.enrollments(session).lock_scope(student_id=student_id)
             student = repo.get_by_id_including_deleted(student_id)
             if student is None:
                 raise StudentNotFoundError(f"Student id {student_id} not found.")
@@ -397,6 +477,12 @@ class StudentService:
                 new_val = self._normalize_text(status) or "ACTIVE"
                 old_val = student.status
                 if old_val != new_val:
+                    enrollments = self._repository_provider.enrollments(session)
+                    if new_val == "ARCHIVED" and enrollments.list_active_of_student(student_id):
+                        raise StudentValidationError(
+                            "Học sinh còn ghi danh đang mở. Hãy dùng lệnh Lưu trữ học sinh để "
+                            "kết thúc các ghi danh đó."
+                        )
                     changes.append(f"status: '{old_val}' -> '{new_val}'")
                 student.status = new_val
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from decimal import Decimal, ROUND_HALF_UP
-from typing import Optional
+from typing import Collection, Optional
 
 from centermanager.services.recovery_change_outbox import record_for_active_write, mirror_after_successful_commit
 from centermanager.core.capabilities import Capability
@@ -17,6 +17,12 @@ from centermanager.repositories.provider import RepositoryProvider, SqlAlchemyRe
 from centermanager.services.audit_service import AuditService
 from centermanager.services.authorization_service import AuthorizationService
 from centermanager.services.enrollment_service import EnrollmentService
+from centermanager.services.session_scope import (
+    cancelled_numbers,
+    count_sessions,
+    last_session,
+    next_session,
+)
 from centermanager.services.tuition_accrual_service import TuitionAccrualService, TuitionAccrualUnresolvedError
 
 
@@ -96,15 +102,19 @@ class EnrollmentTransferService:
             for item in sessions
             if item.status == SessionStatus.COMPLETED.value
         ]
-        start = max(completed) + 1 if completed else 1
-        if start > int(class_obj.planned_sessions):
+        cancelled = cancelled_numbers(sessions)
+        start = next_session(max(completed) + 1 if completed else 1, cancelled)
+        if start > last_session(1, int(class_obj.planned_sessions), cancelled):
             raise EnrollmentTransferValidationError("Target class has completed all planned sessions.")
         return start
 
     @staticmethod
-    def _target_contract(class_obj, start_session: int) -> dict:
+    def _target_contract(
+        class_obj, start_session: int, cancelled: Collection[int] = frozenset()
+    ) -> dict:
         planned_total = int(class_obj.planned_sessions)
-        remaining = planned_total - int(start_session) + 1
+        class_last = last_session(1, planned_total, cancelled)
+        remaining = count_sessions(int(start_session), class_last, cancelled)
         fee = _money(class_obj.course_fee)
         agreed = _money(fee * Decimal(remaining) / Decimal(planned_total))
         unit_fee = _money(agreed / Decimal(remaining))
@@ -113,7 +123,7 @@ class EnrollmentTransferService:
             "planned_sessions": remaining,
             "unit_fee": unit_fee,
             "enrolled_from_session": int(start_session),
-            "enrolled_until_session": planned_total,
+            "enrolled_until_session": class_last,
         }
 
     @staticmethod
@@ -265,7 +275,7 @@ class EnrollmentTransferService:
                 raise EnrollmentTransferValidationError("Target class not found or archived.")
             sessions = self._repository_provider.sessions(session).get_by_class(target_class_id)
             start = self._target_start_session(target, sessions)
-            contract = self._target_contract(target, start)
+            contract = self._target_contract(target, start, cancelled_numbers(sessions))
             discount = self._kept_discount(source, contract["agreed_course_fee"])
             balance = self._source_balance(session, source)
             return {
@@ -311,6 +321,7 @@ class EnrollmentTransferService:
                 )
                 enrollments = self._repository_provider.enrollments(session)
                 transfer_repo = self._repository_provider.enrollment_transfers(session)
+                enrollments.lock_scope_of(source_enrollment_id, other_class_id=target_class_id)
                 source, target_class = transfer_repo.acquire_command_lock(
                     source_enrollment_id, target_class_id
                 )
@@ -330,6 +341,10 @@ class EnrollmentTransferService:
                     raise EnrollmentTransferValidationError("Source Enrollment not found.")
                 if source.status != "ACTIVE":
                     raise EnrollmentTransferValidationError("Only an ACTIVE Enrollment can be transferred.")
+                if source.student is not None and source.student.status == "ARCHIVED":
+                    raise EnrollmentTransferValidationError(
+                        "Học sinh đang được lưu trữ. Hãy kích hoạt lại học sinh trước khi chuyển lớp."
+                    )
                 if source.class_id == target_class_id:
                     raise EnrollmentTransferValidationError("Target class must differ from source class.")
                 freeze_repo = self._repository_provider.enrollment_freezes(session)
@@ -359,7 +374,9 @@ class EnrollmentTransferService:
 
                 target_sessions = self._repository_provider.sessions(session).get_by_class(target_class_id)
                 target_start = self._target_start_session(target_class, target_sessions)
-                target_contract = self._target_contract(target_class, target_start)
+                target_contract = self._target_contract(
+                    target_class, target_start, cancelled_numbers(target_sessions)
+                )
                 kept_discount = self._kept_discount(source, target_contract["agreed_course_fee"])
                 source_balance = self._source_balance(session, source)
                 available_credit = max(-source_balance, Decimal("0.0000"))
