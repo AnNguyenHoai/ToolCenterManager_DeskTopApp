@@ -14,12 +14,15 @@ on:
       - "CenterManager/requirements.txt"
       - "CenterManager/requirements-dev.txt"
       - ".github/workflows/pytest-suite.yml"
+  # Called for a release; github.workflow is then the caller, so the run does not
+  # cancel the one of the last push.
+  workflow_call:
   workflow_dispatch:
   schedule:
     - cron: "0 19 * * *"
 
 concurrency:
-  group: pytest-suite-${{ github.ref }}
+  group: pytest-suite-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:

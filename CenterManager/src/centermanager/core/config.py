@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 
 from centermanager.core.paths import get_paths
-from centermanager.core.version import APPLICATION_VERSION
+from centermanager.core.version import APPLICATION_VERSION, is_server_edition
 
 logger = logging.getLogger(__name__)
 
@@ -17,7 +17,8 @@ _DEFAULT_CONFIG: Dict[str, Any] = {
         "name": "CenterManager",
         "version": APPLICATION_VERSION,
     },
-    "backend": {"mode": "local", "server_url": ""},
+    # Its mode depends on the package; see _with_runtime_identity.
+    "backend": {"server_url": ""},
 }
 
 
@@ -33,7 +34,8 @@ def _with_runtime_identity(data: Dict[str, Any]) -> Dict[str, Any]:
     if not isinstance(backend, dict):
         backend = {}
         normalized["backend"] = backend
-    backend.setdefault("mode", "local")
+    if not backend.get("mode"):
+        backend["mode"] = "remote" if is_server_edition() else "local"
     backend.setdefault("server_url", "")
     application = normalized.get("application")
     if not isinstance(application, dict):
@@ -68,6 +70,11 @@ class Config:
     def set_collaboration_settings(self, settings: dict) -> None:
         """Update collaboration settings and save."""
         self._data["collaboration"] = settings
+        save_config(self._data)
+
+    def set_server_url(self, server_url: str) -> None:
+        """Remember the server for the next start; the other settings stay."""
+        self._data["backend"]["server_url"] = server_url
         save_config(self._data)
 
     @property

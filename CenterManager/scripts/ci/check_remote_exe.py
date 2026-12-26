@@ -69,6 +69,8 @@ class StandInServer(BaseHTTPRequestHandler):
             })
         elif self.path == "/api/v1/rpc/manifest":
             self._reply(200, {"methods": [], "access": {}})
+        elif self.path == "/api/v1/health":
+            self._reply(200, {"status": "ok", "db": "ok"})
         elif self.path == "/api/v1/auth/logout":
             self._reply(200, {"ok": True})
         else:

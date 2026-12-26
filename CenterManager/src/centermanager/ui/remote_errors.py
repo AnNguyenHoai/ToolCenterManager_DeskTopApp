@@ -18,6 +18,7 @@ from centermanager.client import (
     SessionExpired,
     WriteOutcomeUnknown,
 )
+from centermanager.core.application_identity import DOWNLOAD_PAGE
 from centermanager.ui.edit_access import server_mode
 from centermanager.ui.save_errors import OUTCOME_UNKNOWN_TEXT
 
@@ -25,7 +26,7 @@ SESSION_EXPIRED_TEXT = "Phiên đăng nhập đã hết hạn. Vui lòng đăng 
 CONNECTION_LOST_TEXT = "Mất kết nối tới máy chủ. Kiểm tra mạng rồi bấm Thử lại."
 UPDATE_REQUIRED_TEXT = (
     "Phiên bản CenterManager này đã cũ, máy chủ không còn hỗ trợ. "
-    "Vui lòng cập nhật ứng dụng rồi mở lại."
+    f"Vui lòng cập nhật: tải và cài bản mới tại {DOWNLOAD_PAGE} rồi mở lại."
 )
 NOT_LOADED_TITLE = "Chưa tải được dữ liệu"
 NOT_LOADED_TEXT = "Danh sách sẽ hiện lại khi kết nối được với máy chủ."

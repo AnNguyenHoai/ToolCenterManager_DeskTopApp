@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import logging
-import re
 import threading
 import time
 import uuid
@@ -25,6 +24,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from centermanager.core.clock import set_clock, zoned_clock
 from centermanager.core.current_user import CurrentUserContext, get_current_user
+from centermanager.core.semver import semantic_version
 from centermanager.core.stored_files import (
     FileTooLargeError,
     StorageFullError,
@@ -69,10 +69,6 @@ _BEARER = HTTPBearer(auto_error=False)
 _ACCESS_TOKEN_SECONDS = 15 * 60
 _MAX_RPC_BODY_BYTES = 1024 * 1024
 _MAX_RPC_JSON_DEPTH = 64
-_VERSION_RE = re.compile(
-    r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)"
-    r"(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$"
-)
 
 
 
@@ -378,26 +374,9 @@ class LoginRateLimiter:
                 mapping.pop(key, None)
 
 
-def _semantic_version(value: str) -> tuple[int, int, int, int, tuple]:
-    match = _VERSION_RE.fullmatch(value.strip())
-    if match is None:
-        raise ValueError("Invalid semantic version")
-    major, minor, patch = (int(match.group(i)) for i in (1, 2, 3))
-    prerelease = match.group(4)
-    if prerelease is None:
-        return major, minor, patch, 1, ()
-    parts = []
-    for part in prerelease.split("."):
-        if part.isdigit():
-            parts.append((0, int(part)))
-        else:
-            parts.append((1, part))
-    return major, minor, patch, 0, tuple(parts)
-
-
 def _version_is_older(client_version: str, minimum: str) -> bool:
     try:
-        return _semantic_version(client_version) < _semantic_version(minimum)
+        return semantic_version(client_version) < semantic_version(minimum)
     except (AttributeError, ValueError):
         return True
 

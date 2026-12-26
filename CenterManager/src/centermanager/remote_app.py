@@ -9,7 +9,6 @@ from __future__ import annotations
 import logging
 from collections.abc import Mapping
 from typing import Optional
-from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 from PySide6.QtWidgets import QApplication, QMessageBox
@@ -33,6 +32,7 @@ from centermanager.client import (
     RemoteTeacherDocumentService,
     forget_stored_session,
 )
+from centermanager.client.server_address import parse_server_address, server_display_name
 from centermanager.core.based_on import RowVersion
 from centermanager.core.clock import reset_clock, set_clock, zoned_clock
 from centermanager.core.config import Config
@@ -49,6 +49,7 @@ from centermanager.ui.edit_access import use_server_permissions
 from centermanager.ui.remote_errors import RemoteErrorPresenter
 from centermanager.ui.remote_login_dialog import RemoteLoginDialog
 from centermanager.ui.remote_main_window import RemoteMainWindow
+from centermanager.ui.remote_server_dialog import INVALID_ADDRESS_TEXT, RemoteServerDialog
 
 logger = logging.getLogger(__name__)
 
@@ -237,20 +238,61 @@ def create_main_window(
 
 def run_remote_app(qapp: QApplication, config: Config) -> int:
     """Sign in to the configured server, then show the window until it closes."""
-    server_url = str(config.get("backend.server_url") or "").strip()
+    forget_stored_session()
+    server_url, problem = _configured_server(config)
+    if server_url is None:
+        server_url = _ask_for_server(config, problem=problem)
+    while server_url is not None:
+        exit_code = _run_on_server(qapp, server_url)
+        if exit_code is not None:
+            return exit_code
+        # The user chose "Đổi máy chủ"; cancelling that leads back to this server.
+        server_url = _ask_for_server(config, address=server_url) or server_url
+    logger.info("[STARTUP] No server was chosen")
+    return 0
+
+
+def _configured_server(config: Config) -> tuple[Optional[str], Optional[str]]:
+    """The address in config.json, or None and what is wrong with it."""
+    configured = str(config.get("backend.server_url") or "").strip()
+    if not configured:
+        return None, None
     try:
-        transport = HTTPTransport(server_url, APPLICATION_VERSION)
+        return parse_server_address(configured), None
     except ValueError as exc:
         logger.error("[STARTUP] Invalid backend.server_url: %s", exc)
-        QMessageBox.critical(
-            None,
-            "Cấu hình máy chủ không hợp lệ",
-            "backend.server_url phải là địa chỉ HTTPS đầy đủ, ví dụ "
-            "https://may-chu.example.com. Chỉ localhost được dùng HTTP.",
-        )
-        return 1
+        return None, f"Địa chỉ đang lưu không dùng được. {INVALID_ADDRESS_TEXT}"
 
-    forget_stored_session()
+
+def _ask_for_server(
+    config: Config, *, address: str = "", problem: Optional[str] = None
+) -> Optional[str]:
+    """Let the user enter an address and remember it; None if they cancel."""
+    dialog = RemoteServerDialog(address=address, problem=problem)
+    if dialog.exec() != RemoteServerDialog.DialogCode.Accepted:
+        return None
+    server_url = dialog.server_url
+    try:
+        config.set_server_url(server_url)
+    except OSError as exc:
+        logger.error("[STARTUP] The server address was not saved: %s", type(exc).__name__)
+        QMessageBox.warning(
+            None,
+            "Chưa lưu được địa chỉ máy chủ",
+            "App vẫn dùng địa chỉ này cho lần chạy hiện tại, nhưng lần sau sẽ hỏi lại. "
+            "Kiểm tra dung lượng ổ đĩa và quyền ghi vào thư mục cài đặt.",
+        )
+    return server_url
+
+
+def _run_on_server(qapp: QApplication, server_url: str) -> Optional[int]:
+    """One sign-in and its window; None if the user wants another server instead.
+
+    Everything that belongs to a server is made here, so nothing of it, the session
+    included, is left for the next one.
+    """
+    transport = HTTPTransport(server_url, APPLICATION_VERSION)
+    server_name = server_display_name(server_url)
     event_bus = EventBus()
     errors = RemoteErrorPresenter(qapp)
     backend = RemoteBackend(
@@ -260,13 +302,14 @@ def run_remote_app(qapp: QApplication, config: Config) -> int:
         observer=errors,
     )
     try:
-        login = RemoteLoginDialog(backend.permission_service)
-        if login.exec() != RemoteLoginDialog.DialogCode.Accepted:
+        login = RemoteLoginDialog(backend.permission_service, server_name=server_name)
+        result = login.exec()
+        if result == RemoteLoginDialog.CHANGE_SERVER:
+            return None
+        if result != RemoteLoginDialog.DialogCode.Accepted:
             logger.info("[STARTUP] Sign-in cancelled")
             return 0
-        window = create_main_window(
-            backend, event_bus, errors, server_name=urlsplit(server_url).netloc
-        )
+        window = create_main_window(backend, event_bus, errors, server_name=server_name)
         window.show()
         # Every request would add several lines to the log, one request every 5 seconds.
         for name in ("httpx", "httpcore"):
