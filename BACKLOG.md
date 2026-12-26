@@ -41,7 +41,8 @@
 | BUG-036 | Hoàn học phí trả cả phần giảm giá bằng tiền thật: thực thu 2.000.000 + giảm 400.000, chưa học buổi nào, app cho hoàn 2.400.000 | Bug | P1 | DONE — PO accepted 2026-12-26 · (#109, PR #114, merge `e841bc2`) | #96 |
 | BUG-037 | Buổi trong thời gian nghỉ mà giáo viên đánh dấu hoàn thành sau khi khôi phục thì vẫn bị tính tiền | Bug | P2 | DONE — PO accepted 2026-12-26 · (#97, PR #121, merge `c4fd872`) | #109 |
 | BUG-038 | Nâng cấp database SQLite từ `1e10a046` bị dừng nếu đã có hoàn học phí; chặn việc chuyển dữ liệu thật | Bug | P1 | WAITING_PO — PR #120 đã merge 2026-12-26 (`0bb6375`) · #117 | — |
-| BUG-039 | Form buổi học tự ghi sai ngày dạy thực tế: buổi tương lai hoàn thành và tính tiền được trước ngày dạy; sửa chủ đề làm ngày thành 01/01/2000 | Bug | P1 | READY (#123) | — |
+| BUG-039 | Form buổi học tự ghi sai ngày dạy thực tế: buổi tương lai hoàn thành và tính tiền được trước ngày dạy; sửa chủ đề làm ngày thành 01/01/2000 | Bug | P1 | IN_REVIEW (#123, PR #126) | — |
+| BUG-040 | Nút "Enroll in class" trong hồ sơ học sinh không hỏi về lần nghỉ trước: người không có quyền khôi phục vẫn tạo được ghi danh mới cho em từng nghỉ lớp đó, khác với hộp ghi danh ở trang lớp (D-024). Developer báo ở PR #124, Reviewer chưa tái hiện | Bug | P2 | NEW | FEAT-010 |
 | QA-102 | Test `check_out` trong `tests_server` đỏ khi lượt CI chạy qua 0 giờ Việt Nam (dữ liệu mẫu "vào làm" thuộc ngày trước); phải không phụ thuộc giờ chạy. Thấy ở CI `14c8819` | QA | P3 | WAITING_PO — PR #122 đã merge 2026-12-26 (`c8644d3`) · #118 | — |
 | QA-103 | Rà soát luồng nghiệp vụ Học sinh, Tài chính, Nhân sự; báo cáo chỗ chưa hợp lý để nâng cấp (22 mục, 7 mục sai số học phí/công nợ; 5 gói đề xuất). Báo cáo cho PO nằm ngoài repo; task con tạo sau khi PO chọn gói | QA | P2 | DONE — PO accepted 2026-12-26 | — |
 | TECH-002 | Đưa dữ liệu runtime giả ra khỏi Git | Maintenance | P2 | DONE — PO accepted 2026-12-26 · (#558, PR #559) | — |
@@ -66,7 +67,7 @@
 | FEAT-007 | Hoàn học phí và ghi tín dụng ngay trong mục Tài chính, để kế toán làm được mà không cần quyền vào mục Học sinh (D-022, QA-103 mục T6) | Feature | P2 | ANALYZED | #95 |
 | FEAT-008 | Part-time/full-time theo tháng áp dụng, quản lý trực tiếp của từng nhân viên, nối giáo viên với nhân viên (D-023, QA-103 mục N7) | Feature | P2 | READY — TẠM GIỮ (#100) | #107 |
 | FEAT-009 | Tính lương giáo viên | Feature | P2 | CANCELLED — PO 2026-12-26: chỉ ghi giờ, không tính tiền (D-023) | — |
-| FEAT-010 | Chỉ manager và admin được bảo lưu, chuyển lớp, khôi phục ghi danh (D-024) | Feature | P1 | READY (#98) | #97 |
+| FEAT-010 | Chỉ manager và admin được bảo lưu, chuyển lớp, khôi phục ghi danh (D-024) | Feature | P1 | IN_REVIEW (#98, PR #124) | #97 |
 | FEAT-011 | Nhân viên ghi việc đã làm theo tuần, quản lý trực tiếp duyệt; thay bấm vào/ra (D-023, QA-103 mục N1–N4) | Feature | P2 | READY — TẠM GIỮ (#101) | #100 |
 | FEAT-012 | Xuất bảng chấm công tháng ra Excel (D-023) | Feature | P2 | READY — TẠM GIỮ (#102) | #101 |
 | FEAT-013 | Số dư đầu kỳ lấy từ số thực tế cuối kỳ trước; chốt sổ theo thứ tự, chỉ khi kỳ đã kết thúc (D-025, QA-103 mục T1, T3) | Feature | P1 | READY — TẠM GIỮ (#103) | #98 |
@@ -127,7 +128,7 @@
 | TECH-110d | Chuyển file đính kèm cũ từ các máy lên server, có đối soát | Feature | P1 | DONE — PO accepted 2026-12-26 · (#88, PR #92, merge `8aafc90`) | TECH-110a |
 | TECH-111 | Cài server trên laptop Ubuntu của PO (D-020), sao lưu PostgreSQL + file đính kèm ra ngoài máy, diễn tập khôi phục | Maintenance | P1 | NEW — PO chọn làm cuối cùng, trước QA-101 | TECH-102, TECH-110a |
 | TECH-111a | Bộ cài server thật: Docker Compose, bí mật riêng, tự chạy khi bật máy, nâng cấp và quay lui, giới hạn đăng nhập theo địa chỉ thật | Maintenance | P1 | WAITING_PO — PR #116 đã merge 2026-12-26 (`be67213`) · #111 | — |
-| TECH-111b | Sao lưu mã hóa hằng ngày database + file ra ngoài máy, cảnh báo khi hỏng, lệnh khôi phục | Maintenance | P1 | READY (#113) | #111 |
+| TECH-111b | Sao lưu mã hóa hằng ngày database + file ra ngoài máy, cảnh báo khi hỏng, lệnh khôi phục | Maintenance | P1 | IN_REVIEW (#113, PR #125) | #111 |
 | TECH-111c | Gói cài máy client: hỏi địa chỉ server ở lần mở đầu, bỏ phần Git khỏi hướng dẫn, hướng dẫn cài và cập nhật | Feature | P1 | WAITING_PO — PR #115 đã merge 2026-12-26 (`6dfb69d`) · #112 | — |
 | TECH-111d | Cài lên laptop Ubuntu, tên miền và đường ra Internet, diễn tập khôi phục | Maintenance | P1 | READY — TẠM GIỮ (#119); cài thật chờ PO mua tên miền và chọn phân vùng | #111, #113 |
 | QA-101 | Chạy song song, đối soát, UAT và cutover | QA | P1 | NEW | TECH-104, TECH-108, TECH-110d, TECH-111, BUG-024…030, BUG-036, BUG-038, BUG-039, FEAT-010, FEAT-013, FEAT-014, FEAT-017 |
