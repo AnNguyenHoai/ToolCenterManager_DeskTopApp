@@ -373,9 +373,17 @@ difference(W, P)
 
 ## 5.3 Wallet continuity
 
-For consecutive periods, the confirmed actual closing balance of period `P` SHOULD become the opening balance candidate for period `P+1`.
+[D-025, FEAT-013] For consecutive periods, the confirmed **actual** closing balance (`actual_closing_cash`, `actual_closing_bank`) of period `P` MUST be the opening balance of period `P+1`. The expected closing balance MUST NOT be used.
 
-V2 implementation must not silently overwrite a manually established opening balance. The carry-forward behavior must be explicit in the Settlement workflow and covered by tests.
+- `P` is the period that ends exactly one day before `P+1` starts, also when the period length was changed in between.
+- The opening balance is entered by hand only while no earlier period is closed (the first closed period).
+- While `P` is not closed, `P+1` has no opening balance and no expected closing balance. Its draft can be read and saved, but not confirmed.
+- The service resolves the balance again in the transaction that saves or confirms. A request that states another balance MUST be refused, never corrected silently.
+- A Settlement is confirmed only after the last day of its period, by the clock of the center (on the server, the server's clock).
+- Periods are confirmed in order: not while a later one is closed. Only the latest closed period can be reopened.
+- A closed period is never changed. A change of the period configuration that would move the days of a closed period MUST be refused. Older closed periods that do not follow each other are listed in Finance Diagnostics (D15, D16).
+- A draft that holds another opening balance shows the carried one and says which figure was replaced.
+- Settlement, Wallet and Dashboard resolve the opening balance in one place (`services/opening_balance.py`).
 
 ## 5.4 Transfers
 

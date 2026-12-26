@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 from centermanager.core.clock import get_clock
 from centermanager.core.data_areas import DataArea
 from centermanager.services.finance_dashboard_service import FinanceDashboardService
+from centermanager.services.opening_balance import format_money
 from centermanager.ui.shared import StatisticGrid, DataTable, LoadingWidget, ChartCard, SectionHeader
 from centermanager.ui.design_system.foundation import Button, ButtonVariant, ComponentSize
 from centermanager.ui.design_system.tokens import COLORS, SPACING
@@ -82,6 +83,10 @@ class FinanceDashboardPage(QWidget):
         self.scope_help.setWordWrap(True)
         self.scope_help.setStyleSheet("color: #536479; font-size: 12px;")
         container_layout.addWidget(self.scope_help)
+        self.opening_label = QLabel("")
+        self.opening_label.setWordWrap(True)
+        self.opening_label.setVisible(False)
+        container_layout.addWidget(self.opening_label)
 
         drilldown_row = QHBoxLayout()
         drilldown_row.setSpacing(SPACING['sm'])
@@ -188,6 +193,7 @@ class FinanceDashboardPage(QWidget):
             )
             self._update_kpis(data)
             self.scope_help.setText(self._dashboard_scope_text(data))
+            self._show_opening(data.get("opening_balance"))
             self._update_income_table(data.get("recent_income", []))
             self._update_expense_table(data.get("recent_expense", []))
 
@@ -214,6 +220,19 @@ class FinanceDashboardPage(QWidget):
             self._show_error()
         finally:
             self.loading.setVisible(False)
+
+    def _show_opening(self, opening: Optional[dict]) -> None:
+        """The same balance as on the Settlement page; hidden without access to it."""
+        self.opening_label.setVisible(opening is not None)
+        if opening is None:
+            self.opening_label.clear()
+            return
+        text = "Số dư đầu kỳ: "
+        if opening["Cash"] is not None and opening["Bank"] is not None:
+            text += (
+                f"Cash {format_money(opening['Cash'])} · Bank {format_money(opening['Bank'])}. "
+            )
+        self.opening_label.setText((text + opening["note"]).strip())
 
     @staticmethod
     def _dashboard_scope_text(data: dict) -> str:
@@ -308,6 +327,7 @@ class FinanceDashboardPage(QWidget):
     def _show_error(self) -> None:
         self._income_ids = []
         self._expense_ids = []
+        self._show_opening(None)
         self.stats_grid.set_metrics([
             {"icon": "warning", "label": "Income Selected Period", "value": "Error", "tone": "danger"},
             {"icon": "warning", "label": "Expense Selected Period", "value": "Error", "tone": "danger"},

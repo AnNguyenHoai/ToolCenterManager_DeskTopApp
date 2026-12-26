@@ -5,6 +5,7 @@
 ## [Unreleased]
 
 ### Changed
+- 2026-12-26 — FEAT-013: số dư đầu kỳ lấy từ số thực tế cuối kỳ trước, không gõ tay (trừ kỳ đầu tiên); chốt theo thứ tự, sau ngày cuối kỳ; chỉ mở lại được kỳ chốt gần nhất. Quy tắc chẩn đoán mới D15, D16. (Issue #103, PR #129)
 - 2026-12-26 — BUG-039: ngày dạy thực tế chỉ được ghi khi buổi đã dạy; không hoàn thành được buổi chưa tới ngày; sửa chủ đề không còn làm sai ngày. Quy tắc chẩn đoán mới D14. (Issue #123, PR #126)
 - 2026-12-26 — TECH-111b: sao lưu mã hóa 4 lần mỗi ngày lên Google Drive hoặc ổ rời, khôi phục thử và khôi phục thật bằng `cm.sh`; admin thấy cảnh báo khi quá 24 giờ chưa sao lưu. Chưa kiểm với Google Drive thật. Hướng dẫn `CenterManager/docs/BACKUP_RESTORE_VI.md`. (Issue #113, PR #125)
 - 2026-12-26 — FEAT-010: quyền mới `enrollment.manage`, mặc định chỉ admin và manager, bắt buộc khi bảo lưu, tiếp tục, chuyển lớp và khôi phục ghi danh. Có migration ở cả SQLite và PostgreSQL. (Issue #98, PR #124)

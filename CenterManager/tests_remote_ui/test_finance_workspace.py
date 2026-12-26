@@ -27,7 +27,7 @@ from conftest import Desktop
 from test_buttons_by_role import _menu
 # The same bookkeeping on SQLite and behind the server.
 from test_rpc_finance_reads import books, make_books, shared_books  # noqa: F401
-from test_rpc_reads import CLOSED_MONTH
+from test_rpc_reads import CLOSED_MONTH, TODAY
 from test_rpc_writes import ALLOWED_ROLES, ROLES
 
 FINANCE_ROLES = ("admin", "manager", "finance")
@@ -100,6 +100,29 @@ def test_a_closed_period_locks_its_entries_and_says_why(desktop, monkeypatch) ->
     opened.open_finance("expense")
     for control in (income.add_btn, expense.add_btn):
         assert control.isEnabled() and control.toolTip() != PERIOD_CLOSED_TEXT
+
+
+def test_a_settlement_that_must_wait_says_why(desktop) -> None:
+    opened = desktop("admin")
+    page = opened.open_finance("settlement", TODAY)
+    lesson_month = f"{opened.ids.lesson_day.replace(day=1):%d/%m/%Y}"
+    assert page.opening_cash.text() == "" and not page.opening_cash.isEnabled()
+    assert page.opening_note.isVisible() and f"cần chốt kỳ {lesson_month}" in page.opening_note.text()
+    assert page.save_btn.isEnabled() and not page.confirm_btn.isEnabled()
+    assert "Chỉ chốt được sau ngày cuối kỳ" in page.confirm_btn.toolTip()
+    board = opened.open_finance("dashboard", TODAY)
+    assert f"cần chốt kỳ {lesson_month}" in board.opening_label.text()
+
+    page = opened.open_finance("settlement", opened.ids.lesson_day)
+    assert page.confirm_btn.isEnabled() and "Số thực tế cuối kỳ" in page.opening_note.text()
+    page.actual_cash.setText("0")
+    page.actual_bank.setText("0")
+    page.comment_edit.setPlainText("Counted")
+    page.confirm_btn.click()
+    assert page.status_label.text() == "CONFIRMED"
+    reopen = opened.open_finance("settlement", CLOSED_MONTH).reopen_btn
+    assert not reopen.isEnabled() and lesson_month in reopen.toolTip()
+    assert "Cash 1,000 ₫" in opened.open_finance("dashboard", opened.ids.lesson_day).opening_label.text()
 
 
 def test_a_period_that_could_not_be_checked_is_not_called_closed(broken) -> None:

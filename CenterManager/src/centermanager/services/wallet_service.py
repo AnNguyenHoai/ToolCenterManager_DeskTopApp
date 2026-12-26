@@ -6,6 +6,8 @@ from typing import Any, Iterable, Optional, Tuple
 
 from sqlalchemy.orm import sessionmaker
 
+from centermanager.core.capabilities import Capability
+from centermanager.core.current_user import get_current_user
 from centermanager.core.permission_guard import require_permission
 from centermanager.core.wallet import Wallet, resolve_wallet
 from centermanager.dto.wallet_dto import WalletBalanceDTO, WalletPeriodSummaryDTO
@@ -13,6 +15,8 @@ from centermanager.repositories.provider import (
     RepositoryProvider,
     create_default_repository_provider,
 )
+from centermanager.services.authorization_service import AuthorizationService
+from centermanager.services.opening_balance import OpeningBalance, resolve_opening
 
 
 _MONEY_QUANTUM = Decimal("0.01")
@@ -104,18 +108,19 @@ class WalletService:
         income = self._sum_rows(income_rows, source="Income ledger")
         expense = self._sum_rows(expense_rows, source="Expense ledger")
         opening = {
-            Wallet.CASH: self._money(opening_cash),
-            Wallet.BANK: self._money(opening_bank),
+            Wallet.CASH: None if opening_cash is None else self._money(opening_cash),
+            Wallet.BANK: None if opening_bank is None else self._money(opening_bank),
         }
 
         def balance(wallet: Wallet) -> WalletBalanceDTO:
-            expected = opening[wallet] + income[wallet] - expense[wallet]
+            start = opening[wallet]
+            expected = None if start is None else start + income[wallet] - expense[wallet]
             return WalletBalanceDTO(
                 wallet=wallet,
                 opening_balance=opening[wallet],
                 realized_income=income[wallet],
                 realized_expense=expense[wallet],
-                expected_closing=self._money(expected),
+                expected_closing=None if expected is None else self._money(expected),
             )
 
         return WalletPeriodSummaryDTO(
@@ -126,15 +131,33 @@ class WalletService:
         )
 
     @require_permission("finance.view")
+    def get_opening(self, period_start: date) -> Optional[OpeningBalance]:
+        """The opening balance that the settlement of this period shows.
+
+        None for a user who may not see settlements.
+        """
+        if not AuthorizationService.allows(
+            get_current_user(), Capability.FINANCE_SETTLEMENT_VIEW
+        ):
+            return None
+        with self._session_factory() as session:
+            return resolve_opening(session, self._repository_provider, period_start)
+
+    @require_permission("finance.view")
     def get_period_summary(
         self,
         *,
         period_start: date,
         period_end: date,
-        opening_cash: Any = 0,
-        opening_bank: Any = 0,
+        opening_cash: Any = None,
+        opening_bank: Any = None,
     ) -> WalletPeriodSummaryDTO:
+        """Without explicit balances the period opens as its settlement does."""
         with self._session_factory() as session:
+            if opening_cash is None or opening_bank is None:
+                opening = resolve_opening(session, self._repository_provider, period_start)
+                opening_cash = opening.cash if opening_cash is None else opening_cash
+                opening_bank = opening.bank if opening_bank is None else opening_bank
             return self._calculate_in_session(
                 session,
                 period_start=period_start,

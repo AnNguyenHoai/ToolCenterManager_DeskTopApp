@@ -31,7 +31,9 @@ def finance_db(tmp_path):
     factory = sessionmaker(bind=engine)
     income = IncomeService(factory, None, None, None, None)
     expense = ExpenseService(factory, None, None)
-    yield factory, engine, FinanceDashboardService(income, expense), WalletService(factory), FinancialSettlementService(factory)
+    wallet = WalletService(factory)
+    dashboard = FinanceDashboardService(income, expense, wallet_service=wallet)
+    yield factory, engine, dashboard, wallet, FinancialSettlementService(factory)
     engine.dispose()
 
 
@@ -81,6 +83,9 @@ def test_dashboard_total_includes_transactions_beyond_first_page(finance_db, kin
     assert sum(row.amount for row in legacy_rows) == 10000  # Before: silent first-page truncation.
     assert today_total == month_total == 10001.0
     assert (summary.cash.realized_income if kind == "income" else summary.cash.realized_expense) == Decimal("10001.00")
+    # The Wallet also reads its opening balance: this settlement and the one before.
+    assert sum("financial_settlements" in sql for sql in statements) == 2
+    statements = [sql for sql in statements if "financial_settlements" not in sql]
     assert len(statements) == 5  # Three Dashboard GROUP BY reads; Wallet: two GROUP BY reads.
     assert all("GROUP BY" in sql.upper() and "LIMIT" not in sql.upper() for sql in statements)
     print(

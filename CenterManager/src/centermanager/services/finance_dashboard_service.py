@@ -29,10 +29,13 @@ class FinanceDashboardService:
         expense_service: ExpenseService,
         outstanding_service=None,
         finance_period_service=None,
+        *,
+        wallet_service: WalletService,
     ):
         self._income_service = income_service
         self._expense_service = expense_service
         self._outstanding_service = outstanding_service
+        self._wallet_service = wallet_service
 
         # Production composition historically constructs this service with only
         # Income/Expense/Outstanding. Preserve that public constructor while
@@ -245,6 +248,13 @@ class FinanceDashboardService:
             "Other": _ZERO,
         }
 
+    def _opening_balance(self, period_start: date) -> Optional[Dict[str, Any]]:
+        """What the period opened with; None if the user may not see the balances."""
+        opening = self._wallet_service.get_opening(period_start)
+        if opening is None:
+            return None
+        return {"Cash": opening.cash, "Bank": opening.bank, "note": opening.note}
+
     def _expense_ledger_scope(self, period_start: date, query_end: date):
         """Read-only totals; keep recorded/pending distinct from cash paid."""
         aggregate = getattr(self._expense_service, "sum_expenses", None)
@@ -369,6 +379,7 @@ class FinanceDashboardService:
             **expense_scope,
             "expense_month": expense_period,
             "net_cash_flow": revenue_period - expense_period,
+            "opening_balance": self._opening_balance(resolved_period_start),
             "recent_income": recent_income,
             "recent_expense": recent_expense,
             "revenue_by_method_period": revenue_by_method,

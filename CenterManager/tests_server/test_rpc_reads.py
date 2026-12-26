@@ -64,6 +64,7 @@ from centermanager.services.finance_dashboard_service import FinanceDashboardSer
 from centermanager.services.finance_diagnostics_service import FinanceDiagnosticsService
 from centermanager.services.finance_period_service import FinancePeriodService
 from centermanager.services.financial_settlement_service import FinancialSettlementService
+from centermanager.services.wallet_service import WalletService
 from centermanager.services.home_dashboard_service import HomeDashboardService
 from centermanager.services.income_service import (
     IncomeNotFoundError,
@@ -117,7 +118,9 @@ BULK_STUDENTS = 25
 MISSING_ID = 99999999
 # The seeded files do not exist: see test_files.py for those that do.
 ATTACHMENTS_ROOT = Path("unused")
-CLOSED_MONTH = date(2020, 1, 1)
+# The month before the one of the lessons, so it is the period before that one.
+LESSON_MONTH = (TODAY.replace(day=1) - timedelta(days=1)).replace(day=1)
+CLOSED_MONTH = (LESSON_MONTH - timedelta(days=1)).replace(day=1)
 
 IMPORT_ROWS = [
     StudentImportRow(
@@ -431,7 +434,7 @@ def _seed(factory, existing_permissions: bool = False) -> SimpleNamespace:
     """One student with every relation, each Enrollment status, and bulk rows."""
     ids = SimpleNamespace()
     # Previous month, so the lessons are past and share one reporting month.
-    lesson_day = (TODAY.replace(day=1) - timedelta(days=1)).replace(day=10)
+    lesson_day = LESSON_MONTH.replace(day=10)
     ids.lesson_day = lesson_day
     with factory.begin() as db:
         permissions = {
@@ -578,8 +581,11 @@ def _seed(factory, existing_permissions: bool = False) -> SimpleNamespace:
         db.add_all([
             assessment, note, income, expense, unlinked,
             FinancialSettlement(
-                finance_period_start=CLOSED_MONTH, finance_period_end=date(2020, 1, 31),
+                finance_period_start=CLOSED_MONTH, finance_period_end=LESSON_MONTH - timedelta(days=1),
                 status="CONFIRMED", confirmed_at=datetime(2020, 2, 1, 9, 0),
+                actual_closing_cash=Decimal("1000"), actual_closing_bank=Decimal("0"),
+                expected_closing_cash=Decimal("0"), difference_cash=Decimal("1000"),
+                difference_bank=Decimal("0"), comment="Counted",
             ),
             Assessment(student_id=main.id, assessment_date=lesson_day - timedelta(days=60),
                        assessment_type="Final", overall_score=3),
@@ -684,7 +690,9 @@ def _desktop_services(factory) -> dict[str, object]:
         "OutstandingService": outstanding,
         "IncomeService": incomes,
         "ExpenseService": expenses,
-        "FinanceDashboardService": FinanceDashboardService(incomes, expenses, outstanding),
+        "FinanceDashboardService": FinanceDashboardService(
+            incomes, expenses, outstanding, wallet_service=WalletService(factory)
+        ),
         "FinancialSettlementService": FinancialSettlementService(factory),
         "FinanceDiagnosticsService": FinanceDiagnosticsService(factory),
         "TuitionDetailService": TuitionDetailService.from_outstanding_service(outstanding),

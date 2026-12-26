@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
+from typing import Optional
 
 from centermanager.core.wallet import Wallet
 
@@ -10,10 +11,11 @@ from centermanager.core.wallet import Wallet
 @dataclass(frozen=True)
 class WalletBalanceDTO:
     wallet: Wallet
-    opening_balance: Decimal
+    # None while the period before is not closed; then the closing is unknown too.
+    opening_balance: Optional[Decimal]
     realized_income: Decimal
     realized_expense: Decimal
-    expected_closing: Decimal
+    expected_closing: Optional[Decimal]
 
     @property
     def movement(self) -> Decimal:

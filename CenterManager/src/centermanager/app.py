@@ -89,6 +89,7 @@ from centermanager.services.enrollment_service import EnrollmentService
 from centermanager.services.enrollment_transfer_service import EnrollmentTransferService
 from centermanager.services.finance_period_service import FinancePeriodService
 from centermanager.services.financial_settlement_service import FinancialSettlementService
+from centermanager.services.wallet_service import WalletService
 from centermanager.services.finance_diagnostics_service import FinanceDiagnosticsService
 from centermanager.services.finance_attachment_service import FinanceAttachmentService
 from centermanager.services.tuition_adjustment_service import TuitionAdjustmentService
@@ -478,7 +479,8 @@ def main() -> int:
         outstanding_service = OutstandingService(session_factory)
         tuition_detail_service = TuitionDetailService.from_outstanding_service(outstanding_service)
         finance_dashboard_service = FinanceDashboardService(
-            income_service, expense_service, outstanding_service
+            income_service, expense_service, outstanding_service,
+            wallet_service=WalletService(session_factory),
         )
         finance_period_service = FinancePeriodService(session_factory)
         settlement_service = FinancialSettlementService(session_factory)

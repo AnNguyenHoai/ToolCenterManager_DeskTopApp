@@ -109,8 +109,8 @@ def test_a_month_from_the_first_payment_to_the_closed_books(server, database) ->
         assert expected == wallet[2] + TUITION - SPENT
 
         page = app.open_finance("settlement")
-        page.opening_cash.setText("1000000")
-        page.actual_cash.setText(str(expected + 1_000_000))
+        assert page.opening_cash.text() == "1,000 ₫" and not page.opening_cash.isEnabled()
+        page.actual_cash.setText(str(expected))
         page.actual_bank.setText(str(_money(page.expected_bank.text())))
         page.comment_edit.setPlainText("Counted by the accountant")
         page.save_btn.click()
@@ -121,7 +121,7 @@ def test_a_month_from_the_first_payment_to_the_closed_books(server, database) ->
 
     def close_the_books(app) -> None:
         page = app.open_finance("settlement", month)
-        assert page.opening_cash.text() == "1,000,000 ₫" and page.difference_cash.text() == "0 ₫"
+        assert page.opening_cash.text() == "1,000 ₫" and page.difference_cash.text() == "0 ₫"
         assert page.comment_edit.toPlainText() == "Counted by the accountant"
         page.confirm_btn.click()
         app.settle()

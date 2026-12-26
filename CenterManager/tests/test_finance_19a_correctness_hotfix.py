@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from centermanager.dto.outstanding_dto import OutstandingDTO
 from centermanager.services.finance_dashboard_service import FinanceDashboardService
 from centermanager.services.outstanding_service import OutstandingService
+from tests.opening_stub import NoOpening
 
 
 def _read(relative_path: str) -> str:
@@ -44,7 +45,9 @@ def test_dashboard_snapshot_uses_month_start_not_today_for_month_kpis():
                 "total_unconfigured_tuition": 0,
             }
 
-    service = FinanceDashboardService(IncomeService(), ExpenseService(), OutstandingServiceStub())
+    service = FinanceDashboardService(
+        IncomeService(), ExpenseService(), OutstandingServiceStub(), wallet_service=NoOpening()
+    )
     service._get_today_date = lambda: date(2026, 9, 18)
     snapshot = service.get_dashboard_snapshot()
 

@@ -8,6 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 
 from centermanager.models.finance_period import FinancePeriod
+from centermanager.models.financial_settlement import FinancialSettlement
 from centermanager.repositories.finance_period_repository import FinancePeriodRepository
 from centermanager.services.finance_period_service import FinancePeriodService
 
@@ -16,6 +17,7 @@ from centermanager.services.finance_period_service import FinancePeriodService
 def session_factory():
     engine = create_engine("sqlite:///:memory:")
     FinancePeriod.__table__.create(engine)
+    FinancialSettlement.__table__.create(engine)
     return sessionmaker(bind=engine)
 
 

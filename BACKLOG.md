@@ -70,8 +70,8 @@
 | FEAT-010 | Chỉ manager và admin được bảo lưu, chuyển lớp, khôi phục ghi danh (D-024) | Feature | P1 | DONE — PO accepted 2026-12-26 · (#98, PR #124, merge `92d9d1c`) | #97 |
 | FEAT-011 | Nhân viên ghi việc đã làm theo tuần, quản lý trực tiếp duyệt; thay bấm vào/ra (D-023, QA-103 mục N1–N4) | Feature | P2 | READY — TẠM GIỮ (#101) | #100 |
 | FEAT-012 | Xuất bảng chấm công tháng ra Excel (D-023) | Feature | P2 | READY — TẠM GIỮ (#102) | #101 |
-| FEAT-013 | Số dư đầu kỳ lấy từ số thực tế cuối kỳ trước; chốt sổ theo thứ tự, chỉ khi kỳ đã kết thúc (D-025, QA-103 mục T1, T3) | Feature | P1 | IN_REVIEW (#103, PR #129) | #98 |
-| FEAT-014 | Chuyển tiền giữa ví tiền mặt và ngân hàng, không tính là thu chi (QA-103 mục T2) | Feature | P1 | READY — TẠM GIỮ (#104) | #103 |
+| FEAT-013 | Số dư đầu kỳ lấy từ số thực tế cuối kỳ trước; chốt sổ theo thứ tự, chỉ khi kỳ đã kết thúc (D-025, QA-103 mục T1, T3) | Feature | P1 | WAITING_PO — PR #129 đã merge 2026-12-26 (`926c7ce`) · #103 | #98 |
+| FEAT-014 | Chuyển tiền giữa ví tiền mặt và ngân hàng, không tính là thu chi (QA-103 mục T2) | Feature | P1 | READY (#104) | #103 |
 | FEAT-015 | Sổ thủ quỹ tiền mặt tách khỏi sổ kế toán: ghi tiền thật ra vào két, danh sách chờ kế toán ghi sổ | Feature | P2 | CANCELLED — PO 2026-12-26 (D-026) | FEAT-014 |
 | FEAT-016 | Đếm két cuối ngày, bảng đối chiếu sổ thủ quỹ với sổ kế toán, xuất Excel | Feature | P2 | CANCELLED — PO 2026-12-26 (D-026) | FEAT-015 |
 | FEAT-017 | Khi ghi thu chọn có hoặc không xuất hóa đơn; Settlement tách dòng theo hai phần (D-026) | Feature | P1 | READY — TẠM GIỮ (#105) | #104 |

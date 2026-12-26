@@ -7,6 +7,7 @@ import pytest
 from centermanager.core.wallet import WalletMappingError
 
 from centermanager.services.finance_dashboard_service import FinanceDashboardService
+from tests.opening_stub import NoOpening
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -79,7 +80,7 @@ def test_dashboard_explicit_shared_period_drives_all_live_aggregations():
             }
 
     service = FinanceDashboardService(
-        IncomeService(), ExpenseService(), OutstandingService()
+        IncomeService(), ExpenseService(), OutstandingService(), wallet_service=NoOpening()
     )
     service._get_today_date = lambda: date(2026, 9, 19)
 
@@ -194,7 +195,7 @@ def test_unconfigured_shared_period_returns_zero_period_kpis():
             raise AssertionError("Outstanding must not be loaded without a period")
 
     service = FinanceDashboardService(
-        IncomeService(), ExpenseService(), OutstandingService()
+        IncomeService(), ExpenseService(), OutstandingService(), wallet_service=NoOpening()
     )
     data = service.get_dashboard_data(
         target_date=date(2026, 9, 1),
@@ -253,7 +254,9 @@ def test_dashboard_canonical_cash_and_bank_values_do_not_fall_into_other():
                 ], 2
             return [], 0
 
-    service = FinanceDashboardService(IncomeService(), ExpenseService())
+    service = FinanceDashboardService(
+        IncomeService(), ExpenseService(), wallet_service=NoOpening()
+    )
     service._get_today_date = lambda: period_end
 
     data = service.get_dashboard_data(

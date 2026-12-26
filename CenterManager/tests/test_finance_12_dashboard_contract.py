@@ -3,6 +3,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from centermanager.services.finance_dashboard_service import FinanceDashboardService
+from tests.opening_stub import NoOpening
 
 
 class FakeIncomeService:
@@ -38,7 +39,8 @@ class FakeOutstandingService:
 
 def test_dashboard_snapshot_has_finance_health_metrics():
     service = FinanceDashboardService(
-        FakeIncomeService(), FakeExpenseService(), FakeOutstandingService()
+        FakeIncomeService(), FakeExpenseService(), FakeOutstandingService(),
+        wallet_service=NoOpening(),
     )
     snapshot = service.get_dashboard_snapshot()
     assert snapshot.cash_in_month == 100
@@ -53,7 +55,9 @@ def test_dashboard_snapshot_has_finance_health_metrics():
 
 
 def test_dashboard_payment_methods_are_normalized():
-    service = FinanceDashboardService(FakeIncomeService(), FakeExpenseService())
+    service = FinanceDashboardService(
+        FakeIncomeService(), FakeExpenseService(), wallet_service=NoOpening()
+    )
     data = service.get_revenue_by_payment_method(date.today(), date.today())
     assert data["Cash"] == 100
     assert data["Bank"] == 200
@@ -62,7 +66,8 @@ def test_dashboard_payment_methods_are_normalized():
 
 def test_dashboard_data_exposes_outstanding_metrics():
     service = FinanceDashboardService(
-        FakeIncomeService(), FakeExpenseService(), FakeOutstandingService()
+        FakeIncomeService(), FakeExpenseService(), FakeOutstandingService(),
+        wallet_service=NoOpening(),
     )
     data = service.get_dashboard_data()
     assert data["total_outstanding"] == 500

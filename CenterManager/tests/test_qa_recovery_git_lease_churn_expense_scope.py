@@ -12,6 +12,7 @@ from tests.test_e1b1_durable_write_recovery import workspace  # noqa: F401
 from centermanager.platform.write_recovery import RecoveryRequired
 from centermanager.services.finance_dashboard_service import FinanceDashboardService
 from centermanager.ui.finance_workspace.finance_dashboard_page import FinanceDashboardPage
+from tests.opening_stub import NoOpening
 
 
 def test_git_transport_churn_during_preserve_does_not_falsely_require_recovery(
@@ -63,7 +64,9 @@ def test_expense_ledger_scope_records_pending_separately():
             self.calls.append(kwargs)
             return Decimal("1900000") if kwargs.get("status") is None else Decimal("1750000")
     expense = Stub()
-    service = FinanceDashboardService(income_service=object(), expense_service=expense)
+    service = FinanceDashboardService(
+        income_service=object(), expense_service=expense, wallet_service=NoOpening()
+    )
     scope = service._expense_ledger_scope(date(2026, 10, 1), date(2026, 10, 31))
     assert scope == {
         "expense_recorded_period": 1_900_000.0,

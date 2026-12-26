@@ -10,15 +10,19 @@ from datetime import date
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import func, select, text
+from sqlalchemy import delete, func, select, text
 
 from centermanager.models.expense import Expense
 from centermanager.models.financial_settlement import FinancialSettlement
 from centermanager.models.income import Income
 from centermanager.models.tuition_adjustment import TuitionAdjustment
 from centermanager.repositories.finance_period_repository import FinancePeriodRepository
+from centermanager.repositories.financial_settlement_repository import (
+    FinancialSettlementRepository,
+)
 from centermanager.services.expense_service import ExpenseValidationError
 from centermanager.services.income_service import IncomeValidationError
+from centermanager.services.opening_balance import chain_problems
 from centermanager.services.tuition_adjustment_service import TuitionAdjustmentValidationError
 from centermanager.wire import decode, decode_exception
 from test_concurrent_codes import WAIT_SECONDS, env, seeded_env  # noqa: F401
@@ -83,7 +87,22 @@ def _closed_totals(db, month: date) -> dict[str, Decimal]:
             for name in ("income_cash", "income_bank", "expense_cash", "expense_bank")}
 
 
+def _nothing_closed(env) -> None:  # noqa: F811
+    """Without the seeded closed period, so the months of the test come first."""
+    with env.factory.begin() as db:
+        db.execute(delete(FinancialSettlement))
+
+
+def _assert_chain(env) -> None:  # noqa: F811
+    with env.factory() as db:
+        confirmed = db.scalars(select(FinancialSettlement).where(
+            FinancialSettlement.status == "CONFIRMED"
+        ).order_by(FinancialSettlement.finance_period_start)).all()
+        assert chain_problems(confirmed) == []
+
+
 def test_an_entry_is_in_the_closed_totals_or_refused(env) -> None:  # noqa: F811
+    _nothing_closed(env)
     for month in MONTHS:
         day = month.replace(day=15)
         started = threading.Barrier(WRITERS + 1, timeout=WAIT_SECONDS)
@@ -124,6 +143,7 @@ def test_an_entry_is_in_the_closed_totals_or_refused(env) -> None:  # noqa: F811
 
 def test_mixed_writes_around_closing_never_deadlock(env) -> None:  # noqa: F811
     """Refunds and payments of one contract, moves between months, closing and reopening."""
+    _nothing_closed(env)
     ids = env.ids
     first, second = date(2021, 3, 10), date(2021, 4, 10)
     contract = {"student_id": ids.student, "class_id": ids.class_, "enrollment_id": ids.enrollment}
@@ -179,7 +199,14 @@ def test_mixed_writes_around_closing_never_deadlock(env) -> None:  # noqa: F811
 
     assert sum(statuses.values()) == 7 * 12 and statuses[200] > 0
     for message in refused:
-        assert any(part in message for part in ("closed", "has just moved")), message
+        assert any(part in message for part in (
+            "closed", "has just moved",
+            # The two months are closed in order and reopened in the reverse order.
+            "kỳ sau đã chốt", "cần chốt kỳ", "Chỉ mở lại được",
+            # After such a refusal the next step finds the period as it was.
+            "Only a CONFIRMED", "No financial settlement", "immutable",
+        )), message
+    _assert_chain(env)
     # Whatever the order was, closing now agrees with the rows.
     with env.factory() as db:
         open_months = [
@@ -188,11 +215,84 @@ def test_mixed_writes_around_closing_never_deadlock(env) -> None:  # noqa: F811
                 FinancialSettlement.finance_period_start == day.replace(day=1)
             )).one() == "DRAFT"
         ]
+    if open_months == [first]:
+        env.result("admin", REOPEN, target_date=second, reason="Closed before March")
+        open_months.append(second)
     for day in open_months:
         env.result("admin", CONFIRM, target_date=day, **COUNTED)
     with env.factory() as db:
         for month in (first.replace(day=1), second.replace(day=1)):
             assert _closed_totals(db, month) == _booked(db, month)
+    _assert_chain(env)
+
+
+# --- Periods that follow each other (Issue #103) ----------------------------------------
+
+
+def _counted(amount: int) -> dict:
+    return {"actual_closing_cash": Decimal(amount), "actual_closing_bank": Decimal("0"),
+            "comment": "Counted"}
+
+
+def _together(*calls) -> list[int]:
+    start = threading.Barrier(len(calls), timeout=WAIT_SECONDS)
+    answers = [None] * len(calls)
+
+    def work(number: int) -> None:
+        start.wait()
+        # 409: the other call changed a row after this one had stated its version.
+        while (answer := calls[number]()).status_code == 409:
+            pass
+        answers[number] = answer
+
+    _run(*(lambda number=number: work(number) for number in range(len(calls))))
+    assert all(answer.status_code in (200, 422) for answer in answers), [a.text for a in answers]
+    return [answer.status_code for answer in answers]
+
+
+def test_two_neighbouring_periods_closed_at_once_leave_no_broken_chain(env) -> None:  # noqa: F811
+    first, second = date(2021, 3, 10), date(2021, 4, 10)
+    for _ in range(15):
+        _nothing_closed(env)
+        # Neither is closed yet, so either form shows a balance entered by hand.
+        statuses = _together(
+            lambda: env.rpc("admin", CONFIRM, target_date=first, **_counted(5000)),
+            lambda: env.rpc("admin", CONFIRM, target_date=second, opening_cash=Decimal("1"),
+                            opening_bank=Decimal("0"), **_counted(7000)),
+        )
+        assert sorted(statuses) == [200, 422]
+        _assert_chain(env)
+
+
+def test_a_period_is_not_closed_on_one_that_is_being_reopened(env) -> None:  # noqa: F811
+    first, second = date(2021, 3, 10), date(2021, 4, 10)
+    for _ in range(15):
+        _nothing_closed(env)
+        env.result("admin", CONFIRM, target_date=first, **_counted(5000))
+        statuses = _together(
+            lambda: env.rpc("admin", REOPEN, target_date=first, reason="Late invoice"),
+            lambda: env.rpc("admin", CONFIRM, target_date=second, **_counted(7000)),
+        )
+        # Reopened first: April becomes the first closed period and opens by hand.
+        assert 200 in statuses
+        with env.factory() as db:
+            closed = db.scalars(select(FinancialSettlement).where(
+                FinancialSettlement.status == "CONFIRMED")).all()
+        openings = {row.finance_period_start.month: row.opening_cash for row in closed}
+        assert openings in ({3: 0, 4: 5000}, {4: 0}), openings
+
+
+@pytest.mark.parametrize("name", ["FinancialSettlementService.save_draft", CONFIRM, REOPEN])
+def test_settlements_of_all_periods_wait_for_each_other(env, name) -> None:  # noqa: F811
+    args, kwargs = WRITE_CASES[name](env.ids)
+    with env.factory() as other:
+        FinancialSettlementRepository(other).lock_chain()
+        with _waiting_call(other, lambda: env.rpc("admin", name, *args, **kwargs)) as waiting:
+            pid, answers = waiting
+            assert other.scalar(text(
+                "SELECT count(*) FROM pg_locks WHERE pid = :pid AND locktype = 'transactionid'"
+            ), {"pid": pid}) == 0
+    assert answers[0].status_code == 200, answers[0].text
 
 
 # --- Which lock each command takes ----------------------------------------------------
