@@ -32,6 +32,9 @@ class Capability(str, Enum):
     CLASS_DELETE = "class.delete"
     CLASS_TEACHER_ASSIGNMENT_MANAGE = "class.teacher_assignment.manage"
 
+    # Pause, resume, transfer and restore of an Enrollment: they change tuition (D-024)
+    ENROLLMENT_MANAGE = "enrollment.manage"
+
     # Tuition
     TUITION_ENROLLMENT_OVERRIDE = "tuition.enrollment.override"
 
@@ -124,6 +127,8 @@ class Capability(str, Enum):
             return "teacher"
         if value.startswith("class."):
             return "class"
+        if value.startswith("enrollment."):
+            return "enrollment"
         if value.startswith("tuition."):
             return "tuition"
         if value.startswith("finance."):

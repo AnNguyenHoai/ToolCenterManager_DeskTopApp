@@ -55,7 +55,7 @@ def _user(role: str, *permissions: str):
     )
 
 
-ADMIN = _user("admin", "student.update", "tuition.enrollment.override", "finance.view")
+ADMIN = _user("admin", "student.update", "enrollment.manage", "tuition.enrollment.override", "finance.view")
 RECEPTION = _user("reception", "student.update")
 
 

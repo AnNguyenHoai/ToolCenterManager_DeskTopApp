@@ -145,14 +145,14 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 
 ### WF-09 — Enroll mid-course, freeze/resume, withdraw and rejoin
 
-**Actors:** manager/reception with enrollment permission. **Requirements:** CLS-002..005, TUI-003/007/010.
+**Actors:** manager/reception with `student.update` for enroll, withdraw and complete; only admin/manager, or a custom role with `enrollment.manage`, for freeze/resume, transfer and restore (D-024). **Requirements:** CLS-002..005, TUI-003/007/010.
 
 1. Open Class detail or Student enrollment view; select exact Student and Class, inspect history.
 2. Select effective enrollment start session and optional end session; preview course fee, unit fee, discount, planned eligible sessions and effective range.
 3. Validate capacity/active class, duplicate or overlapping live/historical enrollment segments; persist **new Enrollment ID** and agreed tuition snapshot.
 4. Teacher/session roster reflects eligibility range; tuition accrual is tied to billable completed sessions within that Enrollment range.
 5. On freeze/resume, validate service policy and record explicit exemption/interval; on withdrawal, record effective boundary; on completion, close appropriate lifecycle.
-6. On rejoin, restore only when service explicitly permits or create separate historical contract. Never identify all payments by Student+Class only. Before a restore the screen states how many completed sessions of the absence are waived; the service writes them as closed pauses and sets the range again before it activates the Enrollment (D-021, BUG-029). The preview and the restore are refused while a past session of the absence is neither completed nor cancelled; the message names each one, and the user completes, moves or cancels it first (BUG-037).
+6. On rejoin, restore only when service explicitly permits or create separate historical contract. Never identify all payments by Student+Class only. Before a restore the screen states how many completed sessions of the absence are waived; the service writes them as closed pauses and sets the range again before it activates the Enrollment (D-021, BUG-029). The preview and the restore are refused while a past session of the absence is neither completed nor cancelled; the message names each one, and the user completes, moves or cancels it first (BUG-037). A user without `enrollment.manage` who selects a student with a withdrawn Enrollment in the class dialog gets neither the restore nor a new Enrollment: the student is skipped, the others are enrolled, and one message names who needs a manager (D-024, FEAT-010).
 7. Class transfer in client-server mode (STU-013): a user without `finance.view` does not see the balance, so the service moves the whole available prepaid credit (if any); only a user with `finance.view` may choose the amount.
 8. Class transfer keeps the discount of the old Enrollment as the same share of the new agreed fee (D-021). The preview shows the kept discount and the fee after it, and says when the old Enrollment had an individually agreed fee: the new class uses its list price (D-022).
 
@@ -406,7 +406,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 
 ### WF-28 — Backup, diagnostic, deploy and release acceptance
 
-**Actors:** Admin, authorized maintainer/release owner. **Requirements:** SYS-001/005..009, COL-003/009..012.
+**Actors:** Admin, authorized maintainer/release owner. **Requirements:** SYS-001/005..009, COL-003/009..012, COL-022..024.
 
 1. For backup/export, capture and verify the proper data, WAL/SHM, attachment files, metadata/key provenance and Git OID evidence as required; do not assume a CSV/ZIP financial export is a restorable full backup.
 2. On suspected recovery/publish failure, diagnose before discarding local changes; compare to Git MAIN and manually reconcile missing domain operations.
@@ -416,6 +416,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 6. Do not deploy a speculative migration or branch guard because CI is green; CI is one gate, Windows on-disk and multi-machine acceptance are separate gates.
 7. Record test evidence and PO acceptance before merging/releasing critical change.
 8. The app for client computers (COL-022): raise `VERSION`, then run `windows-client-release.yml` from `main` or push the tag `v<VERSION>`. It runs all tests on that commit, installs, updates and uninstalls the built installer on Windows beside the older app, and publishes exactly these files on GitHub Releases. Raise `CM_SERVER_MIN_CLIENT_VERSION` on the server only after the release is there.
+9. Backup of the server (COL-024): set it up with `deploy/cm.sh backup setup`, put the key away outside the computer, and accept it only after `restore --test` has succeeded; no real data on the server before that. Repeat the test monthly. If the computer is lost: install on another one, connect it to the same store with the key, `restore latest`, and never let the old computer go on with the same store. Guide: `docs/BACKUP_RESTORE_VI.md`.
 
 **Exceptions:** mismatched source/data branch, earlier broken-source regression, wrong Alembic chain, Windows path-length error, missing attachment, disk full, interrupted publish, old EXE with Git credentials. No silent reset of database to “fix” app startup. **Code:** `build_release.py`, `.github/workflows/`, `platform/sync/`, `platform/write_recovery.py`.
 

@@ -19,6 +19,7 @@ from centermanager.core.version import APPLICATION_VERSION
 from centermanager.models.permission import PermissionDefinitions
 from centermanager.services.employee_service import EmployeeService
 from centermanager.ui.auto_refresh import AutoRefresh, has_unsaved_input
+from centermanager.ui.backup_status_line import BackupWarningLine
 from centermanager.ui.design_system.foundation import Button, ButtonVariant, ComponentSize, EmptyState
 from centermanager.ui.design_system.tokens import COLORS, FONT_FAMILY, SPACING, TYPOGRAPHY
 from centermanager.ui.edit_access import NOT_PERMITTED_TEXT, can
@@ -144,6 +145,8 @@ class RemoteMainWindow(MainWindow):
             reload=self._load_new_version,
         )
         self._shell_root.layout().insertWidget(2, self.new_data_line)
+        self.backup_warning_line = BackupWarningLine(self._backend, self._shell_root)
+        self._shell_root.layout().insertWidget(3, self.backup_warning_line)
 
     def _setup_student_workspace(self) -> None:
         if self._can_view_students():
@@ -293,6 +296,7 @@ class RemoteMainWindow(MainWindow):
         self.app_top_bar.role_label.setText(self._role_name or "User")
         self._apply_menu_permissions()
         self._update_write_buttons()
+        self.backup_warning_line.check()
         self.reload_current_page()
 
 

@@ -168,6 +168,7 @@ class RemoteConfigurationService:
 
     def __init__(self, backend: RemoteBackend) -> None:
         self._remote = backend.service("CenterSettingsService")
+        self._backups = backend.service("BackupStatusService")
 
     def load(self) -> dict[str, dict]:
         return self._answer(self._remote.load())
@@ -175,6 +176,10 @@ class RemoteConfigurationService:
     def save(self, settings: Mapping[str, dict]) -> dict:
         saved = self._remote.save(settings["system"])
         return {**self._answer(saved), "restart_required": False}
+
+    def backup_status(self) -> dict:
+        """For the same page; the server alone makes and watches the backups."""
+        return self._backups.get_status()
 
     def _answer(self, values: Mapping) -> dict:
         system = dict(values)
@@ -233,6 +238,7 @@ def create_main_window(
         event_bus=event_bus,
     )
     errors.attach(window)
+    window.backup_warning_line.check()
     return window
 
 

@@ -154,7 +154,7 @@ Phần server làm ở TECH-110a (#85):
 - **Thứ tự lưu:** ghi file tạm cùng volume, `fsync`, đổi tên, rồi mới commit metadata. Commit lỗi thì xóa file vừa ghi, trừ khi có dòng nào đang trỏ tới nó. Không hỏi được database thì giữ file: file thừa vô hại, dòng trỏ tới file đã mất thì không.
 - **Đường dẫn cũ:** `core/stored_files.py` là hàm chung cho app local và server, đọc được `Attachment/`, `Attachments/`, `/` và `\`, và không bao giờ ra khỏi thư mục gốc, kể cả qua symlink. File cũ vượt giới hạn mới vẫn tải được.
 - Log chỉ có loại file, id người dùng, thời gian và kết quả; không có tên file, đường dẫn hay nội dung.
-- Volume file phải nằm trong bản sao lưu cùng PostgreSQL (TECH-111).
+- Volume file nằm trong bản sao lưu cùng PostgreSQL (AD-11, TECH-111b). Thứ tự "ghi file trước, commit sau" và "commit việc xóa trước, xóa file sau" là điều bản sao lưu dựa vào.
 
 Phần desktop làm ở TECH-110b (#86):
 
@@ -192,7 +192,7 @@ Xuất file, báo cáo và nhập Excel làm ở TECH-110c (#87):
 
 ### AD-11 — Triển khai trên laptop Ubuntu
 
-> D-020 (2026-12-25) thay VPS thuê bằng laptop Ubuntu của PO. Bộ cài làm ở TECH-111a (#111), nằm trong `CenterManager/deploy/`; các bước cho PO ở `docs/DEPLOY_SERVER_VI.md`. Sao lưu ra ngoài máy là TECH-111b, tên miền và đường ra Internet là TECH-111d.
+> D-020 (2026-12-25) thay VPS thuê bằng laptop Ubuntu của PO. Bộ cài làm ở TECH-111a (#111), nằm trong `CenterManager/deploy/`; các bước cho PO ở `docs/DEPLOY_SERVER_VI.md`. Sao lưu ra ngoài máy làm ở TECH-111b (#113), các bước ở `docs/BACKUP_RESTORE_VI.md`; tên miền và đường ra Internet là TECH-111d.
 
 ```text
 docker compose (project "centermanager")        /srv/centermanager trên máy
@@ -208,16 +208,22 @@ docker compose (project "centermanager")        /srv/centermanager trên máy
 - **Kiểm trước** khi `install` và `update`: còn 10 GB ở thư mục dữ liệu và ở nơi Docker giữ image. `install` còn từ chối hệ tệp không giữ được quyền và chủ sở hữu của Linux.
 - **Phiên bản** là một commit: `cm.sh` lấy mã đã commit vào `releases/<commit>` và tạo image cùng tên. Image của bản liền trước được giữ để quay lui không cần mạng.
 - **Migration** chỉ chạy trong `install` và `update`, không chạy khi container khởi động.
-- **Đổi phiên bản** (`update`, `rollback`) ghi giai đoạn vào file `pending` trước khi làm:
+- **Đổi phiên bản** (`update`, `rollback`) và **khôi phục bản sao lưu** (`restore`) ghi giai đoạn vào file `pending` trước khi làm:
 
   | `STAGE` | Đang làm | Bị ngắt thì |
   |---|---|---|
   | `stopped` | Dừng server, `pg_dump` | Chạy lại bản cũ |
-  | `changing` | Migration hoặc khôi phục, rồi chạy thử bản mới không mở cổng | Khôi phục bản dump, chạy bản cũ |
+  | `changing` | Migration hoặc thay dữ liệu, rồi chạy thử bản mới không mở cổng | Khôi phục bản dump, chạy bản cũ |
   | `switched` | Bản mới đã đạt, mở cho người dùng | Giữ bản mới; chỉ về bản cũ nếu nó không chạy được, sau khi chép thêm một bản dump |
 
   Lỗi, Ctrl+C và đóng terminal được xử lý ngay trong lệnh đó. Sau khi mất điện, container server không tồn tại nên không tự chạy; lệnh `cm.sh start` tiếp theo xử lý.
-- **Khôi phục** nạp dump vào database thứ hai rồi đổi tên hai database trong một transaction.
+- **Nạp lại dump** luôn vào database thứ hai rồi đổi tên hai database trong một transaction.
+- **Sao lưu ra ngoài máy** (`deploy/backup.sh`, phần của `cm.sh`): systemd timer 4 lần/ngày, chạy bù khi máy vừa bật, chạy bản script do root giữ ở `/usr/local/lib/centermanager`. restic và rclone nằm trong image riêng, phiên bản cố định; kho là một thư mục hoặc Google Drive.
+  - Một lần sao lưu là một snapshot restic gồm dump và file. Để hai phần khớp nhau mà không dừng server: tạo hard link cho mọi file → `pg_dump` → tạo hard link lần nữa. File được ghi trước dòng của nó và xóa sau dòng đó, nên file nào mà dump nhắc tới cũng có trong một trong hai lượt.
+  - Dùng chung khóa một lệnh, `use_folder` và `require_same_disk` với các lệnh khác. Phân vùng dữ liệu chưa gắn, hay file `pending` còn đó, thì không sao lưu.
+  - `restore` tải bản sao với `--verify`, nạp vào `centermanager_restore`, so số dòng từng bảng với dump, chạy migration và `centermanager_migrate files --check`; tới đây dữ liệu đang chạy chưa đổi. Sau đó mới đi qua ba giai đoạn ở bảng trên, thư mục `files` đổi tên cùng lúc với database. `restore --test` dừng trước bước đổi.
+  - Máy nối vào một kho đã có thì chưa tự sao lưu cho tới khi khôi phục một bản, để database trống không thành bản mới nhất.
+  - Server chỉ đọc `backup-status/status` (mount chỉ đọc). `BackupStatusService.get_status` cần `backup.view` và chỉ trả thời điểm, có quá 24 giờ không, loại lỗi; không có đường dẫn, kho hay khóa.
 - Client cấu hình `server_url` (HTTPS bắt buộc, kiểm tra chứng chỉ). Header `X-Client-Version`; server từ chối client cũ hơn `MIN_CLIENT_VERSION` với lỗi hướng dẫn cập nhật.
 - Máy client dùng gói riêng "CenterManager Online" (TECH-111c, #112): `build_release.py --server` tạo ZIP và bộ cài; `"edition": "server"` trong `RELEASE_MANIFEST.json` làm mặc định `backend.mode=remote`. Lần đầu app hỏi `server_url` và chỉ lưu khi `/api/v1/health` trả lời đúng. Phát hành bằng `windows-client-release.yml`; cài đặt theo `docs/INSTALL_CLIENT_VI.md`.
 
@@ -246,7 +252,7 @@ File đính kèm cũ chuyển bằng lệnh riêng, làm ở TECH-110d (#88); c�
 - Rate limit đăng nhập theo IP + theo user (bổ sung cho khóa tài khoản hiện có). Địa chỉ người gọi chỉ đọc ở `centermanager_server/client_address.py`: mặc định là kết nối trực tiếp; header `CM_SERVER_CLIENT_IP_HEADER` chỉ được tin khi kết nối đến từ `CM_SERVER_TRUSTED_PROXIES`, và phải là đúng một địa chỉ IP. uvicorn chạy với `--no-proxy-headers` để không có cách thứ hai.
 - `/docs`, `/redoc`, `/openapi.json` tắt; chỉ bật khi phát triển bằng `CM_SERVER_API_DOCS=true`.
 - CORS tắt (client không phải trình duyệt).
-- Backup mã hóa; diễn tập khôi phục là tiêu chí của QA-101.
+- Backup mã hóa trước khi rời máy (restic); khóa và token Google Drive quyền 600, không ở trong Git, log hay chính bản sao lưu; quyền Drive chỉ là `drive.file`. Diễn tập khôi phục là tiêu chí của QA-101.
 
 ### AD-14 — Kiểm thử và CI
 

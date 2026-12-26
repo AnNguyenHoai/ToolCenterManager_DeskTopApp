@@ -31,11 +31,14 @@ from centermanager.wire import decode, decode_exception, encode
 from centermanager_server.app import create_app
 from centermanager_server.rpc.registry import RPC_METHODS, Requires
 from centermanager_server.settings import Settings
+from admin_cases import EXPECTED_ADMIN_ONLY
 from test_rpc_reads import PARITY_CASES, READ_METHODS, TODAY, _Env
 from test_rpc_writes import ALLOWED_ROLES, DOMAIN_ERRORS, WRITE_CASES, _Database
 
 # Roles seeded without finance.view, and a custom role holding everything else.
 LIMITED_USERS = ("teacher", "reception", "without_finance_view")
+# Holds enrollment.manage, which the roles without finance.view do not have (D-024).
+MOVER = "without_finance_view"
 # Digits that appear in no price, date or id of the fixture.
 TUITION, DUPLICATE_TUITION, OTHER_INCOME = Decimal("7654321"), Decimal("543219"), Decimal("8765432")
 EDITED_INCOME = Decimal("9876543")
@@ -170,8 +173,9 @@ def test_the_scan_recognizes_amounts_for_a_finance_user(env) -> None:
 def test_no_read_returns_an_amount(env, name: str, username: str) -> None:
     args, kwargs = PARITY_CASES[name](env.ids)
     response = env.rpc(username, name, *args, **kwargs)
-    # Limited roles may lack other capabilities; the custom role has them all.
-    assert response.status_code == 200 or username != "without_finance_view", response.text
+    # Limited roles may lack other capabilities; the custom role has all that a role can have.
+    allowed = username == "without_finance_view" and name not in EXPECTED_ADMIN_ONLY
+    assert response.status_code == 200 or not allowed, response.text
     assert env.leaks(response.text) == set()
 
 
@@ -343,7 +347,7 @@ def test_the_kept_discount_is_shown_and_saved_without_finance_view(env) -> None:
     assert preview["discount_amount"] == Decimal("200000")
     assert preview["net_course_fee"] == Decimal("600000")
     assert preview["source_balance"] is None and preview["source_fee_overridden"] is False
-    env.result("reception", TRANSFER, *args, transfer_all_credit=True, reason="Level")
+    env.result(MOVER, TRANSFER, *args, transfer_all_credit=True, reason="Level")
     with env.factory() as db:
         moved = db.scalars(select(EnrollmentTransfer)).one().target_enrollment
         assert moved.discount_amount == Decimal("200000")
@@ -355,7 +359,7 @@ def test_withholding_does_not_change_the_stored_rows(env) -> None:
     env.result("teacher", TIMELINE, env.ids.student)
     env.result("teacher", DUPLICATES, env.ids.class_)
     assert env.database.fingerprint() == before
-    env.result("reception", TRANSFER, env.ids.enrollment, env.ids.target_class,
+    env.result(MOVER, TRANSFER, env.ids.enrollment, env.ids.target_class,
                transfer_all_credit=True, reason="Level")
     with env.factory() as db:
         stored = db.scalars(select(EnrollmentTransfer)).one()
@@ -376,7 +380,7 @@ def _debts(env) -> str:
     return json.dumps(encode(summary), sort_keys=True)
 
 
-def test_reception_moves_the_same_credit_as_a_manager(env) -> None:
+def test_a_user_without_finance_view_moves_the_same_credit_as_a_manager(env) -> None:
     args = (env.ids.enrollment, env.ids.target_class)
     credit = env.result("manager", PREVIEW, *args)["available_prepaid_credit"]
     untouched = _debts(env)
@@ -386,7 +390,7 @@ def test_reception_moves_the_same_credit_as_a_manager(env) -> None:
     assert expected != untouched
 
     env.database.restore()
-    response = _transfer_all(env, "reception")
+    response = _transfer_all(env, MOVER)
     assert response.status_code == 200, response.text
     moved = decode(response.json()["result"])
     assert moved.transferred_credit is None and moved.source_balance_before is None
@@ -404,7 +408,7 @@ def test_a_student_without_credit_transfers_nothing(env) -> None:
             select(Income).where(Income.enrollment_id == env.ids.enrollment)
         ):
             db.delete(income)
-    assert _transfer_all(env, "reception").status_code == 200
+    assert _transfer_all(env, MOVER).status_code == 200
     with env.factory() as db:
         stored = db.scalars(select(EnrollmentTransfer)).one()
         assert stored.transferred_credit == 0 < stored.source_balance_before
@@ -438,7 +442,7 @@ def test_an_amount_and_the_whole_credit_exclude_each_other(env) -> None:
 
 def test_parallel_transfers_move_the_credit_once(env) -> None:
     with ThreadPoolExecutor(2) as pool:
-        responses = list(pool.map(lambda _: _transfer_all(env, "reception"), range(2)))
+        responses = list(pool.map(lambda _: _transfer_all(env, MOVER), range(2)))
     assert [response.status_code for response in responses] == [200, 200]
     assert len({decode(response.json()["result"]).id for response in responses}) == 1
     with env.factory() as db:
@@ -449,8 +453,8 @@ def test_parallel_transfers_move_the_credit_once(env) -> None:
 
 
 def test_a_different_transfer_of_the_same_enrollment_is_refused(env) -> None:
-    assert _transfer_all(env, "reception").status_code == 200
-    other = env.rpc("reception", TRANSFER, env.ids.enrollment, env.ids.target_class,
+    assert _transfer_all(env, MOVER).status_code == 200
+    other = env.rpc(MOVER, TRANSFER, env.ids.enrollment, env.ids.target_class,
                     transfer_all_credit=True, reason="Another reason")
     assert other.status_code == 422
     assert isinstance(

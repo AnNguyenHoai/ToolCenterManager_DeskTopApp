@@ -50,6 +50,8 @@ def _user(role: str, *permissions: str):
 
 APPROVER = _user("admin", "student.update", "tuition.enrollment.override")
 RECEPTION = _user("reception", "student.update")
+# May transfer (D-024), but approves no discount.
+MANAGER = _user("manager", "enrollment.manage")
 
 
 @pytest.fixture
@@ -126,7 +128,7 @@ def _manual(kind: str, value, reason: str = "Sibling") -> dict:
 
 def _transfer(center, source_id: int, target_id: int | None = None, **extra) -> Enrollment:
     transfer = center.transfers.transfer(
-        source_id, target_id or center.ids.new, reason="Level", actor=RECEPTION, **extra
+        source_id, target_id or center.ids.new, reason="Level", actor=MANAGER, **extra
     )
     return _get(center, Enrollment, transfer.target_enrollment_id)
 

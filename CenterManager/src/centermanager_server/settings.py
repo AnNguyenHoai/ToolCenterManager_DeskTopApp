@@ -27,6 +27,8 @@ class Settings(BaseSettings):
     jwt_secret: SecretStr = Field(min_length=32)
     # The volume of uploaded files; it must exist, so a missing mount is noticed.
     files_dir: Path
+    # Where the installation notes its last backups; without it nobody is warned.
+    backup_status_dir: Path | None = None
     min_client_version: str = "0.0.0"
     # The center's wall clock: "today" in every business rule and report.
     timezone: str = "Asia/Ho_Chi_Minh"
@@ -68,10 +70,10 @@ class Settings(BaseSettings):
             )
         return self
 
-    @field_validator("files_dir")
+    @field_validator("files_dir", "backup_status_dir")
     @classmethod
-    def _absolute_folder(cls, value: Path) -> Path:
-        if not value.is_absolute():
+    def _absolute_folder(cls, value: Path | None) -> Path | None:
+        if value is not None and not value.is_absolute():
             raise ValueError("must be an absolute path")
         return value
 

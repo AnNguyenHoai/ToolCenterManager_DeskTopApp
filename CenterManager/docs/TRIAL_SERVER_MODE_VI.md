@@ -47,6 +47,7 @@ Nếu script báo bản clone đã được dùng cho app local, nó dừng ngay
 
 - Thêm học sinh và phụ huynh, tạo lớp, ghi danh, thêm buổi học, điểm danh, ghi chú.
 - Đăng nhập bằng từng vai trò để xem nút nào bị khóa.
+- Bảo lưu, tiếp tục học, chuyển lớp và khôi phục ghi danh chỉ dành cho `admin` và `quanly`. Với `letan` và `giaovien`, các nút này bị khóa là đúng. Khi `letan` ghi danh lại một học sinh từng nghỉ lớp đó, app báo cần quản lý xử lý.
 - Mất kết nối: mở cửa sổ lệnh ở thư mục `CenterManager`, chạy `py -3 trial\trial.py stop` khi app đang mở, rồi bấm sang màn hình khác. App chỉ hiện **một** thông báo màu ở đầu cửa sổ. Chạy `py -3 trial\trial.py server` rồi bấm "Thử lại".
 - Mất kết nối khi đang mở form: mở "Add student", nhập tên, dừng server như trên rồi bấm Save. Form vẫn mở, nội dung còn nguyên và có **một dòng** "Chưa lưu: mất kết nối tới máy chủ..." ngay trong form. Chạy lại server rồi bấm Save lần nữa: học sinh được lưu và dòng đó biến mất. Nếu mất mạng đúng lúc chờ máy chủ trả lời, app hiện hộp "Chưa chắc đã lưu" và dòng trong form cũng nói như vậy.
 
