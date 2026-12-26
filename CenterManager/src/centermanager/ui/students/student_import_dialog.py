@@ -139,7 +139,7 @@ class StudentImportDialog(QDialog):
             total, validation_errors = self._service.preview_from_excel(self._file_path)
             if validation_errors:
                 QMessageBox.warning(self, "Invalid import file",
-                    "\\n".join(validation_errors[:15]))
+                    "\n".join(validation_errors[:15]))
                 return
             answer = QMessageBox.question(
                 self, "Confirm Student import",
