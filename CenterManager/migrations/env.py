@@ -15,6 +15,7 @@ if str(src_path) not in sys.path:
 
 # Import Base và các models để Alembic biết metadata
 from centermanager.database.base import Base
+from centermanager.database.migration_transaction import sqlite_migration_transaction
 from centermanager.models import *  # noqa
 
 # Alembic Config object
@@ -57,7 +58,8 @@ def _run_with_connection(connection) -> None:
 def run_migrations_online() -> None:
     # Production SQLCipher migrations inject an already-keyed SQLAlchemy
     # connection through Config.attributes. This prevents Alembic from opening
-    # the encrypted database again with the plain sqlite driver.
+    # the encrypted database again with the plain sqlite driver. The caller has
+    # already opened the transaction and suspended foreign key enforcement.
     supplied_connection = config.attributes.get("connection")
     if supplied_connection is not None:
         _run_with_connection(supplied_connection)
@@ -70,7 +72,8 @@ def run_migrations_online() -> None:
     )
 
     with connectable.connect() as connection:
-        _run_with_connection(connection)
+        with sqlite_migration_transaction(connection):
+            _run_with_connection(connection)
 
 
 if context.is_offline_mode():

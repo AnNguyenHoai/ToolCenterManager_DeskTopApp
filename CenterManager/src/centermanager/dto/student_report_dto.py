@@ -76,10 +76,28 @@ class ReportNote:
 
 
 @dataclass(frozen=True)
+class ReportTuitionLine:
+    """One Enrollment: accrued - (money + discount - refunded + transferred) = owed - prepaid."""
+
+    class_name: str
+    start_date: Optional[date]
+    status: Optional[str]
+    # None: the tuition contract is unresolved, which is not a debt of 0 (TUI-010).
+    accrued: Optional[Decimal]
+    money: Decimal
+    discount: Decimal
+    refunded: Decimal
+    transferred: Decimal
+    owed: Optional[Decimal]
+    prepaid: Optional[Decimal]
+
+
+@dataclass(frozen=True)
 class ReportTuition:
-    expected: Decimal
-    paid: Decimal
-    outstanding: Decimal
+    lines: List[ReportTuitionLine]
+    # Two sums of the lines above, never set off against each other (TUI-006).
+    total_owed: Decimal
+    total_prepaid: Decimal
     last_payment_date: Optional[date]
     last_payment_method: Optional[str]
 

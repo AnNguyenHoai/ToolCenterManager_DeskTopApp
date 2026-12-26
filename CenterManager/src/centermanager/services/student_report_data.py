@@ -6,6 +6,9 @@ from datetime import date
 from decimal import Decimal
 from typing import List, Optional
 
+from centermanager.core.clock import get_clock
+from centermanager.core.current_user import get_current_user
+from centermanager.dto.outstanding_dto import TuitionStatementLine
 from centermanager.dto.student_report_dto import (
     ReportAssessment,
     ReportAttendance,
@@ -15,14 +18,19 @@ from centermanager.dto.student_report_dto import (
     ReportParent,
     ReportStudent,
     ReportTuition,
+    ReportTuitionLine,
     StudentReportData,
 )
 from centermanager.models.attendance import Attendance
 from centermanager.models.class_ import Class
 from centermanager.models.enrollment import Enrollment
+from centermanager.models.income import Income
 from centermanager.models.session import Session
+from centermanager.models.student import Student
+from centermanager.services.permission_service import PermissionDeniedError
 
 _LATEST = 5
+_PAYMENTS_AT_ONCE = 50
 
 
 class StudentReportDataService:
@@ -105,7 +113,7 @@ class StudentReportDataService:
             latest_notes=[
                 ReportNote(note.note_type, note.created_at, note.content) for note in latest_notes
             ],
-            tuition=self._tuition(student_id),
+            tuition=self._tuition(student),
         )
 
     def _attendances(self, student_id: int) -> List[Attendance]:
@@ -114,18 +122,56 @@ class StudentReportDataService:
     def _sessions_of_class(self, class_id: int) -> List[Session]:
         return self._session_service.get_sessions_for_class(class_id)
 
-    def _tuition(self, student_id: int) -> Optional[ReportTuition]:
-        summary = self._outstanding_service.get_student_summary(student_id)
-        incomes, _ = self._income_service.list_incomes(student_id=student_id, page=1, per_page=1)
-        last_payment = incomes[0] if incomes else None
-        nothing = Decimal(0)
+    def _tuition(self, student: Student) -> Optional[ReportTuition]:
+        try:
+            statement = self._outstanding_service.get_student_statement(student.id)
+            last_payment = self._last_payment(student.id)
+        except PermissionDeniedError:
+            if get_current_user() is None:
+                raise
+            return None  # without finance.view the section is left out (D-016)
+        contracts = {item.id: item for item in student.enrollments}
+        lines = [_tuition_line(item, contracts[item.balance.enrollment_id]) for item in statement]
         return ReportTuition(
-            expected=summary.total_expected if summary else nothing,
-            paid=summary.total_paid if summary else nothing,
-            outstanding=summary.total_outstanding if summary else nothing,
+            lines=lines,
+            total_owed=sum((line.owed or Decimal(0) for line in lines), Decimal(0)),
+            total_prepaid=sum((line.prepaid or Decimal(0) for line in lines), Decimal(0)),
             last_payment_date=last_payment.payment_date if last_payment else None,
             last_payment_method=last_payment.payment_method if last_payment else None,
         )
+
+    def _last_payment(self, student_id: int) -> Optional[Income]:
+        """The latest tuition received that still counts; a refund is not one."""
+        page = 1
+        while True:
+            incomes, total = self._income_service.list_incomes(
+                student_id=student_id, income_type="Tuition", status=Income.STATUS_ACTIVE,
+                date_to=get_clock().today(), sort_by="payment_date", ascending=False,
+                page=page, per_page=_PAYMENTS_AT_ONCE,
+            )
+            for income in incomes:
+                if income.amount > 0:
+                    return income
+            if page * _PAYMENTS_AT_ONCE >= total:
+                return None
+            page += 1
+
+
+def _tuition_line(item: TuitionStatementLine, enrollment: Enrollment) -> ReportTuitionLine:
+    balance = item.balance
+    known = balance.tuition_configured
+    return ReportTuitionLine(
+        class_name=balance.class_name,
+        start_date=enrollment.start_date,
+        status=enrollment.status,
+        accrued=balance.expected_tuition if known else None,
+        money=item.money,
+        discount=item.discount,
+        refunded=item.refunded,
+        transferred=item.transferred,
+        owed=Decimal(balance.debt_amount) if known else None,
+        prepaid=Decimal(balance.prepaid_amount) if known else None,
+    )
 
 
 def _teachers(cls: Class) -> str:

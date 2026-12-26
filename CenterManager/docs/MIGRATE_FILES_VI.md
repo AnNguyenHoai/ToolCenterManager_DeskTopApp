@@ -34,34 +34,28 @@ Máy nào có `runtime\Attachments` thì đặt vào `~/chuyen-file/may-1/Attach
 
 ## Bước 2. Chuẩn bị trên laptop
 
-Cần biết hai thứ từ lúc cài server:
+Server phải được cài bằng `deploy/cm.sh` ([DEPLOY_SERVER_VI.md](DEPLOY_SERVER_VI.md)) và đang chạy. Lệnh chạy trong một container của chính bản server đó, nên không cần cài thêm gì và không cần biết mật khẩu database. File chép vào sẽ thuộc đúng user của server (số 10001).
 
-- **thư mục file của server**: giá trị `CM_SERVER_FILES_DIR`. Các lệnh dưới đây viết là `/duong-dan/files`;
-- **địa chỉ database**: dạng `postgresql+psycopg://...`.
-
-Lệnh phải chạy bằng đúng user đang sở hữu thư mục file. Xem tên user đó:
+Tạo thư mục báo cáo mà container ghi được:
 
 ```
-stat -c %U /duong-dan/files
+mkdir -p ~/chuyen-file/bao-cao
+sudo chown 10001 ~/chuyen-file/bao-cao
 ```
-
-Mở terminal bằng user đó, vào thư mục `CenterManager` của bản mã nguồn cùng phiên bản với server, rồi chạy:
-
-```
-python3 -m venv ~/venv-chuyen-file
-~/venv-chuyen-file/bin/pip install -r requirements-server.txt
-export PYTHONPATH=src
-read -rs CM_MIGRATE_TARGET_URL && export CM_MIGRATE_TARGET_URL
-```
-
-Sau dòng cuối, dán địa chỉ database rồi bấm Enter. Địa chỉ không hiện ra màn hình.
 
 ## Bước 3. Kiểm tra trước, chưa chép
 
+Nếu lúc cài server đã chọn thư mục khác `/srv/centermanager`, thay nó vào lệnh. Mỗi máy cũ là một dòng `--source`, đường dẫn bắt đầu bằng `/nguon`:
+
 ```
-~/venv-chuyen-file/bin/python -m centermanager_migrate files --check \
-  --source ~/chuyen-file/may-1 --source ~/chuyen-file/may-2 \
-  --files-dir /duong-dan/files --report ~/chuyen-file/bao-cao
+sudo docker run --rm --user 10001:10001 \
+  --network centermanager_data --env-file /srv/centermanager/.env \
+  -v /srv/centermanager/files:/srv/files -v ~/chuyen-file:/nguon:ro -v ~/chuyen-file/bao-cao:/bao-cao \
+  $(sudo docker inspect -f '{{.Config.Image}}' centermanager-server-1) \
+  sh -c 'CM_MIGRATE_TARGET_URL=postgresql+psycopg://centermanager:$CM_DATABASE_PASSWORD@postgres/centermanager exec python -m centermanager_migrate files "$@"' files \
+  --files-dir /srv/files --report /bao-cao \
+  --source /nguon/may-1 \
+  --check
 ```
 
 Mở `~/chuyen-file/bao-cao/files-report.md`. `READY_TO_COPY` nghĩa là mọi bản ghi đều tìm được file. `INCOMPLETE` nghĩa là có mục cần xem ở bước 5; vẫn chép được phần còn lại.
@@ -90,14 +84,14 @@ Báo cáo chỉ ghi loại và số của bản ghi, không ghi tên người ha
 | `CONFLICT` | Các máy có nội dung khác nhau cho cùng một bản ghi, thường là ảnh học sinh đã đổi ở một máy | Báo cáo ghi dung lượng và ngày sửa của từng bản. Xem cả hai, xóa bản sai **trong bản chép** ở `~/chuyen-file`, rồi chạy lại |
 | `WRONG_SHA` | File chứng từ khác với lúc lưu, có thể đã hỏng | Tìm ở máy khác hoặc bản sao lưu rồi chạy lại. Không sửa database |
 | `LINK_OUTSIDE` | Trong bản chép có liên kết trỏ ra ngoài | Thay liên kết bằng file thật rồi chạy lại |
-| `UNREADABLE`, `NOT_COPIED` | Không đọc được hoặc không ghi được file | Kiểm tra USB, ổ đĩa và quyền, chép lại từ máy gốc rồi chạy lại |
+| `UNREADABLE`, `NOT_COPIED` | Không đọc được hoặc không ghi được file | Chạy `sudo chmod -R a+rX ~/chuyen-file`, kiểm tra USB và ổ đĩa, chép lại từ máy gốc rồi chạy lại |
 | `INVALID_PATH`, `NAME_TOO_LONG` | Đường dẫn trong database không dùng được, hoặc tên file quá dài cho Ubuntu | Gửi loại và số của bản ghi cho Developer |
 
 Nếu file trên server là bản sai của một `CONFLICT` (dòng `found_in` là `server`), lệnh không ghi đè. Hãy giữ báo cáo và hỏi Developer trước khi xóa gì trên server.
 
 ### Tìm bản ghi theo số
 
-Mở `psql` vào database của server và thay `12` bằng số trong báo cáo:
+Mở `psql` bằng `sudo docker exec -it centermanager-postgres-1 psql -U centermanager` và thay `12` bằng số trong báo cáo:
 
 | Loại | Câu lệnh |
 |---|---|
@@ -115,10 +109,7 @@ Chép thư mục của máy đó như bước 1 rồi chạy lệnh ở bước 
 
 ## Bước 7. Kiểm tra lần cuối
 
-```
-~/venv-chuyen-file/bin/python -m centermanager_migrate files --check \
-  --files-dir /duong-dan/files --report ~/chuyen-file/bao-cao-cuoi
-```
+Chạy lại lệnh ở bước 3, giữ `--check` và **bỏ các dòng `--source`**.
 
 Không có `--source`, lệnh chỉ xem server đã đủ file chưa. Sau đó mở app, đăng nhập và mở thử mỗi loại một file.
 

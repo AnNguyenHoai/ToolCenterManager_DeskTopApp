@@ -24,7 +24,8 @@ class AllocationLock(IntEnum):
     # Owner: the Monday of the week, as an ordinal, while its row is created.
     WORK_REGISTRATION_PERIOD = 1108
     SCHEDULE_WEEK = 1109
-    # Owner: the session whose attendance sheet is read and then written.
+    # Owner: the session whose attendance sheet is read and then written, or counted
+    # when the session is completed. Taken after ENROLLMENTS_OF_CLASS.
     ATTENDANCE_SHEET = 1110
     # Taken in this order, after the finance locks and before any row lock.
     # Owner: the student whose enrollments are opened or ended together.

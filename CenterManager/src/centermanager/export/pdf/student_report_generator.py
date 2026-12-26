@@ -26,6 +26,9 @@ from centermanager.services.student_report_data import StudentReportDataService
 
 logger = logging.getLogger(__name__)
 
+_UNKNOWN_TUITION = "Chưa xác định"
+_ENROLLMENT_STATES = {"ACTIVE": "Đang học", "COMPLETED": "Đã xong", "WITHDRAWN": "Đã nghỉ"}
+
 
 def register_vietnamese_font() -> str:
     """
@@ -364,40 +367,58 @@ def _build_pdf(output_path: Path, data: StudentReportData, image_path: Optional[
     tuition = data.tuition
     if tuition is not None:
         story.append(Paragraph("THÔNG TIN HỌC PHÍ", heading_style))
-        financial_items = [
-            ("Học phí dự kiến", f"{tuition.expected:,.0f} VND" if tuition.expected else "0 VND"),
-            ("Đã đóng", f"{tuition.paid:,.0f} VND" if tuition.paid else "0 VND"),
-            ("Học phí còn nợ", f"{tuition.outstanding:,.0f} VND" if tuition.outstanding else "0 VND"),
-        ]
-        if tuition.last_payment_date:
-            financial_items.append(("Ngày đóng gần nhất", tuition.last_payment_date.strftime("%d/%m/%Y")))
-            financial_items.append(("Hình thức thanh toán", tuition.last_payment_method))
-        else:
-            financial_items.append(("Ngày đóng gần nhất", ""))
-            financial_items.append(("Hình thức thanh toán", ""))
-
-        financial_table_data = []
-        for i in range(0, len(financial_items), 2):
-            left = financial_items[i] if i < len(financial_items) else ("", "")
-            right = financial_items[i + 1] if i + 1 < len(financial_items) else ("", "")
-            financial_table_data.append([left[0], left[1], right[0], right[1]])
-
-        financial_table = Table(financial_table_data, colWidths=[3 * cm, 4 * cm, 3 * cm, 4 * cm])
-        financial_table.setStyle(
-            TableStyle(
-                [
-                    ("FONTNAME", (0, 0), (-1, -1), font_name),
-                    ("FONTSIZE", (0, 0), (-1, -1), 9),
-                    ("VALIGN", (0, 0), (-1, -1), "TOP"),
-                    ("TOPPADDING", (0, 0), (-1, -1), 4),
-                    ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
-                    ("LEFTPADDING", (0, 0), (-1, -1), 2),
-                    ("RIGHTPADDING", (0, 0), (-1, -1), 2),
-                    ("LINEBELOW", (0, 0), (-1, 0), 1, colors.grey),
-                ]
+        cell_style = ParagraphStyle("Cell", parent=normal_style, fontSize=7.5, leading=10)
+        rows = [[
+            Paragraph(title, cell_style) for title in (
+                "Lớp", "Học phí phát sinh", "Tiền đã đóng", "Giảm giá", "Đã hoàn", "Chuyển lớp",
+                "Còn nợ", "Trả trước",
             )
-        )
-        story.append(financial_table)
+        ]]
+        for line in tuition.lines:
+            state = _ENROLLMENT_STATES.get(line.status, line.status or "")
+            since = f" từ {line.start_date:%d/%m/%Y}" if line.start_date else ""
+            rows.append([
+                Paragraph(f"{plain(line.class_name)}<br/>({state}{since})", cell_style),
+                *(
+                    Paragraph(_UNKNOWN_TUITION if amount is None else f"{amount:,.0f}", cell_style)
+                    for amount in (
+                        line.accrued, line.money, line.discount, line.refunded, line.transferred,
+                        line.owed, line.prepaid,
+                    )
+                ),
+            ])
+        if tuition.lines:
+            tuition_table = Table(rows, colWidths=[3.4 * cm] + [1.94 * cm] * 7, repeatRows=1)
+            tuition_table.setStyle(TableStyle([
+                ("BACKGROUND", (0, 0), (-1, 0), colors.lightgrey),
+                ("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("LEFTPADDING", (0, 0), (-1, -1), 3),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 3),
+            ]))
+            story.append(tuition_table)
+            story.append(Paragraph(
+                "Đơn vị: VND. Học phí phát sinh tính theo các buổi đã học và đã trừ giảm giá của "
+                "hợp đồng. Còn nợ hoặc trả trước = học phí phát sinh − (tiền đã đóng + giảm giá "
+                "− đã hoàn + chuyển lớp).",
+                cell_style,
+            ))
+        else:
+            story.append(Paragraph("Chưa có học phí.", normal_style))
+        unknown = sum(1 for line in tuition.lines if line.accrued is None)
+        if unknown:
+            story.append(Paragraph(
+                f"Có {unknown} ghi danh chưa xác định học phí, không nằm trong hai dòng tổng.",
+                normal_style,
+            ))
+        story.append(Paragraph(f"Tổng còn nợ: {tuition.total_owed:,.0f} VND", normal_style))
+        story.append(Paragraph(f"Tổng trả trước: {tuition.total_prepaid:,.0f} VND", normal_style))
+        if tuition.last_payment_date:
+            story.append(Paragraph(
+                f"Đóng học phí gần nhất: {tuition.last_payment_date:%d/%m/%Y}"
+                f" ({plain(tuition.last_payment_method or '')})",
+                normal_style,
+            ))
         story.append(Spacer(1, 0.3 * cm))
 
     # ---- Section 4: Điểm danh gần đây ----

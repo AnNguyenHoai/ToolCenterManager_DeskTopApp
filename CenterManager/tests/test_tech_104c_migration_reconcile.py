@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import runpy
+import sqlite3
 import sys
 import uuid
 from datetime import date, datetime
@@ -12,6 +13,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import psycopg
+from alembic import command
 from psycopg import sql
 import pytest
 from sqlalchemy import create_engine, text
@@ -22,6 +24,7 @@ from sqlalchemy.orm import Session
 from centermanager.database import encryption
 from centermanager.database.base import Base
 from centermanager.database.engine import create_engine_for_path
+from centermanager.database.migration import get_alembic_config, upgrade_database_path_to_head
 from centermanager.models import (
     Class,
     Document,
@@ -47,6 +50,7 @@ from centermanager_migrate.reconcile import (
     collect_figures,
     reconcile_main,
 )
+from tests.test_bug_038_migration_foreign_keys import BEFORE_NUMERIC, fill, older_transfers
 from tests.test_tech_104b_migration_load import _drop_database, _postgres_target
 
 
@@ -320,6 +324,36 @@ def test_encrypted_vietnamese_source_through_all_three_commands(
             assert connection.execute(text(
                 "SELECT confirmed_at FROM financial_settlements WHERE id = 1"
             )).scalar_one() == CONFIRMED_AT
+    finally:
+        engine.dispose()
+
+
+def test_a_database_upgraded_with_its_refunds_loads_and_reconciles(tmp_path, empty_target):
+    """BUG-038: the way of the real data, from an older app version to PostgreSQL."""
+    source = tmp_path / "older.db"
+    sqlite3.connect(source).close()
+    command.upgrade(get_alembic_config(source), BEFORE_NUMERIC)
+    engine = create_engine_for_path(source)
+    with engine.begin() as connection:
+        expected = fill(connection)
+    engine.dispose()
+    upgrade_database_path_to_head(source)
+
+    common = ["--source", str(source), "--plain", "--report", str(tmp_path / "reports")]
+    assert preflight_main(["preflight", *common]) == 0
+    assert load_main([*common, "--as-of", AS_OF]) == 0
+    assert reconcile_main([*common, "--as-of", AS_OF]) == 0
+
+    engine = create_engine(empty_target)
+    try:
+        with engine.connect() as connection:
+            assert connection.execute(text(
+                "SELECT count(*) FROM tuition_adjustments WHERE linked_income_id IS NOT NULL"
+            )).scalar_one() == 3
+            money = older_transfers.money_moved(connection)
+            assert {row: money[row] for row in expected} == {
+                row: value for row, (_, value) in expected.items()
+            }
     finally:
         engine.dispose()
 

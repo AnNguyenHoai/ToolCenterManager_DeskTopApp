@@ -388,6 +388,7 @@ RPC_METHODS: Mapping[str, Mapping[str, Requires | ServiceEnforced]] = MappingPro
             "get_summary_for_session",
             "get_session_attendance_overview",
             "get_attendance_rate_for_student",
+            "get_missing_attendance_counts",
         ),
         **_writes(
             Capability.ATTENDANCE_CREATE,
@@ -398,6 +399,7 @@ RPC_METHODS: Mapping[str, Mapping[str, Requires | ServiceEnforced]] = MappingPro
     "MonthlyAttendanceExceptionService": MappingProxyType(_reads(
         Capability.ATTENDANCE_VIEW,
         "list_rows",
+        "list_sessions",
     )),
     "OutstandingService": MappingProxyType(_reads(
         Capability.FINANCE_VIEW,

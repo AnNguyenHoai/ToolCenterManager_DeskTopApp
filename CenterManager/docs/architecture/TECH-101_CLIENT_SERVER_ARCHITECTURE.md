@@ -190,20 +190,34 @@ Xuất file, báo cáo và nhập Excel làm ở TECH-110c (#87):
 - Tín hiệu **không** phải nguồn dữ liệu: màn hình tự đọc lại theo quyền của người dùng.
 - **Ràng buộc: đúng 1 worker** uvicorn (đủ cho 5–10 người). Danh sách nằm trong bộ nhớ của tiến trình, nên với 2 worker mỗi tiến trình chỉ biết lệnh ghi của mình. Khi cần nhiều worker phải chuyển danh sách ra PostgreSQL (`LISTEN/NOTIFY` hoặc một bảng) trước, không thêm Redis.
 
-### AD-11 — Triển khai trên VPS
+### AD-11 — Triển khai trên laptop Ubuntu
 
-> D-020 (2026-12-25): server đặt trên laptop Ubuntu của PO, không phải VPS thuê. Phần dưới sẽ được viết lại khi làm TECH-111.
+> D-020 (2026-12-25) thay VPS thuê bằng laptop Ubuntu của PO. Bộ cài làm ở TECH-111a (#111), nằm trong `CenterManager/deploy/`; các bước cho PO ở `docs/DEPLOY_SERVER_VI.md`. Sao lưu ra ngoài máy là TECH-111b, tên miền và đường ra Internet là TECH-111d.
 
 ```text
-docker compose
-├── caddy     : 80/443, TLS Let's Encrypt tự động, reverse proxy → api:8000
-├── api       : python:3.12-slim, uvicorn centermanager_server.app:create_app, 1 worker
-├── postgres  : postgres:16, volume pgdata, chỉ mạng nội bộ compose (không publish cổng)
-└── backup    : pg_dump hằng đêm + WAL archive, mã hóa trước khi đẩy ra kho ngoài VPS
+docker compose (project "centermanager")        /srv/centermanager trên máy
+├── postgres : postgres:16, chỉ ở mạng "data"   ├── postgres/  files/  backups/
+└── server   : python:3.12-slim, uid 10001,     ├── releases/<commit>/  compose.d/
+               1 worker, mạng "data" + "edge",  └── .env  state  pending  logs/
+               chỉ nghe 127.0.0.1:8000
 ```
 
-- Bí mật (`DATABASE_URL`, `JWT_SECRET`, khóa mã hóa backup) qua file `.env` chỉ có trên VPS (quyền 600), không commit.
-- Firewall: chỉ mở 22 (SSH key-only) và 80/443.
+- **Mạng:** `data` là mạng nội bộ, không có đường ra; PostgreSQL không mở cổng nào. Dịch vụ thêm sau (tunnel) đặt trong `compose.d/*.yml`, nối vào `edge` và không thấy database. Cần Docker 28 trở lên, vì bản cũ hơn để máy cùng mạng LAN vào được cổng mở trên `127.0.0.1`.
+- **Bí mật** (mật khẩu database, khóa JWT) do `cm.sh install` tạo vào `.env` quyền 600, không có trong Git, image hay log.
+- **Thư mục dữ liệu** chọn được lúc `install` và lưu trong `/etc/centermanager.conf` cùng điểm gắn và UUID của phân vùng. Phân vùng chưa gắn thì mọi lệnh dừng và nêu lý do, còn Docker không chạy được container vì compose không tự tạo thư mục (`create_host_path: false`).
+- **Kiểm trước** khi `install` và `update`: còn 10 GB ở thư mục dữ liệu và ở nơi Docker giữ image. `install` còn từ chối hệ tệp không giữ được quyền và chủ sở hữu của Linux.
+- **Phiên bản** là một commit: `cm.sh` lấy mã đã commit vào `releases/<commit>` và tạo image cùng tên. Image của bản liền trước được giữ để quay lui không cần mạng.
+- **Migration** chỉ chạy trong `install` và `update`, không chạy khi container khởi động.
+- **Đổi phiên bản** (`update`, `rollback`) ghi giai đoạn vào file `pending` trước khi làm:
+
+  | `STAGE` | Đang làm | Bị ngắt thì |
+  |---|---|---|
+  | `stopped` | Dừng server, `pg_dump` | Chạy lại bản cũ |
+  | `changing` | Migration hoặc khôi phục, rồi chạy thử bản mới không mở cổng | Khôi phục bản dump, chạy bản cũ |
+  | `switched` | Bản mới đã đạt, mở cho người dùng | Giữ bản mới; chỉ về bản cũ nếu nó không chạy được, sau khi chép thêm một bản dump |
+
+  Lỗi, Ctrl+C và đóng terminal được xử lý ngay trong lệnh đó. Sau khi mất điện, container server không tồn tại nên không tự chạy; lệnh `cm.sh start` tiếp theo xử lý.
+- **Khôi phục** nạp dump vào database thứ hai rồi đổi tên hai database trong một transaction.
 - Client cấu hình `server_url` (HTTPS bắt buộc, kiểm tra chứng chỉ). Header `X-Client-Version`; server từ chối client cũ hơn `MIN_CLIENT_VERSION` với lỗi hướng dẫn cập nhật.
 - Máy client dùng gói riêng "CenterManager Online" (TECH-111c, #112): `build_release.py --server` tạo ZIP và bộ cài; `"edition": "server"` trong `RELEASE_MANIFEST.json` làm mặc định `backend.mode=remote`. Lần đầu app hỏi `server_url` và chỉ lưu khi `/api/v1/health` trả lời đúng. Phát hành bằng `windows-client-release.yml`; cài đặt theo `docs/INSTALL_CLIENT_VI.md`.
 
@@ -229,7 +243,8 @@ File đính kèm cũ chuyển bằng lệnh riêng, làm ở TECH-110d (#88); c�
 
 - TLS bắt buộc; PostgreSQL không ra Internet; SSH key-only.
 - Mọi request ghi audit như hiện tại (actor từ token); log server không chứa mật khẩu, token, dữ liệu liên hệ học sinh/phụ huynh.
-- Rate limit đăng nhập theo IP + theo user (bổ sung cho khóa tài khoản hiện có).
+- Rate limit đăng nhập theo IP + theo user (bổ sung cho khóa tài khoản hiện có). Địa chỉ người gọi chỉ đọc ở `centermanager_server/client_address.py`: mặc định là kết nối trực tiếp; header `CM_SERVER_CLIENT_IP_HEADER` chỉ được tin khi kết nối đến từ `CM_SERVER_TRUSTED_PROXIES`, và phải là đúng một địa chỉ IP. uvicorn chạy với `--no-proxy-headers` để không có cách thứ hai.
+- `/docs`, `/redoc`, `/openapi.json` tắt; chỉ bật khi phát triển bằng `CM_SERVER_API_DOCS=true`.
 - CORS tắt (client không phải trình duyệt).
 - Backup mã hóa; diễn tập khôi phục là tiêu chí của QA-101.
 
@@ -329,7 +344,7 @@ Số đo dùng để tách (Claude, `main` @ `f80f856`, UI thật qua codec, 30 
 | TECH-108 | Như trên cho Finance: Income, Expense, Period, Wallet, Settlement, Tuition, Outstanding | Toàn bộ test Finance/Tuition pass trên PostgreSQL; parity số liệu | TECH-106 |
 | TECH-109 | Optimistic locking (AD-08), khóa tuần tự (AD-07), báo thay đổi (AD-10) | Concurrency tests; client B tự làm mới khi client A lưu | TECH-106 |
 | TECH-110 | File API (AD-09) cho chứng từ, tài liệu HS/GV/NV | Upload/download có kiểm quyền; giới hạn 5 MB; dedupe SHA-256 | TECH-106 |
-| TECH-111 | Compose production, Caddy TLS, backup mã hóa + WAL, runbook khôi phục | Khôi phục thành công từ backup trên VPS thử | TECH-102 |
+| TECH-111 | Bộ cài server (AD-11), backup mã hóa ra ngoài máy, đường ra Internet, runbook khôi phục | Khôi phục thành công từ backup trên máy khác | TECH-102 |
 | QA-101 | Chạy song song, đối soát định kỳ, UAT 3 vai trò, cutover | Đối soát = 0; PO accept UAT; diễn tập khôi phục đạt | TECH-104, TECH-108, TECH-111 |
 | TECH-112 | Gỡ phần ở mục 4 | CI xanh; client không còn phụ thuộc Git/SQLCipher | QA-101 |
 

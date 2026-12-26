@@ -34,19 +34,22 @@ class MonthlyAttendanceExceptionService:
         occurred = session_obj.actual_date or session_obj.scheduled_date
         return occurred is not None and occurred <= cutoff
 
+    @staticmethod
+    def _month(year: int, month: int) -> tuple[date, date]:
+        if not 1 <= month <= 12 or not 2000 <= year <= 2100:
+            raise ValueError("Invalid reporting month")
+        return date(year, month, 1), date(year, month, calendar.monthrange(year, month)[1])
+
     def list_rows(
         self, *, year: int, month: int, class_id: Optional[int] = None,
         minimum_rate: float = 80.0, as_of_date: Optional[date] = None,
         issue: str = "ALL", include_all: bool = False,
     ) -> list[dict]:
-        if not 1 <= month <= 12 or not 2000 <= year <= 2100:
-            raise ValueError("Invalid reporting month")
+        first, last = self._month(year, month)
         if not 0 <= minimum_rate <= 100:
             raise ValueError("Rate threshold must be 0..100")
         if issue not in {"ALL", "LOW_ATTENDANCE", "MISSING_RECORDS"}:
             raise ValueError("Unsupported exception filter")
-        first = date(year, month, 1)
-        last = date(year, month, calendar.monthrange(year, month)[1])
         cutoff = min(last, as_of_date or get_clock().today())
         if cutoff < first:
             return []
@@ -114,8 +117,55 @@ class MonthlyAttendanceExceptionService:
             results.append(row)
         return sorted(results, key=lambda row: (row["class_name"].casefold(), row["student_name"].casefold(), row["student_id"]))
 
+    def list_sessions(
+        self, *, year: int, month: int, class_id: Optional[int] = None
+    ) -> list[dict]:
+        """Completed sessions of the month that lack attendance records (FEAT-006)."""
+        first, last = self._month(year, month)
+        with self._session_factory() as db:
+            lessons = [
+                item for item in self._repository_provider.sessions(db).list_monthly_for_attendance(
+                    first, last, class_id=class_id
+                )
+                if item.status == SessionStatus.COMPLETED.value
+            ]
+            by_class = defaultdict(list)
+            for item in self._repository_provider.enrollments(db).list_monthly_roster_candidates(
+                {lesson.class_id for lesson in lessons}
+            ):
+                by_class[item.class_id].append(item)
+            recorded = defaultdict(set)
+            for entry in self._repository_provider.attendance(db).list_for_session_ids(
+                [lesson.id for lesson in lessons]
+            ):
+                recorded[entry.session_id].add(entry.student_id)
+            teachers = self._repository_provider.teachers(db).get_names(
+                {lesson.teacher_id for lesson in lessons if lesson.teacher_id is not None}
+            )
+            results = []
+            for lesson in lessons:
+                missing = len(AttendanceService.students_without_record(
+                    by_class[lesson.class_id], lesson, recorded[lesson.id]
+                ))
+                if not missing:
+                    continue
+                results.append({
+                    "session_id": lesson.id, "class_id": lesson.class_id,
+                    "date": lesson.actual_date or lesson.scheduled_date,
+                    "class_name": lesson.class_.name,
+                    "session_number": lesson.session_number, "title": lesson.title,
+                    # The teacher of the lesson, else those of the class today.
+                    "teacher_name": teachers.get(lesson.teacher_id)
+                    or ", ".join(item.full_name for item in lesson.class_.teachers),
+                    "missing": missing,
+                })
+        return sorted(results, key=lambda row: (
+            row["date"], row["class_name"].casefold(), row["session_number"]
+        ))
+
     @staticmethod
-    def to_csv(rows: list[dict]) -> str:
+    def to_csv(rows: list[dict], sessions: Optional[list[dict]] = None) -> str:
+        """The student rows and, below them, the sessions of ``list_sessions``."""
         stream = io.StringIO(newline="")
         columns = [
             ("student_code", "Student Code"), ("student_name", "Student"),
@@ -129,4 +179,14 @@ class MonthlyAttendanceExceptionService:
         writer.writerow([header for _, header in columns])
         for row in rows:
             writer.writerow([text_cell(row[key]) for key, _ in columns])
+        if sessions is not None:
+            columns = [
+                ("date", "Date"), ("class_name", "Class"), ("session_number", "Session"),
+                ("title", "Title"), ("teacher_name", "Teacher"), ("missing", "Missing Records"),
+            ]
+            writer.writerow([])
+            writer.writerow(["Completed Sessions With Missing Attendance"])
+            writer.writerow([header for _, header in columns])
+            for row in sessions:
+                writer.writerow([text_cell(row[key]) for key, _ in columns])
         return stream.getvalue()

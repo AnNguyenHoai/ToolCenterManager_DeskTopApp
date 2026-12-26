@@ -2,7 +2,7 @@
 """
 Teacher repository - data access for Teacher entity.
 """
-from typing import Optional, List
+from typing import Collection, Dict, Optional, List
 from datetime import datetime
 
 from sqlalchemy.orm import Session, joinedload
@@ -33,6 +33,13 @@ class TeacherRepository(BaseRepository[Teacher]):
             joinedload(Teacher.documents),
             joinedload(Teacher.assigned_classes)
         ).filter(Teacher.id == teacher_id).first()
+
+    def get_names(self, teacher_ids: Collection[int]) -> Dict[int, str]:
+        """Names by id, also of teachers who have left."""
+        if not teacher_ids:
+            return {}
+        rows = self._session.query(Teacher.id, Teacher.full_name).filter(Teacher.id.in_(teacher_ids))
+        return {row.id: row.full_name for row in rows}
 
     def list_active(self) -> List[Teacher]:
         return self._session.query(Teacher).filter(

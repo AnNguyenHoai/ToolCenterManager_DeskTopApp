@@ -18,6 +18,7 @@ from centermanager.models.employee import Employee
 from centermanager.models.employee_document import EmployeeDocument
 from centermanager.models.enrollment_transfer import EnrollmentTransfer
 from centermanager.models.session import Session
+from centermanager.models.student import Student
 from centermanager.models.timeline_event import TimelineEvent, TimelineEventType
 from centermanager.models.tuition_adjustment import TuitionAdjustment
 from centermanager.repositories.provider import SqlAlchemyRepositoryProvider
@@ -321,10 +322,10 @@ class StudentReportService(StudentReportDataService):
         with self._session_factory() as session:
             return self._repository_provider.sessions(session).get_by_class_ordered_desc(class_id)
 
-    def _tuition(self, student_id: int) -> ReportTuition | None:
+    def _tuition(self, student: Student) -> ReportTuition | None:
         if not _can_view_finance(self._permission_service):
             return None
-        return super()._tuition(student_id)
+        return super()._tuition(student)
 
 
 __all__ = [

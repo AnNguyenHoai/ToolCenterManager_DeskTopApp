@@ -113,6 +113,7 @@ class ClassWorkspaceShell(QWidget):
             self._monthly_attendance_exception_service,
             self._class_service,
         )
+        self.monthly_attendance_page.session_requested.connect(self._open_reported_session)
         self.content_stack.addWidget(self.monthly_attendance_page)
 
         # Class List
@@ -233,6 +234,13 @@ class ClassWorkspaceShell(QWidget):
         self.content_stack.setCurrentWidget(self.detail_page)
         self.nav.set_active_page("classes")
         self.header.set_context("Class Workspace", "Class Detail")
+
+    def _open_reported_session(self, class_id: int, session_id: int) -> None:
+        """Open a session over the monthly report, by the rules of its class page."""
+        self._current_class_id = class_id
+        self.detail_page.load_class(class_id)
+        self.detail_page.schedule_widget.open_session(session_id)
+        self.monthly_attendance_page.refresh()
 
     def _on_back_from_detail(self) -> None:
         self.navigate_to("classes")

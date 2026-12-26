@@ -152,7 +152,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 3. Validate capacity/active class, duplicate or overlapping live/historical enrollment segments; persist **new Enrollment ID** and agreed tuition snapshot.
 4. Teacher/session roster reflects eligibility range; tuition accrual is tied to billable completed sessions within that Enrollment range.
 5. On freeze/resume, validate service policy and record explicit exemption/interval; on withdrawal, record effective boundary; on completion, close appropriate lifecycle.
-6. On rejoin, restore only when service explicitly permits or create separate historical contract. Never identify all payments by Student+Class only. Before a restore the screen states how many completed sessions of the absence are waived; the service writes them as closed pauses and sets the range again before it activates the Enrollment (D-021, BUG-029).
+6. On rejoin, restore only when service explicitly permits or create separate historical contract. Never identify all payments by Student+Class only. Before a restore the screen states how many completed sessions of the absence are waived; the service writes them as closed pauses and sets the range again before it activates the Enrollment (D-021, BUG-029). The preview and the restore are refused while a past session of the absence is neither completed nor cancelled; the message names each one, and the user completes, moves or cancels it first (BUG-037).
 7. Class transfer in client-server mode (STU-013): a user without `finance.view` does not see the balance, so the service moves the whole available prepaid credit (if any); only a user with `finance.view` may choose the amount.
 8. Class transfer keeps the discount of the old Enrollment as the same share of the new agreed fee (D-021). The preview shows the kept discount and the fee after it, and says when the old Enrollment had an individually agreed fee: the new class uses its list price (D-022).
 
@@ -183,6 +183,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 
 5. Class Schedule shows past-dated **Scheduled** lessons, even with no attendance, as a read-only warning list with a Session Status column and a View route. Never auto-finish based only on date or presence of attendance. Cancelled/Postponed are not unfinished-delivery alerts.
 6. Session Detail (before tabs) exposes a prominent independent **Hoàn thành buổi học** action for due Scheduled sessions. READ shows the button disabled with guidance, archived history is immutable, and future/Cancelled/Postponed have no completion action. A Completed session shows a green success banner instead. Clicking the independent button re-reads persisted state, verifies roster attendance coverage (warn for unmarked rows and refuse to proceed if coverage cannot be checked), confirms with **No default**, checks live WRITE again and calls the **same** `SessionService.complete_scheduled_session()` used by the post-Attendance prompt. Refresh lifecycle UI and Class Schedule on accepted completion even when dialog is closed with X/Esc. Attendance and accounting are not rewritten by displaying or declining this action.
+7. Completing a session with unmarked rostered students stays possible after the warning. The completion then writes one audit entry, `SESSION_COMPLETED_WITHOUT_ATTENDANCE`, in the same transaction, whether it was completed by the button, after attendance, by the edit form or created as completed. Class Schedule shows “Thiếu điểm danh: N” beside its status (FEAT-006).
 
 **Exceptions:** class archived, invalid time range, duplicate/out-of-range session, wrong teacher permission, attempted editing of closed state. **Code:** `services/session_service.py`, `ui/class_workspace/`.
 
@@ -195,6 +196,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 3. Add assessments/teaching feedback to appropriate Student/Session identities; save intentionally, not via unsafe unreviewed autosave.
 4. On completed Session, TuitionAccrualService delegates chargeability to versioned BillableSessionPolicy: attendance semantics and missing status fallback depend on Enrollment policy version.
 5. Correct historical attendance only through valid write state/capabilities, refresh summaries, tuition and reports consistently.
+6. The monthly attendance page has a second tab, “Buổi thiếu điểm danh”: date, class, session, teacher and number of unmarked students, also in its CSV. Opening a row opens that session for catch-up marking; once everyone is marked the session leaves the list, and the audit entry stays (FEAT-006).
 
 **Exceptions:** student not eligible on session date/number, class archived, session not writable, duplicate/partial batch updates. **Code:** `services/attendance_service.py`, `tuition_policy.py`, `tuition_accrual_service.py`, assessment/teaching note services.
 
@@ -385,6 +387,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 4. A post-publish report failure is a derived artifact warning, not grounds to claim an already accepted core transaction failed.
 5. Never expose another child's sensitive records without capability.
 6. In client-server mode a report is made on request on the user's computer (COL-021), from what the server returns to this user: without `finance.view` the student PDF has no tuition section at all. The Reports tab keeps no history and there is no automatic daily report.
+7. The tuition section of the student PDF has one row for each Enrollment with accrued tuition, a payment, debt or prepaid credit, ended ones included. It gives total debt and total prepaid as two lines, never their difference, and names an Enrollment whose tuition cannot be determined (BUG-030).
 
 **Code:** `services/report_service.py`, assessment/note services, `ui/student_workspace/`.
 
@@ -408,7 +411,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 1. For backup/export, capture and verify the proper data, WAL/SHM, attachment files, metadata/key provenance and Git OID evidence as required; do not assume a CSV/ZIP financial export is a restorable full backup.
 2. On suspected recovery/publish failure, diagnose before discarding local changes; compare to Git MAIN and manually reconcile missing domain operations.
 3. Build a clean Windows portable package from **specific audited source SHA**; verify `RELEASE_MANIFEST.json` source commit and packaged Alembic migration head.
-4. Test with **copy of real encrypted database**: SQLCipher/DPAPI provisioning, first-start, existing-machine start, READ, Start Editing, one-owner WRITE arbitration, Finish Editing, new MAIN OID, restart.
+4. Test with **copy of real encrypted database**: SQLCipher/DPAPI provisioning, first-start, existing-machine start, READ, Start Editing, one-owner WRITE arbitration, Finish Editing, new MAIN OID, restart. A failed schema upgrade changes nothing in the database (SYS-006), so the older app can still open it.
 5. Test finance and teaching domain regression on copied data; verify archived histories, legitimate old debt, Student import/export and CSV/ZIP voucher integrity.
 6. Do not deploy a speculative migration or branch guard because CI is green; CI is one gate, Windows on-disk and multi-machine acceptance are separate gates.
 7. Record test evidence and PO acceptance before merging/releasing critical change.

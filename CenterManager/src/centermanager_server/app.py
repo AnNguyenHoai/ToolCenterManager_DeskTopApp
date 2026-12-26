@@ -55,6 +55,7 @@ from centermanager_server.changes import (
     keep_change_requests_out_of_the_access_log,
     notice_stored_rows,
 )
+from centermanager_server.client_address import client_address
 from centermanager_server.composition import build_auth_services
 from centermanager_server.db import create_database_engine, create_session_factory
 from centermanager_server.files.exports import add_export_routes
@@ -468,7 +469,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         finally:
             engine.dispose()
 
-    app = FastAPI(title="CenterManager Server", lifespan=lifespan)
+    app = FastAPI(
+        title="CenterManager Server",
+        lifespan=lifespan,
+        docs_url="/docs" if config.api_docs else None,
+        redoc_url="/redoc" if config.api_docs else None,
+        openapi_url="/openapi.json" if config.api_docs else None,
+    )
     app.state.settings = config
     app.state.engine = engine
     app.state.session_factory = session_factory
@@ -755,7 +762,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 },
             )
 
-        ip = request.client.host if request.client is not None else "unknown"
+        ip = client_address(request, config)
         retry_after = app.state.login_rate_limiter.check_and_record(
             ip, payload.username
         )
@@ -835,7 +842,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         request: Request,
         user: User = Depends(current_user),
     ) -> Response:
-        ip = request.client.host if request.client is not None else "unknown"
+        ip = client_address(request, config)
         retry_after = app.state.login_rate_limiter.check_and_record(ip, user.username)
         if retry_after is not None:
             return JSONResponse(

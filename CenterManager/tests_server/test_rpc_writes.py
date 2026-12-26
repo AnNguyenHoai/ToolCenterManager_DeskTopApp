@@ -379,7 +379,8 @@ def _seed_writes(factory):
         }
         due = Session(
             class_id=ids.class_, session_number=5, title="Due lesson",
-            scheduled_date=TODAY - timedelta(days=1), status="Scheduled",
+            # Not in the past: an open past session would refuse the seeded restore (BUG-037).
+            scheduled_date=TODAY, status="Scheduled",
         )
         frozen = Enrollment(
             student_id=students["HS-BULK-01"].id, class_id=ids.target_class,

@@ -1,0 +1,81 @@
+# The real server. Run it with cm.sh only, which supplies the variables.
+# To add something, such as a tunnel, put a compose file into $CM_HOME/compose.d/.
+name: centermanager
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "5"
+
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: centermanager
+      POSTGRES_DB: centermanager
+      POSTGRES_PASSWORD: ${CM_DATABASE_PASSWORD:?run cm.sh}
+    # No published port: only the server container reaches the database.
+    networks: [data]
+    volumes:
+      - type: bind
+        source: ${CM_HOME:?run cm.sh}/postgres
+        target: /var/lib/postgresql/data
+        bind:
+          create_host_path: false
+    shm_size: 128m
+    mem_limit: ${CM_POSTGRES_MEMORY:-1g}
+    stop_grace_period: 60s
+    logging: *logging
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U centermanager -d centermanager"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
+      start_interval: 1s
+
+  server:
+    image: centermanager-server:${CM_COMMIT:?run cm.sh}
+    pull_policy: never
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      CM_SERVER_DATABASE_URL: postgresql+psycopg://centermanager:${CM_DATABASE_PASSWORD:?run cm.sh}@postgres:5432/centermanager
+      CM_SERVER_JWT_SECRET: ${CM_JWT_SECRET:?run cm.sh}
+      CM_SERVER_FILES_DIR: /srv/files
+      CM_SERVER_TIMEZONE: ${CM_SERVER_TIMEZONE:-Asia/Ho_Chi_Minh}
+      CM_SERVER_MIN_CLIENT_VERSION: ${CM_SERVER_MIN_CLIENT_VERSION:-0.0.0}
+      CM_SERVER_TRUSTED_PROXIES: ${CM_SERVER_TRUSTED_PROXIES:-}
+      CM_SERVER_CLIENT_IP_HEADER: ${CM_SERVER_CLIENT_IP_HEADER:-}
+      TZ: ${CM_SERVER_TIMEZONE:-Asia/Ho_Chi_Minh}
+    # A proxy added in compose.d joins "edge" and never sees the database.
+    networks: [data, edge]
+    ports:
+      - "127.0.0.1:${CM_PORT:-8000}:8000"
+    volumes:
+      - type: bind
+        source: ${CM_HOME:?run cm.sh}/files
+        target: /srv/files
+        bind:
+          create_host_path: false
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: ${CM_SERVER_MEMORY:-1g}
+    stop_grace_period: 30s
+    logging: *logging
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
+
+networks:
+  data:
+    internal: true
+  edge:

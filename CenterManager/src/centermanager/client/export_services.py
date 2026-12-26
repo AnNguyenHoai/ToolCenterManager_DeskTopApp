@@ -116,8 +116,14 @@ class RemoteMonthlyAttendanceExceptionService:
     def list_rows(self, **filters) -> list[dict]:
         return self._remote.list_rows(**filters)
 
+    def list_sessions(self, **filters) -> list[dict]:
+        return self._remote.list_sessions(**filters)
+
     def write_csv(self, target: Path, **filters) -> None:
-        content = MonthlyAttendanceExceptionService.to_csv(self.list_rows(**filters))
+        content = MonthlyAttendanceExceptionService.to_csv(
+            self.list_rows(**filters),
+            self.list_sessions(**{key: filters.get(key) for key in ("year", "month", "class_id")}),
+        )
         target.write_bytes(content.encode("utf-8-sig"))
 
 
