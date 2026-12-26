@@ -407,7 +407,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 1. For backup/export, capture and verify the proper data, WAL/SHM, attachment files, metadata/key provenance and Git OID evidence as required; do not assume a CSV/ZIP financial export is a restorable full backup.
 2. On suspected recovery/publish failure, diagnose before discarding local changes; compare to Git MAIN and manually reconcile missing domain operations.
 3. Build a clean Windows portable package from **specific audited source SHA**; verify `RELEASE_MANIFEST.json` source commit and packaged Alembic migration head.
-4. Test with **copy of real encrypted database**: SQLCipher/DPAPI provisioning, first-start, existing-machine start, READ, Start Editing, one-owner WRITE arbitration, Finish Editing, new MAIN OID, restart.
+4. Test with **copy of real encrypted database**: SQLCipher/DPAPI provisioning, first-start, existing-machine start, READ, Start Editing, one-owner WRITE arbitration, Finish Editing, new MAIN OID, restart. A failed schema upgrade changes nothing in the database (SYS-006), so the older app can still open it.
 5. Test finance and teaching domain regression on copied data; verify archived histories, legitimate old debt, Student import/export and CSV/ZIP voucher integrity.
 6. Do not deploy a speculative migration or branch guard because CI is green; CI is one gate, Windows on-disk and multi-machine acceptance are separate gates.
 7. Record test evidence and PO acceptance before merging/releasing critical change.

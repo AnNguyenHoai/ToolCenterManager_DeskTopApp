@@ -19,6 +19,7 @@ from centermanager.database.engine import (
     get_database_path,
     runtime_db_maintenance_active,
 )
+from centermanager.database.migration_transaction import sqlite_migration_transaction
 
 logger = logging.getLogger(__name__)
 
@@ -163,37 +164,35 @@ def _upgrade_database_with_engine(database_path: Path, engine) -> None:
     connection through Config.attributes so it never reopens an encrypted file
     through the plain sqlite driver.
 
-    The connection is transactional on purpose. SQLite DDL itself may be
-    non-transactional, but Alembic records the applied revision using DML in
-    ``alembic_version``.  Using ``engine.connect()`` here lets SQLAlchemy roll
-    that revision write back when the connection closes, leaving a database
-    whose tables exist but whose migration history is empty.  The next launch
-    then attempts the initial migration again and fails with "table ... already
-    exists".  ``engine.begin()`` commits the Alembic revision together with the
-    successful migration lifecycle.
+    Everything runs in one real transaction (``sqlite_migration_transaction``), the
+    revision in ``alembic_version`` and the schema check included: an upgrade that
+    fails half-way leaves the database as it was. A database that is already at the
+    head changes nothing, so the start of the app does not pay for the checks.
     """
     database_path = Path(database_path).resolve()
     from contextlib import nullcontext
     from centermanager.database.mutation_authority import is_runtime_path, system_mutation_permit
     permit = system_mutation_permit("migration") if is_runtime_path(database_path) else nullcontext()
     with permit:
-        with engine.begin() as connection:
-            inspector = inspect(connection)
-            tables = set(inspector.get_table_names())
-
+        with engine.connect() as connection:
+            tables = set(inspect(connection).get_table_names())
             config = get_alembic_config(database_path)
             config.attributes["connection"] = connection
+            head = ScriptDirectory.from_config(config).get_current_head()
+            at_head = MigrationContext.configure(connection).get_current_revision() == head
+            connection.rollback()
 
-            if "alembic_version" not in tables and _BASELINE_TABLES.intersection(tables):
-                logger.info(
-                    "Legacy database detected without Alembic version; stamping baseline %s",
-                    "5ce9314feb37",
-                )
-                command.stamp(config, "5ce9314feb37")
+            with connection.begin() if at_head else sqlite_migration_transaction(connection):
+                if "alembic_version" not in tables and _BASELINE_TABLES.intersection(tables):
+                    logger.info(
+                        "Legacy database detected without Alembic version; stamping baseline %s",
+                        "5ce9314feb37",
+                    )
+                    command.stamp(config, "5ce9314feb37")
 
-            logger.info("Upgrading database schema to Alembic head: %s", database_path)
-            command.upgrade(config, "head")
-            _validate_post_upgrade_schema(connection, config)
+                logger.info("Upgrading database schema to Alembic head: %s", database_path)
+                command.upgrade(config, "head")
+                _validate_post_upgrade_schema(connection, config)
             logger.info("Database schema migration completed successfully: %s", database_path)
 
 
