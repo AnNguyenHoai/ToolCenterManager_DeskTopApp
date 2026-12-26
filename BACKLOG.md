@@ -89,11 +89,11 @@
 | TECH-109b | Form sửa gửi bản đang xem, xử lý xung đột không mất nội dung | Feature | P1 | DONE — PO accepted 2026-12-25 · (#76, PR #80, merge `ca9b52e`) | TECH-109a |
 | TECH-109c | Server báo cho client biết phần nào vừa thay đổi | Feature | P1 | DONE — PO accepted 2026-12-25 · (#77, PR #81, merge `fc3dcad`) | TECH-109a, D-018 |
 | TECH-109d | Màn hình tự cập nhật khi người khác thay đổi | Feature | P1 | DONE — PO accepted 2026-12-25 · (#78, PR #82, merge `49812c5`) | TECH-109b, TECH-109c |
-| TECH-110 | File đính kèm, xuất file, báo cáo và nhập Excel ở chế độ server | Feature | P2 | ANALYZED — tách 110a–d (#85–#88), D-019 đã duyệt; 110a, 110b, 110c DONE; 110d chờ PO nghiệm thu | TECH-106 |
+| TECH-110 | File đính kèm, xuất file, báo cáo và nhập Excel ở chế độ server | Feature | P2 | DONE — PO accepted 2026-12-26 · 110a–d (#85–#88) đều DONE, D-019 | TECH-106 |
 | TECH-110a | Server nhận, giữ và trả file đính kèm có kiểm quyền | Feature | P2 | DONE — PO accepted 2026-12-25 · (#85, PR #89, merge `78fde3c`) | D-019 |
 | TECH-110b | Mở khóa chứng từ, tài liệu, ảnh học sinh trên màn hình | Feature | P2 | DONE — PO accepted 2026-12-25 · (#86, PR #90, merge `aec5243`) | TECH-110a |
 | TECH-110c | Xuất Excel/CSV/ZIP, báo cáo PDF, nhập học sinh từ Excel | Feature | P2 | DONE — PO accepted 2026-12-25 · (#87, PR #91, merge `aec75c3`) | TECH-110a |
-| TECH-110d | Chuyển file đính kèm cũ từ các máy lên server, có đối soát | Feature | P1 | WAITING_PO — đã merge 2026-12-26 (#88, PR #92, merge `8aafc90`) | TECH-110a |
+| TECH-110d | Chuyển file đính kèm cũ từ các máy lên server, có đối soát | Feature | P1 | DONE — PO accepted 2026-12-26 · (#88, PR #92, merge `8aafc90`) | TECH-110a |
 | TECH-111 | Cài server trên laptop Ubuntu của PO (D-020), sao lưu PostgreSQL + file đính kèm ra ngoài máy, diễn tập khôi phục | Maintenance | P1 | NEW — PO chọn làm cuối cùng, trước QA-101 | TECH-102, TECH-110a |
 | QA-101 | Chạy song song, đối soát, UAT và cutover | QA | P1 | NEW | TECH-104, TECH-108, TECH-110d, TECH-111 |
 | TECH-112 | Gỡ Git sync, WRITE lease, recovery journal, Protected Data Service, SQLCipher client | Refactor | P2 | NEW | QA-101 |
