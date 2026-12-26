@@ -60,7 +60,10 @@ MADE_UP = date(2000, 1, 1)
 FEE = Decimal(100_000)
 ADMIN = SimpleNamespace(
     id=1, username="admin", full_name="Admin", role=SimpleNamespace(name="admin"),
-    permissions={"finance.view", "student.update", "employee.update", "employee.view.all"},
+    permissions={
+        "finance.view", "student.update", "employee.update", "employee.view.all",
+        "enrollment.manage",
+    },
 )
 
 
