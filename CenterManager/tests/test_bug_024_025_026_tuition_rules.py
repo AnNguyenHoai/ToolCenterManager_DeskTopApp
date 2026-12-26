@@ -22,6 +22,7 @@ from centermanager.models.finance_period import FinancePeriod
 from centermanager.models.income import Income
 from centermanager.models.session import Session
 from centermanager.models.student import Student
+from centermanager.services.audit_service import AuditService
 from centermanager.services.class_service import ClassService
 from centermanager.services.enrollment_service import (
     EnrollmentService,
@@ -223,21 +224,31 @@ def test_a_long_reason_still_fits_and_a_second_transfer_names_its_own_source(cen
     assert last.discount_reason.count("giữ từ") == 1
 
 
-def test_an_agreed_fee_is_reported_and_not_carried_over(center):
-    source_id = _enroll(center, agreed_course_fee_override=D("1200000"), override_reason="Friend",
-                        **_manual("PERCENT", 20))
+def test_an_older_agreed_fee_stays_and_the_new_class_uses_its_list_price(center):
+    """D-022: nobody can agree a fee any more, but older contracts keep theirs."""
+    source_id = _enroll(center)
+    with center.factory.begin() as db:
+        source = db.get(Enrollment, source_id)
+        source.agreed_course_fee, source.unit_fee = D("1200000"), D("50000")
+        source.discount_amount = D("240000")
+        AuditService(center.factory).record_in_session(
+            db, action="TUITION_ENROLLMENT_FEE_OVERRIDE", module="tuition",
+            target_type="enrollment", target_id=source_id, target_name="OLD",
+        )
+    _pay(center, source_id, 100_000)
+    _teach(center, center.ids.old, 9, 8, 7)
+    outstanding = OutstandingService(center.factory)
+    before = outstanding.get_student_summary(center.ids.student)
+    assert (before.total_expected, before.total_paid) == (120_000, 100_000)
+
     preview = center.transfers.preview(source_id, center.ids.new)
     assert preview["source_fee_overridden"] is True
     target = _transfer(center, source_id)
     assert target.agreed_course_fee == D("3000000") and target.discount_amount == D("600000")
-    with center.factory.begin() as db:
-        back = Class(name="BACK", course="Python", start_date=center.today, capacity=9,
-                     status="ACTIVE", course_fee=1, planned_sessions=1, sessions_per_week=1,
-                     duration_months=1)
-        db.add(back)
-        db.flush()
-        back_id = back.id
-    assert center.transfers.preview(target.id, back_id)["source_fee_overridden"] is False
+    assert _get(center, Enrollment, source_id).agreed_course_fee == D("1200000")
+    after = outstanding.get_student_summary(center.ids.student)
+    assert (after.total_expected, after.total_paid) == (120_000, 100_000)
+    assert center.transfers.preview(target.id, center.ids.old)["source_fee_overridden"] is False
 
 
 # --- BUG-025: only tuition that has not been learned is refunded -----------------------
@@ -399,3 +410,10 @@ def test_a_discount_needs_the_permission_and_a_reason(center, enroll, terms):
 @pytest.mark.parametrize("terms", [{}, {"discount_amount": 0}, _manual("PERCENT", 0)])
 def test_no_discount_needs_no_permission(enroll, terms):
     assert enroll(actor=RECEPTION, **terms).discount_amount == 0
+
+
+def test_an_agreed_fee_is_refused_and_nothing_is_saved(center, enroll):
+    with pytest.raises(EnrollmentValidationError, match="giá niêm yết"):
+        enroll(actor=APPROVER, agreed_course_fee_override=D("1200000"), override_reason="Friend")
+    with center.factory() as db:
+        assert db.query(Enrollment).count() == 0 and db.query(AuditLog).count() == 0

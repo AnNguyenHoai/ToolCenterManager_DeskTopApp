@@ -51,40 +51,6 @@ def test_percentage_discount_is_resolved_after_enrollment_gross_fee_proration():
     assert snapshot["discount_amount"] == Decimal("50000.0000")
 
 
-def test_percentage_discount_recalculates_when_gross_fee_is_overridden():
-    snapshot = EnrollmentService._snapshot_tuition_contract(
-        _ClassContract(),
-        enrolled_from_session=1,
-        enrolled_until_session=10,
-        discount_type="PERCENT",
-        discount_value=Decimal("10"),
-        discount_source="MANUAL",
-        discount_reason="Approved",
-    )
-
-    overridden = EnrollmentService._apply_agreed_fee_override(snapshot, Decimal("800000"))
-
-    assert overridden["agreed_course_fee"] == Decimal("800000.0000")
-    assert overridden["unit_fee"] == Decimal("80000.0000")
-    assert overridden["discount_amount"] == Decimal("80000.0000")
-    assert overridden["discount_value"] == Decimal("10.0000")
-
-
-def test_fixed_discount_stays_fixed_when_gross_fee_is_overridden():
-    snapshot = EnrollmentService._snapshot_tuition_contract(
-        _ClassContract(),
-        enrolled_from_session=1,
-        enrolled_until_session=10,
-        discount_type="FIXED",
-        discount_value=Decimal("100000"),
-        discount_source="MANUAL",
-        discount_reason="Approved",
-    )
-
-    overridden = EnrollmentService._apply_agreed_fee_override(snapshot, Decimal("800000"))
-    assert overridden["discount_amount"] == Decimal("100000.0000")
-
-
 def test_discount_policy_rejects_invalid_values_and_over_discount():
     with pytest.raises(TuitionDiscountPolicyError, match="cannot exceed 100"):
         TuitionDiscountPolicy.resolve(

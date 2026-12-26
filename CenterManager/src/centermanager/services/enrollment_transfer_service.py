@@ -16,7 +16,7 @@ from centermanager.models.session import SessionStatus
 from centermanager.repositories.provider import RepositoryProvider, SqlAlchemyRepositoryProvider
 from centermanager.services.audit_service import AuditService
 from centermanager.services.authorization_service import AuthorizationService
-from centermanager.services.enrollment_service import FEE_OVERRIDE_ACTION, EnrollmentService
+from centermanager.services.enrollment_service import EnrollmentService
 from centermanager.services.tuition_accrual_service import TuitionAccrualService, TuitionAccrualUnresolvedError
 
 
@@ -33,6 +33,8 @@ class _TransferPersistenceConflict(Exception):
 
 
 _MONEY_QUANTUM = Decimal("0.0001")
+# How enrollments made before D-022 recorded an individually agreed fee; they have no column for it.
+_FEE_OVERRIDE_ACTION = "TUITION_ENROLLMENT_FEE_OVERRIDE"
 _KEPT_FROM = "giữ từ ghi danh #"
 _KEPT_FROM_NOTE = re.compile(rf"\s*\(?{_KEPT_FROM}\d+\)?$")
 _DISCOUNT_REASON_LENGTH = Enrollment.__table__.c.discount_reason.type.length
@@ -274,7 +276,7 @@ class EnrollmentTransferService:
                 **discount,
                 "net_course_fee": contract["agreed_course_fee"] - discount["discount_amount"],
                 "source_fee_overridden": self._repository_provider.audit_logs(session).has_entry(
-                    FEE_OVERRIDE_ACTION, "enrollment", source_enrollment_id
+                    _FEE_OVERRIDE_ACTION, "enrollment", source_enrollment_id
                 ),
             }
 

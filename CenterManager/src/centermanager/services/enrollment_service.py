@@ -41,8 +41,6 @@ class EnrollmentRangeOverlapError(EnrollmentValidationError): pass
 
 
 _MONEY_QUANTUM = Decimal("0.0001")
-# Audit action that records an individually agreed fee; the Enrollment has no such column.
-FEE_OVERRIDE_ACTION = "TUITION_ENROLLMENT_FEE_OVERRIDE"
 
 
 def _money(value: Decimal) -> Decimal:
@@ -247,40 +245,6 @@ class EnrollmentService:
             }
 
     @staticmethod
-    def _apply_agreed_fee_override(snapshot: dict, override_value: Decimal | int) -> dict:
-        try:
-            override_fee = _money(Decimal(str(override_value)))
-        except Exception as exc:
-            raise EnrollmentValidationError("Agreed fee override must be a valid number.") from exc
-        if override_fee < 0:
-            raise EnrollmentValidationError("Agreed fee override cannot be negative.")
-        result = dict(snapshot)
-        if result.get("discount_type") == "PERCENT":
-            try:
-                recalculated = TuitionDiscountPolicy.resolve(
-                    override_fee,
-                    discount_type=result["discount_type"],
-                    discount_value=result["discount_value"],
-                    source=result.get("discount_source"),
-                    reason=result.get("discount_reason"),
-                )
-            except TuitionDiscountPolicyError as exc:
-                raise EnrollmentValidationError(str(exc)) from exc
-            result.update({
-                "discount_amount": recalculated.discount_amount,
-                "discount_type": recalculated.discount_type,
-                "discount_value": recalculated.discount_value,
-                "discount_source": recalculated.discount_source,
-                "discount_reason": recalculated.discount_reason,
-                "discount_policy_version": recalculated.discount_policy_version,
-            })
-        elif result["discount_amount"] > override_fee:
-            raise EnrollmentValidationError("Discount amount cannot exceed the overridden agreed course fee.")
-        result["agreed_course_fee"] = override_fee
-        result["unit_fee"] = _money(override_fee / Decimal(result["planned_sessions"]))
-        return result
-
-    @staticmethod
     def _session_effective_date(session_obj):
         return getattr(session_obj, "actual_date", None) or getattr(session_obj, "scheduled_date", None)
 
@@ -366,6 +330,16 @@ class EnrollmentService:
         override_reason: Optional[str] = None,
         actor=None,
     ) -> Enrollment:
+        """Enroll at the list price of the class, less an approved discount.
+
+        ``agreed_course_fee_override`` is refused for everyone (D-022). It and its
+        ``override_reason`` stay so that older clients get a clear answer.
+        """
+        if agreed_course_fee_override is not None:
+            raise EnrollmentValidationError(
+                "Không còn học phí thỏa thuận riêng. Học phí theo giá niêm yết của lớp; "
+                "muốn thu ít hơn, hãy dùng giảm giá."
+            )
         with self._session_factory() as session:
             class_obj = self._repository_provider.classes(session).get_by_id(class_id)
             if class_obj is None or class_obj.deleted_at is not None:
@@ -406,17 +380,7 @@ class EnrollmentService:
                     new_start=int(tuition_snapshot["enrolled_from_session"]),
                     new_end=int(tuition_snapshot["enrolled_until_session"]),
                 )
-            suggested_fee = tuition_snapshot["agreed_course_fee"]
             resolved_actor = actor if actor is not None else get_current_user()
-            reason = (override_reason or "").strip()
-            if agreed_course_fee_override is not None:
-                AuthorizationService.require(resolved_actor, Capability.TUITION_ENROLLMENT_OVERRIDE)
-                if not reason:
-                    raise EnrollmentValidationError(
-                        "A reason is required when overriding the suggested agreed course fee."
-                    )
-                tuition_snapshot = self._apply_agreed_fee_override(tuition_snapshot, agreed_course_fee_override)
-
             discount_source_value = tuition_snapshot.get("discount_source")
             discount_reason_value = tuition_snapshot.get("discount_reason")
             has_discount = tuition_snapshot["discount_amount"] > 0
@@ -438,11 +402,10 @@ class EnrollmentService:
                 **tuition_snapshot,
             )
             repo.add(enrollment)
-            if agreed_course_fee_override is not None or has_discount:
+            if has_discount:
                 flush = getattr(repo, "flush", None)
                 if callable(flush):
                     flush()
-            if has_discount:
                 self._audit_service.record_in_session(
                     session,
                     action="TUITION_ENROLLMENT_DISCOUNT",
@@ -463,27 +426,6 @@ class EnrollmentService:
                         "gross_agreed_course_fee": str(tuition_snapshot["agreed_course_fee"]),
                     },
                     summary=f"Tuition discount for enrollment in {class_obj.name}",
-                )
-            if agreed_course_fee_override is not None:
-                self._audit_service.record_in_session(
-                    session,
-                    action=FEE_OVERRIDE_ACTION,
-                    module="tuition",
-                    target_type="enrollment",
-                    target_id=enrollment.id,
-                    target_name=class_obj.name,
-                    actor=resolved_actor,
-                    details={
-                        "student_id": student_id,
-                        "class_id": class_id,
-                        "enrolled_from_session": tuition_snapshot["enrolled_from_session"],
-                        "enrolled_until_session": tuition_snapshot["enrolled_until_session"],
-                        "planned_sessions": tuition_snapshot["planned_sessions"],
-                        "suggested_agreed_course_fee": str(suggested_fee),
-                        "overridden_agreed_course_fee": str(tuition_snapshot["agreed_course_fee"]),
-                        "reason": reason,
-                    },
-                    summary=f"Tuition fee override for enrollment in {class_obj.name}",
                 )
             record_for_active_write(
                 session, module="enrollment", action="ENROLL",

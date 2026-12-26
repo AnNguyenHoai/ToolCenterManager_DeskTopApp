@@ -726,12 +726,28 @@ def test_a_discount_needs_the_permission_and_a_reason(env, name, discount) -> No
         assert log.target_id == str(saved.id) and "Sibling" in log.details
 
 
+@pytest.mark.parametrize("name", ["EnrollmentService.enroll", "ClassService.enroll_student"])
+def test_an_individually_agreed_fee_is_refused_for_every_role(env, name) -> None:
+    """D-022: also for the administrator, with a message for the user."""
+    ids = env.ids
+    args = (ids.student, ids.target_class)
+    if name.startswith("ClassService"):
+        args = args[::-1]
+    for role in sorted(STUDENT_STAFF):
+        response = env.rpc(role, name, *args, agreed_course_fee_override=Decimal("500000"),
+                           override_reason="Friend")
+        assert response.status_code == 422, role
+        error = decode_exception(response.json()["error"])
+        assert type(error) is EnrollmentValidationError and "giá niêm yết" in str(error)
+    assert env.remote.fingerprint() == env.remote.seeded
+
+
 def test_client_cannot_choose_the_actor(env) -> None:
     """An actor built by the client would pass the admin-only checks in the service."""
     with env.remote.factory() as db:
         admin = db.query(User).filter(User.username == "admin").one()
         assert admin.role.name == "admin"
-    pricing = {"agreed_course_fee_override": Decimal("1"), "override_reason": "Mine"}
+    pricing = {"discount_amount": Decimal("1"), "discount_reason": "Mine"}
     for name, args in (
         ("EnrollmentService.enroll", (env.ids.student, env.ids.target_class)),
         ("ClassService.enroll_student", (env.ids.target_class, env.ids.student)),

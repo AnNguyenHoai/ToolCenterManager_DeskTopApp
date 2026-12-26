@@ -75,8 +75,8 @@ class EnrollmentTransferDialog(QDialog):
         form.addRow("Học phí sau giảm:", self.net_fee_label)
 
         self.override_label = QLabel(
-            "Lớp cũ có học phí thỏa thuận riêng. Mức đó không chuyển sang; "
-            "lớp mới tính theo học phí của lớp mới."
+            "Lớp cũ có học phí thỏa thuận riêng. "
+            "Lớp mới tính theo giá niêm yết của lớp mới."
         )
         self.override_label.setWordWrap(True)
         form.addRow(self.override_label)
