@@ -5,6 +5,8 @@
 ## [Unreleased]
 
 ### Changed
+- 2026-12-26 — TECH-111c: bộ cài Windows "CenterManager Online" cho máy nhân viên, không cần quyền quản trị, chạy cạnh app cũ; lần mở đầu hỏi và kiểm tra địa chỉ máy chủ, đổi được ở màn hình đăng nhập; workflow phát hành từ `main`. Hướng dẫn `CenterManager/docs/INSTALL_CLIENT_VI.md`. (Issue #112, PR #115)
+- 2026-12-26 — BUG-036: chỉ hoàn phần tiền thật ứng với buổi chưa học, phần giảm giá của các buổi đó bị thu hồi; chuyển lớp giữ tỉ lệ tiền thật và giảm giá; Finance Diagnostics thêm D13. Có migration ở cả SQLite và PostgreSQL. (Issue #109, PR #114)
 - 2026-12-26 — BUG-027, 028, 029: lưu trữ học sinh thì kết thúc các ghi danh đang mở, nợ và số dư giữ nguyên; hủy buổi thì ghi danh được cộng một buổi ở cuối và buổi đã hủy không mở lại; khôi phục ghi danh miễn học phí các buổi đã dạy trong lúc nghỉ. Finance Diagnostics thêm D11, D12. (Issue #96, PR #110)
 - 2026-12-26 — BUG-035: đóng chi tiết ở Outstanding và Dashboard tài chính thì ở lại trang đang xem; sang hồ sơ học sinh bằng nút "Mở học sinh", chỉ hiện khi có quyền xem học sinh. (Issue #106, PR #108)
 - 2026-12-26 — BUG-024, 025, 026: chuyển lớp giữ giảm giá theo cùng tỉ lệ; chỉ hoàn được học phí chưa học; mọi giảm giá cần quyền và lý do; bỏ học phí thỏa thuận riêng khi ghi danh mới, hợp đồng cũ giữ nguyên. (Issue #95, PR #99)
