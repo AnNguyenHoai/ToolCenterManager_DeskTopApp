@@ -72,7 +72,7 @@ def test_refund_is_cash_linked_but_credit_adjustment_has_no_income_or_wallet_mov
     credit_body = source.split("def credit_adjustment(", 1)[1]
 
     assert "Income(" in refund_body
-    assert "amount=-float(value)" in refund_body
+    assert "amount=-value" in refund_body
     assert "linked_income_id=income.id" in refund_body
     assert "sum_refunds_for_origin(origin_income_id)" in refund_body
     assert "with_for_update" not in refund_body

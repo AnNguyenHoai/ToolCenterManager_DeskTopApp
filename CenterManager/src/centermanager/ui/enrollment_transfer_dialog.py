@@ -68,6 +68,20 @@ class EnrollmentTransferDialog(QDialog):
         self.target_fee_label = QLabel("—")
         form.addRow("Target tuition contract:", self.target_fee_label)
 
+        self.kept_discount_label = QLabel("—")
+        form.addRow("Giảm giá được giữ:", self.kept_discount_label)
+
+        self.net_fee_label = QLabel("—")
+        form.addRow("Học phí sau giảm:", self.net_fee_label)
+
+        self.override_label = QLabel(
+            "Lớp cũ có học phí thỏa thuận riêng. Mức đó không chuyển sang; "
+            "lớp mới tính theo học phí của lớp mới."
+        )
+        self.override_label.setWordWrap(True)
+        form.addRow(self.override_label)
+        form.setRowVisible(self.override_label, False)
+
         self.credit_input = QDoubleSpinBox(self)
         self.credit_input.setDecimals(0)
         self.credit_input.setMinimum(0)
@@ -115,6 +129,12 @@ class EnrollmentTransferDialog(QDialog):
         """Whether the server hid the balances from a user without finance.view."""
         return self._preview is not None and self._preview["available_prepaid_credit"] is None
 
+    def _chosen_credit(self) -> Decimal:
+        """The entered credit. The box holds whole đồng, so its top means the exact balance."""
+        if self.credit_input.value() == self.credit_input.maximum():
+            return self._preview["available_prepaid_credit"]
+        return Decimal(int(self.credit_input.value()))
+
     @staticmethod
     def _money_text(value) -> str:
         amount = Decimal(str(value or 0))
@@ -154,6 +174,9 @@ class EnrollmentTransferDialog(QDialog):
         self.source_balance_label.setText("—")
         self.available_credit_label.setText("—")
         self.target_fee_label.setText("—")
+        self.kept_discount_label.setText("—")
+        self.net_fee_label.setText("—")
+        self._form.setRowVisible(self.override_label, False)
         self.credit_input.setMaximum(0)
         self.credit_input.setValue(0)
         self.transfer_button.setEnabled(False)
@@ -181,8 +204,11 @@ class EnrollmentTransferDialog(QDialog):
             f"Sessions {preview['enrolled_from_session']}–"
             f"{preview['enrolled_until_session']}"
         )
+        self.kept_discount_label.setText(self._money_text(preview["discount_amount"]))
+        self.net_fee_label.setText(self._money_text(preview["net_course_fee"]))
+        self._form.setRowVisible(self.override_label, preview["source_fee_overridden"])
         if not self._credit_withheld():
-            available = float(preview["available_prepaid_credit"])
+            available = int(preview["available_prepaid_credit"])
             self.source_balance_label.setText(
                 self._money_text(preview["source_balance"])
             )
@@ -212,7 +238,7 @@ class EnrollmentTransferDialog(QDialog):
         if self._credit_withheld():
             credit = dict(transfer_all_credit=True)
         else:
-            credit = dict(transferred_credit=self.credit_input.value())
+            credit = dict(transferred_credit=self._chosen_credit())
         try:
             self._transfer_service.transfer(
                 int(self._source.id),

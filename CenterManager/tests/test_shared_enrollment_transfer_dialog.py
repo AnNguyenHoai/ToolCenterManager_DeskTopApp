@@ -19,7 +19,7 @@ def test_shared_transfer_dialog_owns_target_credit_preview_and_submit():
     assert "self.credit_input.setValue(available)" in source
     assert "A transfer reason is required." in source
     assert "self._transfer_service.transfer(" in source
-    assert "transferred_credit=self.credit_input.value()" in source
+    assert "transferred_credit=self._chosen_credit()" in source
 
 
 def test_student_enrollment_transfer_no_longer_depends_on_enroll_selector():

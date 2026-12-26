@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal, ROUND_DOWN, ROUND_HALF_UP
 from typing import Optional
 
 from sqlalchemy.orm import sessionmaker
@@ -20,6 +20,7 @@ from centermanager.models.tuition_adjustment import TuitionAdjustment
 from centermanager.repositories.provider import RepositoryProvider, create_default_repository_provider
 from centermanager.services.audit_service import AuditService
 from centermanager.services.finance_ledger_guard import FinanceLedgerGuard
+from centermanager.services.tuition_accrual_service import TuitionAccrualService, TuitionAccrualUnresolvedError
 
 _MONEY_QUANTUM = Decimal("0.01")
 
@@ -147,6 +148,31 @@ class TuitionAdjustmentService:
             "Concurrent adjustment conflicted with the current command; retry with the same idempotency key."
         ) from exc
 
+    def _refundable(self, session, enrollment, effective_date: date) -> Decimal:
+        """Settled tuition minus the tuition already accrued, never negative (D-021).
+
+        A back-dated refund is also held to today's figures. Otherwise lessons and
+        refunds after its date would not count, and learned tuition could be refunded.
+        The amount is rounded down so that the refund never leaves a debt.
+        """
+        if enrollment.class_id is None:
+            raise TuitionAdjustmentValidationError(
+                "Enrollment has no class; the refundable tuition cannot be calculated."
+            )
+        sessions = self._repository_provider.sessions(session).get_by_class(enrollment.class_id)
+        incomes = self._repository_provider.incomes(session)
+        unearned = []
+        for as_of in {effective_date, get_clock().today()}:
+            try:
+                accrual = TuitionAccrualService.calculate_from_records(enrollment, sessions, as_of)
+            except TuitionAccrualUnresolvedError as exc:
+                raise TuitionAdjustmentValidationError(
+                    "Tuition contract is not configured; the refundable tuition cannot be calculated."
+                ) from exc
+            settled = incomes.sum_active_tuition_for_enrollment(int(enrollment.id), as_of_date=as_of)
+            unearned.append(settled - accrual.net_accrued)
+        return max(min(unearned), Decimal("0")).quantize(_MONEY_QUANTUM, rounding=ROUND_DOWN)
+
     def preview(self, enrollment_id: int, *, origin_income_id: Optional[int] = None,
                 as_of_date: Optional[date] = None) -> dict:
         cutoff = as_of_date or get_clock().today()
@@ -162,12 +188,12 @@ class TuitionAdjustmentService:
                 )
             incomes = self._repository_provider.incomes(session)
             adjustments = self._repository_provider.tuition_adjustments(session)
-            settled = _money(incomes.sum_active_tuition_for_enrollment(enrollment_id, as_of_date=cutoff))
-            result = {"enrollment_id": enrollment_id, "refundable_amount": max(settled, Decimal("0.00")), "as_of_date": cutoff}
+            result = {"enrollment_id": enrollment_id,
+                      "refundable_amount": self._refundable(session, enrollment, cutoff), "as_of_date": cutoff}
             if origin_income_id is not None:
                 origin = incomes.get_by_id(origin_income_id)
                 if (origin is None or origin.income_type != "Tuition" or origin.status != Income.STATUS_ACTIVE
-                        or float(origin.amount) <= 0 or origin.enrollment_id != enrollment_id):
+                        or _money(origin.amount) <= 0 or origin.enrollment_id != enrollment_id):
                     raise TuitionAdjustmentValidationError("Origin must be a positive ACTIVE Tuition payment for this Enrollment.")
                 refunded = _money(adjustments.sum_refunds_for_origin(origin_income_id))
                 result["origin_remaining_refundable"] = max(_money(origin.amount) - refunded, Decimal("0.00"))
@@ -176,6 +202,11 @@ class TuitionAdjustmentService:
     @require_permission("finance.income.create")
     def refund(self, enrollment_id: int, amount, payment_method: str, adjustment_date: date, *, reason: str,
                idempotency_key: str, origin_income_id: Optional[int] = None, prepaid_only: bool = False) -> TuitionAdjustment:
+        """Refund tuition that has been paid but not yet learned (D-021).
+
+        ``prepaid_only`` changes nothing: every refund has that limit. It stays
+        so that older callers and clients can still send it.
+        """
         value = self._validate_amount(amount)
         effective_date = self._validate_date(adjustment_date)
         resolved_reason = self._reason(reason)
@@ -203,7 +234,7 @@ class TuitionAdjustmentService:
                 incomes = self._repository_provider.incomes(session)
                 if origin_income_id is not None:
                     if (origin is None or origin.deleted_at is not None or origin.income_type != "Tuition"
-                            or origin.status != Income.STATUS_ACTIVE or float(origin.amount) <= 0):
+                            or origin.status != Income.STATUS_ACTIVE or _money(origin.amount) <= 0):
                         raise TuitionAdjustmentValidationError("Origin must be an ACTIVE positive Tuition payment.")
                     if origin.enrollment_id != enrollment_id:
                         raise TuitionAdjustmentValidationError("Origin payment belongs to a different Enrollment.")
@@ -211,24 +242,13 @@ class TuitionAdjustmentService:
                     remaining = max(_money(origin.amount) - already_refunded, Decimal("0.00"))
                     if value > remaining:
                         raise RefundExceedsAvailableError(f"Refund amount {value} exceeds origin remaining refundable {remaining}.")
-                settled = _money(incomes.sum_active_tuition_for_enrollment(enrollment_id, as_of_date=effective_date))
-                refundable = max(settled, Decimal("0.00"))
+                refundable = self._refundable(session, enrollment, effective_date)
                 if value > refundable:
                     raise RefundExceedsAvailableError(f"Refund amount {value} exceeds refundable tuition {refundable}.")
-                if prepaid_only:
-                    from centermanager.services.tuition_accrual_service import TuitionAccrualService, TuitionAccrualUnresolvedError
-                    sessions = self._repository_provider.sessions(session).get_by_class(enrollment.class_id)
-                    try:
-                        accrual = TuitionAccrualService.calculate_from_records(enrollment, sessions, effective_date)
-                    except TuitionAccrualUnresolvedError as exc:
-                        raise TuitionAdjustmentValidationError("Enrollment tuition accrual is unresolved.") from exc
-                    prepaid = max(_money(settled - Decimal(accrual.net_accrued)), Decimal("0.00"))
-                    if value > prepaid:
-                        raise RefundExceedsAvailableError(f"Prepaid refund {value} exceeds available prepaid credit {prepaid}.")
                 accounting_config, accounting_period_start = self._ensure_date_mutable(session, effective_date)
                 actor = get_current_user()
                 income = Income(student_id=enrollment.student_id, class_id=enrollment.class_id, enrollment_id=enrollment.id,
-                                amount=-float(value), income_type="Tuition", payment_method=wallet, payment_date=effective_date,
+                                amount=-value, income_type="Tuition", payment_method=wallet, payment_date=effective_date,
                                 payment_period="REFUND", finance_period_id=accounting_config.id,
                                 finance_period_start=accounting_period_start, received_by=self._actor_name(actor),
                                 note=f"tuition_adjustment_refund; reason={resolved_reason}", status=Income.STATUS_ACTIVE)
@@ -248,7 +268,7 @@ class TuitionAdjustmentService:
                              "linked_income_id": income.id, "amount": str(value), "wallet": wallet,
                              "adjustment_date": effective_date.isoformat(),
                              "accounting_period_start": accounting_period_start.isoformat(),
-                             "prepaid_only": prepaid_only, "idempotency_key": key, "reason": resolved_reason},
+                             "idempotency_key": key, "reason": resolved_reason},
                     entity_type="TuitionAdjustment", entity_id=adjustment.id,
                     summary=f"Tuition refund for Enrollment#{enrollment.id}")
                 record_for_active_write(
@@ -297,9 +317,6 @@ class TuitionAdjustmentService:
                     # a concurrent waiver command from observing the same old
                     # balance. Do not turn an unconfigured Enrollment into
                     # unearned prepaid tuition.
-                    from centermanager.services.tuition_accrual_service import (
-                        TuitionAccrualService, TuitionAccrualUnresolvedError,
-                    )
                     try:
                         sessions = self._repository_provider.sessions(session).get_by_class(enrollment.class_id)
                         accrual = TuitionAccrualService.calculate_from_records(

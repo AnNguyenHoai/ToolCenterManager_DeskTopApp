@@ -64,9 +64,20 @@ def test_pressing_again_after_an_unknown_outcome_saves_once(
     entered = {"amount": 1000.0, "reason": "Overpaid"}
     monkeypatch.setattr(QInputDialog, "getDouble",
                         staticmethod(lambda *a, **k: (entered["amount"], True)))
+    monkeypatch.setattr(QInputDialog, "getText",
+                        staticmethod(lambda *a, **k: (str(entered["amount"]), True)))
     monkeypatch.setattr(QInputDialog, "getItem", staticmethod(lambda *a, **k: ("CASH", True)))
     monkeypatch.setattr(QInputDialog, "getMultiLineText",
                         staticmethod(lambda *a, **k: (entered["reason"], True)))
+    if action == "_refund":
+        # Only tuition that has not been learned can be refunded (D-021).
+        with broken.factory.begin() as db:
+            db.add(Income(
+                student_id=broken.ids.student, class_id=broken.ids.class_,
+                enrollment_id=broken.ids.enrollment, amount=Decimal("500000"),
+                income_type="Tuition", payment_method="CASH",
+                payment_date=broken.ids.lesson_day, status="ACTIVE",
+            ))
     page = broken.open_student(broken.ids.student)
     page.tab_widget.setCurrentWidget(page.enrollment_tab)
     widget = page.enrollment_widget

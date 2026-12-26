@@ -2,6 +2,7 @@
 """Atomic class-transfer lifecycle for Enrollment tuition contracts."""
 from __future__ import annotations
 
+import re
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Optional
 
@@ -15,7 +16,7 @@ from centermanager.models.session import SessionStatus
 from centermanager.repositories.provider import RepositoryProvider, SqlAlchemyRepositoryProvider
 from centermanager.services.audit_service import AuditService
 from centermanager.services.authorization_service import AuthorizationService
-from centermanager.services.enrollment_service import EnrollmentService
+from centermanager.services.enrollment_service import FEE_OVERRIDE_ACTION, EnrollmentService
 from centermanager.services.tuition_accrual_service import TuitionAccrualService, TuitionAccrualUnresolvedError
 
 
@@ -32,6 +33,9 @@ class _TransferPersistenceConflict(Exception):
 
 
 _MONEY_QUANTUM = Decimal("0.0001")
+_KEPT_FROM = "giữ từ ghi danh #"
+_KEPT_FROM_NOTE = re.compile(rf"\s*\(?{_KEPT_FROM}\d+\)?$")
+_DISCOUNT_REASON_LENGTH = Enrollment.__table__.c.discount_reason.type.length
 
 
 def _money(value) -> Decimal:
@@ -108,8 +112,42 @@ class EnrollmentTransferService:
             "unit_fee": unit_fee,
             "enrolled_from_session": int(start_session),
             "enrolled_until_session": planned_total,
-            "discount_amount": Decimal("0.0000"),
         }
+
+    @staticmethod
+    def _kept_discount(source: Enrollment, agreed_course_fee: Decimal) -> dict:
+        """The source discount as the same share of the target fee (D-021).
+
+        Every kind of discount is reduced to its share of the source fee, so the
+        older rows that hold only ``discount_amount`` are kept too.
+        """
+        source_fee = _money(source.agreed_course_fee)
+        source_discount = _money(source.discount_amount)
+        kept = Decimal("0.0000")
+        if source_fee > 0 and source_discount > 0:
+            kept = min(_money(agreed_course_fee * source_discount / source_fee), agreed_course_fee)
+        if kept == 0:
+            return {"discount_amount": kept}
+        return {
+            "discount_amount": kept,
+            "discount_type": source.discount_type,
+            # The value of a FIXED discount is its amount; a percentage stays as it was.
+            "discount_value": kept if source.discount_type == "FIXED" else source.discount_value,
+            "discount_source": source.discount_source,
+            "discount_reason": EnrollmentTransferService._kept_reason(source),
+            "discount_policy_version": source.discount_policy_version,
+        }
+
+    @staticmethod
+    def _kept_reason(source: Enrollment) -> str:
+        """The original reason and where it comes from, within the column length."""
+        note = f"{_KEPT_FROM}{source.id}"
+        # After several transfers only the latest source is named; the transfer rows hold the rest.
+        original = _KEPT_FROM_NOTE.sub("", source.discount_reason or "").strip()
+        if not original:
+            return note
+        note = f" ({note})"
+        return original[:_DISCOUNT_REASON_LENGTH - len(note)] + note
 
     @staticmethod
     def _same_command(
@@ -226,12 +264,18 @@ class EnrollmentTransferService:
             sessions = self._repository_provider.sessions(session).get_by_class(target_class_id)
             start = self._target_start_session(target, sessions)
             contract = self._target_contract(target, start)
+            discount = self._kept_discount(source, contract["agreed_course_fee"])
             balance = self._source_balance(session, source)
             return {
                 "source_balance": balance,
                 "available_prepaid_credit": max(-balance, Decimal("0.0000")),
                 "target_class_id": target_class_id,
                 **contract,
+                **discount,
+                "net_course_fee": contract["agreed_course_fee"] - discount["discount_amount"],
+                "source_fee_overridden": self._repository_provider.audit_logs(session).has_entry(
+                    FEE_OVERRIDE_ACTION, "enrollment", source_enrollment_id
+                ),
             }
 
     def transfer(self, source_enrollment_id: int, target_class_id: int, *,
@@ -314,6 +358,7 @@ class EnrollmentTransferService:
                 target_sessions = self._repository_provider.sessions(session).get_by_class(target_class_id)
                 target_start = self._target_start_session(target_class, target_sessions)
                 target_contract = self._target_contract(target_class, target_start)
+                kept_discount = self._kept_discount(source, target_contract["agreed_course_fee"])
                 source_balance = self._source_balance(session, source)
                 available_credit = max(-source_balance, Decimal("0.0000"))
                 moved_credit = available_credit if credit is None else credit
@@ -331,6 +376,7 @@ class EnrollmentTransferService:
                     start_date=today,
                     status="ACTIVE",
                     **target_contract,
+                    **kept_discount,
                 )
                 enrollments.add(target)
                 if not transfer_repo.flush_guarded():
@@ -370,6 +416,8 @@ class EnrollmentTransferService:
                         "source_withdrawn_from_session": source_withdrawn_from_session,
                         "transferred_credit": str(moved_credit),
                         "target_unit_fee": str(target.unit_fee),
+                        "source_discount_amount": str(_money(source.discount_amount)),
+                        "kept_discount_amount": str(kept_discount["discount_amount"]),
                         "idempotency_key": resolved_key,
                         "reason": resolved_reason,
                     },

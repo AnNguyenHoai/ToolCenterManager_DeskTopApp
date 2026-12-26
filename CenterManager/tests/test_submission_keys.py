@@ -1,5 +1,6 @@
 """Issue #64: a repeated refund or credit with the same content keeps its key."""
 from datetime import date, datetime, timezone
+from decimal import Decimal
 
 import pytest
 
@@ -66,6 +67,7 @@ class _Adjustments:
 def test_only_an_unknown_outcome_keeps_the_key(qtbot, monkeypatch, action):
     class Dialogs:
         getDouble = staticmethod(lambda *a, **k: (100.0, True))
+        getText = staticmethod(lambda *a, **k: ("100", True))
         getItem = staticmethod(lambda *a, **k: ("CASH", True))
         getMultiLineText = staticmethod(lambda *a, **k: ("Overpaid", True))
 
@@ -91,3 +93,28 @@ def test_only_an_unknown_outcome_keeps_the_key(qtbot, monkeypatch, action):
     lost, repeated, refused, after_refusal = service.keys
     assert lost == repeated
     assert len({repeated, refused, after_refusal}) == 3
+
+
+@pytest.mark.parametrize(("entries", "amount", "problems"), [
+    (["2,100,000.50"], Decimal("2100000.50"), []),
+    (["300000"], Decimal("300000"), []),
+    # "300.000" could mean 300 or 300,000, so it is asked again.
+    (["300.000", "abc", "1,50", "300,000"], Decimal("300000"), ["chưa đúng"] * 3),
+    (["0", "2,100,000.51", "0.01"], Decimal("0.01"), ["không quá"] * 2),
+    (["abc", None], None, ["chưa đúng"]),
+])
+def test_the_refund_amount_is_entered_as_a_decimal(monkeypatch, entries, amount, problems):
+    labels = []
+
+    def ask(_parent, _title, label, _echo, _text):
+        labels.append(label)
+        entry = entries[len(labels) - 1]
+        return entry or "", entry is not None
+
+    monkeypatch.setattr(enrollment_widget, "QInputDialog", type("D", (), {"getText": staticmethod(ask)}))
+    result = enrollment_widget.EnrollmentWidget._ask_refund_amount(None, Decimal("2100000.50"))
+    assert result == amount and type(result) is type(amount)
+    assert all("2,100,000.50" in label for label in labels)
+    assert not labels[0].startswith("Số tiền chưa")
+    for label, problem in zip(labels[1:], problems, strict=True):
+        assert problem in label

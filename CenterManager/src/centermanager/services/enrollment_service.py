@@ -41,6 +41,8 @@ class EnrollmentRangeOverlapError(EnrollmentValidationError): pass
 
 
 _MONEY_QUANTUM = Decimal("0.0001")
+# Audit action that records an individually agreed fee; the Enrollment has no such column.
+FEE_OVERRIDE_ACTION = "TUITION_ENROLLMENT_FEE_OVERRIDE"
 
 
 def _money(value: Decimal) -> Decimal:
@@ -417,13 +419,14 @@ class EnrollmentService:
 
             discount_source_value = tuition_snapshot.get("discount_source")
             discount_reason_value = tuition_snapshot.get("discount_reason")
-            if tuition_snapshot["discount_amount"] > 0 and discount_type is not None:
-                if not discount_source_value:
+            has_discount = tuition_snapshot["discount_amount"] > 0
+            if has_discount:
+                # However the discount was entered, the older discount_amount included.
+                AuthorizationService.require(resolved_actor, Capability.TUITION_ENROLLMENT_OVERRIDE)
+                if discount_type is not None and not discount_source_value:
                     raise EnrollmentValidationError("Discount source is required for a discount rule.")
-                if discount_source_value == TuitionDiscountPolicy.SOURCE_MANUAL:
-                    AuthorizationService.require(resolved_actor, Capability.TUITION_ENROLLMENT_OVERRIDE)
-                    if not discount_reason_value:
-                        raise EnrollmentValidationError("A reason is required for a manual discount.")
+                if not discount_reason_value:
+                    raise EnrollmentValidationError("A reason is required for a manual discount.")
 
             enrollment = Enrollment(
                 student_id=student_id,
@@ -435,14 +438,11 @@ class EnrollmentService:
                 **tuition_snapshot,
             )
             repo.add(enrollment)
-            needs_discount_audit = bool(
-                tuition_snapshot["discount_amount"] > 0 and tuition_snapshot.get("discount_source")
-            )
-            if agreed_course_fee_override is not None or needs_discount_audit:
+            if agreed_course_fee_override is not None or has_discount:
                 flush = getattr(repo, "flush", None)
                 if callable(flush):
                     flush()
-            if needs_discount_audit:
+            if has_discount:
                 self._audit_service.record_in_session(
                     session,
                     action="TUITION_ENROLLMENT_DISCOUNT",
@@ -467,7 +467,7 @@ class EnrollmentService:
             if agreed_course_fee_override is not None:
                 self._audit_service.record_in_session(
                     session,
-                    action="TUITION_ENROLLMENT_FEE_OVERRIDE",
+                    action=FEE_OVERRIDE_ACTION,
                     module="tuition",
                     target_type="enrollment",
                     target_id=enrollment.id,

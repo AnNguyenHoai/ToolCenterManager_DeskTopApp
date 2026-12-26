@@ -249,6 +249,52 @@ def test_a_refused_refund_quotes_the_available_amount_only_with_finance_view(
     assert env.database.fingerprint() == env.database.seeded
 
 
+def test_a_refund_stops_at_the_tuition_not_yet_learned(env) -> None:
+    """BUG-025 (D-021): the same limit for every role, and nothing turns it off."""
+    ids = env.ids
+    with env.factory() as db:
+        paid = sum(db.scalars(select(Income.amount).where(
+            Income.enrollment_id == ids.enrollment, Income.status == "ACTIVE",
+            Income.deleted_at.is_(None),
+        )))
+    learned = Decimal("300000")  # three lessons of 100,000
+    refundable = env.result(
+        "manager", "TuitionAdjustmentService.preview", ids.enrollment
+    )["refundable_amount"]
+    assert type(refundable) is Decimal and refundable == paid - learned
+
+    for username in ("admin", "manager"):
+        for prepaid_only in (False, True):
+            response = env.rpc(
+                username, REFUND, ids.enrollment, refundable + 1, "CASH", TODAY,
+                reason="Too much", idempotency_key="over", prepaid_only=prepaid_only,
+            )
+            assert response.status_code == 422, response.text
+    assert env.database.fingerprint() == env.database.seeded
+
+    env.result("manager", REFUND, ids.enrollment, refundable, "CASH", TODAY,
+               reason="Stops", idempotency_key="all")
+    again = env.rpc("manager", REFUND, ids.enrollment, Decimal("0.01"), "CASH", TODAY,
+                    reason="Stops", idempotency_key="more")
+    assert again.status_code == 422, again.text
+
+
+def test_two_refunds_at_once_stay_within_the_limit(env) -> None:
+    ids = env.ids
+    preview = "TuitionAdjustmentService.preview"
+    refundable = env.result("manager", preview, ids.enrollment)["refundable_amount"]
+    part = (refundable * Decimal("0.6")).quantize(Decimal("0.01"))
+    with ThreadPoolExecutor(2) as pool:
+        answers = list(pool.map(
+            lambda key: env.rpc("manager", REFUND, ids.enrollment, part, "CASH", TODAY,
+                                reason="Stops", idempotency_key=key),
+            ("first", "second"),
+        ))
+    assert sorted(answer.status_code for answer in answers) == [200, 422]
+    left = env.result("manager", preview, ids.enrollment)["refundable_amount"]
+    assert left == refundable - part
+
+
 # --- Withheld values --------------------------------------------------------------
 
 
@@ -285,6 +331,23 @@ def test_transfer_preview_keeps_the_target_contract(env) -> None:
     full = env.result("manager", PREVIEW, *args)
     withheld = {"source_balance": None, "available_prepaid_credit": None}
     assert env.result("reception", PREVIEW, *args) == {**full, **withheld}
+
+
+def test_the_kept_discount_is_shown_and_saved_without_finance_view(env) -> None:
+    """BUG-024: a class price is no payment, and the discount needs no new approval."""
+    with env.factory.begin() as db:
+        db.get(Enrollment, env.ids.enrollment).discount_amount = Decimal("250000")  # 25%
+    args = (env.ids.enrollment, env.ids.target_class)
+    preview = env.result("reception", PREVIEW, *args)
+    assert preview["agreed_course_fee"] == Decimal("800000")
+    assert preview["discount_amount"] == Decimal("200000")
+    assert preview["net_course_fee"] == Decimal("600000")
+    assert preview["source_balance"] is None and preview["source_fee_overridden"] is False
+    env.result("reception", TRANSFER, *args, transfer_all_credit=True, reason="Level")
+    with env.factory() as db:
+        moved = db.scalars(select(EnrollmentTransfer)).one().target_enrollment
+        assert moved.discount_amount == Decimal("200000")
+        assert moved.discount_reason == f"giữ từ ghi danh #{env.ids.enrollment}"
 
 
 def test_withholding_does_not_change_the_stored_rows(env) -> None:

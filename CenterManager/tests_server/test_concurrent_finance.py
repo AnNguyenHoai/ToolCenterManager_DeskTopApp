@@ -133,7 +133,7 @@ def test_mixed_writes_around_closing_never_deadlock(env) -> None:  # noqa: F811
     ]
     paid = env.result("admin", "ExpenseService.create_expense", "Office Rent", "Rent",
                       Decimal("700"), "BANK", first).id
-    env.result("admin", "IncomeService.create_income", Decimal("10000"), "Tuition", "CASH",
+    env.result("admin", "IncomeService.create_income", Decimal("500000"), "Tuition", "CASH",
                date(2021, 2, 10), **contract)
     statuses: Counter = Counter()
     refused: Counter = Counter()
