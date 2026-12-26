@@ -169,14 +169,16 @@
 - **Bảo lưu, chuyển lớp, khôi phục:** xem D-024.
 - **Thực hiện:** #95 (bỏ override), FEAT-007.
 
-## D-023 — Lương giáo viên theo hình thức part-time hoặc full-time
+## D-023 — Bảng công theo tuần, không tính lương; giáo viên part-time hoặc full-time
 - **Ngày:** 2026-12-26 · **Trạng thái:** ACCEPTED (PO, 2026-12-26)
-- **Quyết định:** mỗi giáo viên có hình thức **part-time** (lương theo giờ) hoặc **full-time** (lương theo tháng), chọn được và có **tháng bắt đầu áp dụng**.
-- **Cách hiểu của Reviewer:** đổi hình thức thì thêm một dòng mới từ tháng áp dụng, các tháng trước giữ hình thức cũ, để lương tháng đã qua không đổi. Giáo viên đang có chưa được phân loại cho tới khi có người chọn, không tự đoán.
-- **Nguồn giờ (PO, 2026-12-26):** giờ dạy lấy từ **buổi dạy đã hoàn thành**. Công việc khác ngoài giờ dạy cũng phải được **chấm công**.
-- **Cách làm Reviewer đề xuất, PO chưa duyệt:** giờ dạy không chấm tay; việc khác do giáo viên bấm vào/ra kèm loại việc và chỉ được tính khi quản lý duyệt; phần trùng giờ với buổi dạy không tính hai lần. Cần nối hồ sơ giáo viên với nhân viên trước.
-- **Chưa quyết:** đơn giá giờ dạy và giờ việc khác giống hay khác nhau; ai được xem lương.
-- **Thực hiện:** FEAT-008 (hình thức, tháng áp dụng, nối hồ sơ), FEAT-011 (chấm công việc khác), FEAT-009 (tính lương).
+- **Quyết định:**
+  1. App **không tính tiền lương**, chỉ ghi lại giờ.
+  2. Cuối tuần nhân viên ghi việc, giờ và thời điểm đã làm trong tuần; được ghi sau khi làm. Quản lý duyệt. Mỗi nhân viên gắn với một quản lý.
+  3. Cuối tháng xuất được bảng chấm công.
+  4. Giáo viên có hình thức part-time hoặc full-time, chọn được và có tháng bắt đầu áp dụng. Giờ dạy lấy từ buổi đã hoàn thành.
+- **Cách thực hiện (Reviewer chọn):** buổi dạy đã hoàn thành được gợi ý để giáo viên thêm vào bảng tuần, vì app chưa ghi ai thực dạy từng buổi; bỏ nút bấm vào/ra để chỉ còn một cách ghi; chỉ giờ đã duyệt được cộng vào bảng tháng; không ai tự duyệt cho mình.
+- **Thay thế:** ý định tính lương ban đầu (FEAT-009) đã hủy theo PO.
+- **Thực hiện:** #100 (FEAT-008), #101 (FEAT-011), #102 (FEAT-012).
 
 ## D-024 — Chỉ quản lý và admin được bảo lưu, chuyển lớp, khôi phục ghi danh
 - **Ngày:** 2026-12-26 · **Trạng thái:** ACCEPTED (PO, 2026-12-26)

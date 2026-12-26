@@ -35,6 +35,8 @@
 | BUG-030 | Báo cáo PDF học sinh bù trừ công nợ giữa các lớp và bỏ sót nợ của lớp đã nghỉ | Bug | P1 | READY — TẠM GIỮ (#97) | #96 |
 | BUG-031 | Xóa trắng ô rồi lưu thì giá trị cũ vẫn còn: chủ đề và ghi chú của buổi học, nhận xét đánh giá, email và điện thoại của tài khoản. Developer báo ở PR #94, Reviewer xác nhận bằng đọc code | Bug | P2 | NEW | — |
 | BUG-032 | Mũi tên sắp xếp không có tác dụng ở Audit Log, điểm danh và tài chính trong hồ sơ học sinh; danh sách tài khoản, vai trò, nhân viên xếp chữ có dấu (Đ, Á) sau chữ không dấu. Từ PR #94 | Bug | P3 | NEW | — |
+| BUG-033 | Nhân viên chuyển sang "Đã nghỉ việc" vẫn đăng nhập được, không cần ngày nghỉ (QA-103 mục N5) | Bug | P2 | NEW | — |
+| BUG-034 | Xếp ca và công bố được vào ngày nghỉ phép; không xếp được người chưa đăng ký ca (QA-103 mục N6) | Bug | P3 | NEW | — |
 | QA-102 | Test `check_out` trong `tests_server` đỏ khi lượt CI chạy qua 0 giờ Việt Nam (dữ liệu mẫu "vào làm" thuộc ngày trước); phải không phụ thuộc giờ chạy. Thấy ở CI `14c8819` | QA | P3 | NEW | — |
 | QA-103 | Rà soát luồng nghiệp vụ Học sinh, Tài chính, Nhân sự; báo cáo chỗ chưa hợp lý để nâng cấp (22 mục, 7 mục sai số học phí/công nợ; 5 gói đề xuất). Báo cáo cho PO nằm ngoài repo; task con tạo sau khi PO chọn gói | QA | P2 | WAITING_PO — báo cáo xong 2026-12-26 trên `f00964c`, PO đã trả lời đủ 6 câu (D-021, D-022, D-023), gói 1 tách thành #95, #96, #97; FEAT-007…009 từ gói 4–5; còn chờ PO chọn gói 2–4 | — |
 | TECH-002 | Đưa dữ liệu runtime giả ra khỏi Git | Maintenance | P2 | WAITING_PO (#558, PR #559) | — |
@@ -57,10 +59,11 @@
 | FEAT-005 | Đồng bộ tài liệu học sinh/giáo viên giữa các máy, xem theo quyền | Feature | P2 | ANALYZED — PO xác nhận cần (D-009) | FEAT-003 |
 | FEAT-006 | Buổi quên điểm danh vẫn tính tiền nhưng phải được ghi nhận và hiện là bất thường (D-021) | Feature | P1 | READY — TẠM GIỮ (#97) | #96 |
 | FEAT-007 | Hoàn học phí và ghi tín dụng ngay trong mục Tài chính, để kế toán làm được mà không cần quyền vào mục Học sinh (D-022, QA-103 mục T6) | Feature | P2 | ANALYZED | #95 |
-| FEAT-008 | Giáo viên part-time/full-time, có tháng bắt đầu áp dụng và giữ lịch sử; nối hồ sơ giáo viên với nhân viên (D-023, QA-103 mục N7) | Feature | P2 | ANALYZED | — |
-| FEAT-009 | Tính lương giáo viên: part-time theo giờ (giờ dạy từ buổi đã hoàn thành + giờ việc khác đã duyệt), full-time theo tháng (D-023) | Feature | P2 | NEW — chờ PO chốt đơn giá | FEAT-008, FEAT-011 |
+| FEAT-008 | Part-time/full-time theo tháng áp dụng, quản lý trực tiếp của từng nhân viên, nối giáo viên với nhân viên (D-023, QA-103 mục N7) | Feature | P2 | READY — TẠM GIỮ (#100) | #98 |
+| FEAT-009 | Tính lương giáo viên | Feature | P2 | CANCELLED — PO 2026-12-26: chỉ ghi giờ, không tính tiền (D-023) | — |
 | FEAT-010 | Chỉ manager và admin được bảo lưu, chuyển lớp, khôi phục ghi danh (D-024) | Feature | P1 | READY — TẠM GIỮ (#98) | #97 |
-| FEAT-011 | Chấm công việc khác ngoài giờ dạy: bấm vào/ra kèm loại việc, quản lý duyệt, không tính trùng giờ dạy; gồm QA-103 mục N1–N5 | Feature | P2 | ANALYZED — chờ PO duyệt cách làm | FEAT-008 |
+| FEAT-011 | Nhân viên ghi việc đã làm theo tuần, quản lý trực tiếp duyệt; thay bấm vào/ra (D-023, QA-103 mục N1–N4) | Feature | P2 | READY — TẠM GIỮ (#101) | #100 |
+| FEAT-012 | Xuất bảng chấm công tháng ra Excel (D-023) | Feature | P2 | READY — TẠM GIỮ (#102) | #101 |
 | TECH-101 | ADR + thiết kế chi tiết client–server (D-011) | Refactor | P1 | DONE — PO accepted 2026-12-21 · (#2) — thiết kế APPROVED 2026-12-20 | — |
 | TECH-102 | Nền server: CI, event bus không Qt, test PostgreSQL, server skeleton, Alembic baseline (tách 102a–e, xem thiết kế §6); chọn VPS | Refactor | P1 | DONE — PO accepted 2026-12-21 · 102a–e đã merge; còn chọn VPS (chuyển sang TECH-111) | TECH-101 |
 | TECH-102a | CI GitHub Actions Linux + Windows | Maintenance | P1 | DONE — PO accepted 2026-12-21 · (#3, PR #8, merge `371dcb7`) | TECH-101 |
