@@ -1,16 +1,19 @@
 # -*- coding: utf-8 -*-
 """Which actions a screen may offer, besides the Start/Finish Editing state.
 
-The local app decides with its edit session alone, so everything here is
-allowed. In server mode there is no edit session: an action is offered only if
-the server lists its RPC method for the signed-in user. The server checks
-every call again.
+The local app decides with its edit session, so here it is only asked for the
+capabilities passed as ``needs``. In server mode there is no edit session: an
+action is offered only if the server lists its RPC method for the signed-in
+user. The service checks every call again.
 """
 from __future__ import annotations
 
 from typing import Optional, Protocol
 
 from PySide6.QtWidgets import QGraphicsOpacityEffect, QWidget
+
+from centermanager.core.current_user import get_current_user
+from centermanager.services.authorization_service import AuthorizationService
 
 UNSUPPORTED_TEXT = "Chưa hỗ trợ ở chế độ server"
 NOT_PERMITTED_TEXT = "Tài khoản của bạn không có quyền thực hiện thao tác này"
@@ -45,15 +48,28 @@ def can(*methods: str, capability: str = "") -> bool:
     )
 
 
-def restrict(control, *methods: str, capability: str = "", unavailable: str = "") -> None:
+def holds(capability: str) -> bool:
+    """Whether the user has the capability, in local mode too."""
+    if _server is not None:
+        return _server.has_capability(capability)
+    user = get_current_user()
+    # As the services: without a signed-in user there is nobody to refuse.
+    return user is None or AuthorizationService.allows(user, capability)
+
+
+def restrict(
+    control, *methods: str, capability: str = "", needs: str = "", unavailable: str = ""
+) -> None:
     """Lock a button or menu action whose server methods the user may not call.
 
     The caller first sets the state that its screen wants; this only takes away.
+    ``needs`` is a capability that the local app checks as well.
     ``unavailable`` says why a permitted user cannot use it now, if so.
     """
-    if not server_mode():
+    if not server_mode() and not needs:
         return
-    reason = unavailable if can(*methods, capability=capability) else NOT_PERMITTED_TEXT
+    permitted = can(*methods, capability=capability) and (not needs or holds(needs))
+    reason = unavailable if permitted else NOT_PERMITTED_TEXT
     if reason:
         control.setEnabled(False)
     _explain(control, reason)
@@ -82,6 +98,6 @@ def _explain(control, reason: str) -> None:
 
 
 __all__ = [
-    "NOT_PERMITTED_TEXT", "UNSUPPORTED_TEXT", "can", "lock_local_only", "restrict",
+    "NOT_PERMITTED_TEXT", "UNSUPPORTED_TEXT", "can", "holds", "lock_local_only", "restrict",
     "server_mode", "use_server_permissions",
 ]

@@ -273,7 +273,6 @@ RPC_METHODS: Mapping[str, Mapping[str, Requires | ServiceEnforced]] = MappingPro
             "get_active_enrollment",
             "get_student_enrollments",
             "get_latest_restorable_enrollment",
-            "preview_restore_student",
             "find_legacy_enrollment_duplicates",
             "preview_enrollment_pricing",
         ),
@@ -301,10 +300,12 @@ RPC_METHODS: Mapping[str, Mapping[str, Requires | ServiceEnforced]] = MappingPro
             Capability.STUDENT_UPDATE,
             "enroll_student",
             "withdraw_student",
-            "restore_student",
             "reconcile_legacy_enrollment_duplicate",
             "mark_legacy_enrollment_legitimate",
         ),
+        # They change what the student owes, so student.update is not enough (D-024).
+        **_reads(Capability.ENROLLMENT_MANAGE, "preview_restore_student"),
+        **_writes(Capability.ENROLLMENT_MANAGE, "restore_student"),
     }),
     "ClassTimelineService": MappingProxyType(_reads(
         Capability.CLASS_VIEW,
@@ -329,17 +330,15 @@ RPC_METHODS: Mapping[str, Mapping[str, Requires | ServiceEnforced]] = MappingPro
             "enroll",
             "withdraw",
             "complete",
-            "freeze",
-            "resume",
-            "restore",
         ),
+        **_writes(Capability.ENROLLMENT_MANAGE, "freeze", "resume", "restore"),
     }),
     "EnrollmentTransferService": MappingProxyType({
         **_reads(
             Capability.STUDENT_VIEW,
             "preview",
         ),
-        **_writes(Capability.STUDENT_UPDATE, "transfer"),
+        **_writes(Capability.ENROLLMENT_MANAGE, "transfer"),
     }),
     "SessionService": MappingProxyType({
         **_reads(

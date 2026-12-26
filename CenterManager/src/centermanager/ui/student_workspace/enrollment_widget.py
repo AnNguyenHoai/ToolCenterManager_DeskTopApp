@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QDialog, QGridLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QVBoxLayout, QWidget,
 )
 
+from centermanager.core.capabilities import Capability
 from centermanager.core.clock import get_clock
 from centermanager.services.enrollment_service import (
     EnrollmentAlreadyActiveError,
@@ -281,6 +282,7 @@ class EnrollmentWidget(QWidget):
                 transfer_btn,
                 "EnrollmentTransferService.preview",
                 "EnrollmentTransferService.transfer",
+                needs=Capability.ENROLLMENT_MANAGE.value,
             )
             transfer_btn.clicked.connect(lambda _=False, item=enrollment: self._transfer(item))
             refund_btn = Button("Refund tuition", variant=ButtonVariant.SECONDARY, parent=actions)
@@ -297,11 +299,11 @@ class EnrollmentWidget(QWidget):
             credit_btn.clicked.connect(lambda _=False, item=enrollment: self._credit_adjustment(item))
             freeze_btn = Button("Pause tuition", variant=ButtonVariant.SECONDARY, parent=actions)
             freeze_btn.setEnabled(self._write_enabled and open_freeze is None)
-            restrict(freeze_btn, "EnrollmentService.freeze")
+            restrict(freeze_btn, "EnrollmentService.freeze", needs=Capability.ENROLLMENT_MANAGE.value)
             freeze_btn.clicked.connect(lambda _=False, item=enrollment: self._freeze(item))
             resume_btn = Button("Resume tuition", variant=ButtonVariant.SECONDARY, parent=actions)
             resume_btn.setEnabled(self._write_enabled and open_freeze is not None)
-            restrict(resume_btn, "EnrollmentService.resume")
+            restrict(resume_btn, "EnrollmentService.resume", needs=Capability.ENROLLMENT_MANAGE.value)
             resume_btn.clicked.connect(lambda _=False, item=enrollment, freeze=open_freeze: self._resume(item, freeze))
             complete = Button("Complete", variant=ButtonVariant.SECONDARY, parent=actions)
             complete.setEnabled(self._write_enabled and open_freeze is None)

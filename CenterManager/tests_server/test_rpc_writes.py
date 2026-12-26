@@ -126,17 +126,18 @@ ALLOWED_ROLES = {
     "ClassService.remove_teacher": MANAGEMENT,
     "ClassService.enroll_student": STUDENT_STAFF,
     "ClassService.withdraw_student": STUDENT_STAFF,
-    "ClassService.restore_student": STUDENT_STAFF,
+    # Whatever changes an existing contract stays with the management (D-024).
+    "ClassService.restore_student": MANAGEMENT,
     # The service itself requires the admin-only tuition.enrollment.override.
     "ClassService.reconcile_legacy_enrollment_duplicate": {"admin"},
     "ClassService.mark_legacy_enrollment_legitimate": {"admin"},
     "EnrollmentService.enroll": STUDENT_STAFF,
     "EnrollmentService.withdraw": STUDENT_STAFF,
     "EnrollmentService.complete": STUDENT_STAFF,
-    "EnrollmentService.freeze": STUDENT_STAFF,
-    "EnrollmentService.resume": STUDENT_STAFF,
-    "EnrollmentService.restore": STUDENT_STAFF,
-    "EnrollmentTransferService.transfer": STUDENT_STAFF,
+    "EnrollmentService.freeze": MANAGEMENT,
+    "EnrollmentService.resume": MANAGEMENT,
+    "EnrollmentService.restore": MANAGEMENT,
+    "EnrollmentTransferService.transfer": MANAGEMENT,
     "SessionService.create_session": TEACHING_STAFF,
     "SessionService.complete_scheduled_session": TEACHING_STAFF,
     "SessionService.update_session": TEACHING_STAFF,
@@ -806,7 +807,7 @@ def test_write_over_http_equals_direct_service_call(env, at_center_time, name: s
 def test_history_names_the_user_of_the_token(env) -> None:
     ids = env.ids
     env.result("teacher", "StudentService.update_student", ids.student, notes="Seen")
-    env.result("reception", "EnrollmentService.freeze", ids.enrollment, 8, "Holiday")
+    env.result("manager", "EnrollmentService.freeze", ids.enrollment, 8, "Holiday")
     with env.remote.factory() as db:
         edited = db.scalars(select(TimelineEvent).where(
             TimelineEvent.student_id == ids.student, TimelineEvent.title == "Student Updated"
@@ -814,9 +815,9 @@ def test_history_names_the_user_of_the_token(env) -> None:
         frozen = db.scalars(select(AuditLog).where(
             AuditLog.action == "TUITION_ENROLLMENT_FREEZE"
         )).one()
-        reception = db.scalars(select(User.id).where(User.username == "reception")).one()
+        manager = db.scalars(select(User.id).where(User.username == "manager")).one()
     assert edited.created_by == "teacher"
-    assert frozen.actor_id == reception
+    assert frozen.actor_id == manager
 
 
 def test_highlight_reaches_the_student_timeline(env) -> None:

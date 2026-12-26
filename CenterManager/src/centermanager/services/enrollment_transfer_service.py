@@ -304,7 +304,7 @@ class EnrollmentTransferService:
         resolved_key = self._idempotency_key(source_enrollment_id, idempotency_key)
         resolved_actor = actor if actor is not None else get_current_user()
         if resolved_actor is not None:
-            AuthorizationService.require(resolved_actor, Capability.STUDENT_UPDATE)
+            AuthorizationService.require(resolved_actor, Capability.ENROLLMENT_MANAGE)
         credit: Optional[Decimal] = _money(transferred_credit)
         if credit < 0:
             raise EnrollmentTransferValidationError("Transferred credit cannot be negative.")

@@ -145,8 +145,9 @@ def test_a_database_with_refunds_keeps_every_row_and_amount(in_use, upgrade):
 
     after = read(in_use)
     assert_kept(before, after)
-    assert {name: len(rows) for name, rows in before.items()} == {
-        name: len(after[name]) for name in before
+    # Only 1e10a049 adds a row: the permission of Issue #98.
+    assert {name: len(after[name]) - len(rows) for name, rows in before.items() if len(after[name]) != len(rows)} == {
+        "permissions": 1
     }
     assert violations(in_use) == []
     assert migration.validate_database_at_head(in_use)

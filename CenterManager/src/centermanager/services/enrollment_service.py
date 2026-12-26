@@ -496,9 +496,10 @@ class EnrollmentService:
         return int(start), int(end)
 
     @staticmethod
-    def _require_freeze_capability(actor) -> None:
+    def _require_manage_capability(actor) -> None:
+        """Pausing, resuming and restoring change tuition, so they need more (D-024)."""
         if actor is not None:
-            AuthorizationService.require(actor, Capability.STUDENT_UPDATE)
+            AuthorizationService.require(actor, Capability.ENROLLMENT_MANAGE)
 
     def list_freezes(self, enrollment_id: int) -> List[EnrollmentFreeze]:
         with self._session_factory() as session:
@@ -518,7 +519,7 @@ class EnrollmentService:
         """Pause tuition for an explicit session range without changing Sessions."""
         freeze_reason = self._require_reason(reason, "Freeze")
         resolved_actor = actor if actor is not None else get_current_user()
-        self._require_freeze_capability(resolved_actor)
+        self._require_manage_capability(resolved_actor)
         with self._session_factory() as session:
             enrollment_repo = self._repository_provider.enrollments(session)
             enrollment_repo.lock_scope_of(enrollment_id)
@@ -601,7 +602,7 @@ class EnrollmentService:
         """Close the currently open freeze; tuition resumes after end_session."""
         resume_reason = self._require_reason(reason, "Resume")
         resolved_actor = actor if actor is not None else get_current_user()
-        self._require_freeze_capability(resolved_actor)
+        self._require_manage_capability(resolved_actor)
         with self._session_factory() as session:
             enrollment_repo = self._repository_provider.enrollments(session)
             enrollment = enrollment_repo.get_by_id(enrollment_id)
@@ -837,6 +838,7 @@ class EnrollmentService:
 
     def preview_restore(self, enrollment_id: int) -> dict:
         """What ``restore`` would do now: the new range and the sessions it waives."""
+        self._require_manage_capability(get_current_user())
         with self._session_factory() as session:
             enrollment = self._repository_provider.enrollments(session).get_by_id(enrollment_id)
             if enrollment is None:
@@ -957,6 +959,7 @@ class EnrollmentService:
     ) -> Enrollment:
         restore_reason = self._require_reason(reason, "Restore")
         resolved_actor = actor if actor is not None else get_current_user()
+        self._require_manage_capability(resolved_actor)
         with self._session_factory() as session:
             repo = self._repository_provider.enrollments(session)
             repo.lock_scope_of(enrollment_id)
