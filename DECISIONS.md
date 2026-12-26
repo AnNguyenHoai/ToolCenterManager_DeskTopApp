@@ -200,10 +200,9 @@
 - **Lưu ý:** nhãn không quyết định khoản nào được miễn xuất hóa đơn. Việc đó do kế toán của trung tâm xác định theo quy định thuế.
 - **Thực hiện:** #105 (FEAT-017).
 
-## D-027 — Vai trò được thu học phí thì được giảm giá
+## D-027 — Giảm giá lúc thu tiền, ai thu được thì giảm được
 - **Ngày:** 2026-12-26 · **Trạng thái:** ACCEPTED (PO, 2026-12-26)
-- **Bối cảnh:** quyền giảm giá trước đây chỉ có ở admin.
-- **Quyết định:** vai trò nào được thu học phí thì cũng được giảm giá.
-- **Cách hiểu trong app (Reviewer):** "được thu học phí" là có quyền ghi thu `finance.income.create`, mặc định là admin, manager và kế toán. Lễ tân nhận tiền tại quầy nhưng không có quyền này, nên không giảm giá được (D-022). Lý do vẫn bắt buộc.
-- **Còn mở:** kế toán không vào được màn hình ghi danh, nên cần chỗ giảm giá trong mục Tài chính (FEAT-007).
-- **Thực hiện:** FEAT-019 (#98), FEAT-007.
+- **Quyết định:** giữ cách đang có. Khi thu học phí, người thu nhập số tiền thực nhận và có thể chọn giảm giá kèm lý do; **thực nhận + giảm giá** là số được ghi vào số dư của học sinh. Vai trò được thu học phí thì được giảm giá.
+- **Trong app:** form thu tiền đã làm đúng như vậy với quyền `finance.income.create` (admin, manager, kế toán). Phần giảm giá là dòng tín dụng riêng, không vào quỹ tiền mặt hay ngân hàng. Lễ tân không có quyền này (D-022). Không cần sửa gì thêm.
+- **Giảm giá lúc ghi danh:** giữ nguyên, chỉ admin.
+- **Còn mở:** phần giảm giá khi hoàn tiền (BUG-036).

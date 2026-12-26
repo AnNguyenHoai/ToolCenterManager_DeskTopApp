@@ -38,6 +38,7 @@
 | BUG-033 | Nhân viên chuyển sang "Đã nghỉ việc" vẫn đăng nhập được, không cần ngày nghỉ (QA-103 mục N5) | Bug | P2 | NEW | — |
 | BUG-034 | Xếp ca và công bố được vào ngày nghỉ phép; không xếp được người chưa đăng ký ca (QA-103 mục N6) | Bug | P3 | NEW | — |
 | BUG-035 | Đóng chi tiết ở Outstanding thì bị nhảy sang hồ sơ học sinh; mở khoản thu/chi từ Dashboard tài chính thì bị chuyển trang | Bug | P2 | READY (#106) | — |
+| BUG-036 | Hoàn học phí trả cả phần giảm giá bằng tiền thật: thực thu 2.000.000 + giảm 400.000, chưa học buổi nào, app cho hoàn 2.400.000 | Bug | P1 | ANALYZED — chờ PO chốt cách tính | — |
 | QA-102 | Test `check_out` trong `tests_server` đỏ khi lượt CI chạy qua 0 giờ Việt Nam (dữ liệu mẫu "vào làm" thuộc ngày trước); phải không phụ thuộc giờ chạy. Thấy ở CI `14c8819` | QA | P3 | NEW | — |
 | QA-103 | Rà soát luồng nghiệp vụ Học sinh, Tài chính, Nhân sự; báo cáo chỗ chưa hợp lý để nâng cấp (22 mục, 7 mục sai số học phí/công nợ; 5 gói đề xuất). Báo cáo cho PO nằm ngoài repo; task con tạo sau khi PO chọn gói | QA | P2 | WAITING_PO — báo cáo xong 2026-12-26 trên `f00964c`, PO đã trả lời đủ 6 câu (D-021, D-022, D-023), gói 1 tách thành #95, #96, #97; FEAT-007…009 từ gói 4–5; còn chờ PO chọn gói 2–4 | — |
 | TECH-002 | Đưa dữ liệu runtime giả ra khỏi Git | Maintenance | P2 | WAITING_PO (#558, PR #559) | — |
@@ -59,7 +60,7 @@
 | TECH-010 | Đồng bộ tài liệu nhân viên tăng dần | Improvement | P2 | NEW | BUG-006 |
 | FEAT-005 | Đồng bộ tài liệu học sinh/giáo viên giữa các máy, xem theo quyền | Feature | P2 | ANALYZED — PO xác nhận cần (D-009) | FEAT-003 |
 | FEAT-006 | Buổi quên điểm danh vẫn tính tiền nhưng phải được ghi nhận và hiện là bất thường (D-021) | Feature | P1 | READY — TẠM GIỮ (#97) | #96 |
-| FEAT-007 | Hoàn học phí và ghi tín dụng ngay trong mục Tài chính, để kế toán làm được mà không cần quyền vào mục Học sinh (D-022, QA-103 mục T6). Thêm chỗ giảm giá cho kế toán (D-027), chờ PO chốt cách áp dụng | Feature | P2 | ANALYZED | #95 |
+| FEAT-007 | Hoàn học phí và ghi tín dụng ngay trong mục Tài chính, để kế toán làm được mà không cần quyền vào mục Học sinh (D-022, QA-103 mục T6) | Feature | P2 | ANALYZED | #95 |
 | FEAT-008 | Part-time/full-time theo tháng áp dụng, quản lý trực tiếp của từng nhân viên, nối giáo viên với nhân viên (D-023, QA-103 mục N7) | Feature | P2 | READY — TẠM GIỮ (#100) | #107 |
 | FEAT-009 | Tính lương giáo viên | Feature | P2 | CANCELLED — PO 2026-12-26: chỉ ghi giờ, không tính tiền (D-023) | — |
 | FEAT-010 | Chỉ manager và admin được bảo lưu, chuyển lớp, khôi phục ghi danh (D-024) | Feature | P1 | READY — TẠM GIỮ (#98) | #97 |
@@ -71,7 +72,7 @@
 | FEAT-016 | Đếm két cuối ngày, bảng đối chiếu sổ thủ quỹ với sổ kế toán, xuất Excel | Feature | P2 | CANCELLED — PO 2026-12-26 (D-026) | FEAT-015 |
 | FEAT-017 | Khi ghi thu chọn có hoặc không xuất hóa đơn; Settlement tách dòng theo hai phần (D-026) | Feature | P1 | READY — TẠM GIỮ (#105) | #104 |
 | FEAT-018 | Bấm đúp và menu chuột phải thống nhất cho mọi bảng; Quay lại đúng nơi xuất phát | Feature | P2 | READY — TẠM GIỮ (#107) | #105 |
-| FEAT-019 | Vai trò được thu học phí (`finance.income.create`) thì được giảm giá khi ghi danh; trước đây chỉ admin (D-027) | Feature | P1 | READY — TẠM GIỮ (#98, làm cùng FEAT-010) | #97 |
+| FEAT-019 | Vai trò được thu học phí thì được giảm giá: form thu tiền đã có sẵn, không cần làm (D-027) | Feature | P1 | CANCELLED 2026-12-26 — đã có sẵn | — |
 | TECH-101 | ADR + thiết kế chi tiết client–server (D-011) | Refactor | P1 | DONE — PO accepted 2026-12-21 · (#2) — thiết kế APPROVED 2026-12-20 | — |
 | TECH-102 | Nền server: CI, event bus không Qt, test PostgreSQL, server skeleton, Alembic baseline (tách 102a–e, xem thiết kế §6); chọn VPS | Refactor | P1 | DONE — PO accepted 2026-12-21 · 102a–e đã merge; còn chọn VPS (chuyển sang TECH-111) | TECH-101 |
 | TECH-102a | CI GitHub Actions Linux + Windows | Maintenance | P1 | DONE — PO accepted 2026-12-21 · (#3, PR #8, merge `371dcb7`) | TECH-101 |
@@ -122,7 +123,7 @@
 | TECH-110c | Xuất Excel/CSV/ZIP, báo cáo PDF, nhập học sinh từ Excel | Feature | P2 | DONE — PO accepted 2026-12-25 · (#87, PR #91, merge `aec75c3`) | TECH-110a |
 | TECH-110d | Chuyển file đính kèm cũ từ các máy lên server, có đối soát | Feature | P1 | DONE — PO accepted 2026-12-26 · (#88, PR #92, merge `8aafc90`) | TECH-110a |
 | TECH-111 | Cài server trên laptop Ubuntu của PO (D-020), sao lưu PostgreSQL + file đính kèm ra ngoài máy, diễn tập khôi phục | Maintenance | P1 | NEW — PO chọn làm cuối cùng, trước QA-101 | TECH-102, TECH-110a |
-| QA-101 | Chạy song song, đối soát, UAT và cutover | QA | P1 | NEW | TECH-104, TECH-108, TECH-110d, TECH-111, BUG-024…030, FEAT-010, FEAT-013, FEAT-014, FEAT-017 |
+| QA-101 | Chạy song song, đối soát, UAT và cutover | QA | P1 | NEW | TECH-104, TECH-108, TECH-110d, TECH-111, BUG-024…030, BUG-036, FEAT-010, FEAT-013, FEAT-014, FEAT-017 |
 | TECH-112 | Gỡ Git sync, WRITE lease, recovery journal, Protected Data Service, SQLCipher client | Refactor | P2 | NEW | QA-101 |
 | TECH-006 | Tách các hàm quá dài | Refactor | P3 | NEW | — |
 | TECH-007 | Thống nhất phiên bản Python (CI 3.10, ghi chú dev 3.14) | Maintenance | P3 | NEW | — |
