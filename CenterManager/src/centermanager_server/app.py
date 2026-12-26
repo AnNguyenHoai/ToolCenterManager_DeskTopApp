@@ -744,6 +744,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             )
         return JSONResponse(status_code=200, content={"status": "ok", "db": "ok"})
 
+    @app.get("/api/v1/caller")
+    def caller(request: Request) -> dict:
+        """The caller's own address as the sign-in limits see it.
+
+        ``cm.sh tunnel`` compares it with the real one, so that a proxy which hides
+        the callers is noticed before one of them locks all the others out.
+        """
+        return {"address": client_address(request, config)}
+
     @app.post("/api/v1/auth/login")
     def login(
         payload: LoginRequest,

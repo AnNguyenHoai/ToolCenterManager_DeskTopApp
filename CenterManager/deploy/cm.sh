@@ -10,6 +10,7 @@
 #   state       the running version and the one before it
 #   pending     exists only while the version or all data is being changed
 #   backup/     backups outside this computer, see backup.sh
+#   tunnel/     the way out to the Internet, see tunnel.sh
 #
 # A change of version, or a restored backup, writes each stage to "pending" before it begins. Whatever ends it
 # early, a failure, Ctrl+C, a closed terminal or a power cut, `recover` reads that file
@@ -29,12 +30,17 @@ readonly CLONE DEPLOY=$CLONE/deploy
 INTERRUPTED=0
 # shellcheck source-path=SCRIPTDIR
 . "$DEPLOY/backup.sh"
+# shellcheck source-path=SCRIPTDIR
+. "$DEPLOY/tunnel.sh"
+# shellcheck source-path=SCRIPTDIR
+. "$DEPLOY/check.sh"
 
 use_folder() {
   HOME_DIR=$1
   ENV_FILE=$HOME_DIR/.env STATE=$HOME_DIR/state PENDING=$HOME_DIR/pending
   LOG=$HOME_DIR/logs/cm.log
   use_backup_folder
+  use_tunnel_folder
 }
 
 # ----- Messages -----
@@ -528,12 +534,17 @@ choose_folder() { # the folder given to install, or nothing
     || fail "Thư mục $HOME_DIR đang có file khác. Hãy chọn một thư mục mới, ví dụ $HOME_DIR/centermanager."
 }
 
-offer_to_stay_awake() {
-  local target sleepy="" answer
+sleepy_targets() {
+  local target
   [ -d /run/systemd/system ] || return 0
   for target in sleep suspend hibernate hybrid-sleep; do
-    [ "$(systemctl is-enabled "$target.target" 2>/dev/null)" = masked ] || sleepy+=" $target.target"
+    [ "$(systemctl is-enabled "$target.target" 2>/dev/null)" = masked ] || printf ' %s.target' "$target"
   done
+}
+
+offer_to_stay_awake() {
+  local sleepy answer
+  sleepy=$(sleepy_targets)
   [ -n "$sleepy" ] || return 0
   say "Máy này có thể ngủ khi gập nắp hoặc không dùng, và khi đó không ai vào được server."
   say "Tắt chế độ ngủ của máy? Gõ C rồi Enter để tắt, gõ gì khác để giữ nguyên:"
@@ -587,7 +598,12 @@ command_install() {
     || save "$STATE" "CURRENT=$version" "SINCE=$(date '+%Y-%m-%d %H:%M')" \
     || fail "Không ghi được vào $HOME_DIR."
   refresh_schedule
-  say "Xong. Server chạy bản $(name_of_version "$version") tại $(address), chỉ máy này truy cập được."
+  refresh_tunnel
+  if has_tunnel; then
+    say "Xong. Server chạy bản $(name_of_version "$version") tại $(address) và https://$(tunnel_host)"
+  else
+    say "Xong. Server chạy bản $(name_of_version "$version") tại $(address), chỉ máy này truy cập được."
+  fi
 }
 
 command_start() {
@@ -595,6 +611,7 @@ command_start() {
   only_one_command start
   recover_if_unfinished
   start_server "$(value "$STATE" CURRENT)" || { see_log; fail "Server không chạy."; }
+  refresh_tunnel
   say "Server đang chạy tại $(address)"
 }
 
@@ -629,6 +646,7 @@ command_status() {
   newest=$(find "$HOME_DIR/backups" -name 'cm-*.dump' -printf '%T@ %TY-%Tm-%Td %TH:%TM\n' | sort -n | tail -n 1 | cut -d' ' -f2-)
   say "Chép dự phòng:     ${newest:-chưa có}"
   backup_lines_of_status
+  tunnel_line_of_status
   low=$(low_space)
   [ -z "$low" ] || say "CẢNH BÁO: sắp hết chỗ trên ổ đĩa, và chưa nâng cấp được.
 $low"
@@ -666,6 +684,7 @@ command_update() {
   change_version update "$version" "" \
     || fail "Nâng cấp không thành công, server vẫn ở bản cũ."
   refresh_schedule
+  refresh_tunnel
   say "Xong. Server chạy bản $(name_of_version "$version")."
 }
 
@@ -704,12 +723,16 @@ usage() {
   cat <<'TEXT'
 Quản lý server CenterManager. Hướng dẫn: docs/DEPLOY_SERVER_VI.md
 
+  sudo deploy/cm.sh check [thư mục]          kiểm tra máy, không thay đổi gì
   sudo deploy/cm.sh install [thư mục]        cài server, chạy lại vẫn giữ khóa và dữ liệu
   sudo deploy/cm.sh start | stop             chạy, dừng
   sudo deploy/cm.sh status                   phiên bản, tình trạng, ổ đĩa, lần chép dự phòng
   sudo deploy/cm.sh logs [-f]                xem log
   sudo deploy/cm.sh update <tag|commit>      nâng cấp, hỏng thì tự về bản cũ
   sudo deploy/cm.sh rollback                 về bản liền trước
+
+  sudo deploy/cm.sh tunnel setup             đưa server ra Internet qua Cloudflare Tunnel
+  sudo deploy/cm.sh tunnel status | remove   xem đường ra Internet, bỏ nó
 
   sudo deploy/cm.sh backup setup             cài sao lưu mã hóa ra Google Drive hoặc ổ rời
   sudo deploy/cm.sh backup now | list        sao lưu ngay, xem các bản
@@ -722,12 +745,14 @@ TEXT
 main() {
   local name=${1:-}
   case $name in
-    install | start | stop | status | logs | update | rollback | backup | restore) shift ;;
+    install | start | stop | status | logs | update | rollback | backup | restore | tunnel | check) shift ;;
     *) usage; exit 2 ;;
   esac
   [ "$(id -u)" = 0 ] || fail "Hãy chạy bằng sudo: sudo deploy/cm.sh $name"
   use_folder "$(value "$CONFIG" DATA)"
-  if [ -n "$HOME_DIR" ]; then
+  if [ "$name" = check ]; then
+    :  # it reports a missing partition or installation itself
+  elif [ -n "$HOME_DIR" ]; then
     require_same_disk
   elif [ "$name" != install ]; then
     fail "Chưa cài server. Chạy: sudo deploy/cm.sh install"

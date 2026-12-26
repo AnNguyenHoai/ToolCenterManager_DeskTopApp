@@ -28,7 +28,7 @@ _RECORD_NAMES = {
 
 
 class VoucherExportError(StoredFileError):
-    """A voucher is not what was saved, so there is no complete ZIP."""
+    """There is no complete ZIP, for example because a voucher is not what was saved."""
 
 
 class VoucherMissingError(VoucherExportError, FileNotFoundError):

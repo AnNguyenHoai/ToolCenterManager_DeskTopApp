@@ -18,12 +18,20 @@ from centermanager.core.stored_files import (
     StorageFullError,
     file_type_of,
 )
-from centermanager.services.finance_csv_vouchers import VoucherExport, write_vouchers
+from centermanager.services.finance_csv_vouchers import (
+    VoucherExport,
+    VoucherExportError,
+    write_vouchers,
+)
 
 _BLOCK = 256 * 1024
 _NO_SPACE_FOR_ZIP = (
     "Máy chủ không đủ dung lượng trống để tạo file ZIP này. Hãy lọc ít giao dịch hơn, "
     "hoặc báo quản trị viên."
+)
+_TOO_MANY_FOR_ZIP = (
+    "Chưa tạo file ZIP: có quá nhiều chứng từ nên máy chủ không gom kịp. "
+    "Hãy lọc khoảng thời gian ngắn hơn và xuất thành nhiều lần."
 )
 # No upload takes this long, so what is older was left by a server that was killed.
 _ABANDONED_SECONDS = 24 * 3600
@@ -61,8 +69,10 @@ class FileStorage:
     def _has_space(self, size: int = 0) -> bool:
         return shutil.disk_usage(self._files_dir).free >= MIN_FREE_BYTES + size
 
-    def build_vouchers(self, export: VoucherExport) -> BinaryIO:
+    def build_vouchers(self, export: VoucherExport, deadline: float) -> BinaryIO:
         """The ZIP of an export, as an open file that is gone once it is closed.
+
+        It is given up when ``time.monotonic()`` has passed ``deadline``.
 
         It has no name, so nothing is left of it even if the server is killed.
         """
@@ -70,12 +80,17 @@ class FileStorage:
             if not self._has_space(size):
                 raise StorageFullError(_NO_SPACE_FOR_ZIP)
 
+        def before_each() -> None:
+            if time.monotonic() > deadline:
+                raise VoucherExportError(_TOO_MANY_FOR_ZIP)
+            # Asked again each time, because uploads and other exports go on.
+            require_space()
+
         require_space(export.size())
         file = tempfile.TemporaryFile(dir=self._arriving)
         try:
             with full_disk_is_reported(_NO_SPACE_FOR_ZIP):
-                # Asked again each time, because uploads and other exports go on.
-                write_vouchers(file, export, self.attachments_root, before_each=require_space)
+                write_vouchers(file, export, self.attachments_root, before_each=before_each)
                 file.seek(0)
             return file
         except BaseException:

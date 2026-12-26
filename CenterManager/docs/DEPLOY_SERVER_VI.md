@@ -2,7 +2,9 @@
 
 Dành cho PO. Hướng dẫn này cài server thật trên laptop Ubuntu, nâng cấp và quay lui. Bản chạy thử trên Windows là việc khác, xem [TRIAL_SERVER_MODE_VI.md](TRIAL_SERVER_MODE_VI.md).
 
-Sau khi làm xong, server chỉ dùng được **trên chính laptop đó**. Tên miền và đường ra Internet làm ở TECH-111d. **Chưa đưa dữ liệu thật lên trước khi cài sao lưu ra ngoài máy và khôi phục thử thành công**, theo [BACKUP_RESTORE_VI.md](BACKUP_RESTORE_VI.md).
+Đây là một phần của việc đưa server vào dùng. Danh sách đủ các bước, theo thứ tự: [GO_LIVE_SERVER_VI.md](GO_LIVE_SERVER_VI.md).
+
+Sau khi làm xong, server chỉ dùng được **trên chính laptop đó**. Đường ra Internet là bước 6 của danh sách đó. **Chưa đưa dữ liệu thật lên trước khi cài sao lưu ra ngoài máy và khôi phục thử thành công**, theo [BACKUP_RESTORE_VI.md](BACKUP_RESTORE_VI.md).
 
 ## 1. Chuẩn bị Ubuntu
 
@@ -60,7 +62,8 @@ Mọi thứ nằm trong `/srv/centermanager`. Nếu bạn chọn thư mục khá
 | `backup/` | Khóa, cấu hình và chỗ làm việc của sao lưu ra ngoài máy. Chỉ root đọc được |
 | `backup-status/` | Kết quả lần sao lưu gần nhất, để app báo cho quản trị viên |
 | `logs/cm.log` | Chi tiết của các lệnh `cm.sh` |
-| `compose.d/` | Chỗ thêm dịch vụ sau này, ví dụ đường ra Internet |
+| `tunnel/` | Mã và địa chỉ của đường ra Internet, nếu đã cài. Chỉ root đọc được |
+| `compose.d/` | Dịch vụ thêm vào, như đường ra Internet (`tunnel.yml`, do `cm.sh` tạo) |
 
 **Chép file `.env` vào nơi an toàn ngoài laptop**, ví dụ trình quản lý mật khẩu. Không gửi qua chat, không đưa lên GitHub. Xem bằng `sudo cat /srv/centermanager/.env`.
 
@@ -85,8 +88,10 @@ Mọi lệnh chạy trong `~/centermanager/CenterManager`.
 | Lệnh | Việc |
 |---|---|
 | `sudo deploy/cm.sh status` | Phiên bản, tình trạng, ổ đĩa còn trống (cảnh báo khi dưới 10 GB), lần chép dự phòng và lần sao lưu ra ngoài máy gần nhất |
+| `sudo deploy/cm.sh check` | Kiểm tra máy: ổ đĩa, bộ nhớ đệm của Docker, đồng hồ, chế độ ngủ, cập nhật, cổng đang mở. Chỉ đọc |
 | `sudo deploy/cm.sh stop` | Dừng. Server vẫn dừng sau khi khởi động lại máy |
 | `sudo deploy/cm.sh start` | Chạy lại, hoặc áp dụng `.env` vừa sửa |
+| `sudo deploy/cm.sh tunnel ...` | Đường ra Internet, xem [GO_LIVE_SERVER_VI.md](GO_LIVE_SERVER_VI.md) |
 | `sudo deploy/cm.sh backup ...`, `restore ...` | Sao lưu ra ngoài máy và khôi phục, xem [BACKUP_RESTORE_VI.md](BACKUP_RESTORE_VI.md) |
 | `sudo deploy/cm.sh logs` | 200 dòng log cuối. Thêm `-f` để xem tiếp, bấm Ctrl+C để thoát |
 
@@ -135,7 +140,7 @@ Trong trường hợp thứ hai, database ngay trước khi quay lui vẫn đư�
 | `Một lệnh cm.sh khác đang chạy` | Chờ lệnh đó xong; thông báo nêu tên lệnh. Nếu là `backup now` theo lịch và bạn đang gấp: `sudo systemctl stop centermanager-backup`. Sau khi một lệnh bị tắt đột ngột, có thể phải chờ vài phút |
 | `Đã có database nhưng mất file .env` | Chép lại `.env` đã cất ở bước 3. Đừng tạo file mới: khóa mới không mở được database cũ |
 | `Chưa đưa được server về bản cũ` | Dữ liệu cũ vẫn ở `backups/`. Sửa nguyên nhân (thường là ổ đĩa đầy hoặc Docker dừng), rồi `sudo deploy/cm.sh start` |
-| `Ổ đĩa không đủ chỗ trống` | Dọn ổ đĩa được nêu tên cho còn ít nhất 10 GB. Server đang chạy vẫn chạy tiếp |
+| `Ổ đĩa không đủ chỗ trống` | Dọn ổ đĩa được nêu tên cho còn ít nhất 10 GB. Nếu là nơi Docker giữ phần mềm, thử trước `sudo docker builder prune`: chỉ xóa bộ nhớ đệm, không đụng tới dữ liệu. Server đang chạy vẫn chạy tiếp |
 | `Phân vùng chứa dữ liệu chưa được gắn` | Dữ liệu không mất. Chạy lệnh `sudo mount ...` mà thông báo nêu, rồi `sudo deploy/cm.sh start`. Nếu lặp lại sau mỗi lần bật máy, xem lại dòng trong `/etc/fstab` ở bước 1 |
 | Lỗi khác | Xem cuối file log: `sudo tail -n 50 /srv/centermanager/logs/cm.log`. File có thể chứa dữ liệu của trung tâm, đừng dán lên GitHub |
 
@@ -149,6 +154,6 @@ Sửa bằng `sudo nano /srv/centermanager/.env`, rồi chạy `sudo deploy/cm.s
 | `CM_SERVER_MEMORY`, `CM_POSTGRES_MEMORY` | RAM tối đa của server và database, mặc định `1g` mỗi phần |
 | `CM_SERVER_TIMEZONE` | Múi giờ của trung tâm, mặc định `Asia/Ho_Chi_Minh` |
 | `CM_SERVER_MIN_CLIENT_VERSION` | App cũ hơn bản này phải cập nhật, mặc định `0.0.0` |
-| `CM_SERVER_TRUSTED_PROXIES`, `CM_SERVER_CLIENT_IP_HEADER` | Địa chỉ của proxy và tên header chứa địa chỉ thật của người dùng. Để trống khi chưa có đường ra Internet; đặt cả hai cùng lúc ở TECH-111d. Đặt sai thì server không chạy |
+| `CM_SERVER_TRUSTED_PROXIES`, `CM_SERVER_CLIENT_IP_HEADER`, `CM_TUNNEL_SUBNET` | Do `cm.sh tunnel` tự đặt và tự xóa, đừng sửa tay: địa chỉ của cổng vào, tên header chứa địa chỉ thật của người dùng, dải mạng giữa cổng vào và server |
 
-Muốn thêm dịch vụ, đặt file `.yml` vào `/srv/centermanager/compose.d/`, không sửa file của repo. Dịch vụ cần gọi server thì nối vào mạng `edge`, ở đó server có tên `server:8000` và không thấy database.
+Muốn thêm dịch vụ khác, đặt file `.yml` vào `/srv/centermanager/compose.d/`, không sửa file của repo. Dịch vụ cần gọi server thì nối vào mạng `edge`, ở đó server có tên `server:8000` và không thấy database.
