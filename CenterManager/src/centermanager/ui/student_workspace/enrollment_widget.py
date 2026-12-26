@@ -8,8 +8,7 @@ from typing import Optional
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QDialog, QGridLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMessageBox, QVBoxLayout,
-    QWidget,
+    QDialog, QGridLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QVBoxLayout, QWidget,
 )
 
 from centermanager.core.capabilities import Capability
@@ -572,10 +571,10 @@ class EnrollmentWidget(QWidget):
         if may_enroll_former_student():
             return ask_existing_enrollment_action(self, self._class_service, former)
         class_name = former.class_name or f"#{former.class_id}"
-        QMessageBox.information(
-            self, FOR_MANAGER_TITLE,
-            f"Học sinh này từng học rồi nghỉ lớp {class_name} nên chưa được ghi danh.\n\n"
+        self._feedback.warning(
+            f"Học sinh này từng học rồi nghỉ lớp {class_name} nên chưa được ghi danh. "
             f"{FOR_MANAGER_TEXT}",
+            title=FOR_MANAGER_TITLE, key="student-enrollment",
         )
         return "cancel"
 

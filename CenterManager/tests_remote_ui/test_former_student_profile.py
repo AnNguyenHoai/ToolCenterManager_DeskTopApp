@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import pytest
-from PySide6.QtWidgets import QApplication, QDialogButtonBox, QInputDialog, QMessageBox, QPushButton
+from PySide6.QtWidgets import (
+    QApplication, QDialogButtonBox, QInputDialog, QLabel, QMessageBox, QPushButton,
+)
 
 from centermanager.models.enrollment import Enrollment
 from centermanager.ui.save_errors import OUTCOME_UNKNOWN_TEXT
@@ -64,9 +66,14 @@ def test_others_are_referred_to_a_manager_before_the_terms(desktop, monkeypatch,
     window = desktop(role)
     answers = _Answers(monkeypatch)
     _press(window)
-    ((title, text),) = window.messages
-    assert title == "Cần quản lý xử lý" and "nhờ quản lý" in text and "enrollment.manage" not in text
+    (shown,) = [item for item in window.window.findChildren(QLabel)
+                if item.isVisible() and "từng học rồi nghỉ lớp" in item.text()]
+    assert "nhờ quản lý" in shown.text() and "enrollment.manage" not in shown.text()
+    assert shown.height() >= shown.heightForWidth(shown.width())
+    assert [item for item in window.window.findChildren(QLabel)
+            if item.isVisible() and item.text() == "Cần quản lý xử lý"]
     assert answers.asked == answers.priced == [] and _statuses(window) == ["WITHDRAWN"]
+    assert window.messages == []
 
 
 def test_others_still_enroll_the_student_in_another_class(desktop, monkeypatch) -> None:

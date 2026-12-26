@@ -102,10 +102,11 @@ def _statuses(center) -> list[str]:  # noqa: F811
 def test_others_are_referred_to_a_manager_before_the_terms(center, profile, role) -> None:  # noqa: F811
     before = _rows(center)
     seen = profile(role)
-    ((title, text),) = seen.told
-    assert title == "Cần quản lý xử lý" and "nghỉ lớp ONE" in text and "nhờ quản lý" in text
-    assert "enrollment.manage" not in text
-    assert seen.asked == seen.priced == [] and _rows(center) == before
+    (shown,) = seen.feedback
+    assert shown.title == "Cần quản lý xử lý"
+    assert "nghỉ lớp ONE" in shown.message and "nhờ quản lý" in shown.message
+    assert "enrollment.manage" not in shown.message
+    assert seen.told == seen.asked == seen.priced == [] and _rows(center) == before
 
 
 @pytest.mark.parametrize("role", ["manager", "deputy"])
