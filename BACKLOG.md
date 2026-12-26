@@ -41,25 +41,25 @@
 | BUG-036 | Hoàn học phí trả cả phần giảm giá bằng tiền thật: thực thu 2.000.000 + giảm 400.000, chưa học buổi nào, app cho hoàn 2.400.000 | Bug | P1 | READY (#109) | #96 |
 | BUG-037 | Buổi trong thời gian nghỉ mà giáo viên đánh dấu hoàn thành sau khi khôi phục thì vẫn bị tính tiền | Bug | P2 | READY — TẠM GIỮ (#97) | #109 |
 | QA-102 | Test `check_out` trong `tests_server` đỏ khi lượt CI chạy qua 0 giờ Việt Nam (dữ liệu mẫu "vào làm" thuộc ngày trước); phải không phụ thuộc giờ chạy. Thấy ở CI `14c8819` | QA | P3 | NEW | — |
-| QA-103 | Rà soát luồng nghiệp vụ Học sinh, Tài chính, Nhân sự; báo cáo chỗ chưa hợp lý để nâng cấp (22 mục, 7 mục sai số học phí/công nợ; 5 gói đề xuất). Báo cáo cho PO nằm ngoài repo; task con tạo sau khi PO chọn gói | QA | P2 | WAITING_PO — báo cáo xong 2026-12-26 trên `f00964c`, PO đã trả lời đủ 6 câu (D-021, D-022, D-023), gói 1 tách thành #95, #96, #97; FEAT-007…009 từ gói 4–5; còn chờ PO chọn gói 2–4 | — |
-| TECH-002 | Đưa dữ liệu runtime giả ra khỏi Git | Maintenance | P2 | WAITING_PO (#558, PR #559) | — |
-| TECH-008 | Dọn snapshot mồ côi trong `runtime/snapshots/` | Bug | P2 | WAITING_PO (#560, PR #561) | — |
-| TECH-003 | Làm sạch & cập nhật hệ thống tài liệu | Maintenance | P2 | WAITING_PO (#562, PR #563) | — |
-| QA-003 | Rà soát luồng dữ liệu Finance Workspace | QA | P1 | WAITING_PO (#564, PR #565) | — |
-| FEAT-001 | Nguồn chi ví công ty / TK cá nhân + hoàn trả | Feature | P1 | WAITING_PO (#567, PR #569) | — |
-| BUG-002 | Chuẩn hóa trạng thái/nguồn chi của chi phí cũ | Bug | P1 | WAITING_PO (#566, PR #569) | FEAT-001 |
-| BUG-003 | Tách tổng Đã chi / chưa tính dòng tiền ở danh sách Chi | Bug | P2 | WAITING_PO (#568, PR #569) | FEAT-001 |
+| QA-103 | Rà soát luồng nghiệp vụ Học sinh, Tài chính, Nhân sự; báo cáo chỗ chưa hợp lý để nâng cấp (22 mục, 7 mục sai số học phí/công nợ; 5 gói đề xuất). Báo cáo cho PO nằm ngoài repo; task con tạo sau khi PO chọn gói | QA | P2 | DONE — PO accepted 2026-12-26 | — |
+| TECH-002 | Đưa dữ liệu runtime giả ra khỏi Git | Maintenance | P2 | DONE — PO accepted 2026-12-26 · (#558, PR #559) | — |
+| TECH-008 | Dọn snapshot mồ côi trong `runtime/snapshots/` | Bug | P2 | DONE — PO accepted 2026-12-26 · (#560, PR #561) | — |
+| TECH-003 | Làm sạch & cập nhật hệ thống tài liệu | Maintenance | P2 | DONE — PO accepted 2026-12-26 · (#562, PR #563) | — |
+| QA-003 | Rà soát luồng dữ liệu Finance Workspace | QA | P1 | DONE — PO accepted 2026-12-26 · (#564, PR #565) | — |
+| FEAT-001 | Nguồn chi ví công ty / TK cá nhân + hoàn trả | Feature | P1 | DONE — PO accepted 2026-12-26 · (#567, PR #569) | — |
+| BUG-002 | Chuẩn hóa trạng thái/nguồn chi của chi phí cũ | Bug | P1 | DONE — PO accepted 2026-12-26 · (#566, PR #569) | FEAT-001 |
+| BUG-003 | Tách tổng Đã chi / chưa tính dòng tiền ở danh sách Chi | Bug | P2 | DONE — PO accepted 2026-12-26 · (#568, PR #569) | FEAT-001 |
 | FEAT-002 | Hiển thị hoàn học phí là tiền ra trên Dashboard | Feature | P2 | NEW — chờ PO duyệt | — |
 | BUG-004 | Chi lọc kỳ theo `finance_period_id` (spec R2) | Bug | P2 | NEW — chờ PO duyệt | — |
-| BUG-005 | Dashboard dùng đồng hồ nghiệp vụ; bảng Recent Expense cùng quy tắc KPI | Bug | P3 | NEW — đề nghị đóng: Dashboard đã dùng giờ nghiệp vụ, có tách phần chưa chi | — |
-| QA-004 | Audit đính kèm chứng từ Thu/Chi (dung lượng & hiệu suất) | QA | P1 | WAITING_PO (#572) | — |
-| BUG-006 | Tài liệu nhân viên có thể bị xóa khỏi repo khi publish (lệch `Attachment`/`Attachments`) | Bug | P1 | WAITING_PO (#574, PR #575) — rà lại 2026-12-26: có trong code, test pass | — |
-| TECH-011 | Bản sao khôi phục (captures) tăng không giới hạn: ≥3 bản sao toàn bộ workspace mỗi lần lưu | Maintenance | P1 | WAITING_PO (#576, PR #577) — D-010; rà lại 2026-12-26: có trong code, test pass | — |
-| FEAT-003 | Lưu trữ chứng từ Thu/Chi (metadata + file bất biến + đồng bộ tăng dần) | Feature | P1 | WAITING_PO — rà lại 2026-12-26: đã có trong code, test pass; ở server là TECH-110 | BUG-006, TECH-011 |
-| FEAT-004 | UI đính kèm/xem chứng từ Thu/Chi | Feature | P1 | WAITING_PO — rà lại 2026-12-26: đã có trên màn hình Thu/Chi, ở server là TECH-110b | FEAT-003 |
-| TECH-009 | Giám sát dung lượng chứng từ/repo + ngưỡng cảnh báo | Improvement | P2 | NEW — đề nghị hủy: chỉ cần khi đồng bộ bằng Git | FEAT-003 |
-| TECH-010 | Đồng bộ tài liệu nhân viên tăng dần | Improvement | P2 | NEW — đề nghị hủy: chỉ cần khi đồng bộ bằng Git | BUG-006 |
-| FEAT-005 | Đồng bộ tài liệu học sinh/giáo viên giữa các máy, xem theo quyền | Feature | P2 | ANALYZED — đề nghị đóng: TECH-110 đã làm qua server | FEAT-003 |
+| BUG-005 | Dashboard dùng đồng hồ nghiệp vụ; bảng Recent Expense cùng quy tắc KPI | Bug | P3 | DONE — PO accepted 2026-12-26 | — |
+| QA-004 | Audit đính kèm chứng từ Thu/Chi (dung lượng & hiệu suất) | QA | P1 | DONE — PO accepted 2026-12-26 · (#572) | — |
+| BUG-006 | Tài liệu nhân viên có thể bị xóa khỏi repo khi publish (lệch `Attachment`/`Attachments`) | Bug | P1 | DONE — PO accepted 2026-12-26 · (#574, PR #575) | — |
+| TECH-011 | Bản sao khôi phục (captures) tăng không giới hạn: ≥3 bản sao toàn bộ workspace mỗi lần lưu | Maintenance | P1 | DONE — PO accepted 2026-12-26 · (#576, PR #577) | — |
+| FEAT-003 | Lưu trữ chứng từ Thu/Chi (metadata + file bất biến + đồng bộ tăng dần) | Feature | P1 | DONE — PO accepted 2026-12-26 | BUG-006, TECH-011 |
+| FEAT-004 | UI đính kèm/xem chứng từ Thu/Chi | Feature | P1 | DONE — PO accepted 2026-12-26 | FEAT-003 |
+| TECH-009 | Giám sát dung lượng chứng từ/repo + ngưỡng cảnh báo | Improvement | P2 | CANCELLED 2026-12-26 — chỉ cần khi đồng bộ bằng Git | FEAT-003 |
+| TECH-010 | Đồng bộ tài liệu nhân viên tăng dần | Improvement | P2 | CANCELLED 2026-12-26 — chỉ cần khi đồng bộ bằng Git | BUG-006 |
+| FEAT-005 | Đồng bộ tài liệu học sinh/giáo viên giữa các máy, xem theo quyền | Feature | P2 | CANCELLED 2026-12-26 — TECH-110 đã làm qua server | FEAT-003 |
 | FEAT-006 | Buổi quên điểm danh vẫn tính tiền nhưng phải được ghi nhận và hiện là bất thường (D-021) | Feature | P1 | READY — TẠM GIỮ (#97) | #109 |
 | FEAT-007 | Hoàn học phí và ghi tín dụng ngay trong mục Tài chính, để kế toán làm được mà không cần quyền vào mục Học sinh (D-022, QA-103 mục T6) | Feature | P2 | ANALYZED | #95 |
 | FEAT-008 | Part-time/full-time theo tháng áp dụng, quản lý trực tiếp của từng nhân viên, nối giáo viên với nhân viên (D-023, QA-103 mục N7) | Feature | P2 | READY — TẠM GIỮ (#100) | #107 |
@@ -164,7 +164,7 @@
 
 ## TECH-002 — Đưa dữ liệu runtime giả ra khỏi Git
 
-- **Type:** Maintenance · **Priority:** P2 · **Status:** WAITING_PO
+- **Type:** Maintenance · **Priority:** P2 · **Status:** DONE
 - **Source:** Audit 2026-11-04 · PO duyệt 2026-11-04 · **Issue:** #558
 - **Business problem:** `main_repos` track 795 file dưới `CenterManager/runtime/`: 771 snapshot `pre_edit_*.db` (~206 MB), `Config/config.json` + `Config/auto_report_state.json`, 17 heartbeat, 1 file CV mẫu, và một gitlink hỏng `runtime/repository` (mode 160000, không có `.gitmodules`). Dữ liệu giả (PO xác nhận).
 - **Expected outcome:** Repo nguồn không còn trạng thái runtime của máy dev.
@@ -172,7 +172,7 @@
 - **Acceptance criteria:** `git ls-files CenterManager/runtime` chỉ còn `manifest.json`, `metadata/version.json`, `collaboration/lock.json`; không còn gitlink; CI `Pytest Suite` xanh.
 - **Dependencies:** — · **Implementation reference:** PR #559, merge `7940d11`
 - **Verification evidence (local):** Chạy trực tiếp logic 2 test trên index đã stage: cả hai PASS. Test gitlink đã sửa phát hiện đúng gitlink trên trạng thái cũ (trước đây luôn pass vì `git ls-files` chạy sai thư mục). CI `main_repos` sau merge (`7940d11`, run 41760078859): success.
-- **PO acceptance:** Chưa
+- **PO acceptance:** Đã nghiệm thu (PO, 2026-12-26)
 - **Notes:**
   - Giữ lại `manifest.json`, `metadata/version.json`, `collaboration/lock.json` vì `build_release.py` copy chúng vào gói phát hành như template — PO quyết định giữ nguyên (D-006).
   - Phần "giới hạn snapshot" tách sang TECH-008 vì chạm vào luồng recovery.
@@ -180,7 +180,7 @@
 
 ## TECH-008 — Dọn snapshot mồ côi trong `runtime/snapshots/`
 
-- **Type:** Bug · **Priority:** P2 · **Status:** WAITING_PO
+- **Type:** Bug · **Priority:** P2 · **Status:** DONE
 - **Source:** Phân tích trong TECH-002 (2026-11-04) · PO duyệt 2026-11-04 · **Issue:** #560
 - **Business problem:** Mỗi lần bắt đầu sửa dữ liệu, `WriteTransaction._create_snapshot()` copy toàn bộ DB vào `runtime/snapshots/`. Đường dẫn snapshot chỉ được giữ trong bộ nhớ (`self._snapshot_path`) và chỉ bị xóa khi publish thành công, hủy hoặc retry release thành công. Không bị xóa khi: ứng dụng bị tắt/crash trong lúc EDITING, giao dịch ở FAILED, hoặc RECOVERY_REQUIRED (cố ý giữ). Không có cơ chế dọn khi khởi động. Sau khi khởi động lại, không đoạn code nào đọc lại các snapshot cũ → chúng chỉ chiếm đĩa (máy dev đã tích 771 bản ~206 MB). Mỗi bản là bản sao đầy đủ DB nên dung lượng tăng theo kích thước DB thật.
 - **Root cause:** Đã xác nhận bằng đọc code (`services/write_transaction.py`); chưa tái hiện bằng chạy thật.
@@ -190,11 +190,11 @@
 - **Quyết định PO:** N = 5; không dọn khi đang cần khôi phục.
 - **Dependencies:** — · **Implementation reference:** PR #561, merge `d2d9d7a`
 - **Verification evidence:** Local: 17 test mới pass (stub import, không có PySide6). CI PR (run 41760277126) và CI `main_repos` sau merge (run 41763954959): success.
-- **PO acceptance:** Chưa
+- **PO acceptance:** Đã nghiệm thu (PO, 2026-12-26)
 
 ## TECH-003 — Làm sạch & cập nhật hệ thống tài liệu
 
-- **Type:** Maintenance · **Priority:** P2 · **Status:** WAITING_PO
+- **Type:** Maintenance · **Priority:** P2 · **Status:** DONE
 - **Source:** PO, 2026-11-04 · **Issue:** #562
 - **Business problem:** `CenterManager/docs/` có 270 file, 111 file nằm ngay thư mục gốc, phần lớn là báo cáo sprint/task. `docs/PROJECT_CONTEXT.md` (Sprint 0.1) và `docs/CHANGELOG.md` (Sprint 0.5) lỗi thời. Gốc repo có file tạm, bản dump repomix (~4,5 MB), DLL, thư mục prototype cũ.
 - **Expected outcome:** Người mới biết ngay tài liệu nào là hiện hành; tài liệu lịch sử được lưu trữ riêng.
@@ -207,7 +207,7 @@
 - **Acceptance criteria:** `docs/` gốc chỉ còn tài liệu hiện hành + tài liệu bị test ghim; không có link Markdown tương đối gãy; `docs/README.md` có bản đồ + archive; CI xanh.
 - **Dependencies:** — · **Implementation reference:** PR #563, merge `8581da6`
 - **Verification evidence (local):** Kiểm tra link Markdown tương đối: 0 link gãy (trước và sau). 53 test đọc tài liệu chạy được không cần Qt: pass; 1 test lỗi do thiếu thư viện trong môi trường (không liên quan). CI `main_repos` sau merge (run 41763983314): success.
-- **PO acceptance:** Chưa
+- **PO acceptance:** Đã nghiệm thu (PO, 2026-12-26)
 - **Ngoài phạm vi:** viết lại nội dung `docs/ARCHITECTURE.md`, `Deployment_Docs/`, hợp đồng domain.
 
 ## QA-001 — Ghi nhận baseline CI của `main_repos`
@@ -228,19 +228,19 @@
 
 ## QA-003 — Rà soát luồng dữ liệu Finance Workspace
 
-- **Type:** QA · **Priority:** P1 · **Status:** WAITING_PO
+- **Type:** QA · **Priority:** P1 · **Status:** DONE
 - **Source:** PO, 2026-11-04 ("dashboard đang sai thông tin cập nhật tiền ra") · **Issue:** #564
 - **Business problem:** Số liệu tiền ra trên Dashboard Finance không đúng với thực tế.
 - **Scope:** Rà soát luồng dữ liệu (không sửa code), liệt kê bất thường, đề xuất task.
 - **Acceptance criteria:** Báo cáo phân loại rõ xác nhận / giả thuyết, có vị trí code; danh sách task đề xuất.
 - **Implementation reference:** `CenterManager/docs/finance/QA-003_FINANCE_FLOW_REVIEW.md` (PR #565, merge `d776bac`)
 - **Verification evidence:** 9 điểm bất thường (8 xác nhận bằng code, 1 giả thuyết). Nguyên nhân khả năng cao: chi phí mang trạng thái cũ `ĐÃ/CHƯA HOÀN TRẢ` không thuộc tập realized (`Completed`/`Paid`) nên bị loại khỏi tiền ra (F1, F4); tổng ở danh sách Chi dùng định nghĩa khác Dashboard (F2); hoàn học phí ghi là Income âm nên không hiện là tiền ra (F3). Dữ liệu test: 12.050.000 VND chi → Dashboard 0. **Chưa kiểm chứng trên DB thật** — cần chạy truy vấn trong báo cáo.
-- **PO acceptance:** Chưa
+- **PO acceptance:** Đã nghiệm thu (PO, 2026-12-26)
 - **Task phát sinh:** BUG-002, FEAT-001, BUG-003 (đã làm, PR #569); FEAT-002, BUG-004, BUG-005 (NEW, chờ PO duyệt).
 
 ## FEAT-001 — Nguồn chi ví công ty / TK cá nhân + hoàn trả
 
-- **Type:** Feature · **Priority:** P1 · **Status:** WAITING_PO · **Issue:** #567
+- **Type:** Feature · **Priority:** P1 · **Status:** DONE · **Issue:** #567
 - **Source:** PO 2026-11-04 (từ QA-003 F4) · **Quyết định:** D-008
 - **Business problem:** Trạng thái "ĐÃ/CHƯA HOÀN TRẢ" bị dùng như "đã chi/chưa chi" nên chi bằng tài khoản công ty có thể không được tính là tiền ra.
 - **Expected outcome:** Chi bằng CASH/BANK CÔNG TY tính ngay vào tiền chi. Chi bằng TK CÁ NHÂN là CHƯA HOÀN TRẢ; khi công ty trả lại, chọn ví công ty + ngày hoàn trả → ĐÃ HOÀN TRẢ và tính vào tiền chi theo ngày hoàn trả.
@@ -248,23 +248,23 @@
 - **Acceptance criteria:** xem Issue #567.
 - **Implementation reference:** PR #569, commit `b04a3e9`, merge `18b6826`
 - **Verification evidence:** CI PR (run 41765228412): 3.211 passed, 7 skipped, 0 failed; 16/16 test mới trong `tests/test_fin_expense_funding_source.py` pass (service trên SQLite thật + migration Alembic thật). CI `main_repos` sau merge (run 41767126182): success — 3.211 passed, 7 skipped, 0 failed. Chưa kiểm thử thủ công trên ứng dụng Windows — cần PO kiểm tra 4 kịch bản: chi BANK CÔNG TY, chi TK CÁ NHÂN, Hoàn trả…, so tổng danh sách với Dashboard.
-- **PO acceptance:** Chưa
+- **PO acceptance:** Đã nghiệm thu (PO, 2026-12-26)
 
 ## BUG-002 — Chuẩn hóa trạng thái/nguồn chi của chi phí cũ
 
-- **Type:** Bug · **Priority:** P1 · **Status:** WAITING_PO · **Issue:** #566
+- **Type:** Bug · **Priority:** P1 · **Status:** DONE · **Issue:** #566
 - **Source:** QA-003 F1 · **Quyết định:** D-008 (chỉ sửa dữ liệu ở kỳ chưa quyết toán)
 - **Scope:** Migration `1e10a043`. Dòng thuộc kỳ CONFIRMED giữ nguyên. Dòng "TK cá nhân + đã hoàn trả" cũ không có ví hoàn trả → dùng quy tắc alias sẵn có của hệ thống (CASH), **PO cần rà lại**. Chi công ty "Pending" cũ → để nguyên, cần xem thủ công.
 - **Verification evidence:** Mô phỏng SQL trên SQLite: dòng kỳ đã chốt không đổi, chạy lại lần 2 không đổi thêm (idempotent). Test migration Alembic thật pass trên CI (run 41765228412). **Chưa chạy trên DB production** — sau khi cập nhật ứng dụng, PO cần rà lại: dòng TK cá nhân đã hoàn trả cũ (đã gán ví CASH) và dòng chi công ty `Pending` cũ (để nguyên, `funding_source` NULL). Implementation reference: PR #569.
-- **PO acceptance:** Chưa
+- **PO acceptance:** Đã nghiệm thu (PO, 2026-12-26)
 
 ## BUG-003 — Tách tổng Đã chi / chưa tính dòng tiền ở danh sách Chi
 
-- **Type:** Bug · **Priority:** P2 · **Status:** WAITING_PO · **Issue:** #568
+- **Type:** Bug · **Priority:** P2 · **Status:** DONE · **Issue:** #568
 - **Source:** QA-003 F2
 - **Scope:** Danh sách Chi hiển thị thêm "Đã chi – tính vào dòng tiền (khớp Dashboard)" và "Chưa tính vào dòng tiền".
 - **Verification evidence:** Test `test_list_cash_flow_total_matches_dashboard_definition` pass trên CI (run 41765228412). Implementation reference: PR #569.
-- **PO acceptance:** Chưa
+- **PO acceptance:** Đã nghiệm thu (PO, 2026-12-26)
 
 ## FEAT-002 — Hiển thị hoàn học phí là tiền ra trên Dashboard
 
@@ -285,31 +285,31 @@
 
 ## BUG-005 — Dashboard dùng đồng hồ nghiệp vụ; bảng Recent Expense cùng quy tắc KPI
 
-- **Type:** Bug · **Priority:** P3 · **Status:** NEW — chờ PO duyệt
+- **Type:** Bug · **Priority:** P3 · **Status:** DONE
 - **Source:** QA-003 F5, F7
 - **Business problem:** Dashboard dùng `date.today()` thay vì `get_clock()`; bảng Recent Expense có cả dòng chưa tính dòng tiền trong khi KPI thì không.
 - **Acceptance criteria:** Dashboard theo `get_clock()`; bảng Recent Expense phân biệt rõ hoặc chỉ hiện dòng đã chi.
-- **Implementation reference / Evidence:** — · **PO acceptance:** Chưa
+- **Implementation reference / Evidence:** — · **PO acceptance:** Đã nghiệm thu (PO, 2026-12-26)
 
 ## QA-004 — Audit đính kèm chứng từ Thu/Chi
 
-- **Type:** QA · **Priority:** P1 · **Status:** WAITING_PO
+- **Type:** QA · **Priority:** P1 · **Status:** DONE
 - **Source:** PO, 2026-11-04 · **Issue:** #572
 - **Business problem:** Kế toán cần chứng từ cho từng khoản thu/chi; cần đánh giá ảnh hưởng dung lượng DB và hiệu suất trước khi làm.
 - **Implementation reference:** `CenterManager/docs/finance/QA-004_FINANCE_VOUCHER_ATTACHMENT_AUDIT.md`
 - **Verification evidence:** Kết luận chính: không lưu BLOB trong SQLite (DB bị commit nguyên file mỗi lần ghi); lưu file ngoài DB, đặt tên theo SHA-256, đồng bộ tăng dần; ước tính repo tăng ~0,3–0,9 GB/năm nếu nén ảnh (100–300 chứng từ/tháng). Phát hiện phụ: F1 tài liệu học sinh/giáo viên không đồng bộ giữa các máy; F2 lệch đường dẫn có thể xóa tài liệu nhân viên khỏi repo khi publish (XN bằng code, chưa tái hiện).
-- **PO acceptance:** Chưa · PO đã trả lời 7 câu hỏi (D-009). Bổ sung F3 (băm toàn bộ tệp mỗi lần ghi — PO duyệt sửa) và F4 (mỗi lần lưu tạo ≥3 bản sao toàn bộ workspace, không bao giờ xóa → TECH-011, chờ PO quyết định).
+- **PO acceptance:** Đã nghiệm thu (PO, 2026-12-26) · PO đã trả lời 7 câu hỏi (D-009). Bổ sung F3 (băm toàn bộ tệp mỗi lần ghi — PO duyệt sửa) và F4 (mỗi lần lưu tạo ≥3 bản sao toàn bộ workspace, không bao giờ xóa → TECH-011, chờ PO quyết định).
 
 ## BUG-006 — Tài liệu nhân viên có thể bị xóa khỏi repo khi publish
 
-- **Type:** Bug · **Priority:** P1 · **Status:** IN_REVIEW · **Issue:** #574 · **PR:** #575
+- **Type:** Bug · **Priority:** P1 · **Status:** DONE · **Issue:** #574 · **PR:** #575
 - **Source:** QA-004 F2
 - **Business problem:** Upload/khởi động dùng `runtime/Attachment/Employees`; publish lại chép từ `runtime/Attachments/Employees` và xóa thư mục đích trong repo trước → có thể xóa toàn bộ tài liệu nhân viên trên repo dữ liệu.
 - **Root cause:** Xác nhận bằng đọc code (`employee_document_service.py:26`, `startup_sync.py:723`, `git_synchronization_provider.py:1152`); chưa tái hiện trên máy thật.
 - **Acceptance criteria:** Publish và khởi động dùng cùng một thư mục; test hồi quy: upload → publish → repo có file; không bao giờ xóa repo mirror khi nguồn không tồn tại.
 - **Cần làm trước:** PO/người có quyền kiểm tra repo dữ liệu thật còn đủ `Attachments/Employees` không.
 - **Verification evidence:** 4 test mới (`tests/test_bug_006_employee_attachment_publish_path.py`) pass trên logic trích xuất local; full suite chờ CI.
-- **PO acceptance:** Chưa
+- **PO acceptance:** Đã nghiệm thu (PO, 2026-12-26)
 
 ## TECH-101 — ADR + thiết kế chi tiết client–server (D-011)
 
