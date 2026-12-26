@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from centermanager.ui.application_shell import ApplicationTopBar
+from centermanager.ui.background import abandon_unfinished_work, unfinished_work
 from centermanager.ui.global_navigation import GlobalSidebar
 from centermanager.ui.shared import AmbientBackground
 from centermanager.ui.design_system.tokens import COLORS, FONT_FAMILY, SPACING, TYPOGRAPHY
@@ -1868,6 +1869,31 @@ class MainWindow(QMainWindow):
 
     # ===== Close Event =====
 
+    def _may_cut_off_unfinished_work(self) -> bool:
+        """Ask before closing ends a transfer or an export; True if there is none."""
+        work = unfinished_work()
+        if not work:
+            return True
+        question = QMessageBox(self)
+        question.setIcon(QMessageBox.Icon.Warning)
+        question.setWindowTitle("Còn việc đang chạy")
+        question.setTextFormat(Qt.TextFormat.PlainText)  # File names are shown as they are.
+        question.setText(
+            "Vẫn còn việc chưa xong:\n"
+            + "\n".join(f"- {text}" for text in work)
+            + "\n\nNếu đóng bây giờ, việc này bị dừng giữa chừng: "
+            "file có thể chưa được gửi hoặc chưa được lưu."
+        )
+        stay = question.addButton("Ở lại", QMessageBox.ButtonRole.RejectRole)
+        close = question.addButton("Vẫn đóng", QMessageBox.ButtonRole.DestructiveRole)
+        question.setDefaultButton(stay)
+        question.setEscapeButton(stay)
+        question.exec()
+        if question.clickedButton() is not close:
+            return False
+        abandon_unfinished_work()
+        return True
+
     def closeEvent(self, event) -> None:
         if self._transaction is not None and self._transaction.is_editing:
             msg = QMessageBox(self)
@@ -1893,6 +1919,10 @@ class MainWindow(QMainWindow):
             if clicked == stay_btn:
                 event.ignore()
                 return
+            event.ignore()
+            return
+
+        if not self._may_cut_off_unfinished_work():
             event.ignore()
             return
 

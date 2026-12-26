@@ -38,6 +38,18 @@ class _GuiThread(QObject):
 
 
 _gui_thread: Optional[_GuiThread] = None
+# What closing the app would cut off: one text for each. Only the GUI thread touches it.
+_unfinished: dict[object, str] = {}
+
+
+def unfinished_work() -> list[str]:
+    """What the user has started and is still running, as the screens call it."""
+    return list(_unfinished.values())
+
+
+def abandon_unfinished_work() -> None:
+    """The user closes the app in spite of it, so its end is not reported any more."""
+    _unfinished.clear()
 
 
 def run_in_background(
@@ -46,19 +58,26 @@ def run_in_background(
     done: Callable[[Any], None],
     failed: Callable[[Exception], None],
     *,
+    started_by_user: Optional[str] = None,
     orphaned: Optional[Callable[[Optional[Exception], Any], None]] = None,
 ) -> None:
     """Run ``work`` in a thread, then ``done`` or ``failed`` on the GUI thread.
 
     If ``owner`` has been deleted in the meantime, only ``orphaned`` is called, with
     the error or None and the result; it must not use the widget.
+
+    ``started_by_user`` says what is going on, for the question before the app closes.
+    Leave it out for what a screen loads by itself, such as a photo: nothing is lost there.
     """
     global _gui_thread
     if _gui_thread is None or not isValid(_gui_thread):
         _gui_thread = _GuiThread(QApplication.instance())
     gui_thread = _gui_thread
+    task = object()
 
     def deliver(error: Optional[Exception], result: Any) -> None:
+        if started_by_user is not None and _unfinished.pop(task, None) is None:
+            return  # abandoned
         if not isValid(owner):
             if orphaned is not None:
                 orphaned(error, result)
@@ -77,6 +96,8 @@ def run_in_background(
 
     # A daemon: closing the app does not wait for a slow transfer.
     threading.Thread(target=run, name="file-transfer", daemon=True).start()
+    if started_by_user is not None:
+        _unfinished[task] = started_by_user  # `deliver` cannot run before this returns.
 
 
-__all__ = ["run_in_background"]
+__all__ = ["abandon_unfinished_work", "run_in_background", "unfinished_work"]

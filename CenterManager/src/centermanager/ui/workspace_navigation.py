@@ -31,7 +31,9 @@ class NavItem(QPushButton):
         label: str,
         parent: Optional[QWidget] = None,
     ) -> None:
-        super().__init__(label, parent)
+        # Qt takes a single "&" for the mark of a shortcut and does not show it.
+        super().__init__(label.replace("&", "&&"), parent)
+        self._label = label
         self._page_id = page_id
         self._icon = icon  # Kept for API compatibility; shell V2 is text-first.
         self._setup_ui()
@@ -40,7 +42,7 @@ class NavItem(QPushButton):
         self.setCheckable(True)
         self.setAutoExclusive(True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setAccessibleName(self.text())
+        self.setAccessibleName(self._label)
         self.setFixedHeight(CONTROL_SIZES["lg"]["height"])
         self.setStyleSheet(
             f"""

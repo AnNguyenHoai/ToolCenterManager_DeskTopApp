@@ -17,18 +17,18 @@
 | BUG-012 | Form không báo gì khi lưu lúc mất mạng; thanh báo bị form che. Sửa lại quy tắc "một thông báo" của COL-016 | Bug | P2 | DONE — PO accepted 2026-12-24 · (#60, PR #61, merge `4595ae1`) | — |
 | BUG-013 | Nhãn mã lớp `CLSnnn` trong dòng thời gian lặp lại (lớp không có mã được lưu); đề xuất bỏ nhãn này. Không ảnh hưởng dữ liệu | Bug | P3 | NEW | — |
 | BUG-014 | Dashboard Tài chính: số tiền trên thẻ bị cắt chữ ở cửa sổ 1366×768 ("1,800,000 VN"); số lớn hơn có thể mất cả chữ số (chưa kiểm). Lỗi có từ trước, thấy khi review PR #72 | Bug | P3 | NEW | — |
-| BUG-015 | Quản trị: mục "Roles & Permissions" ở thanh bên hiện thành "Roles_Permissions" vì dấu & bị hiểu là phím tắt. Có từ trước, thấy khi review PR #74 | Bug | P3 | IN_REVIEW — PR #94, Reviewer PASS 2026-12-26 tại `2cc8642`, chờ PO cho merge (#93) | — |
-| BUG-016 | Form phụ huynh có ô Địa chỉ nhưng không lưu, cả khi thêm mới lẫn khi sửa, và không báo gì. Thêm (Reviewer đọc code 2026-12-26): xóa trắng điện thoại, email, nghề nghiệp… rồi lưu thì giá trị cũ vẫn còn. Có từ trước, thấy khi review PR #80 | Bug | P2 | IN_REVIEW — PR #94, Reviewer PASS 2026-12-26 tại `2cc8642`, chờ PO cho merge (#93) | — |
+| BUG-015 | Quản trị: mục "Roles & Permissions" ở thanh bên hiện thành "Roles_Permissions" vì dấu & bị hiểu là phím tắt. Có từ trước, thấy khi review PR #74 | Bug | P3 | DONE — PO accepted 2026-12-26 · (#93, PR #94, merge `2a75db5`) | — |
+| BUG-016 | Form phụ huynh có ô Địa chỉ nhưng không lưu, cả khi thêm mới lẫn khi sửa, và không báo gì. Thêm (Reviewer đọc code 2026-12-26): xóa trắng điện thoại, email, nghề nghiệp… rồi lưu thì giá trị cũ vẫn còn. Có từ trước, thấy khi review PR #80 | Bug | P2 | DONE — PO accepted 2026-12-26 · (#93, PR #94, merge `2a75db5`) | — |
 | BUG-017 | Chế độ server: hai cửa sổ app trên cùng một tài khoản Windows dùng chung phiên đăng nhập đã lưu; sau khoảng 15 phút một cửa sổ tiếp tục với tài khoản và quyền của cửa sổ kia, dù vẫn hiện tên cũ. Đã đo khi review PR #81: từ PR đó xảy ra cả khi không ai bấm gì. Sửa cùng TECH-109d (#78) | Bug | P2 | DONE — PO accepted 2026-12-25 · (#78, PR #82, merge `49812c5`) | — |
 | BUG-018 | Chế độ server: mất mạng đúng lúc app gia hạn phiên thì lần gia hạn sau bị coi là dùng lại mã cũ, người dùng phải đăng nhập lại (Developer báo ở PR #81, chưa đo) | Bug | P3 | NEW | — |
 | BUG-019 | Danh sách lớp, tài khoản, vai trò, nhân viên: từ trang 2 trở đi, chọn dòng, bấm đúp hoặc menu chuột phải tác động lên bản ghi ở cùng vị trí của trang 1. Đã tái hiện ở danh sách lớp: chọn "ZZ 20" nhưng "Archive selected" nhận "ZZ 00", hộp xác nhận chỉ ghi số lượng. Ba danh sách còn lại mới đọc code. Có ở cả app local; Developer báo ở PR #82 | Bug | P1 | DONE — PO accepted 2026-12-25 · (#83, PR #84, merge `1715c0f`) | — |
-| BUG-020 | Một số hộp hỏi hiện nguyên chữ `\n` thay vì xuống dòng: lưu trữ một lớp từ menu (hộp này cũng chưa ghi tên lớp), hoàn tất buổi học, báo lỗi khi nhập học sinh. Có từ trước, Developer báo ở PR #84, Reviewer xác nhận bằng đọc code | Bug | P3 | IN_REVIEW — PR #94, Reviewer PASS 2026-12-26 tại `2cc8642`, chờ PO cho merge (#93) | — |
-| BUG-021 | Danh sách tài khoản, vai trò, nhân viên: bấm tiêu đề cột hiện mũi tên nhưng không sắp xếp. Có từ trước, Developer báo ở PR #84 | Bug | P3 | IN_REVIEW — PR #94, Reviewer PASS 2026-12-26 tại `2cc8642`, chờ PO cho merge (#93) | — |
-| BUG-022 | Chế độ server: đóng cửa sổ chính khi đang tải file lên hoặc đang xuất file thì file không được gửi hay tạo và app không báo. Cần hỏi lại trước khi đóng. Reviewer thấy khi đọc code PR #90 | Bug | P3 | IN_REVIEW — PR #94, Reviewer PASS 2026-12-26 tại `2cc8642`, chờ PO cho merge (#93) | — |
-| BUG-023 | Báo cáo PDF học sinh: cột "Quan hệ" của phụ huynh luôn trống (code đọc `relationship`, model có `relation_type`). Câu báo lỗi từng dòng khi nhập Excel còn bằng tiếng Anh. Có từ trước, Developer báo ở PR #91, Reviewer xác nhận bằng đọc code | Bug | P3 | IN_REVIEW — PR #94, Reviewer PASS 2026-12-26 tại `2cc8642`, chờ PO cho merge (#93) | — |
+| BUG-020 | Một số hộp hỏi hiện nguyên chữ `\n` thay vì xuống dòng: lưu trữ một lớp từ menu (hộp này cũng chưa ghi tên lớp), hoàn tất buổi học, báo lỗi khi nhập học sinh. Có từ trước, Developer báo ở PR #84, Reviewer xác nhận bằng đọc code | Bug | P3 | DONE — PO accepted 2026-12-26 · (#93, PR #94, merge `2a75db5`) | — |
+| BUG-021 | Danh sách tài khoản, vai trò, nhân viên: bấm tiêu đề cột hiện mũi tên nhưng không sắp xếp. Có từ trước, Developer báo ở PR #84 | Bug | P3 | DONE — PO accepted 2026-12-26 · (#93, PR #94, merge `2a75db5`) | — |
+| BUG-022 | Chế độ server: đóng cửa sổ chính khi đang tải file lên hoặc đang xuất file thì file không được gửi hay tạo và app không báo. Cần hỏi lại trước khi đóng. Reviewer thấy khi đọc code PR #90 | Bug | P3 | DONE — PO accepted 2026-12-26 · (#93, PR #94, merge `2a75db5`) | — |
+| BUG-023 | Báo cáo PDF học sinh: cột "Quan hệ" của phụ huynh luôn trống (code đọc `relationship`, model có `relation_type`). Câu báo lỗi từng dòng khi nhập Excel còn bằng tiếng Anh. Có từ trước, Developer báo ở PR #91, Reviewer xác nhận bằng đọc code | Bug | P3 | DONE — PO accepted 2026-12-26 · (#93, PR #94, merge `2a75db5`) | — |
 | BUG-024 | Chuyển lớp làm mất giảm giá; phải giữ cùng tỉ lệ giảm (D-021) | Bug | P1 | READY (#95) | BUG-015…023 (#93) |
 | BUG-025 | Hoàn học phí đề nghị trả cả phần đã học; chỉ được hoàn phần chưa học (D-021) | Bug | P1 | READY (#95) | — |
-| BUG-026 | Lệnh ghi danh nhận `discount_amount` không cần quyền và lý do | Bug | P1 | READY (#95) | — |
+| BUG-026 | Lệnh ghi danh nhận `discount_amount` không cần quyền và lý do; bỏ luôn học phí thỏa thuận riêng khi ghi danh mới (D-022) | Bug | P1 | READY (#95) | — |
 | BUG-027 | Lưu trữ học sinh không kết thúc ghi danh nên vẫn bị tính tiền các buổi sau | Bug | P1 | READY — TẠM GIỮ (#96) | #95 |
 | BUG-028 | Buổi dạy thay cho buổi bị hủy nằm ngoài hợp đồng: không tính tiền, không có danh sách điểm danh | Bug | P1 | READY — TẠM GIỮ (#96) | #95 |
 | BUG-029 | Khôi phục ghi danh tính tiền cả các buổi đã nghỉ; phải miễn (D-021) | Bug | P1 | READY — TẠM GIỮ (#96) | BUG-028 |
@@ -36,7 +36,7 @@
 | BUG-031 | Xóa trắng ô rồi lưu thì giá trị cũ vẫn còn: chủ đề và ghi chú của buổi học, nhận xét đánh giá, email và điện thoại của tài khoản. Developer báo ở PR #94, Reviewer xác nhận bằng đọc code | Bug | P2 | NEW | — |
 | BUG-032 | Mũi tên sắp xếp không có tác dụng ở Audit Log, điểm danh và tài chính trong hồ sơ học sinh; danh sách tài khoản, vai trò, nhân viên xếp chữ có dấu (Đ, Á) sau chữ không dấu. Từ PR #94 | Bug | P3 | NEW | — |
 | QA-102 | Test `check_out` trong `tests_server` đỏ khi lượt CI chạy qua 0 giờ Việt Nam (dữ liệu mẫu "vào làm" thuộc ngày trước); phải không phụ thuộc giờ chạy. Thấy ở CI `14c8819` | QA | P3 | NEW | — |
-| QA-103 | Rà soát luồng nghiệp vụ Học sinh, Tài chính, Nhân sự; báo cáo chỗ chưa hợp lý để nâng cấp (22 mục, 7 mục sai số học phí/công nợ; 5 gói đề xuất). Báo cáo cho PO nằm ngoài repo; task con tạo sau khi PO chọn gói | QA | P2 | WAITING_PO — báo cáo xong 2026-12-26 trên `f00964c`, PO đã trả lời 4 câu (D-021), gói 1 tách thành #95, #96, #97; còn chờ PO: 2 câu hỏi và gói 2–5 | — |
+| QA-103 | Rà soát luồng nghiệp vụ Học sinh, Tài chính, Nhân sự; báo cáo chỗ chưa hợp lý để nâng cấp (22 mục, 7 mục sai số học phí/công nợ; 5 gói đề xuất). Báo cáo cho PO nằm ngoài repo; task con tạo sau khi PO chọn gói | QA | P2 | WAITING_PO — báo cáo xong 2026-12-26 trên `f00964c`, PO đã trả lời đủ 6 câu (D-021, D-022, D-023), gói 1 tách thành #95, #96, #97; FEAT-007…009 từ gói 4–5; còn chờ PO chọn gói 2–4 | — |
 | TECH-002 | Đưa dữ liệu runtime giả ra khỏi Git | Maintenance | P2 | WAITING_PO (#558, PR #559) | — |
 | TECH-008 | Dọn snapshot mồ côi trong `runtime/snapshots/` | Bug | P2 | WAITING_PO (#560, PR #561) | — |
 | TECH-003 | Làm sạch & cập nhật hệ thống tài liệu | Maintenance | P2 | WAITING_PO (#562, PR #563) | — |
@@ -56,6 +56,11 @@
 | TECH-010 | Đồng bộ tài liệu nhân viên tăng dần | Improvement | P2 | NEW | BUG-006 |
 | FEAT-005 | Đồng bộ tài liệu học sinh/giáo viên giữa các máy, xem theo quyền | Feature | P2 | ANALYZED — PO xác nhận cần (D-009) | FEAT-003 |
 | FEAT-006 | Buổi quên điểm danh vẫn tính tiền nhưng phải được ghi nhận và hiện là bất thường (D-021) | Feature | P1 | READY — TẠM GIỮ (#97) | #96 |
+| FEAT-007 | Hoàn học phí và ghi tín dụng ngay trong mục Tài chính, để kế toán làm được mà không cần quyền vào mục Học sinh (D-022, QA-103 mục T6) | Feature | P2 | ANALYZED | #95 |
+| FEAT-008 | Giáo viên part-time/full-time, có tháng bắt đầu áp dụng và giữ lịch sử; nối hồ sơ giáo viên với nhân viên (D-023, QA-103 mục N7) | Feature | P2 | ANALYZED | — |
+| FEAT-009 | Tính lương giáo viên: part-time theo giờ (giờ dạy từ buổi đã hoàn thành + giờ việc khác đã duyệt), full-time theo tháng (D-023) | Feature | P2 | NEW — chờ PO chốt đơn giá | FEAT-008, FEAT-011 |
+| FEAT-010 | Chỉ manager và admin được bảo lưu, chuyển lớp, khôi phục ghi danh (D-024) | Feature | P1 | READY — TẠM GIỮ (#98) | #97 |
+| FEAT-011 | Chấm công việc khác ngoài giờ dạy: bấm vào/ra kèm loại việc, quản lý duyệt, không tính trùng giờ dạy; gồm QA-103 mục N1–N5 | Feature | P2 | ANALYZED — chờ PO duyệt cách làm | FEAT-008 |
 | TECH-101 | ADR + thiết kế chi tiết client–server (D-011) | Refactor | P1 | DONE — PO accepted 2026-12-21 · (#2) — thiết kế APPROVED 2026-12-20 | — |
 | TECH-102 | Nền server: CI, event bus không Qt, test PostgreSQL, server skeleton, Alembic baseline (tách 102a–e, xem thiết kế §6); chọn VPS | Refactor | P1 | DONE — PO accepted 2026-12-21 · 102a–e đã merge; còn chọn VPS (chuyển sang TECH-111) | TECH-101 |
 | TECH-102a | CI GitHub Actions Linux + Windows | Maintenance | P1 | DONE — PO accepted 2026-12-21 · (#3, PR #8, merge `371dcb7`) | TECH-101 |
@@ -106,7 +111,7 @@
 | TECH-110c | Xuất Excel/CSV/ZIP, báo cáo PDF, nhập học sinh từ Excel | Feature | P2 | DONE — PO accepted 2026-12-25 · (#87, PR #91, merge `aec75c3`) | TECH-110a |
 | TECH-110d | Chuyển file đính kèm cũ từ các máy lên server, có đối soát | Feature | P1 | DONE — PO accepted 2026-12-26 · (#88, PR #92, merge `8aafc90`) | TECH-110a |
 | TECH-111 | Cài server trên laptop Ubuntu của PO (D-020), sao lưu PostgreSQL + file đính kèm ra ngoài máy, diễn tập khôi phục | Maintenance | P1 | NEW — PO chọn làm cuối cùng, trước QA-101 | TECH-102, TECH-110a |
-| QA-101 | Chạy song song, đối soát, UAT và cutover | QA | P1 | NEW | TECH-104, TECH-108, TECH-110d, TECH-111, BUG-024…030 |
+| QA-101 | Chạy song song, đối soát, UAT và cutover | QA | P1 | NEW | TECH-104, TECH-108, TECH-110d, TECH-111, BUG-024…030, FEAT-010 |
 | TECH-112 | Gỡ Git sync, WRITE lease, recovery journal, Protected Data Service, SQLCipher client | Refactor | P2 | NEW | QA-101 |
 | TECH-006 | Tách các hàm quá dài | Refactor | P3 | NEW | — |
 | TECH-007 | Thống nhất phiên bản Python (CI 3.10, ghi chú dev 3.14) | Maintenance | P3 | NEW | — |

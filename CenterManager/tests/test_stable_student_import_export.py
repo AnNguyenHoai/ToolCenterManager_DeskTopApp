@@ -26,7 +26,7 @@ def test_preview_valid_template_without_writing(tmp_path):
 def test_preview_rejects_wrong_headers_and_duplicate_codes(tmp_path):
     svc = object.__new__(StudentImportService)
     bad = _file(tmp_path / "bad.xlsx", [["HS1", "Student"]], headers=["X"] * 8)
-    with pytest.raises(ValueError, match="template"):
+    with pytest.raises(ValueError, match="không đúng mẫu"):
         svc.preview_from_excel(bad)
     same = _file(tmp_path / "same.xlsx", [
         ["HS1", "A", "", "", "", "", "", ""],
@@ -34,7 +34,7 @@ def test_preview_rejects_wrong_headers_and_duplicate_codes(tmp_path):
     ])
     count, errors = svc.preview_from_excel(same)
     assert count == 2
-    assert any("duplicate Student code" in error for error in errors)
+    assert any("bị trùng trong file" in error for error in errors)
 
 
 def test_complete_export_uses_all_pages_and_rejects_count_drift():
@@ -70,8 +70,8 @@ def test_import_service_preserves_excel_student_codes_and_rejects_invalid_rows(t
     ])
     rows, errors = svc.preview_from_excel(path)
     assert rows == 2
-    assert any("Invalid Student code" in error for error in errors)
-    assert any("Invalid status" in error for error in errors)
+    assert any("Code “BAD-01” không hợp lệ" in error for error in errors)
+    assert any("Status “UNKNOWN” không hợp lệ" in error for error in errors)
     from pathlib import Path
     root = Path(__file__).resolve().parents[1] / "src/centermanager"
     service = (root / "services/student_service.py").read_text(encoding="utf-8")

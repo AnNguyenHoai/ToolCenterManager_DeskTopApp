@@ -247,8 +247,9 @@ class RemoteMainWindow(MainWindow):
         self._auto_refresh.page_was_loaded(page)
 
     def closeEvent(self, event) -> None:
-        self._auto_refresh.stop()
         super().closeEvent(event)
+        if event.isAccepted():  # The user may have chosen to stay.
+            self._auto_refresh.stop()
 
     def show_connection_problem(self, text: str) -> None:
         self.connection_banner.show_problem(text)

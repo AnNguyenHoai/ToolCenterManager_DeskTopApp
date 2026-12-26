@@ -16,6 +16,7 @@ from centermanager.services.permission_service import PermissionService, UserNot
 from centermanager.ui.design_system import SearchBar, PrimaryButton, SecondaryButton
 from centermanager.ui.design_system.tokens import COLORS, SPACING
 from centermanager.ui.shared import DataTable, LoadingWidget
+from centermanager.ui.shared.sorting import sorted_records
 from centermanager.ui.admin_workspace.temporary_password_dialog import TemporaryPasswordDialog
 from centermanager.ui.admin_workspace.user_form_dialog import UserFormDialog
 from centermanager.platform.collaboration import CollaborationManager
@@ -26,6 +27,28 @@ from centermanager.ui.admin_workspace.access import can_write, notify
 from centermanager.models.permission import PermissionDefinitions
 
 logger = logging.getLogger(__name__)
+
+
+def _status(user: User) -> str:
+    if user.is_locked:
+        return "Locked"
+    return "Active" if user.is_active else "Inactive"
+
+
+def _security(user: User) -> str:
+    if user.is_locked:
+        return "Locked"
+    return "Change password" if user.force_password_change else "OK"
+
+
+_SORT_VALUES = {
+    "username": lambda user: user.username,
+    "full_name": lambda user: user.full_name,
+    "role": lambda user: user.role.display_name if user.role else None,
+    "status": _status,
+    "last_login": lambda user: user.last_login,
+    "security": _security,
+}
 
 
 class UserListPage(QWidget):
@@ -45,6 +68,8 @@ class UserListPage(QWidget):
         self._users: List[User] = []
         self._filtered: List[User] = []
         self._roles = []
+        self._sort_key: Optional[str] = None
+        self._sort_ascending = True
         self._setup_ui()
         if not server_mode():  # There a page loads when it is opened.
             self.refresh()
@@ -82,6 +107,7 @@ class UserListPage(QWidget):
             {"key": "last_login", "label": "Last Login", "sortable": True}, {"key": "security", "label": "Security", "sortable": True},
         ]
         self.data_table = DataTable(columns, page_size=20)
+        self.data_table.sort_requested.connect(self._on_sort)
         self.data_table.row_double_clicked.connect(self._on_row_double_clicked)
         self.data_table.context_menu_requested.connect(self._on_context_menu)
         layout.addWidget(self.data_table)
@@ -114,16 +140,21 @@ class UserListPage(QWidget):
             if status is not None and actual_status != status: continue
             if password_change is not None and bool(u.force_password_change) != password_change: continue
             filtered.append(u)
+        if self._sort_key is not None:
+            filtered = sorted_records(filtered, _SORT_VALUES[self._sort_key], self._sort_ascending)
         self._filtered = filtered; self._populate_table()
+
+    def _on_sort(self, key: str, ascending: bool) -> None:
+        self._sort_key, self._sort_ascending = key, ascending
+        self._apply_filters()
 
     def _populate_table(self) -> None:
         data = []
         for user in self._filtered:
-            role_name = user.role.display_name if user.role else "No Role"; status = "Active" if user.is_active else "Inactive"
-            if user.is_locked: status = "Locked"
+            role_name = user.role.display_name if user.role else "No Role"
             last_login = user.last_login.strftime("%d/%m/%Y %H:%M") if user.last_login else "-"
-            data.append({"username": user.username, "full_name": user.full_name, "role": role_name, "status": status, "last_login": last_login,
-                         "security": "Locked" if user.is_locked else ("Change password" if user.force_password_change else "OK"), "_id": user.id})
+            data.append({"username": user.username, "full_name": user.full_name, "role": role_name, "status": _status(user), "last_login": last_login,
+                         "security": _security(user), "_id": user.id})
         self.data_table.set_data(data, len(data))
 
     def _show_error(self, error: Exception) -> None:
