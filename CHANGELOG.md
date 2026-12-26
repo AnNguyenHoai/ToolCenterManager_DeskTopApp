@@ -5,6 +5,8 @@
 ## [Unreleased]
 
 ### Changed
+- 2026-12-26 — TECH-111b: sao lưu mã hóa 4 lần mỗi ngày lên Google Drive hoặc ổ rời, khôi phục thử và khôi phục thật bằng `cm.sh`; admin thấy cảnh báo khi quá 24 giờ chưa sao lưu. Chưa kiểm với Google Drive thật. Hướng dẫn `CenterManager/docs/BACKUP_RESTORE_VI.md`. (Issue #113, PR #125)
+- 2026-12-26 — FEAT-010: quyền mới `enrollment.manage`, mặc định chỉ admin và manager, bắt buộc khi bảo lưu, tiếp tục, chuyển lớp và khôi phục ghi danh. Có migration ở cả SQLite và PostgreSQL. (Issue #98, PR #124)
 - 2026-12-26 — BUG-013, 014, 018, 031, 033, QA-102: gói lỗi nhỏ trước khi chạy thật. Xóa trắng ô rồi lưu thì giá trị cũ được xóa; nhân viên chuyển sang "Đã nghỉ việc" thì tài khoản bị khóa ngay; test không còn phụ thuộc giờ chạy. (Issue #118, PR #122)
 - 2026-12-26 — BUG-030, BUG-037, FEAT-006: PDF học sinh liệt kê công nợ từng ghi danh, tổng nợ và tổng trả trước là hai dòng riêng; buổi hoàn thành mà thiếu điểm danh được ghi nhận và liệt kê; khôi phục ghi danh bị từ chối khi còn buổi đã qua ngày chưa đánh dấu. (Issue #97, PR #121)
 - 2026-12-26 — BUG-038: nâng cấp database SQLite chạy trọn trong một transaction, có hoàn học phí vẫn nâng cấp được, lỗi giữa chừng thì giữ nguyên dữ liệu. (Issue #117, PR #120)
