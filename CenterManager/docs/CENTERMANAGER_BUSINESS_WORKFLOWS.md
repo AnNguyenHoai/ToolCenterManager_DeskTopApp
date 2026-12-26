@@ -154,6 +154,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 5. On freeze/resume, validate service policy and record explicit exemption/interval; on withdrawal, record effective boundary; on completion, close appropriate lifecycle.
 6. On rejoin, restore only when service explicitly permits or create separate historical contract. Never identify all payments by Student+Class only.
 7. Class transfer in client-server mode (STU-013): a user without `finance.view` does not see the balance, so the service moves the whole available prepaid credit (if any); only a user with `finance.view` may choose the amount.
+8. Class transfer keeps the discount of the old Enrollment as the same share of the new agreed fee (D-021). The preview shows the kept discount and the fee after it, and says when the old Enrollment had an individually agreed fee: the new class uses its list price (D-022).
 
 **Exceptions:** overlapping ranges, withdrawn/canceled class, archived Student, fee ambiguity, unapproved discount, insufficient capacity. Review retained debt/prepayment before withdraw/rejoin; do not auto-net unrelated enrollments. **Code:** `services/enrollment_service.py`, `class_service.py`, `models/enrollment.py`.
 
@@ -202,7 +203,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 
 **Actors:** domain service; no separate monthly operator. **Requirements:** TUI-001..004/010.
 
-1. New Enrollment stores agreed course fee, discount, planned eligible session count/range, unit fee and billing-policy version at confirmation.
+1. New Enrollment stores agreed course fee, discount, planned eligible session count/range, unit fee and billing-policy version at confirmation. A discount above 0 is refused without `tuition.enrollment.override` or without a reason (Issue #95). An individually agreed fee is refused for every role (D-022).
 2. At as-of date, get sessions for exact class/enrollment; exclude future, canceled/uncompleted and out-of-range sessions.
 3. For each eligible completed session evaluate `BillableSessionPolicy.evaluate` with attendance if applicable; count billable sessions.
 4. Accrued-to-date tuition = canonical billable-session amount after agreed fee/discount policy. Preserve money precision and historical snapshots; no direct FinancePeriod multiplication.
@@ -230,7 +231,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 1. OutstandingService obtains exact Enrollment lifetime accrued-to-date and qualifying Income/adjustment paid-to-date.
 2. Compute and label signed balance: owed (positive), prepaid (negative) or settled (zero), with unresolved exception if contract cannot be priced.
 3. Select Open Receivables, Course Balances or Period Activity deliberately; period accounting movements must never be renamed as the entire course obligation.
-4. For refund/credit/fee adjustment, preserve original reference and adjustment type, authorize and audit; classify Wallet effect separately from academic credit effect.
+4. For refund/credit/fee adjustment, preserve original reference and adjustment type, authorize and audit; classify Wallet effect separately from academic credit effect. A refund is limited to settled tuition minus accrued tuition; the limit is calculated again in the transaction that saves the refund, and the limit of a chosen origin payment applies as well (D-021).
 5. Archived Student, archived Class, withdrawn/completed and re-enrolled histories remain traceable; do not lose old debt when operational default is Active.
 6. If the outcome of a refund or credit is unknown (“Chưa chắc đã lưu”), entering the same content again repeats the same command and never pays twice; the app then says that the earlier attempt had been saved.
 

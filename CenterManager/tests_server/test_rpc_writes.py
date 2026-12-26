@@ -29,6 +29,7 @@ from centermanager.models.enrollment import Enrollment
 from centermanager.models.enrollment_freeze import EnrollmentFreeze
 from centermanager.models.expense import Expense
 from centermanager.models.finance_period import FinancePeriod
+from centermanager.models.income import Income
 from centermanager.models.parent import Parent
 from centermanager.models.role import Role
 from centermanager.models.session import Session
@@ -260,8 +261,9 @@ WRITE_CASES = {
         (i.second_session, {i.student: "Present"}), {}
     ),
     "TuitionAdjustmentService.refund": lambda i: (
-        (i.enrollment, Decimal("1000.50"), "CASH", TODAY),
-        {"reason": "Overpaid", "idempotency_key": "refund-1", "origin_income_id": i.income},
+        (i.frozen_enrollment, Decimal("1000.50"), "CASH", TODAY),
+        {"reason": "Overpaid", "idempotency_key": "refund-1",
+         "origin_income_id": i.prepaid_income},
     ),
     "TuitionAdjustmentService.credit_adjustment": lambda i: (
         (i.enrollment, Decimal("2000"), TODAY),
@@ -387,6 +389,15 @@ def _seed_writes(factory):
         )
         db.add_all([due, frozen, advance])
         db.flush()
+        # Paid ahead: only tuition that has not been learned can be refunded (D-021).
+        prepaid = Income(
+            student_id=frozen.student_id, class_id=frozen.class_id, enrollment_id=frozen.id,
+            amount=Decimal("800000"), income_type="Tuition", payment_method="CASH",
+            payment_date=ids.lesson_day, status="ACTIVE",
+        )
+        db.add(prepaid)
+        db.flush()
+        ids.prepaid_income = prepaid.id
         db.add(EnrollmentFreeze(enrollment_id=frozen.id, start_session=2, reason="Travel"))
 
         def enrollment(code: str, status: str) -> int:
@@ -674,12 +685,69 @@ def test_class_status_accepts_only_the_values_of_the_form(env, status) -> None:
         assert changed.status == status
 
 
+DISCOUNTS = {
+    "older amount": {"discount_amount": Decimal("200000")},
+    "older amount with a reason": {
+        "discount_amount": Decimal("200000"), "discount_reason": "Sibling",
+    },
+    "percent": {
+        "discount_type": "PERCENT", "discount_value": Decimal("25"),
+        "discount_source": "MANUAL", "discount_reason": "Sibling",
+    },
+    "fixed": {
+        "discount_type": "FIXED", "discount_value": Decimal("200000"),
+        "discount_source": "MANUAL", "discount_reason": "Sibling",
+    },
+}
+
+
+@pytest.mark.parametrize("discount", DISCOUNTS.values(), ids=DISCOUNTS)
+@pytest.mark.parametrize("name", ["EnrollmentService.enroll", "ClassService.enroll_student"])
+def test_a_discount_needs_the_permission_and_a_reason(env, name, discount) -> None:
+    """BUG-026: the older ``discount_amount`` asked for neither."""
+    ids = env.ids
+    args = (ids.student, ids.target_class)
+    if name.startswith("ClassService"):
+        args = args[::-1]
+    for role in sorted(STUDENT_STAFF - {"admin"}):
+        assert env.rpc(role, name, *args, **discount).status_code == 403, role
+    unexplained = env.rpc("admin", name, *args, **{**discount, "discount_reason": "  "})
+    assert unexplained.status_code == 422, unexplained.text
+    assert "reason is required" in unexplained.text
+    assert env.remote.fingerprint() == env.remote.seeded
+
+    if "discount_reason" in discount:
+        saved = env.result("admin", name, *args, **discount)
+        assert saved.discount_amount == Decimal("200000")
+        with env.remote.factory() as db:
+            log = db.scalars(
+                select(AuditLog).where(AuditLog.action == "TUITION_ENROLLMENT_DISCOUNT")
+            ).one()
+        assert log.target_id == str(saved.id) and "Sibling" in log.details
+
+
+@pytest.mark.parametrize("name", ["EnrollmentService.enroll", "ClassService.enroll_student"])
+def test_an_individually_agreed_fee_is_refused_for_every_role(env, name) -> None:
+    """D-022: also for the administrator, with a message for the user."""
+    ids = env.ids
+    args = (ids.student, ids.target_class)
+    if name.startswith("ClassService"):
+        args = args[::-1]
+    for role in sorted(STUDENT_STAFF):
+        response = env.rpc(role, name, *args, agreed_course_fee_override=Decimal("500000"),
+                           override_reason="Friend")
+        assert response.status_code == 422, role
+        error = decode_exception(response.json()["error"])
+        assert type(error) is EnrollmentValidationError and "giá niêm yết" in str(error)
+    assert env.remote.fingerprint() == env.remote.seeded
+
+
 def test_client_cannot_choose_the_actor(env) -> None:
     """An actor built by the client would pass the admin-only checks in the service."""
     with env.remote.factory() as db:
         admin = db.query(User).filter(User.username == "admin").one()
         assert admin.role.name == "admin"
-    pricing = {"agreed_course_fee_override": Decimal("1"), "override_reason": "Mine"}
+    pricing = {"discount_amount": Decimal("1"), "discount_reason": "Mine"}
     for name, args in (
         ("EnrollmentService.enroll", (env.ids.student, env.ids.target_class)),
         ("ClassService.enroll_student", (env.ids.target_class, env.ids.student)),

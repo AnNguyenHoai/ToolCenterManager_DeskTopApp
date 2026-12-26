@@ -58,6 +58,14 @@ class AuditLogRepository(BaseRepository[AuditLog]):
         )
         return rows, q.count()
 
+    def has_entry(self, action: str, target_type: str, target_id: int) -> bool:
+        """Whether ``action`` was recorded for the target."""
+        return self._session.query(AuditLog.id).filter(
+            AuditLog.action == action,
+            AuditLog.target_type == target_type,
+            AuditLog.target_id == str(target_id),
+        ).first() is not None
+
     def persist(self, log: AuditLog) -> AuditLog:
         """Persist an audit row within the caller-owned transaction."""
         self.add(log)

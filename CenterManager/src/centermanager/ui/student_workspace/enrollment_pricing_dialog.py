@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Enrollment pricing preview/override dialog for mid-course joins."""
+"""Enrollment pricing preview dialog for mid-course joins."""
 from __future__ import annotations
 
 from decimal import Decimal
@@ -34,7 +34,7 @@ class EnrollmentPricingDialog(QDialog):
         self._service = enrollment_service
         self._class_id = int(class_id)
         self._preview = None
-        self._can_override = AuthorizationService.allows(
+        self._can_discount = AuthorizationService.allows(
             get_current_user(), Capability.TUITION_ENROLLMENT_OVERRIDE
         )
         self.setWindowTitle("Enrollment tuition terms")
@@ -68,7 +68,7 @@ class EnrollmentPricingDialog(QDialog):
         layout.addLayout(form)
 
         self.discount_enabled = QCheckBox("Apply manual enrollment discount", self)
-        self.discount_enabled.setVisible(self._can_override)
+        self.discount_enabled.setVisible(self._can_discount)
         self.discount_enabled.toggled.connect(self._update_discount_state)
         self.discount_enabled.toggled.connect(self._reload_preview)
         layout.addWidget(self.discount_enabled)
@@ -88,21 +88,6 @@ class EnrollmentPricingDialog(QDialog):
         discount_form.addRow("Discount reason", self.discount_reason)
         layout.addLayout(discount_form)
         self._update_discount_state(False)
-
-        self.override_enabled = QCheckBox("Override suggested gross agreed fee", self)
-        self.override_enabled.setVisible(self._can_override)
-        self.override_enabled.toggled.connect(self._update_override_state)
-        layout.addWidget(self.override_enabled)
-
-        override_form = QFormLayout()
-        self.override_fee = QLineEdit(self)
-        self.override_fee.setPlaceholderText("Enter gross agreed fee")
-        override_form.addRow("Override fee", self.override_fee)
-        self.override_reason = QLineEdit(self)
-        self.override_reason.setPlaceholderText("Required reason")
-        override_form.addRow("Reason", self.override_reason)
-        layout.addLayout(override_form)
-        self._update_override_state(False)
 
         self.error_label = QLabel("", self)
         self.error_label.setWordWrap(True)
@@ -186,13 +171,6 @@ class EnrollmentPricingDialog(QDialog):
             self.discount_value.clear()
             self.discount_reason.clear()
 
-    def _update_override_state(self, enabled: bool) -> None:
-        self.override_fee.setEnabled(enabled)
-        self.override_reason.setEnabled(enabled)
-        if not enabled:
-            self.override_fee.clear()
-            self.override_reason.clear()
-
     def _accept_if_valid(self) -> None:
         self.unsaved_line.clear()
         if self._preview is None:
@@ -200,18 +178,6 @@ class EnrollmentPricingDialog(QDialog):
         if self.discount_enabled.isChecked() and self._preview["discount_amount"] > 0:
             if not self.discount_reason.text().strip():
                 self.error_label.setText("A reason is required for a manual discount.")
-                return
-        if self.override_enabled.isChecked():
-            try:
-                override = Decimal(self.override_fee.text().replace(",", "").strip())
-            except Exception:
-                self.error_label.setText("Override fee must be a valid number.")
-                return
-            if override < 0:
-                self.error_label.setText("Override fee cannot be negative.")
-                return
-            if not self.override_reason.text().strip():
-                self.error_label.setText("A reason is required for a fee override.")
                 return
         self.accept()
 
@@ -224,9 +190,4 @@ class EnrollmentPricingDialog(QDialog):
         }
         if self.discount_enabled.isChecked():
             result.update(self._discount_preview_kwargs())
-        if self.override_enabled.isChecked():
-            result["agreed_course_fee_override"] = Decimal(
-                self.override_fee.text().replace(",", "").strip()
-            )
-            result["override_reason"] = self.override_reason.text().strip()
         return result

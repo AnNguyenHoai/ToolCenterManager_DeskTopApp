@@ -2,10 +2,14 @@
 """Student Enrollment UI migrated to Design System V2."""
 from __future__ import annotations
 
+import re
+from decimal import Decimal
 from typing import Optional
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QDialog, QGridLayout, QHBoxLayout, QInputDialog, QLabel, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QDialog, QGridLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QVBoxLayout, QWidget,
+)
 
 from centermanager.core.clock import get_clock
 from centermanager.services.enrollment_service import (
@@ -25,6 +29,8 @@ from centermanager.ui.enrollment_transfer_dialog import EnrollmentTransferDialog
 from centermanager.ui.edit_access import restrict
 from centermanager.ui.save_errors import already_recorded_text
 from centermanager.ui.submission_keys import SubmissionKeys
+
+_MONEY_INPUT = re.compile(r"(\d{1,3}(,\d{3})+|\d+)(\.\d{1,2})?")
 
 
 class EnrollmentWidget(QWidget):
@@ -349,23 +355,39 @@ class EnrollmentWidget(QWidget):
         else:
             self._feedback.success(saved_text, key="student-enrollment")
 
+    def _ask_refund_amount(self, available: Decimal) -> Optional[Decimal]:
+        """Ask until the amount is valid; None when the user cancels."""
+        label = f"Số tiền hoàn (tối đa {available:,.2f}, là phần đã đóng mà chưa học):"
+        text, problem = f"{available:,.2f}", ""
+        while True:
+            text, ok = QInputDialog.getText(
+                self, "Refund tuition", problem + label, QLineEdit.EchoMode.Normal, text
+            )
+            if not ok:
+                return None
+            # Strict, because "300.000" could mean 300 or 300,000.
+            if _MONEY_INPUT.fullmatch(text.strip()) is None:
+                problem = "Số tiền chưa đúng. Hãy nhập như 300000 hoặc 300,000.50.\n"
+                continue
+            amount = Decimal(text.strip().replace(",", ""))
+            if 0 < amount <= available:
+                return amount
+            problem = "Số tiền phải lớn hơn 0 và không quá mức tối đa.\n"
+
     def _refund(self, enrollment) -> None:
         if not self._require_write():
             return
         try:
             preview = self._adjustment_service.preview(enrollment.id)
-            available = float(preview["refundable_amount"])
+            available = Decimal(preview["refundable_amount"])
         except TuitionAdjustmentValidationError as exc:
             self._feedback.warning(str(exc), title="Refund unavailable", key="student-enrollment")
             return
         if available <= 0:
             self._feedback.info("This enrollment has no refundable tuition balance.", key="student-enrollment")
             return
-        amount, ok = QInputDialog.getDouble(
-            self, "Refund tuition", f"Refund amount (available {available:,.0f}):",
-            available, 0.01, available, 2,
-        )
-        if not ok:
+        amount = self._ask_refund_amount(available)
+        if amount is None:
             return
         wallet, ok = QInputDialog.getItem(self, "Refund tuition", "Refund from wallet:", ["CASH", "BANK"], 0, False)
         if not ok:

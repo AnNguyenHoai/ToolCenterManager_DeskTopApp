@@ -111,7 +111,7 @@ def test_ui_requires_explicit_target_credit_and_reason():
     assert "self._write_enabled and open_freeze is None" in widget
 
     assert "available_prepaid_credit" in dialog
-    assert "transferred_credit=self.credit_input.value()" in dialog
+    assert "transferred_credit=self._chosen_credit()" in dialog
     assert "A transfer reason is required." in dialog
     assert "Select target class" in dialog
 

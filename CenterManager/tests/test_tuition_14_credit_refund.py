@@ -46,7 +46,7 @@ def test_refund_compatibility_adapter_cannot_bypass_adjustment_ledger():
     assert "linked_income_id" in adapter
     assert "Income(" not in adapter
 
-    assert "amount=-float(value)" in implementation
+    assert "amount=-value" in implementation
     assert 'income_type="Tuition"' in implementation
     assert 'payment_period="REFUND"' in implementation
     assert "sum_active_tuition_for_enrollment(" in implementation
@@ -62,7 +62,6 @@ def test_refund_guards_origin_prepaid_period_audit_and_idempotency_contracts():
     assert "Adjustment amount must be greater than 0" in source
     assert "exceeds refundable tuition" in source
     assert "prepaid_only" in source
-    assert "exceeds available prepaid credit" in source
     assert "TuitionAccrualService.calculate_from_records" in source
     assert "FinanceLedgerGuard.ensure_date_mutable" in source
     assert 'action="TUITION_REFUND"' in source
@@ -79,7 +78,7 @@ def test_origin_payment_is_structurally_linked_and_capped():
 
     assert 'origin.income_type != "Tuition"' in source
     assert "origin.status != Income.STATUS_ACTIVE" in source
-    assert "float(origin.amount) <= 0" in source
+    assert "_money(origin.amount) <= 0" in source
     assert "origin.enrollment_id != enrollment_id" in source
     assert "sum_refunds_for_origin(origin_income_id)" in source
     assert "exceeds origin remaining refundable" in source

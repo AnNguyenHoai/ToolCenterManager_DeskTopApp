@@ -20,8 +20,9 @@ TARGET = SimpleNamespace(id=20, name="CLS002", course="Scratch", status="ACTIVE"
 
 
 class _Transfers:
-    def __init__(self, credit) -> None:
+    def __init__(self, credit, overridden=False) -> None:
         self.credit = credit
+        self.overridden = overridden
         self.commands: list[dict] = []
 
     def preview(self, _source, _target) -> dict:
@@ -30,14 +31,16 @@ class _Transfers:
             "available_prepaid_credit": self.credit,
             "agreed_course_fee": Decimal("800000"),
             "enrolled_from_session": 3, "enrolled_until_session": 8,
+            "discount_amount": Decimal("160000"), "net_course_fee": Decimal("640000"),
+            "source_fee_overridden": self.overridden,
         }
 
     def transfer(self, source, target, **command) -> None:
         self.commands.append({"source": source, "target": target, **command})
 
 
-def _transfer_dialog(qtbot, credit):
-    transfers = _Transfers(credit)
+def _transfer_dialog(qtbot, credit, overridden=False):
+    transfers = _Transfers(credit, overridden)
     classes = SimpleNamespace(
         get_student_enrollments=lambda _student: [], list_classes=lambda: [TARGET]
     )
@@ -73,8 +76,33 @@ def test_transfer_dialog_is_unchanged_when_the_credit_is_visible(qtbot, credit) 
     assert dialog.available_credit_label.text() == f"{credit:,.0f} VND"
     dialog.transfer_button.click()
     assert transfers.commands == [
-        {"source": 7, "target": 20, "reason": "Level", "transferred_credit": float(credit)}
+        {"source": 7, "target": 20, "reason": "Level", "transferred_credit": credit}
     ]
+    assert type(transfers.commands[0]["transferred_credit"]) is Decimal
+
+
+def test_transfer_dialog_sends_the_exact_balance_or_the_entered_amount(qtbot) -> None:
+    credit = Decimal("250000.6667")
+    dialog, transfers = _transfer_dialog(qtbot, credit)
+    dialog._submit()
+    dialog.credit_input.setValue(1000)
+    dialog._submit()
+    sent = [command["transferred_credit"] for command in transfers.commands]
+    assert sent == [credit, Decimal("1000")]
+    assert {type(value) for value in sent} == {Decimal}
+
+
+@pytest.mark.parametrize("credit", [Decimal("250000"), None])
+@pytest.mark.parametrize("overridden", [False, True])
+def test_transfer_dialog_shows_the_kept_discount(qtbot, credit, overridden) -> None:
+    """BUG-024: also to a user who may not see the balances."""
+    dialog, _ = _transfer_dialog(qtbot, credit, overridden)
+    assert dialog.kept_discount_label.text() == "160,000 VND"
+    assert dialog.net_fee_label.text() == "640,000 VND"
+    assert dialog.override_label.isVisible() is overridden
+    dialog.target_combo.setCurrentIndex(0)
+    assert dialog.kept_discount_label.text() == dialog.net_fee_label.text() == "—"
+    assert not dialog.override_label.isVisible()
 
 
 def test_timeline_shows_a_payment_without_its_withheld_details(qtbot) -> None:
