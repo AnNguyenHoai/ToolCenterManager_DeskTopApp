@@ -205,4 +205,12 @@
 - **Quyết định:** giữ cách đang có. Khi thu học phí, người thu nhập số tiền thực nhận và có thể chọn giảm giá kèm lý do; **thực nhận + giảm giá** là số được ghi vào số dư của học sinh. Vai trò được thu học phí thì được giảm giá.
 - **Trong app:** form thu tiền đã làm đúng như vậy với quyền `finance.income.create` (admin, manager, kế toán). Phần giảm giá là dòng tín dụng riêng, không vào quỹ tiền mặt hay ngân hàng. Lễ tân không có quyền này (D-022). Không cần sửa gì thêm.
 - **Giảm giá lúc ghi danh:** giữ nguyên, chỉ admin.
-- **Còn mở:** phần giảm giá khi hoàn tiền (BUG-036).
+- **Khi hoàn tiền:** xem D-028.
+
+## D-028 — Hoàn học phí khi có giảm giá: giảm giá chia đều các buổi
+- **Ngày:** 2026-12-26 · **Trạng thái:** ACCEPTED (PO, 2026-12-26)
+- **Bối cảnh:** app hoàn cả phần giảm giá bằng tiền thật.
+- **Quyết định:** chỉ hoàn phần tiền thật ứng với các buổi chưa học; giảm giá chia đều cho các buổi. Ví dụ thu 2.000.000, giảm 400.000, học 6/24 buổi: hoàn 1.500.000.
+- **Phương án không chọn:** nghỉ giữa chừng thì mất giảm giá (hoàn 1.400.000).
+- **Cách thực hiện (Reviewer chọn):** phần giảm giá của các buổi được hoàn bị thu hồi bằng một dòng sổ mới; chuyển lớp giữ tỉ lệ tiền thật và giảm giá; các lần hoàn cũ không tự sửa, chỉ liệt kê.
+- **Thực hiện:** BUG-036 (#109).
