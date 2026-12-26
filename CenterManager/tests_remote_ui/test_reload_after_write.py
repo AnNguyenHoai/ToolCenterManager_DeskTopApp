@@ -262,10 +262,13 @@ def test_settlement(desktop, monkeypatch) -> None:
     page = window.open_finance("settlement", window.ids.lesson_day)
     assert (page.status_label.text(), page._loaded_id) == ("DRAFT", None)
 
-    page.opening_cash.setText("1000")
+    # Counted when the period before was closed.
+    assert page.opening_cash.text() == "1,000 ₫" and not page.opening_cash.isEnabled()
+
+    page.actual_cash.setText("2000")
     page.save_btn.click()
     assert page._loaded_id is not None, "the draft that the server stored"
-    assert page.opening_cash.text() == "1,000 ₫"
+    assert page.actual_cash.text() == "2,000 ₫"
 
     page.actual_cash.setText("0")
     page.actual_bank.setText("0")

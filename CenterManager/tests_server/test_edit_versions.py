@@ -148,8 +148,8 @@ EDITS = {
         lambda read, i: _draft(
             read("FinancialSettlementService.get_preview", target_date=i.lesson_day)
         ),
-        lambda i: ((), {"target_date": i.lesson_day, "opening_cash": Decimal("1000")}),
-        lambda i: ((), {"target_date": i.lesson_day, "opening_cash": Decimal("2000")}),
+        lambda i: ((), {"target_date": i.lesson_day, "actual_closing_cash": Decimal("1000")}),
+        lambda i: ((), {"target_date": i.lesson_day, "actual_closing_cash": Decimal("2000")}),
     ),
     "TeacherService.update_teacher": Edit(
         lambda read, i: [read("TeacherService.get_teacher", i.teacher)],
@@ -396,9 +396,9 @@ def test_a_rule_broken_by_the_other_change_is_told_as_a_conflict(env) -> None:  
 # --- Closing a period --------------------------------------------------------------
 
 
-def _closing(ids, opening: int = 5000) -> tuple:
-    return (), {"target_date": ids.lesson_day, "opening_cash": Decimal(opening),
-                "actual_closing_cash": Decimal("1"), "actual_closing_bank": Decimal("1"),
+def _closing(ids, counted: int = 5000) -> tuple:
+    return (), {"target_date": ids.lesson_day, "actual_closing_cash": Decimal(counted),
+                "actual_closing_bank": Decimal("1"),
                 "comment": "Counted by the second"}
 
 
@@ -406,7 +406,7 @@ def _settlement(env) -> tuple:  # noqa: F811
     preview = env.result(
         "admin", "FinancialSettlementService.get_preview", target_date=env.ids.lesson_day
     )
-    return preview["status"], preview["opening_cash"], preview["comment"]
+    return preview["status"], preview["actual_closing_cash"], preview["comment"]
 
 
 def test_an_old_form_cannot_close_the_period_over_a_newer_draft(env) -> None:  # noqa: F811

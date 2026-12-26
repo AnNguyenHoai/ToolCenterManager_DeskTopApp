@@ -32,6 +32,7 @@ from centermanager.core.data_areas import DataArea
 from centermanager.models.financial_settlement import FinancialSettlement
 from centermanager.services.exceptions import ConcurrentModificationError
 from centermanager.services.financial_settlement_service import FinancialSettlementService
+from centermanager.services.opening_balance import MANUAL, WAITING
 from centermanager.ui.design_system.tokens import (
     COLORS,
     FONT_FAMILY,
@@ -140,6 +141,10 @@ class FinancialSettlementPage(QWidget):
         self._write_enabled = False
         self._loaded_status = "DRAFT"
         self._loaded_id = None
+        # Where the opening balance comes from; only a MANUAL one is typed in.
+        self._opening_source = MANUAL
+        self._confirm_obstacle = ""
+        self._reopen_obstacle = ""
         # The draft that the form is based on; None if the period had none.
         self._version: RowVersion | FinancialSettlement | None = None
         self._target_date = get_clock().today()
@@ -246,6 +251,12 @@ class FinancialSettlementPage(QWidget):
         grid.addWidget(self._row_label("Opening balance"), 1, 0)
         self.opening_cash = self._money_input(optional=False)
         self.opening_bank = self._money_input(optional=False)
+        for editor in (self.opening_cash, self.opening_bank):
+            # A carried balance is locked, but it is still a figure to be read.
+            editor.setStyleSheet(
+                f"QLineEdit {{ {editor.styleSheet()} }} "
+                f"QLineEdit:disabled {{ color:{COLORS['text_primary']}; }}"
+            )
         grid.addWidget(self.opening_cash, 1, 1)
         grid.addWidget(self.opening_bank, 1, 2)
         # The preview is deliberately local. Save Draft/Confirm remain the
@@ -289,6 +300,20 @@ class FinancialSettlementPage(QWidget):
         self.difference_bank = self._money_label(strong=True)
         grid.addWidget(self.difference_cash, 7, 1)
         grid.addWidget(self.difference_bank, 7, 2)
+        # Where the opening balance comes from, and why the period cannot be
+        # closed or reopened now.
+        self.opening_note = QLabel("", group)
+        self.obstacle_note = QLabel("", group)
+        for row, (note, color) in enumerate((
+            (self.opening_note, "text_secondary"), (self.obstacle_note, "state_warning"),
+        ), start=8):
+            note.setWordWrap(True)
+            note.setVisible(False)
+            note.setStyleSheet(
+                f"font-family:{FONT_FAMILY}; font-size:{TYPOGRAPHY['body']}px; "
+                f"font-weight:{FONT_WEIGHTS['medium']}; color:{COLORS[color]};"
+            )
+            grid.addWidget(note, row, 0, 1, 3)
         layout.addWidget(group)
 
         note_label = QLabel("Comment / reconciliation note", self)
@@ -431,8 +456,8 @@ class FinancialSettlementPage(QWidget):
             return
         try:
             calculated = FinancialSettlementService.calculate(
-                self.opening_cash.money_value() or Decimal("0"),
-                self.opening_bank.money_value() or Decimal("0"),
+                self._opening_value(self.opening_cash),
+                self._opening_value(self.opening_bank),
                 self._projection_totals,
                 self.actual_cash.money_value(),
                 self.actual_bank.money_value(),
@@ -455,7 +480,34 @@ class FinancialSettlementPage(QWidget):
         else:
             QMessageBox.warning(self, "Financial Settlement", message)
 
+    def _opening_value(self, edit: MoneyLineEdit) -> Optional[Decimal]:
+        """The balance shown; None while the period before is not closed."""
+        if self._opening_source == WAITING:
+            return None
+        return edit.money_value() or Decimal("0")
+
+    @staticmethod
+    def _show_note(label: QLabel, text: str) -> None:
+        label.setText(text)
+        label.setVisible(bool(text))
+
+    def _show_chain(self, data: dict) -> None:
+        self._opening_source = data.get("carry_state", MANUAL)
+        self._confirm_obstacle = data.get("confirm_obstacle", "")
+        self._reopen_obstacle = data.get("reopen_obstacle", "")
+        for editor in (self.opening_cash, self.opening_bank):
+            editor.setPlaceholderText("Chưa có" if self._opening_source == WAITING else "0 ₫")
+        note = data.get("carry_note", "")
+        self._show_note(self.opening_note, f"Số dư đầu kỳ: {note}" if note else "")
+        # The opening note already says it when the period before is not closed.
+        repeated = self._opening_source == WAITING and note and note in self._confirm_obstacle
+        self._show_note(
+            self.obstacle_note,
+            "" if repeated else self._confirm_obstacle or self._reopen_obstacle,
+        )
+
     def _clear_projection(self, message: str) -> None:
+        self._show_chain({})
         self._projection_totals = None
         self._loaded_payload = None
         self.period_label.setText(message)
@@ -552,6 +604,7 @@ class FinancialSettlementPage(QWidget):
         else:
             self.status_label.setToolTip("")
 
+        self._show_chain(data)
         self.opening_cash.set_money_value(data["opening_cash"])
         self.opening_bank.set_money_value(data["opening_bank"])
         self.income_cash.setText(self._format_money(data["income_cash"]))
@@ -583,8 +636,9 @@ class FinancialSettlementPage(QWidget):
     def _request_payload(self) -> dict:
         return {
             "target_date": self._target_date,
-            "opening_cash": self.opening_cash.money_value() or Decimal("0"),
-            "opening_bank": self.opening_bank.money_value() or Decimal("0"),
+            # Also when it was carried over: the service refuses it if it has changed.
+            "opening_cash": self._opening_value(self.opening_cash),
+            "opening_bank": self._opening_value(self.opening_bank),
             "actual_closing_cash": self._optional_text_money(self.actual_cash),
             "actual_closing_bank": self._optional_text_money(self.actual_bank),
             "comment": self.comment_edit.toPlainText(),
@@ -600,8 +654,9 @@ class FinancialSettlementPage(QWidget):
         the draft in the meantime.
         """
         if self._holds_unsaved() and self._loaded_status == "DRAFT":
-            self.opening_cash.set_money_value(self._unsaved["opening_cash"])
-            self.opening_bank.set_money_value(self._unsaved["opening_bank"])
+            if self._opening_source == MANUAL:
+                self.opening_cash.set_money_value(self._unsaved["opening_cash"])
+                self.opening_bank.set_money_value(self._unsaved["opening_bank"])
             self._set_optional_money(self.actual_cash, self._unsaved["actual_closing_cash"])
             self._set_optional_money(self.actual_bank, self._unsaved["actual_closing_bank"])
             self.comment_edit.setPlainText(self._unsaved["comment"])
@@ -695,22 +750,24 @@ class FinancialSettlementPage(QWidget):
             capability=Capability.FINANCE_SETTLEMENT_REOPEN,
             domain_allowed=self._loaded_status == "CONFIRMED",
         )
+        for widget in (self.opening_cash, self.opening_bank):
+            widget.setEnabled(editable and self._opening_source == MANUAL)
         for widget in (
-            self.opening_cash,
-            self.opening_bank,
             self.actual_cash,
             self.actual_bank,
             self.comment_edit,
         ):
             widget.setEnabled(editable)
         self.save_btn.setEnabled(editable)
-        self.confirm_btn.setEnabled(confirmable)
+        self.confirm_btn.setEnabled(confirmable and not self._confirm_obstacle)
         self.reopen_btn.setVisible(self._loaded_status == "CONFIRMED")
-        self.reopen_btn.setEnabled(reopenable)
+        self.reopen_btn.setEnabled(reopenable and not self._reopen_obstacle)
         closed = PERIOD_CLOSED_TEXT if self._loaded_status == "CONFIRMED" else ""
         restrict(self.save_btn, "FinancialSettlementService.save_draft", unavailable=closed)
-        restrict(self.confirm_btn, "FinancialSettlementService.confirm", unavailable=closed)
-        restrict(self.reopen_btn, "FinancialSettlementService.reopen")
+        restrict(self.confirm_btn, "FinancialSettlementService.confirm",
+                 unavailable=closed or self._confirm_obstacle)
+        restrict(self.reopen_btn, "FinancialSettlementService.reopen",
+                 unavailable=self._reopen_obstacle)
 
     def set_write_enabled(self, enabled: bool) -> None:
         self._write_enabled = bool(enabled)

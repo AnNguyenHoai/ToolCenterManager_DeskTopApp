@@ -15,6 +15,7 @@ from centermanager.repositories.provider import (
     RepositoryProvider,
     create_default_repository_provider,
 )
+from centermanager.services.opening_balance import ChainProblem, chain_problems
 
 
 _LOGGER = logging.getLogger(__name__)
@@ -22,7 +23,9 @@ _INCOME_RULES = ("D01", "D02")
 # Enrollments as they are now, whatever the as-of date (Issues #96 and #109). Only
 # listed: the PO decides what to do with each one.
 _ENROLLMENT_RULES = ("D11", "D12", "D13")
-_RULES = _INCOME_RULES + _ENROLLMENT_RULES
+# Closed periods that do not continue the closed period before (FEAT-013).
+_SETTLEMENT_RULES = ("D15", "D16")
+_RULES = _INCOME_RULES + _ENROLLMENT_RULES + _SETTLEMENT_RULES
 _SOURCE_VERSION = "finance-diagnostics-attribution-v1"
 _EXPORT_COLUMNS = (
     "rule_id", "severity", "entity_type", "entity_id", "student_id",
@@ -125,7 +128,60 @@ class FinanceDiagnosticsService:
             false_positive_note=false_positive,
         )
 
+    @staticmethod
+    def _settlement_finding(
+        rule_id: str, problem: ChainProblem, as_of_date: date, detected_at: datetime
+    ) -> FinanceFinding:
+        # No amounts: this page needs only finance.view, the balances finance.settlement.view.
+        if rule_id == "D15":
+            evidence = (
+                f"Kỳ {problem.period} đã chốt với số dư đầu kỳ ({', '.join(problem.wallets)}) "
+                f"khác số thực tế cuối kỳ {problem.previous_period}."
+            )
+            guidance = (
+                "So hai kỳ ở trang Settlement. Muốn sửa thì mở lại lần lượt từ kỳ chốt "
+                "gần nhất về, rồi chốt lại theo thứ tự."
+            )
+            false_positive = "Có thể tiền đã được nộp hoặc rút ngoài sổ giữa hai kỳ."
+        else:
+            evidence = (
+                f"Kỳ {problem.period} đã chốt khi kỳ liền trước chưa chốt; "
+                f"kỳ đã chốt gần nhất trước đó là {problem.previous_period}."
+            )
+            guidance = (
+                "Mở lại lần lượt từ kỳ chốt gần nhất về, chốt kỳ còn mở rồi chốt lại "
+                "các kỳ sau theo thứ tự."
+            )
+            false_positive = "Có thể cấu hình kỳ đã đổi sau khi chốt."
+        return FinanceFinding(
+            rule_id=rule_id,
+            source_version=_SOURCE_VERSION,
+            as_of_date=as_of_date,
+            detected_at=detected_at,
+            severity="HIGH",
+            entity_type="FinancialSettlement",
+            entity_id=problem.settlement_id,
+            student_id=None,
+            class_id=None,
+            enrollment_id=None,
+            observed_amount=None,
+            payment_date=None,
+            evidence=evidence,
+            review_guidance=guidance,
+            false_positive_note=false_positive,
+        )
+
+    def _settlement_problems(self, session, rule_id: str) -> list[ChainProblem]:
+        """One row per closed period is read, so this needs no page of its own."""
+        confirmed = self._repository_provider.financial_settlements(session).list_confirmed()
+        return [
+            problem for problem in chain_problems(confirmed)
+            if bool(problem.wallets) == (rule_id == "D15")
+        ]
+
     def _count(self, session, repo, rule_id: str, as_of_date: date) -> int:
+        if rule_id in _SETTLEMENT_RULES:
+            return len(self._settlement_problems(session, rule_id))
         if rule_id in _ENROLLMENT_RULES:
             return self._repository_provider.enrollments(session).count_diagnostic_cases(rule_id)
         return repo.count_tuition_attribution_cases(rule_id, as_of_date)
@@ -151,6 +207,9 @@ class FinanceDiagnosticsService:
                     code, offset=offset, limit=size
                 )
                 finding = self._enrollment_finding
+            elif code in _SETTLEMENT_RULES:
+                rows = self._settlement_problems(session, code)[offset:offset + size]
+                finding = self._settlement_finding
             else:
                 rows = repo.list_tuition_attribution_cases(
                     code, as_of_date, offset=offset, limit=size

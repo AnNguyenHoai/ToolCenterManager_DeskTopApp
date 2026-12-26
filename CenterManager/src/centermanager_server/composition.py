@@ -59,6 +59,7 @@ def build_rpc_services(
     from centermanager.services.finance_diagnostics_service import FinanceDiagnosticsService
     from centermanager.services.finance_period_service import FinancePeriodService
     from centermanager.services.financial_settlement_service import FinancialSettlementService
+    from centermanager.services.wallet_service import WalletService
     from centermanager.services.income_service import IncomeService
     from centermanager.services.monthly_attendance_exception_service import (
         MonthlyAttendanceExceptionService,
@@ -211,7 +212,8 @@ def build_rpc_services(
         ),
         "FinancePeriodService": finance_period_service,
         "FinanceDashboardService": FinanceDashboardService(
-            income_service, expense_service, outstanding_service, finance_period_service
+            income_service, expense_service, outstanding_service, finance_period_service,
+            wallet_service=WalletService(session_factory),
         ),
         "FinancialSettlementService": FinancialSettlementService(session_factory),
         "FinanceDiagnosticsService": FinanceDiagnosticsService(session_factory),

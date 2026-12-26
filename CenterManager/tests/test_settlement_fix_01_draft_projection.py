@@ -31,6 +31,12 @@ class DelayedIdentityRepository:
         self.refreshed = 0
     def get_by_period_start(self, _date):
         return self.row
+    def lock_chain(self):
+        pass
+    def latest_confirmed_before(self, _period_start):
+        return None
+    def latest_confirmed_after(self, _period_start):
+        return None
     def add(self, row):
         self.row = row
         # Real SQLite assigns PK at flush, not at add().
@@ -137,6 +143,7 @@ def fake_page():
             "expense_cash": Decimal("15200000"),
             "expense_bank": Decimal("50"),
         },
+        _opening_value=lambda edit: edit.money_value(),
         opening_cash=Field(Decimal("18103000")),
         opening_bank=Field(Decimal("1200")),
         actual_cash=Field(Decimal("17900000")),

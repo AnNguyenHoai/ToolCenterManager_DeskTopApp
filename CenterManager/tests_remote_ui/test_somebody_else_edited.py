@@ -144,7 +144,7 @@ def _others_block(_ids, form) -> tuple:
 
 
 def _others_draft(ids, _form) -> tuple:
-    return (), {"target_date": ids.lesson_day, "opening_cash": Decimal("777"), "comment": OTHER}
+    return (), {"target_date": ids.lesson_day, "actual_closing_cash": Decimal("777"), "comment": OTHER}
 
 
 def _others_sheet(ids, form) -> tuple:

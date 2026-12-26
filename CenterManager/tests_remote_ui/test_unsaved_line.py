@@ -218,11 +218,9 @@ def _fill_period(dialog) -> None:
 
 
 def _fill_settlement(page) -> None:
-    page.opening_cash.setText("1000000")
     page.actual_cash.setText("1123456.78")
     page.actual_bank.setText("0")
     page.comment_edit.setPlainText("Counted twice")
-    page.opening_cash.editingFinished.emit()
     page.actual_cash.editingFinished.emit()
     page.actual_bank.editingFinished.emit()
 
@@ -663,6 +661,9 @@ def test_settlement_figures_survive_the_retry_of_the_banner(broken) -> None:
         assert _content(page) == entered and len(_lines(page)) == 1
         broken.restore_connection()
     assert not broken.window.connection_banner.isVisible()
+
+    # The opening balance is not typed in, so it is the one of the server.
+    assert page.opening_cash.text() == "1,000 ₫"
 
     # Another period shows its own figures, not the ones of this form.
     other = broken.open_finance("settlement", TODAY)

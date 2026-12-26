@@ -171,8 +171,8 @@ def _ledger_figures(session_factory, periods) -> Figures:
 
 
 def _wallet_period(session_factory, period) -> dict[str, Any]:
-    # Opening balances come from the period's settlement, or zero without one,
-    # exactly as FinancialSettlementService.get_preview does.
+    # The opening balances as stored, or zero without a settlement: a draft must
+    # keep its figures, also where the app would show the carried ones.
     with session_factory() as session:
         settlement = create_default_repository_provider().financial_settlements(
             session
