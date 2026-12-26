@@ -59,15 +59,16 @@
 | FEAT-005 | Đồng bộ tài liệu học sinh/giáo viên giữa các máy, xem theo quyền | Feature | P2 | ANALYZED — PO xác nhận cần (D-009) | FEAT-003 |
 | FEAT-006 | Buổi quên điểm danh vẫn tính tiền nhưng phải được ghi nhận và hiện là bất thường (D-021) | Feature | P1 | READY — TẠM GIỮ (#97) | #96 |
 | FEAT-007 | Hoàn học phí và ghi tín dụng ngay trong mục Tài chính, để kế toán làm được mà không cần quyền vào mục Học sinh (D-022, QA-103 mục T6) | Feature | P2 | ANALYZED | #95 |
-| FEAT-008 | Part-time/full-time theo tháng áp dụng, quản lý trực tiếp của từng nhân viên, nối giáo viên với nhân viên (D-023, QA-103 mục N7) | Feature | P2 | READY — TẠM GIỮ (#100) | #104 |
+| FEAT-008 | Part-time/full-time theo tháng áp dụng, quản lý trực tiếp của từng nhân viên, nối giáo viên với nhân viên (D-023, QA-103 mục N7) | Feature | P2 | READY — TẠM GIỮ (#100) | #105 |
 | FEAT-009 | Tính lương giáo viên | Feature | P2 | CANCELLED — PO 2026-12-26: chỉ ghi giờ, không tính tiền (D-023) | — |
 | FEAT-010 | Chỉ manager và admin được bảo lưu, chuyển lớp, khôi phục ghi danh (D-024) | Feature | P1 | READY — TẠM GIỮ (#98) | #97 |
 | FEAT-011 | Nhân viên ghi việc đã làm theo tuần, quản lý trực tiếp duyệt; thay bấm vào/ra (D-023, QA-103 mục N1–N4) | Feature | P2 | READY — TẠM GIỮ (#101) | #100 |
 | FEAT-012 | Xuất bảng chấm công tháng ra Excel (D-023) | Feature | P2 | READY — TẠM GIỮ (#102) | #101 |
 | FEAT-013 | Số dư đầu kỳ lấy từ số thực tế cuối kỳ trước; chốt sổ theo thứ tự, chỉ khi kỳ đã kết thúc (D-025, QA-103 mục T1, T3) | Feature | P1 | READY — TẠM GIỮ (#103) | #98 |
 | FEAT-014 | Chuyển tiền giữa ví tiền mặt và ngân hàng, không tính là thu chi (QA-103 mục T2) | Feature | P1 | READY — TẠM GIỮ (#104) | #103 |
-| FEAT-015 | Sổ thủ quỹ tiền mặt tách khỏi sổ kế toán: ghi tiền thật ra vào két, danh sách chờ kế toán ghi sổ | Feature | P2 | ANALYZED — chờ PO duyệt đề xuất | FEAT-014 |
-| FEAT-016 | Đếm két cuối ngày, bảng đối chiếu sổ thủ quỹ với sổ kế toán, xuất Excel | Feature | P2 | ANALYZED — chờ PO duyệt đề xuất | FEAT-015 |
+| FEAT-015 | Sổ thủ quỹ tiền mặt tách khỏi sổ kế toán: ghi tiền thật ra vào két, danh sách chờ kế toán ghi sổ | Feature | P2 | CANCELLED — PO 2026-12-26 (D-026) | FEAT-014 |
+| FEAT-016 | Đếm két cuối ngày, bảng đối chiếu sổ thủ quỹ với sổ kế toán, xuất Excel | Feature | P2 | CANCELLED — PO 2026-12-26 (D-026) | FEAT-015 |
+| FEAT-017 | Khi ghi thu chọn có hoặc không xuất hóa đơn; Settlement tách dòng theo hai phần (D-026) | Feature | P1 | READY — TẠM GIỮ (#105) | #104 |
 | TECH-101 | ADR + thiết kế chi tiết client–server (D-011) | Refactor | P1 | DONE — PO accepted 2026-12-21 · (#2) — thiết kế APPROVED 2026-12-20 | — |
 | TECH-102 | Nền server: CI, event bus không Qt, test PostgreSQL, server skeleton, Alembic baseline (tách 102a–e, xem thiết kế §6); chọn VPS | Refactor | P1 | DONE — PO accepted 2026-12-21 · 102a–e đã merge; còn chọn VPS (chuyển sang TECH-111) | TECH-101 |
 | TECH-102a | CI GitHub Actions Linux + Windows | Maintenance | P1 | DONE — PO accepted 2026-12-21 · (#3, PR #8, merge `371dcb7`) | TECH-101 |
@@ -118,7 +119,7 @@
 | TECH-110c | Xuất Excel/CSV/ZIP, báo cáo PDF, nhập học sinh từ Excel | Feature | P2 | DONE — PO accepted 2026-12-25 · (#87, PR #91, merge `aec75c3`) | TECH-110a |
 | TECH-110d | Chuyển file đính kèm cũ từ các máy lên server, có đối soát | Feature | P1 | DONE — PO accepted 2026-12-26 · (#88, PR #92, merge `8aafc90`) | TECH-110a |
 | TECH-111 | Cài server trên laptop Ubuntu của PO (D-020), sao lưu PostgreSQL + file đính kèm ra ngoài máy, diễn tập khôi phục | Maintenance | P1 | NEW — PO chọn làm cuối cùng, trước QA-101 | TECH-102, TECH-110a |
-| QA-101 | Chạy song song, đối soát, UAT và cutover | QA | P1 | NEW | TECH-104, TECH-108, TECH-110d, TECH-111, BUG-024…030, FEAT-010, FEAT-013, FEAT-014 |
+| QA-101 | Chạy song song, đối soát, UAT và cutover | QA | P1 | NEW | TECH-104, TECH-108, TECH-110d, TECH-111, BUG-024…030, FEAT-010, FEAT-013, FEAT-014, FEAT-017 |
 | TECH-112 | Gỡ Git sync, WRITE lease, recovery journal, Protected Data Service, SQLCipher client | Refactor | P2 | NEW | QA-101 |
 | TECH-006 | Tách các hàm quá dài | Refactor | P3 | NEW | — |
 | TECH-007 | Thống nhất phiên bản Python (CI 3.10, ghi chú dev 3.14) | Maintenance | P3 | NEW | — |

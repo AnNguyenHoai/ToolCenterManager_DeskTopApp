@@ -190,5 +190,12 @@
 - **Ngày:** 2026-12-26 · **Trạng thái:** ACCEPTED (PO, 2026-12-26)
 - **Quyết định:** số dư đầu kỳ của tiền mặt và ngân hàng là bản sao số thực tế cuối kỳ (actual closing) của kỳ trước.
 - **Hệ quả (Reviewer):** chốt sổ phải theo thứ tự, chỉ chốt kỳ đã kết thúc, chỉ mở lại kỳ đã chốt gần nhất. Kỳ đầu tiên nhập tay.
-- **Đang nghiên cứu, chưa quyết:** sổ thủ quỹ tách khỏi sổ kế toán tiền mặt (FEAT-015, FEAT-016). Chờ PO trả lời: một két hai sổ hay hai chỗ giữ tiền; ai giữ két. Nguyên tắc: sổ thủ quỹ không được giữ khoản thu ngoài sổ kế toán.
+- **Sổ thủ quỹ riêng:** đã nghiên cứu, PO quyết định không làm, thay bằng D-026.
 - **Thực hiện:** #103 (FEAT-013), #104 (FEAT-014).
+
+## D-026 — Phân biệt tiền thu có hóa đơn và không hóa đơn, không làm sổ thủ quỹ riêng
+- **Ngày:** 2026-12-26 · **Trạng thái:** ACCEPTED (PO, 2026-12-26)
+- **Quyết định:** không làm sổ quỹ tiền mặt riêng. Khi ghi thu phải chọn có xuất hóa đơn hay không; trang Settlement có thêm dòng tách hai phần này.
+- **Cách thực hiện (Reviewer chọn):** là nhãn trên khoản thu, mọi khoản vẫn nằm trong một sổ; áp dụng cho cả tiền mặt và ngân hàng; dữ liệu cũ là "Chưa phân loại"; chỉ tách phần thu, không tách số dư.
+- **Lưu ý:** nhãn không quyết định khoản nào được miễn xuất hóa đơn. Việc đó do kế toán của trung tâm xác định theo quy định thuế.
+- **Thực hiện:** #105 (FEAT-017).
