@@ -51,15 +51,15 @@
 | BUG-003 | Tách tổng Đã chi / chưa tính dòng tiền ở danh sách Chi | Bug | P2 | WAITING_PO (#568, PR #569) | FEAT-001 |
 | FEAT-002 | Hiển thị hoàn học phí là tiền ra trên Dashboard | Feature | P2 | NEW — chờ PO duyệt | — |
 | BUG-004 | Chi lọc kỳ theo `finance_period_id` (spec R2) | Bug | P2 | NEW — chờ PO duyệt | — |
-| BUG-005 | Dashboard dùng đồng hồ nghiệp vụ; bảng Recent Expense cùng quy tắc KPI | Bug | P3 | NEW — chờ PO duyệt | — |
+| BUG-005 | Dashboard dùng đồng hồ nghiệp vụ; bảng Recent Expense cùng quy tắc KPI | Bug | P3 | NEW — đề nghị đóng: Dashboard đã dùng giờ nghiệp vụ, có tách phần chưa chi | — |
 | QA-004 | Audit đính kèm chứng từ Thu/Chi (dung lượng & hiệu suất) | QA | P1 | WAITING_PO (#572) | — |
-| BUG-006 | Tài liệu nhân viên có thể bị xóa khỏi repo khi publish (lệch `Attachment`/`Attachments`) | Bug | P1 | IN_REVIEW (#574, PR #575) | — |
-| TECH-011 | Bản sao khôi phục (captures) tăng không giới hạn: ≥3 bản sao toàn bộ workspace mỗi lần lưu | Maintenance | P1 | IN_REVIEW (#576, PR #577) — D-010 | — |
-| FEAT-003 | Lưu trữ chứng từ Thu/Chi (metadata + file bất biến + đồng bộ tăng dần) | Feature | P1 | READY (PO duyệt 2026-11-04) | BUG-006, TECH-011 |
-| FEAT-004 | UI đính kèm/xem chứng từ Thu/Chi | Feature | P1 | ANALYZED | FEAT-003 |
-| TECH-009 | Giám sát dung lượng chứng từ/repo + ngưỡng cảnh báo | Improvement | P2 | NEW | FEAT-003 |
-| TECH-010 | Đồng bộ tài liệu nhân viên tăng dần | Improvement | P2 | NEW | BUG-006 |
-| FEAT-005 | Đồng bộ tài liệu học sinh/giáo viên giữa các máy, xem theo quyền | Feature | P2 | ANALYZED — PO xác nhận cần (D-009) | FEAT-003 |
+| BUG-006 | Tài liệu nhân viên có thể bị xóa khỏi repo khi publish (lệch `Attachment`/`Attachments`) | Bug | P1 | WAITING_PO (#574, PR #575) — rà lại 2026-12-26: có trong code, test pass | — |
+| TECH-011 | Bản sao khôi phục (captures) tăng không giới hạn: ≥3 bản sao toàn bộ workspace mỗi lần lưu | Maintenance | P1 | WAITING_PO (#576, PR #577) — D-010; rà lại 2026-12-26: có trong code, test pass | — |
+| FEAT-003 | Lưu trữ chứng từ Thu/Chi (metadata + file bất biến + đồng bộ tăng dần) | Feature | P1 | WAITING_PO — rà lại 2026-12-26: đã có trong code, test pass; ở server là TECH-110 | BUG-006, TECH-011 |
+| FEAT-004 | UI đính kèm/xem chứng từ Thu/Chi | Feature | P1 | WAITING_PO — rà lại 2026-12-26: đã có trên màn hình Thu/Chi, ở server là TECH-110b | FEAT-003 |
+| TECH-009 | Giám sát dung lượng chứng từ/repo + ngưỡng cảnh báo | Improvement | P2 | NEW — đề nghị hủy: chỉ cần khi đồng bộ bằng Git | FEAT-003 |
+| TECH-010 | Đồng bộ tài liệu nhân viên tăng dần | Improvement | P2 | NEW — đề nghị hủy: chỉ cần khi đồng bộ bằng Git | BUG-006 |
+| FEAT-005 | Đồng bộ tài liệu học sinh/giáo viên giữa các máy, xem theo quyền | Feature | P2 | ANALYZED — đề nghị đóng: TECH-110 đã làm qua server | FEAT-003 |
 | FEAT-006 | Buổi quên điểm danh vẫn tính tiền nhưng phải được ghi nhận và hiện là bất thường (D-021) | Feature | P1 | READY — TẠM GIỮ (#97) | #109 |
 | FEAT-007 | Hoàn học phí và ghi tín dụng ngay trong mục Tài chính, để kế toán làm được mà không cần quyền vào mục Học sinh (D-022, QA-103 mục T6) | Feature | P2 | ANALYZED | #95 |
 | FEAT-008 | Part-time/full-time theo tháng áp dụng, quản lý trực tiếp của từng nhân viên, nối giáo viên với nhân viên (D-023, QA-103 mục N7) | Feature | P2 | READY — TẠM GIỮ (#100) | #107 |
@@ -124,6 +124,10 @@
 | TECH-110c | Xuất Excel/CSV/ZIP, báo cáo PDF, nhập học sinh từ Excel | Feature | P2 | DONE — PO accepted 2026-12-25 · (#87, PR #91, merge `aec75c3`) | TECH-110a |
 | TECH-110d | Chuyển file đính kèm cũ từ các máy lên server, có đối soát | Feature | P1 | DONE — PO accepted 2026-12-26 · (#88, PR #92, merge `8aafc90`) | TECH-110a |
 | TECH-111 | Cài server trên laptop Ubuntu của PO (D-020), sao lưu PostgreSQL + file đính kèm ra ngoài máy, diễn tập khôi phục | Maintenance | P1 | NEW — PO chọn làm cuối cùng, trước QA-101 | TECH-102, TECH-110a |
+| TECH-111a | Bộ cài server thật: Docker Compose, bí mật riêng, tự chạy khi bật máy, nâng cấp và quay lui, giới hạn đăng nhập theo địa chỉ thật | Maintenance | P1 | ANALYZED — chờ PO duyệt | — |
+| TECH-111b | Sao lưu mã hóa hằng ngày database + file ra ngoài máy, cảnh báo khi hỏng, lệnh khôi phục | Maintenance | P1 | ANALYZED — chờ PO duyệt | TECH-111a |
+| TECH-111c | Gói cài máy client: hỏi địa chỉ server ở lần mở đầu, bỏ phần Git khỏi hướng dẫn, hướng dẫn cài và cập nhật | Feature | P1 | ANALYZED — chờ PO duyệt | — |
+| TECH-111d | Cài lên laptop Ubuntu, tên miền và đường ra Internet, diễn tập khôi phục | Maintenance | P1 | ANALYZED — cần báo cáo laptop và chọn tên miền, nơi sao lưu | TECH-111a, TECH-111b |
 | QA-101 | Chạy song song, đối soát, UAT và cutover | QA | P1 | NEW | TECH-104, TECH-108, TECH-110d, TECH-111, BUG-024…030, BUG-036, FEAT-010, FEAT-013, FEAT-014, FEAT-017 |
 | TECH-112 | Gỡ Git sync, WRITE lease, recovery journal, Protected Data Service, SQLCipher client | Refactor | P2 | NEW | QA-101 |
 | TECH-006 | Tách các hàm quá dài | Refactor | P3 | NEW | — |
