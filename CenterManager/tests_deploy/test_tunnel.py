@@ -523,26 +523,35 @@ def test_setup_again_takes_a_new_token_and_keeps_the_address(played, cloud) -> N
 
 
 def test_nobody_gets_in_through_the_tunnel_while_the_version_changes(played, cloud) -> None:
+    # Every event and no look from time to time: the trial takes a few seconds only.
+    events = subprocess.Popen(
+        [*SUDO, "docker", "events", "--filter", "type=container", "--filter", "event=create",
+         "--filter", "type=network", "--filter", "event=connect", "--format", "{{json .Actor}}"],
+        stdout=subprocess.PIPE, text=True,
+    )
     process = subprocess.Popen(
         [*SUDO, played.script, "update", "schema"],
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
     )
-    answers, networks = [], set()
+    answers = []
     while process.poll() is None:
         before = _pending().get("STAGE")
         status = _visit(cloud, "/api/v1/health")[0]
         if before == _pending().get("STAGE") == "changing":
             answers.append(status)
-        # Some versions of Compose give this container the name of the server as well.
-        networks.update(_run(
-            "docker", "inspect", "--format",
-            "{{range $name, $_ := .NetworkSettings.Networks}}{{$name}} {{end}}",
-            "centermanager-check", check=False,
-        ).stdout.split())
         time.sleep(0.1)
     said = process.communicate()[0]
     assert process.returncode == 0, said + base._log()
-    assert networks == {"centermanager_data", "centermanager_edge"}, "out of the gateway's reach"
+    _run("pkill", "-f", "^docker events --filter type=container")
+    actors = [json.loads(line) for line in events.communicate()[0].splitlines()]
+    trial, = [
+        actor["ID"] for actor in actors if actor["Attributes"].get("name") == "centermanager-check"
+    ]
+    # Some versions of Compose give this container the name of the server as well.
+    assert {
+        actor["Attributes"]["name"] for actor in actors
+        if actor["Attributes"].get("container") == trial
+    } == {"centermanager_data", "centermanager_edge"}, "out of the gateway's reach"
     assert answers and 200 not in answers
     _wait_for(lambda: _is_open(cloud))
     assert played.running() == "schema" and _caller(cloud) == VISITOR
