@@ -91,7 +91,11 @@ class ClassScheduleWidget(QWidget):
             "Session Status", "Actions"
         ])
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
-        self.table.horizontalHeader().setSectionResizeMode(6, QHeaderView.ResizeMode.ResizeToContents)
+        # The status ends with the number of unmarked students, so it must not be cut off.
+        for column in (0, 5, 6):
+            self.table.horizontalHeader().setSectionResizeMode(
+                column, QHeaderView.ResizeMode.ResizeToContents
+            )
         self.table.verticalHeader().setVisible(False)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.setAlternatingRowColors(True)
@@ -167,6 +171,10 @@ class ClassScheduleWidget(QWidget):
         session_ids = [sess.id for sess in self._sessions]
         notes = self._note_service.get_notes_for_sessions(session_ids)
         highlights = self._highlight_service.get_highlights_for_sessions(session_ids)
+        missing_attendance = (
+            self._attendance_service.get_missing_attendance_counts(self._class_id)
+            if can("AttendanceService.get_missing_attendance_counts") else {}
+        )
 
         for row, sess in enumerate(self._sessions):
             # Session number
@@ -199,6 +207,12 @@ class ClassScheduleWidget(QWidget):
                 lifecycle.setText("⚠ Scheduled (quá hạn)")
                 lifecycle.setToolTip(
                     "Buổi học chưa Completed nên chưa được tính học phí."
+                )
+            elif sess.id in missing_attendance:
+                lifecycle.setText(f"{sess.status} · Thiếu điểm danh: {missing_attendance[sess.id]}")
+                lifecycle.setToolTip(
+                    f"Còn {missing_attendance[sess.id]} học sinh chưa điểm danh. "
+                    "Buổi vẫn được tính học phí. Mở View để điểm danh bù."
                 )
             self.table.setItem(row, 5, lifecycle)
 
@@ -284,6 +298,9 @@ class ClassScheduleWidget(QWidget):
                     "Open Save Location",
                     f"Could not open the folder automatically:\n{output_path.parent}",
                 )
+
+    def open_session(self, session_id: int) -> None:
+        self._open_session_detail(session_id)
 
     def _open_session_detail(self, session_id: int) -> None:
         logger.info(f"Opening session detail for session {session_id}")

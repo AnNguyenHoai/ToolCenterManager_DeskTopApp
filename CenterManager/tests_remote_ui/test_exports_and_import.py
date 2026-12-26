@@ -315,7 +315,7 @@ def test_the_student_report_equals_the_local_one_and_hides_tuition(
     begin = expected.index("THÔNG TIN HỌC PHÍ")
     end = expected.index("ĐIỂM DANH GẦN ĐÂY")
     assert found.split() == (expected[:begin] + expected[end:]).split()
-    for word in ("VND", "HỌC PHÍ", "Học phí", "Đã đóng", "thanh toán"):
+    for word in ("VND", "HỌC PHÍ", "Học phí", "đã đóng", "Còn nợ", "Trả trước"):
         assert word not in found
 
 
@@ -369,7 +369,10 @@ def test_the_attendance_list_equals_the_local_one(open_as, tmp_path) -> None:
     expected = service.to_csv(service.list_rows(
         year=opened.ids.lesson_day.year, month=opened.ids.lesson_day.month, class_id=None,
         minimum_rate=100.0, issue="ALL",
+    ), service.list_sessions(
+        year=opened.ids.lesson_day.year, month=opened.ids.lesson_day.month, class_id=None,
     ))
+    assert "Completed Sessions With Missing Attendance" in expected
     assert opened.target.read_bytes() == expected.encode("utf-8-sig")
     assert len(expected.splitlines()) > 1
 

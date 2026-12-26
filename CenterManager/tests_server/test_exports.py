@@ -242,7 +242,7 @@ def test_a_report_holds_tuition_only_for_those_who_see_finance(zip_env, role: st
         assert data.tuition is None
         assert "$dec" not in answer.text and "Decimal" not in answer.text
     else:
-        assert data.tuition.expected > Decimal(0)
+        assert data.tuition.lines and data.tuition.total_owed + data.tuition.total_prepaid > Decimal(0)
 
 
 @pytest.mark.parametrize("role", ROLES)

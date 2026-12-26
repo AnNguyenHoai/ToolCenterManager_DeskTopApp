@@ -43,7 +43,7 @@ def seeded_env():
         with TestClient(app) as client:
             env = _Env(client, database.factory, database.ids)
             # Logging in updates the user row, so log in before the snapshot.
-            for username in ("admin", "manager", "finance"):
+            for username in ("admin", "manager", "finance", "teacher"):
                 env.token(username)
             database.snapshot()
             env.database = database

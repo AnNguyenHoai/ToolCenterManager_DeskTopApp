@@ -276,6 +276,7 @@ COMMANDS = {
         (i.class_, "Holiday", TODAY), {"status": "Cancelled"}
     ),
     "SessionService.update_session": lambda i: ((i.lesson,), {"status": "Cancelled"}),
+    "SessionService.complete_scheduled_session": lambda i: ((i.lesson,), {}),
     "EnrollmentTransferService.transfer": lambda i: (
         (i.enrollment, i.other_class), {"reason": "Level"}
     ),
@@ -292,6 +293,7 @@ COMMANDS = {
     ("StudentService.archive_student", "student"), ("StudentService.archive_student", "class"),
     ("SessionService.cancel_session", "class"), ("SessionService.create_session", "class"),
     ("SessionService.update_session", "class"),
+    ("SessionService.complete_scheduled_session", "class"),
     ("EnrollmentTransferService.transfer", "student"),
     ("EnrollmentTransferService.transfer", "class"),
     ("EnrollmentTransferService.transfer", "other_class"),

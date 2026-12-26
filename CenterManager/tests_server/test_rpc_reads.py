@@ -205,6 +205,8 @@ EXPECTED_CAPABILITY = {
         "AttendanceService.get_summary_for_session",
         "AttendanceService.get_session_attendance_overview",
         "AttendanceService.get_attendance_rate_for_student",
+        "AttendanceService.get_missing_attendance_counts",
+        "MonthlyAttendanceExceptionService.list_sessions",
         "MonthlyAttendanceExceptionService.list_rows",
     },
     Capability.FINANCE_VIEW: {
@@ -366,6 +368,10 @@ PARITY_CASES = {
     "AttendanceService.get_summary_for_session": lambda i: ((i.session,), {}),
     "AttendanceService.get_session_attendance_overview": lambda i: ((i.session,), {}),
     "AttendanceService.get_attendance_rate_for_student": lambda i: ((i.student,), {}),
+    "AttendanceService.get_missing_attendance_counts": lambda i: ((i.class_,), {}),
+    "MonthlyAttendanceExceptionService.list_sessions": lambda i: (
+        (), {"year": i.lesson_day.year, "month": i.lesson_day.month},
+    ),
     "MonthlyAttendanceExceptionService.list_rows": lambda i: (
         (),
         {"year": i.lesson_day.year, "month": i.lesson_day.month, "include_all": True},
