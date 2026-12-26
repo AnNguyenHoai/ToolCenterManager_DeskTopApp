@@ -10,7 +10,7 @@ from sqlalchemy.orm import sessionmaker
 
 from centermanager.services.recovery_change_outbox import mirror_after_successful_commit
 from centermanager.models.attendance import Attendance, AttendanceStatus
-from centermanager.models.session import SessionStatus
+from centermanager.models.session import SessionStatus, session_effective_date
 from centermanager.models.student import Student
 from centermanager.models.timeline_event import TimelineEventType
 from centermanager.services.timeline_service import TimelineService
@@ -109,10 +109,7 @@ class AttendanceService:
                 if withdrawn_from is not None and number >= int(withdrawn_from):
                     return False
                 enrollment_end = getattr(enrollment, "end_date", None)
-                session_date = (
-                    getattr(session_obj, "actual_date", None)
-                    or getattr(session_obj, "scheduled_date", None)
-                )
+                session_date = session_effective_date(session_obj)
                 if (
                     enrollment_end is not None
                     and session_date is not None

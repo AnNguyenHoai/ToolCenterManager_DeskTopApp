@@ -3,20 +3,20 @@
 Dialog for adding or editing an assessment.
 """
 import logging
-from datetime import date
 from typing import Optional
 
-from PySide6.QtCore import Qt, QDate
 from PySide6.QtWidgets import (
-    QDialog, QVBoxLayout, QFormLayout, QLineEdit, QDateEdit,
+    QDialog, QVBoxLayout, QFormLayout, QLineEdit,
     QComboBox, QPlainTextEdit, QPushButton, QHBoxLayout,
     QMessageBox, QLabel, QWidget
 )
 
 from centermanager.core.based_on import based_on
+from centermanager.core.clock import get_clock
 from centermanager.models.assessment import Assessment, AssessmentType
 from centermanager.services.assessment_service import AssessmentService, AssessmentValidationError
 from centermanager.ui.assessment.rating_widget import RatingWidget
+from centermanager.ui.optional_date import OptionalDateEdit
 from centermanager.ui.save_errors import save_error_text
 from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
 from centermanager.ui.unsaved_line import UnsavedLine
@@ -56,10 +56,8 @@ class AssessmentDialog(QDialog):
         form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
 
         # Date
-        self.date_edit = QDateEdit()
-        self.date_edit.setCalendarPopup(True)
-        self.date_edit.setDisplayFormat("dd/MM/yyyy")
-        self.date_edit.setDate(QDate.currentDate())
+        self.date_edit = OptionalDateEdit(clearable=False)
+        self.date_edit.set_value(get_clock().today())
         form.addRow("Assessment Date *", self.date_edit)
 
         # Type
@@ -131,9 +129,7 @@ class AssessmentDialog(QDialog):
 
     def _show_assessment(self, assessment: Assessment) -> None:
         self._assessment = assessment
-        if assessment.assessment_date:
-            qdate = QDate(assessment.assessment_date.year, assessment.assessment_date.month, assessment.assessment_date.day)
-            self.date_edit.setDate(qdate)
+        self.date_edit.set_value(assessment.assessment_date)
         self.type_combo.setCurrentIndex(
             max(self.type_combo.findText(assessment.assessment_type or ""), 0)
         )
@@ -145,7 +141,7 @@ class AssessmentDialog(QDialog):
 
     def _save(self) -> None:
         self.unsaved_line.clear()
-        assessment_date = self.date_edit.date().toPython()
+        assessment_date = self.date_edit.value()
         assessment_type = self.type_combo.currentText()
         overall_score = self.rating_widget.value()
         strengths = self.strengths_edit.toPlainText().strip()

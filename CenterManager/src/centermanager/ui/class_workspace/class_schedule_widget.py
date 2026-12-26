@@ -3,7 +3,6 @@
 ClassScheduleWidget - display weekly schedule with assessment view.
 """
 import logging
-from datetime import date
 from typing import Optional, List
 
 from PySide6.QtCore import Qt, Signal, QUrl
@@ -15,6 +14,7 @@ from PySide6.QtWidgets import (
     QMessageBox
 )
 
+from centermanager.core.clock import get_clock
 from centermanager.models.session import Session
 from centermanager.services.session_service import SessionService
 from centermanager.services.session_note_service import SessionNoteService
@@ -136,7 +136,7 @@ class ClassScheduleWidget(QWidget):
     @staticmethod
     def incomplete_past_sessions(sessions, today=None):
         """Pure read-only alert projection. Postponed/Cancelled are intentional."""
-        today = today or date.today()
+        today = today or get_clock().today()
         return sorted(
             (
                 session for session in sessions

@@ -8,10 +8,8 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import Optional
 
-from PySide6.QtCore import QDate
 from PySide6.QtWidgets import (
     QComboBox,
-    QDateEdit,
     QDialog,
     QFormLayout,
     QHBoxLayout,
@@ -30,6 +28,7 @@ from centermanager.models.class_ import Class
 from centermanager.services.class_service import ClassService, ClassValidationError
 from centermanager.services.exceptions import ConcurrentModificationError
 from centermanager.ui.design_system.feedback import FeedbackController, FeedbackHost
+from centermanager.ui.optional_date import OptionalDateEdit
 from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
 from centermanager.ui.unsaved_line import UnsavedLine
 
@@ -46,9 +45,9 @@ def _add_calendar_months(value: date, months: int) -> date:
     return date(year, month, day)
 
 
-def _planned_end_date(start_date: date, duration_months: int) -> Optional[date]:
+def _planned_end_date(start_date: Optional[date], duration_months: int) -> Optional[date]:
     """Return the inclusive planned course end from calendar-month duration."""
-    if duration_months <= 0:
+    if start_date is None or duration_months <= 0:
         return None
     return _add_calendar_months(start_date, duration_months) - timedelta(days=1)
 
@@ -109,11 +108,8 @@ class ClassFormDialog(QDialog):
         self.course_edit.setPlaceholderText("Course name")
         form.addRow("Course", self.course_edit)
 
-        self.start_date_edit = QDateEdit()
-        self.start_date_edit.setCalendarPopup(True)
-        self.start_date_edit.setDisplayFormat("dd/MM/yyyy")
-        today = get_clock().today()
-        self.start_date_edit.setDate(QDate(today.year, today.month, today.day))
+        self.start_date_edit = OptionalDateEdit(clearable=False)
+        self.start_date_edit.set_value(get_clock().today())
         form.addRow("Start Date *", self.start_date_edit)
 
         self.duration_months_spin = QSpinBox()
@@ -205,8 +201,7 @@ class ClassFormDialog(QDialog):
         self.duration_months_spin.setValue(class_obj.duration_months or 0)
         self.planned_sessions_spin.setValue(class_obj.planned_sessions or 0)
         self.sessions_per_week_spin.setValue(class_obj.sessions_per_week or 0)
-        start = class_obj.start_date or get_clock().today()
-        self.start_date_edit.setDate(QDate(start.year, start.month, start.day))
+        self.start_date_edit.set_value(class_obj.start_date)
         self.capacity_spin.setValue(class_obj.capacity or 0)
         self.status_combo.setCurrentIndex(
             max(self.status_combo.findText(class_obj.status or "ACTIVE"), 0)
@@ -233,7 +228,7 @@ class ClassFormDialog(QDialog):
         )
 
     def _refresh_course_preview(self, *_args) -> None:
-        start = self.start_date_edit.date().toPython()
+        start = self.start_date_edit.value()
         duration = self.duration_months_spin.value()
         weekly = self.sessions_per_week_spin.value()
         planned = self.planned_sessions_spin.value()
@@ -272,6 +267,13 @@ class ClassFormDialog(QDialog):
                 key="class-validation",
             )
             return False
+        if self.start_date_edit.is_empty():
+            self._feedback.warning(
+                "Enter the start date of the course.",
+                title="Incomplete course contract",
+                key="class-validation",
+            )
+            return False
         return True
 
     def _save(self) -> None:
@@ -282,7 +284,7 @@ class ClassFormDialog(QDialog):
         self._feedback.clear("class-validation")
         name = self.name_edit.text().strip()
         course = self.course_edit.text().strip() or None
-        start_date = self.start_date_edit.date().toPython()
+        start_date = self.start_date_edit.value()
         capacity = self.capacity_spin.value() or None
         status = self.status_combo.currentText()
 

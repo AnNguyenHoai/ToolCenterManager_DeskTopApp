@@ -36,6 +36,6 @@ def test_status_is_localized_to_vietnamese():
 
 
 def test_actual_and_scheduled_dates_are_both_shown_when_different():
-    assert "session.actual_date != session.scheduled_date" in GENERATOR
+    assert "taught_on != session.scheduled_date" in GENERATOR
     assert '"Ngày dự kiến"' in GENERATOR
     assert '"Ngày thực tế"' in GENERATOR

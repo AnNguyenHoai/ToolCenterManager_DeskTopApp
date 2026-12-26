@@ -7,7 +7,8 @@ from typing import Dict, List, Optional
 
 from sqlalchemy.orm import sessionmaker
 
-from centermanager.models.session import Session, SessionStatus
+from centermanager.core.clock import get_clock
+from centermanager.models.session import EARLIEST_ACTUAL_DATE, Session, SessionStatus
 from centermanager.repositories.provider import RepositoryProvider, create_default_repository_provider
 from centermanager.events.dispatcher import EventDispatcherProtocol
 from centermanager.events.class_events import ClassSessionChanged
@@ -80,6 +81,36 @@ class SessionService:
         if status not in valid:
             raise SessionValidationError(f"Status must be one of: {', '.join(valid)}")
         return status
+
+    @staticmethod
+    def _require_day_reached(scheduled_date: date) -> None:
+        if scheduled_date > get_clock().today():
+            raise SessionValidationError(
+                f"Buổi học có lịch ngày {scheduled_date:%d/%m/%Y} chưa tới nên chưa thể hoàn "
+                "thành. Nếu đã dạy sớm hơn, hãy dời ngày theo lịch trước."
+            )
+
+    @staticmethod
+    def _validate_actual_date(actual_date: date) -> date:
+        if actual_date > get_clock().today():
+            raise SessionValidationError("Ngày dạy thực tế không được ở tương lai.")
+        if actual_date < EARLIEST_ACTUAL_DATE:
+            raise SessionValidationError(
+                f"Ngày dạy thực tế không được trước {EARLIEST_ACTUAL_DATE:%d/%m/%Y}."
+            )
+        return actual_date
+
+    @staticmethod
+    def _refuse_actual_date(actual_date: Optional[date]) -> None:
+        if actual_date is not None:
+            raise SessionValidationError(
+                "Chỉ buổi đã hoàn thành (Completed) mới có ngày dạy thực tế."
+            )
+
+    def _taught_on(self, scheduled_date: date, actual_date: Optional[date]) -> date:
+        """The actual date to store when a session becomes Completed (BUG-039)."""
+        self._require_day_reached(scheduled_date)
+        return self._validate_actual_date(actual_date or scheduled_date)
 
     def _lock_class(self, db_session, class_id: int) -> None:
         """Keep the status of sessions still while enrollments of the class are priced."""
@@ -183,6 +214,10 @@ class SessionService:
 
         cancelled = status == SessionStatus.CANCELLED.value
         completed = status == SessionStatus.COMPLETED.value
+        if completed:
+            actual_date = self._taught_on(scheduled_date, actual_date)
+        else:
+            self._refuse_actual_date(actual_date)
         with self._session_factory() as db_session:
             if cancelled or completed:
                 self._lock_class(db_session, class_id)
@@ -265,8 +300,6 @@ class SessionService:
         The existing mutation journal, permission guard and event publication
         contracts remain owned by SessionService.
         """
-        from centermanager.core.clock import get_clock
-
         with self._session_factory() as db_session:
             repo = self._repository_provider.sessions(db_session)
             self._lock_class(db_session, repo.get_class_id(session_id))
@@ -279,10 +312,8 @@ class SessionService:
                 raise SessionValidationError(
                     "The session is no longer Scheduled. Refresh before completing."
                 )
-            if (session_obj.actual_date or session_obj.scheduled_date) > get_clock().today():
-                raise SessionValidationError(
-                    "A future teaching session cannot be marked Completed."
-                )
+            # What the row held before it was taught means nothing, so it is replaced.
+            session_obj.actual_date = self._taught_on(session_obj.scheduled_date, None)
             session_obj.status = SessionStatus.COMPLETED.value
             self._record_missing_attendance(db_session, session_obj)
             record_for_active_write(
@@ -320,7 +351,11 @@ class SessionService:
         teacher_id: Optional[int] = None,
         note: Optional[str] = UNSET,
     ) -> Session:
-        """Change what is passed; None empties the topic or the note (BUG-031)."""
+        """Change what is passed; None empties the topic or the note (BUG-031).
+
+        ``actual_date`` belongs to a Completed session only. Completing one without it
+        stores the scheduled date (BUG-039).
+        """
         with self._session_factory() as db_session:
             repo = self._repository_provider.sessions(db_session)
             if status is not None:
@@ -335,6 +370,7 @@ class SessionService:
             changes = []
             moved = []
             completed = False
+            rescheduled = False
 
             if title is not None:
                 new_title = self._validate_title(title)
@@ -356,6 +392,7 @@ class SessionService:
                 new = scheduled_date.strftime("%d/%m/%Y")
                 if old != new:
                     changes.append(f"date: {old} -> {new}")
+                    rescheduled = True
                 session_obj.scheduled_date = scheduled_date
 
             if start_time is not None and end_time is not None:
@@ -375,13 +412,6 @@ class SessionService:
                     changes.append(f"end_time: {session_obj.end_time} -> {end_time}")
                 session_obj.end_time = end_time
 
-            if actual_date is not None:
-                old = session_obj.actual_date.strftime("%d/%m/%Y") if session_obj.actual_date else "(none)"
-                new = actual_date.strftime("%d/%m/%Y") if actual_date else "(none)"
-                if old != new:
-                    changes.append(f"actual_date: '{old}' -> '{new}'")
-                session_obj.actual_date = actual_date
-
             if status is not None:
                 new_status = self._validate_status(status)
                 if session_obj.status != new_status:
@@ -394,6 +424,18 @@ class SessionService:
                         moved = self._cancel(db_session, session_obj)
                     session_obj.status = new_status
                     completed = new_status == SessionStatus.COMPLETED.value
+
+            if completed:
+                actual_date = self._taught_on(session_obj.scheduled_date, actual_date)
+            elif session_obj.status != SessionStatus.COMPLETED.value:
+                self._refuse_actual_date(actual_date)
+            elif rescheduled:
+                self._require_day_reached(session_obj.scheduled_date)
+            if actual_date is not None and actual_date != session_obj.actual_date:
+                self._validate_actual_date(actual_date)
+                old = session_obj.actual_date.strftime("%d/%m/%Y") if session_obj.actual_date else "(none)"
+                changes.append(f"actual_date: '{old}' -> '{actual_date:%d/%m/%Y}'")
+                session_obj.actual_date = actual_date
 
             if teacher_id is not None:
                 old = session_obj.teacher_id or "(none)"

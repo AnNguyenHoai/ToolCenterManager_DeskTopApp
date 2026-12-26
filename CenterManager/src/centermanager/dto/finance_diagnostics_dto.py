@@ -17,7 +17,7 @@ class FinanceFinding:
     student_id: Optional[int]
     class_id: Optional[int]
     enrollment_id: Optional[int]
-    # None for a finding about an Enrollment or a Settlement, which is no payment.
+    # None for a finding about an Enrollment, a Session or a Settlement, which is no payment.
     observed_amount: Optional[Decimal]
     payment_date: Optional[date]
     evidence: str

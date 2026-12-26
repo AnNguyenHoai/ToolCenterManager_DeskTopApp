@@ -12,7 +12,7 @@ from centermanager.core.clock import get_clock
 from centermanager.core.current_user import get_current_user
 from centermanager.models.enrollment import Enrollment
 from centermanager.models.enrollment_freeze import EnrollmentFreeze
-from centermanager.models.session import SessionStatus
+from centermanager.models.session import SessionStatus, session_effective_date
 from centermanager.repositories.provider import RepositoryProvider, SqlAlchemyRepositoryProvider
 from centermanager.events.dispatcher import EventDispatcherProtocol
 from centermanager.events.student_events import StudentEnrollmentChanged
@@ -266,10 +266,6 @@ class EnrollmentService:
                 "resolution": resolution,
             }
 
-    @staticmethod
-    def _session_effective_date(session_obj):
-        return getattr(session_obj, "actual_date", None) or getattr(session_obj, "scheduled_date", None)
-
     @classmethod
     def _effective_historical_range(cls, enrollment: Enrollment, sessions) -> Optional[tuple[int, int]]:
         """Return the session range actually occupied by a historical contract."""
@@ -291,7 +287,7 @@ class EnrollmentService:
         occupied = []
         for item in sessions:
             number = getattr(item, "session_number", None)
-            effective_date = cls._session_effective_date(item)
+            effective_date = session_effective_date(item)
             if number is None or effective_date is None:
                 continue
             number = int(number)
@@ -802,7 +798,7 @@ class EnrollmentService:
             and first <= int(item.session_number) <= last
             and (
                 (withdrawn_from is not None and int(item.session_number) >= int(withdrawn_from))
-                or (ended_on is not None and self._session_effective_date(item) > ended_on)
+                or (ended_on is not None and session_effective_date(item) > ended_on)
             )
             and not any(freeze.contains_session(item.session_number) for freeze in enrollment.freezes)
         ))
@@ -820,15 +816,15 @@ class EnrollmentService:
             item for item in sessions
             if item.status not in (SessionStatus.COMPLETED.value, SessionStatus.CANCELLED.value)
             and first <= int(item.session_number) <= last
-            and self._session_effective_date(item) < today
+            and session_effective_date(item) < today
             and (
-                self._session_effective_date(item) > ended_on if ended_on is not None
+                session_effective_date(item) > ended_on if ended_on is not None
                 else int(item.session_number) >= int(withdrawn_from)
             )
         ]
         if pending:
             names = ", ".join(
-                f"#{item.session_number} ({self._session_effective_date(item):%d/%m/%Y})"
+                f"#{item.session_number} ({session_effective_date(item):%d/%m/%Y})"
                 for item in pending
             )
             raise EnrollmentValidationError(

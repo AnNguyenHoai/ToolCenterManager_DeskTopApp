@@ -17,7 +17,7 @@ from sqlalchemy.orm import sessionmaker
 from centermanager.core.clock import get_clock
 from centermanager.dto.outstanding_dto import OutstandingDTO
 from centermanager.models.income import Income
-from centermanager.models.session import SessionStatus
+from centermanager.models.session import SessionStatus, session_effective_date
 from centermanager.repositories.provider import (
     RepositoryProvider,
     create_default_repository_provider,
@@ -143,10 +143,6 @@ class TuitionDetailService:
     def _amount(value) -> Decimal:
         return Decimal(str(value or 0))
 
-    @staticmethod
-    def _effective_date(session) -> date:
-        return session.actual_date or session.scheduled_date
-
     @classmethod
     def _session_rows(
         cls,
@@ -170,7 +166,7 @@ class TuitionDetailService:
                 continue
             if end is not None and number > end:
                 continue
-            effective_date = cls._effective_date(teaching_session)
+            effective_date = session_effective_date(teaching_session)
             billable = number in billable_set
             if effective_date > as_of_date:
                 explanation = "Sau ngày chốt"
