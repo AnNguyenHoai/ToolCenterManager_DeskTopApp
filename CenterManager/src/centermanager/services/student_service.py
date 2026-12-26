@@ -36,6 +36,7 @@ from centermanager.events.student_events import (
     StudentEnrollmentChanged,
     StudentUpdated,
 )
+from centermanager.services.unset import UNSET
 from centermanager.events.dispatcher import EventDispatcherProtocol
 from typing import TYPE_CHECKING
 if TYPE_CHECKING:
@@ -43,8 +44,6 @@ if TYPE_CHECKING:
     from centermanager.services.report_service import ReportService
 
 logger = logging.getLogger(__name__)
-
-UNSET = object()
 
 
 class StudentService:

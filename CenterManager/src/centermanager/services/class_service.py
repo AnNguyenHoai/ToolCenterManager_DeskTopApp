@@ -22,8 +22,7 @@ from centermanager.events.class_events import (
     ClassCreated, ClassUpdated, ClassArchived, ClassRestored,
 )
 from centermanager.services.exceptions import StudentServiceError, StudentValidationError
-
-UNSET = object()
+from centermanager.services.unset import UNSET
 
 
 class ClassNotFoundError(StudentServiceError):

@@ -12,6 +12,7 @@ import string
 from typing import Optional, List, Set, Callable, Any, Sequence
 
 from centermanager.services.recovery_change_outbox import record_for_active_write, mirror_after_successful_commit
+from centermanager.services.unset import UNSET
 from centermanager.core.capabilities import Capability
 from centermanager.core.clock import get_clock
 from centermanager.models.user import User
@@ -596,8 +597,9 @@ class PermissionService:
             return temp_password
 
     def update_user(self, user_id: int, full_name: Optional[str] = None,
-                    email: Optional[str] = None, phone: Optional[str] = None,
+                    email: Optional[str] = UNSET, phone: Optional[str] = UNSET,
                     role_name: Optional[str] = None) -> User:
+        """Change what is passed; None empties the email or the phone (BUG-031)."""
         with self._session_factory() as session:
             user_repo = self._repository_provider.users(session)
             user_repo.lock_accounts()
@@ -607,10 +609,10 @@ class PermissionService:
 
             if full_name is not None:
                 user.full_name = full_name
-            if email is not None:
-                user.email = email
-            if phone is not None:
-                user.phone = phone
+            if email is not UNSET:
+                user.email = email or None
+            if phone is not UNSET:
+                user.phone = phone or None
             role_changed = False
             if role_name is not None:
                 role_repo = self._repository_provider.roles(session)
