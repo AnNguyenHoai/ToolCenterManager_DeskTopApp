@@ -7,14 +7,13 @@ that manifest from the same VERSION file and validates it before upload.
 """
 
 import json
-import re
 import sys
 from pathlib import Path
 
-SEMVER_RE = re.compile(
-    r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)"
-    r"(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$"
-)
+from centermanager.core.semver import SEMVER_RE
+
+# "edition" in RELEASE_MANIFEST.json; the package with local data has none.
+SERVER_EDITION = "server"
 
 
 def _validate_version(version: str, source: Path) -> str:
@@ -59,16 +58,31 @@ def get_release_root() -> Path:
     return Path(__file__).resolve().parents[3]
 
 
+def _read_frozen_manifest() -> tuple[dict, Path]:
+    manifest_path = _resolve_frozen_manifest_path(Path(sys.executable))
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise RuntimeError(f"Release manifest is unreadable: {manifest_path}") from exc
+    if manifest.get("application") != "CenterManager":
+        raise RuntimeError(f"Release manifest application identity is invalid: {manifest_path}")
+    return manifest, manifest_path
+
+
+def is_server_edition() -> bool:
+    """Whether this is the package for client computers of the server.
+
+    It has no Git and no database migrations, so it never works on local data.
+    """
+    if not getattr(sys, "frozen", False):
+        return False
+    return _read_frozen_manifest()[0].get("edition") == SERVER_EDITION
+
+
 def get_application_version() -> str:
     """Resolve immutable release identity for source or frozen execution."""
     if getattr(sys, "frozen", False):
-        manifest_path = _resolve_frozen_manifest_path(Path(sys.executable))
-        try:
-            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
-            raise RuntimeError(f"Release manifest is unreadable: {manifest_path}") from exc
-        if manifest.get("application") != "CenterManager":
-            raise RuntimeError(f"Release manifest application identity is invalid: {manifest_path}")
+        manifest, manifest_path = _read_frozen_manifest()
         return _validate_version(str(manifest.get("version", "")), manifest_path)
 
     version_path = get_release_root() / "VERSION"

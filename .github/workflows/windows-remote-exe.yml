@@ -1,7 +1,9 @@
 name: Windows packaged app in server mode
 
-# Builds the package as windows-prototype-release.yml does and signs in with it.
-# It publishes nothing.
+# Builds the package as windows-prototype-release.yml does and signs in with it. Then
+# builds the package and the installer for client computers, and installs, updates and
+# uninstalls it beside the first one. It publishes nothing: windows-client-release.yml
+# calls it and publishes the files that were checked here.
 
 on:
   pull_request:
@@ -12,19 +14,28 @@ on:
       - "CenterManager/run.py"
       - "CenterManager/VERSION"
       - "CenterManager/requirements.txt"
+      - "CenterManager/installer/**"
+      - "CenterManager/scripts/ci/check_client_installer.py"
       - "CenterManager/scripts/ci/check_remote_exe.py"
+      - "CenterManager/scripts/verify_server_release.py"
       - "CenterManager/src/centermanager/**/__init__.py"
       - "CenterManager/src/centermanager/app.py"
       - "CenterManager/src/centermanager/remote_app.py"
       - "CenterManager/src/centermanager/client/**"
+      - "CenterManager/src/centermanager/core/application_identity.py"
+      - "CenterManager/src/centermanager/core/config.py"
+      - "CenterManager/src/centermanager/core/version.py"
       - "CenterManager/src/centermanager/wire/**"
       - "CenterManager/src/centermanager/ui/login_dialog.py"
       - "CenterManager/src/centermanager/ui/remote_*.py"
       - ".github/workflows/windows-remote-exe.yml"
+  # Called for a release; github.workflow is then the caller, so the run does not
+  # cancel the one of the last push.
+  workflow_call:
   workflow_dispatch:
 
 concurrency:
-  group: windows-remote-exe-${{ github.ref }}
+  group: windows-remote-exe-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -34,7 +45,7 @@ jobs:
   remote-exe:
     name: Windows EXE in server mode
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 50
     defaults:
       run:
         working-directory: CenterManager
@@ -76,3 +87,61 @@ jobs:
           Get-ChildItem (Join-Path $root $release) -Recurse -Include error.log, *.log |
             ForEach-Object { Write-Host "--- $($_.Name)"; Get-Content $_ -Tail 40 }
           if ($result -ne 0) { throw "The packaged app does not work in server mode" }
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          $setup = Join-Path $env:RUNNER_TEMP "innosetup.exe"
+          Invoke-WebRequest -OutFile $setup "https://github.com/jrsoftware/issrc/releases/download/is-6_7_1/innosetup-6.7.1.exe"
+          $expected = "4d11e8050b6185e0d49bd9e8cc661a7a59f44959a621d31d11033124c4e8a7b0"
+          if ((Get-FileHash -Algorithm SHA256 $setup).Hash.ToLower() -ne $expected) { throw "Inno Setup checksum mismatch" }
+          $folder = Join-Path $env:RUNNER_TEMP "InnoSetup"
+          Start-Process $setup -Wait -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", "/DIR=$folder"
+          $compiler = Join-Path $folder "ISCC.exe"
+          if (!(Test-Path $compiler)) { throw "Inno Setup was not installed" }
+          "CM_ISCC=$compiler" >> $env:GITHUB_ENV
+
+      - name: Build the package and the installer for client computers
+        shell: pwsh
+        run: |
+          $env:GITHUB_SHA = (git rev-parse HEAD).Trim()
+          python build_release.py --server
+          if ($LASTEXITCODE -ne 0) { throw "Build failed" }
+
+      - name: Install, use, update and uninstall it beside the older app
+        shell: pwsh
+        run: |
+          pip install pillow
+          $version = (Get-Content VERSION -Raw).Trim()
+          $old = Join-Path $env:RUNNER_TEMP "older-app"
+          Expand-Archive -Path "release/CenterManager-v$version-windows-x64.zip" -DestinationPath $old
+          python scripts/ci/check_client_installer.py `
+            "release/CenterManagerOnline-Setup-v$version.exe" `
+            "release/CenterManagerOnline-v$version-windows-x64" `
+            (Join-Path $old "CenterManager-v$version-windows-x64") `
+            (Join-Path $env:RUNNER_TEMP "pictures")
+          $result = $LASTEXITCODE
+          $installed = Join-Path $env:LOCALAPPDATA "Programs\CenterManager Online"
+          if (Test-Path $installed) {
+            Get-ChildItem $installed -Recurse -Include *.log |
+              ForEach-Object { Write-Host "--- $($_.Name)"; Get-Content $_ -Tail 40 }
+          }
+          if ($result -ne 0) { throw "The installer does not work" }
+
+      - name: Upload pictures of the windows
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: client-installer-pictures
+          path: ${{ runner.temp }}/pictures
+          if-no-files-found: ignore
+
+      - name: Upload the checked files
+        uses: actions/upload-artifact@v4
+        with:
+          name: centermanager-online
+          path: |
+            CenterManager/release/CenterManagerOnline-*.exe
+            CenterManager/release/CenterManagerOnline-*.zip
+            CenterManager/release/CenterManagerOnline-*.sha256
+          if-no-files-found: error

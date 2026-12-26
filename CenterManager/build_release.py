@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 """Build the CenterManager Windows production release candidate."""
 
+import argparse
 import hashlib
 import json
 import os
@@ -50,6 +51,13 @@ BUILD_ROOT = PROJECT_ROOT / "build"
 RELEASE_ROOT = PROJECT_ROOT / "release"
 PACKAGE_ROOT = RELEASE_ROOT / RELEASE_NAME
 
+# The package for client computers of the server (TECH-111c). It has another name and
+# folder than the package above, so both can be used on one computer.
+SERVER_APP_TITLE = "CenterManager Online"
+SERVER_RELEASE_NAME = f"CenterManagerOnline-v{VERSION}-windows-x64"
+SERVER_PACKAGE_ROOT = RELEASE_ROOT / SERVER_RELEASE_NAME
+INSTALLER_SCRIPT = PROJECT_ROOT / "installer" / "centermanager-online.iss"
+
 PORTABLE_GIT_VERSION = "2.54.0"
 PORTABLE_GIT_URL = "https://github.com/git-for-windows/git/releases/download/v2.54.0.windows.1/MinGit-2.54.0-64-bit.zip"
 PORTABLE_GIT_SHA256 = "04f937e1f0918b17b9be6f2294cb2bb66e96e1d9832d1c298e2de088a1d0e668"
@@ -75,8 +83,8 @@ def _remove_tree(path: Path) -> None:
     shutil.rmtree(path, onerror=_on_rm_error)
 
 
-def clean_outputs() -> None:
-    for path in (DIST_ROOT, BUILD_ROOT, RELEASE_ROOT):
+def clean_outputs(paths: tuple[Path, ...] = (DIST_ROOT, BUILD_ROOT, RELEASE_ROOT)) -> None:
+    for path in paths:
         if path.exists():
             try:
                 _remove_tree(path)
@@ -353,14 +361,20 @@ def _pyinstaller_hidden_imports() -> list[str]:
     ]
 
 
-def build_executable() -> Path:
+def build_executable(*, server_edition: bool = False) -> Path:
     version_metadata = generate_windows_version_metadata()
     windows_icon = generate_windows_icon()
     args = ["run.py", "--name", APP_NAME, "--onefile", "--windowed", "--paths", str(PROJECT_ROOT / "src"),
-            "--version-file", str(version_metadata), "--icon", str(windows_icon),
-            "--add-data", f"{PROJECT_ROOT / 'alembic.ini'}{os.pathsep}.",
-            "--add-data", f"{PROJECT_ROOT / 'migrations'}{os.pathsep}migrations"]
-    for module in _pyinstaller_hidden_imports():
+            "--version-file", str(version_metadata), "--icon", str(windows_icon)]
+    hidden_imports = _pyinstaller_hidden_imports()
+    if server_edition:
+        # The app starts without the Git library, which would look for a Git program.
+        hidden_imports.remove("git")
+        args.extend(["--exclude-module", "git"])
+    else:
+        args.extend(["--add-data", f"{PROJECT_ROOT / 'alembic.ini'}{os.pathsep}.",
+                     "--add-data", f"{PROJECT_ROOT / 'migrations'}{os.pathsep}migrations"])
+    for module in hidden_imports:
         args.extend(["--hidden-import", module])
     # Windows has no time zone data, and server mode follows the center's clock.
     args.extend(["--collect-all", "tzdata"])
@@ -417,9 +431,88 @@ def create_release_package(executable: Path, admin_executable: Path, source_comm
     return archive, checksum
 
 
+def write_server_manifest(package: Path, version: str, source_commit: str) -> None:
+    from centermanager.core.version import SERVER_EDITION
+    manifest = {
+        "application": APP_NAME, "version": version, "edition": SERVER_EDITION,
+        "release_channel": release_channel(), "source_commit": source_commit,
+        "platform": "windows-x64", "built_at_utc": datetime.now(timezone.utc).isoformat(),
+    }
+    (package / "RELEASE_MANIFEST.json").write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+
+
+def write_server_readme() -> None:
+    # Opened by Notepad on the computers of the staff.
+    (SERVER_PACKAGE_ROOT / "README.txt").write_text(
+        f"{SERVER_APP_TITLE} {VERSION}\n\n"
+        "App dùng dữ liệu trên máy chủ của trung tâm, cần có mạng.\n\n"
+        "1. Giải nén cả thư mục rồi mở CenterManager.exe.\n"
+        "2. Lần đầu: nhập địa chỉ máy chủ do quản trị viên cung cấp, bấm\n"
+        "   \"Kiểm tra kết nối\" rồi \"Tiếp tục\".\n"
+        "3. Đăng nhập bằng tài khoản của bạn.\n\n"
+        "Cập nhật: đóng app, chép các file của bản mới đè lên thư mục này. Giữ lại thư\n"
+        "mục runtime vì địa chỉ máy chủ nằm trong đó.\n\n"
+        "Không chép đè lên thư mục của app CenterManager cũ.\n",
+        encoding="utf-8-sig", newline="\r\n",
+    )
+
+
+def create_server_package(executable: Path, source_commit: str) -> Path:
+    """The package without Git, migrations, a runtime folder or any setting."""
+    from scripts.verify_server_release import verify_server_package
+    SERVER_PACKAGE_ROOT.mkdir(parents=True)
+    shutil.copy2(executable, SERVER_PACKAGE_ROOT / executable.name)
+    write_server_manifest(SERVER_PACKAGE_ROOT, VERSION, source_commit)
+    write_server_readme()
+    verify_server_package(SERVER_PACKAGE_ROOT, source_commit)
+    archive = Path(shutil.make_archive(
+        str(RELEASE_ROOT / SERVER_RELEASE_NAME), "zip",
+        root_dir=RELEASE_ROOT, base_dir=SERVER_RELEASE_NAME,
+    ))
+    write_archive_checksum(archive)
+    return archive
+
+
+def compile_installer(package: Path, version: str, output_dir: Path) -> Path:
+    """Compile the installer of a server package with Inno Setup (ISCC.exe in CM_ISCC)."""
+    compiler = os.environ.get("CM_ISCC", "").strip() or shutil.which("ISCC")
+    if not compiler:
+        raise RuntimeError("Inno Setup is required: set CM_ISCC to the path of ISCC.exe.")
+    name = f"CenterManagerOnline-Setup-v{version}"
+    subprocess.run([
+        compiler, "/Qp", f"/DAppVersion={version}",
+        f"/DNumericVersion={'.'.join(map(str, _numeric_windows_version(version)))}",
+        f"/DPackageDir={package}", f"/DIconFile={BUILD_ROOT / 'centermanager.generated.ico'}",
+        f"/O{output_dir}", f"/F{name}", str(INSTALLER_SCRIPT),
+    ], check=True)
+    installer = output_dir / f"{name}.exe"
+    write_archive_checksum(installer)
+    return installer
+
+
+def build_server_release(source_commit: str) -> None:
+    """Leaves the other package in the release folder alone."""
+    clean_outputs((DIST_ROOT, BUILD_ROOT, SERVER_PACKAGE_ROOT))
+    print(f"Building {SERVER_APP_TITLE} {VERSION} from {source_commit}...")
+    archive = create_server_package(build_executable(server_edition=True), source_commit)
+    print(f"Release package: {archive}")
+    print(f"Installer: {compile_installer(SERVER_PACKAGE_ROOT, VERSION, RELEASE_ROOT)}")
+
+
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--server", action="store_true",
+        help="build the package and the installer for client computers of the server",
+    )
+    arguments = parser.parse_args()
     source_commit = resolve_source_commit()
     assert_clean_source_checkout(source_commit)
+    if arguments.server:
+        build_server_release(source_commit)
+        return
     clean_outputs()
     print(f"Building {APP_NAME} {VERSION} from {source_commit}...")
     executable = build_executable()

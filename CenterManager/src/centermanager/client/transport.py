@@ -52,6 +52,24 @@ class WriteOutcomeUnknown(RuntimeError):
 WRITE_RESULT_LOST = "WRITE_RESULT_LOST"
 
 
+def require_secure_url(server_url: str) -> None:
+    """Raise ValueError unless this is an HTTPS address, or HTTP on this computer."""
+    parsed = urlsplit(server_url)
+    if parsed.scheme not in {"https", "http"} or not parsed.netloc:
+        raise ValueError("server_url must be an absolute HTTPS URL.")
+    if parsed.scheme != "https" and not (
+        parsed.scheme == "http"
+        and parsed.hostname in {"localhost", "127.0.0.1", "::1"}
+    ):
+        raise ValueError(
+            "HTTPS is required except for localhost test servers."
+        )
+    if parsed.username or parsed.password or parsed.query or parsed.fragment:
+        raise ValueError(
+            "server_url must not contain credentials, query, or fragment."
+        )
+
+
 class HTTPTransport:
     """Perform authenticated HTTP requests with verified TLS."""
 
@@ -63,21 +81,7 @@ class HTTPTransport:
         timeout: float = 15.0,
         client: httpx.Client | None = None,
     ):
-        parsed = urlsplit(server_url)
-        if parsed.scheme not in {"https", "http"} or not parsed.netloc:
-            raise ValueError("server_url must be an absolute HTTPS URL.")
-        if parsed.scheme != "https" and not (
-            parsed.scheme == "http"
-            and parsed.hostname in {"localhost", "127.0.0.1", "::1"}
-        ):
-            raise ValueError(
-                "HTTPS is required except for localhost test servers."
-            )
-        if parsed.username or parsed.password or parsed.query or parsed.fragment:
-            raise ValueError(
-                "server_url must not contain credentials, query, or fragment."
-            )
-
+        require_secure_url(server_url)
         self.server_url = server_url.rstrip("/")
         self._client = client or httpx.Client(
             base_url=self.server_url,

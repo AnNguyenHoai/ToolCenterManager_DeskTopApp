@@ -12,7 +12,11 @@ from centermanager.core.paths import get_paths
 from centermanager.core.config import get_config, init_config
 from centermanager.core.logging import setup_logging
 from centermanager.core.current_user import set_current_user
-from centermanager.core.application_identity import configure_windows_app_identity
+from centermanager.core.version import is_server_edition
+from centermanager.core.application_identity import (
+    announce_running_to_installer,
+    configure_windows_app_identity,
+)
 from centermanager.database.engine import create_production_engine, initialize_runtime_database
 from centermanager.database.seed import seed_roles_and_permissions
 from centermanager.events.event_bus import EventBus
@@ -146,6 +150,8 @@ def main() -> int:
                 "Close the existing CenterManager window/process before starting a new one.",
             )
             return 2
+        if is_server_edition():
+            announce_running_to_installer()
 
         backend_mode = str(config.get("backend.mode") or "local").strip().lower()
         if backend_mode == "remote":

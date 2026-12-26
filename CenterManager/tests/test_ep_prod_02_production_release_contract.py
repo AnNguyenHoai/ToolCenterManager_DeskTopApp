@@ -1,5 +1,7 @@
 from pathlib import Path
 
+from centermanager.core.semver import semantic_version
+
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT.parent / ".github" / "workflows" / "windows-prototype-release.yml"
@@ -14,7 +16,8 @@ def _read(path: Path) -> str:
 def test_prod_02_uses_one_canonical_semver_version_source():
     version = _read(VERSION_FILE).strip()
     builder = _read(BUILDER)
-    assert version == "1.0.0-rc1"
+    # Every release has a new version (TECH-111c), so only its form is fixed here.
+    semantic_version(version)
     assert 'VERSION_FILE = PROJECT_ROOT / "VERSION"' in builder
     assert "SEMVER_RE" in builder
     assert "VERSION = read_release_version()" in builder
@@ -57,8 +60,8 @@ def test_prod_02_workflow_is_dynamic_and_release_identity_is_gated():
     assert '- "v*"' in workflow
     assert "Get-Content VERSION" in workflow
     assert 'Release tag $env:GITHUB_REF_NAME does not match canonical VERSION' in workflow
-    assert "Production release tag must point to current main_repos HEAD" in workflow
-    assert 'Manual production release must run from main_repos' in workflow
+    assert "Production release tag must point to current main HEAD" in workflow
+    assert 'Manual production release must run from main,' in workflow
     assert "0.1.0-prototype-windows-x64" not in workflow
 
 

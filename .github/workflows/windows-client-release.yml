@@ -1,0 +1,96 @@
+name: Release CenterManager Online
+
+# Publishes the app for client computers of the server on GitHub Releases: run it by
+# hand from main, or push the tag v<VERSION>. All tests run on the released commit
+# first, and what is published are the files that windows-remote-exe.yml has checked.
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+concurrency:
+  group: windows-client-release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  identity:
+    name: Version and commit
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Checkout with all tags
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Release only from main, with a new version
+        id: version
+        run: |
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            git fetch --no-tags origin main
+            git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD || {
+              echo "The tag must point to a commit of main" >&2; exit 1; }
+            version=$(python3 CenterManager/scripts/ci/check_release_version.py "$GITHUB_REF_NAME")
+          else
+            [ "$GITHUB_REF" = "refs/heads/main" ] || {
+              echo "Run the release from main, not from $GITHUB_REF_NAME" >&2; exit 1; }
+            version=$(python3 CenterManager/scripts/ci/check_release_version.py)
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  linux-tests:
+    needs: identity
+    uses: ./.github/workflows/ci-linux.yml
+
+  windows-tests:
+    needs: identity
+    uses: ./.github/workflows/pytest-suite.yml
+
+  installer:
+    needs: identity
+    uses: ./.github/workflows/windows-remote-exe.yml
+
+  publish:
+    name: Publish on GitHub Releases
+    needs: [identity, linux-tests, windows-tests, installer]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download the checked files
+        uses: actions/download-artifact@v4
+        with:
+          name: centermanager-online
+          path: files
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.identity.outputs.version }}
+        working-directory: files
+        run: |
+          sha256sum --check *.sha256
+          installer="CenterManagerOnline-Setup-v$VERSION.exe"
+          test -f "$installer"
+          {
+            echo "App cho máy của nhân viên, dùng dữ liệu trên máy chủ của trung tâm."
+            echo
+            echo "- Tải **$installer** rồi mở để cài. Đóng app trước khi cài đè bản mới."
+            echo "- Bản ZIP dành cho máy không chạy được bộ cài."
+            echo "- [Hướng dẫn cài đặt](https://github.com/$GITHUB_REPOSITORY/blob/v$VERSION/CenterManager/docs/INSTALL_CLIENT_VI.md)"
+            echo
+            echo "SHA-256:"
+            echo '```'
+            cat *.sha256
+            echo '```'
+          } > "$RUNNER_TEMP/notes.md"
+          options=(--title "CenterManager Online $VERSION" --notes-file "$RUNNER_TEMP/notes.md")
+          case "$VERSION" in *-*) options+=(--prerelease) ;; esac
+          gh release create "v$VERSION" * --target "$GITHUB_SHA" "${options[@]}"

@@ -53,6 +53,7 @@ from centermanager.ui.remote_errors import (
     server_error_text,
 )
 from centermanager.ui.remote_login_dialog import RemoteLoginDialog
+from centermanager.ui.remote_server_dialog import RemoteServerDialog
 from centermanager.ui.save_errors import OUTCOME_UNKNOWN_TEXT, save_error_text
 from centermanager.wire import encode
 
@@ -414,17 +415,22 @@ def test_adapter_lists_its_members_and_never_locks(desktop) -> None:
 
 
 @pytest.mark.parametrize("url", (
-    "", "server.example.com", "http://server.example.com", "ftp://server.example.com",
+    "", "http://server.example.com", "ftp://server.example.com",
     "https://user:secret@server.example.com",
 ))
-def test_server_url_must_be_https(qapp, monkeypatch, url) -> None:
-    shown: list[str] = []
+def test_without_a_usable_server_url_the_address_is_asked_for(qapp, monkeypatch, url) -> None:
+    """Since TECH-111c; before, the app showed a message and ended."""
+    asked: list[RemoteServerDialog] = []
+    monkeypatch.setattr(RemoteServerDialog, "exec", lambda dialog: asked.append(dialog) or 0)
     monkeypatch.setattr(
-        QMessageBox, "critical", staticmethod(lambda _parent, _title, text: shown.append(text))
+        remote_app, "HTTPTransport", lambda *_args: pytest.fail("an unusable address was used")
     )
     config = Config({"backend": {"mode": "remote", "server_url": url}})
-    assert remote_app.run_remote_app(qapp, config) == 1
-    assert len(shown) == 1 and "HTTPS" in shown[0] and "secret" not in shown[0]
+    assert remote_app.run_remote_app(qapp, config) == 0
+    assert len(asked) == 1
+    shown = asked[0].status_label.text() + asked[0].address_edit.text()
+    assert "secret" not in shown
+    assert ("HTTPS" in shown) == bool(url), "a first start is no error"
 
 
 @pytest.mark.parametrize("url", ("https://server.example.com", "http://localhost:8000"))
