@@ -236,7 +236,7 @@ docker compose (project "centermanager")        /srv/centermanager trên máy
   - Mã tunnel là một file mount vào container, không phải biến môi trường. `tunnel setup` thử mã bằng một container riêng trước khi đổi bất cứ thứ gì.
   - Kiểm từ ngoài: `GET /api/v1/caller` (không cần đăng nhập) trả địa chỉ của chính người gọi như server thấy; `cm.sh` so nó với địa chỉ mà Cloudflare báo ở `/cdn-cgi/trace`.
   - `tunnel status` không lấy khóa một lệnh, nên xem được khi đang sao lưu; `setup` chỉ giữ khóa lúc đổi cấu hình, không giữ khi chờ người dùng.
-  - Khi đổi phiên bản, container chạy thử không mang tên `server` trong mạng, nên không ai vào được nó qua tunnel.
+  - Khi đổi phiên bản, container chạy thử không nằm trong mạng "inside", nên không ai vào được nó qua tunnel.
   - Phiên bản của hai image ghim trong `tunnel.yml`. `install`, `start` và `update` chép lại hai file từ bản clone khi khác.
 - Client cấu hình `server_url` (HTTPS bắt buộc, kiểm tra chứng chỉ). Header `X-Client-Version`; server từ chối client cũ hơn `MIN_CLIENT_VERSION` với lỗi hướng dẫn cập nhật.
 - Máy client dùng gói riêng "CenterManager Online" (TECH-111c, #112): `build_release.py --server` tạo ZIP và bộ cài; `"edition": "server"` trong `RELEASE_MANIFEST.json` làm mặc định `backend.mode=remote`. Lần đầu app hỏi `server_url` và chỉ lưu khi `/api/v1/health` trả lời đúng. Phát hành bằng `windows-client-release.yml`; cài đặt theo `docs/INSTALL_CLIENT_VI.md`.

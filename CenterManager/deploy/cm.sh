@@ -140,7 +140,8 @@ compose() { # version, arguments...
   shift
   files=(-f "$HOME_DIR/releases/$version/deploy/compose.yml")
   for file in "$HOME_DIR"/compose.d/*.yml; do
-    [ -f "$file" ] && files+=(-f "$file")
+    [ -f "$file" ] || continue
+    [ "$file" = "$TUNNEL_COMPOSE" ] && [ -n "${WITHOUT_TUNNEL:-}" ] || files+=(-f "$file")
   done
   CM_HOME=$HOME_DIR CM_COMMIT=$version setsid --wait \
     docker compose --project-name "$PROJECT" --env-file "$ENV_FILE" "${files[@]}" "$@"
@@ -203,10 +204,11 @@ migrate() { # version, database if not the real one
     "${2:-$DATABASE}"
 }
 
-# The new version runs without a port, so nobody can save anything before it is accepted.
+# The new version runs without a port and out of the tunnel's reach, so nobody can save
+# anything before it is accepted.
 check_version() { # version
   local waited=0 health
-  quietly compose "$1" run --detach --no-deps --name "$CHECK" server || return 1
+  WITHOUT_TUNNEL=1 quietly compose "$1" run --detach --no-deps --name "$CHECK" server || return 1
   while [ "$waited" -lt "$HEALTH_SECONDS" ] && [ "$INTERRUPTED" = 0 ]; do
     health=$(docker inspect --format '{{.State.Status}}/{{.State.Health.Status}}' "$CHECK" 2>>"$LOG")
     case $health in

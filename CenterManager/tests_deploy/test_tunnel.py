@@ -527,15 +527,22 @@ def test_nobody_gets_in_through_the_tunnel_while_the_version_changes(played, clo
         [*SUDO, played.script, "update", "schema"],
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
     )
-    answers = []
+    answers, networks = [], set()
     while process.poll() is None:
         before = _pending().get("STAGE")
         status = _visit(cloud, "/api/v1/health")[0]
         if before == _pending().get("STAGE") == "changing":
             answers.append(status)
+        # Some versions of Compose give this container the name of the server as well.
+        networks.update(_run(
+            "docker", "inspect", "--format",
+            "{{range $name, $_ := .NetworkSettings.Networks}}{{$name}} {{end}}",
+            "centermanager-check", check=False,
+        ).stdout.split())
         time.sleep(0.1)
     said = process.communicate()[0]
     assert process.returncode == 0, said + base._log()
+    assert networks == {"centermanager_data", "centermanager_edge"}, "out of the gateway's reach"
     assert answers and 200 not in answers
     _wait_for(lambda: _is_open(cloud))
     assert played.running() == "schema" and _caller(cloud) == VISITOR
