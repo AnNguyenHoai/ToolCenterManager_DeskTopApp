@@ -37,7 +37,7 @@
 | BUG-032 | Mũi tên sắp xếp không có tác dụng ở Audit Log, điểm danh và tài chính trong hồ sơ học sinh; danh sách tài khoản, vai trò, nhân viên xếp chữ có dấu (Đ, Á) sau chữ không dấu. Từ PR #94 | Bug | P3 | READY — TẠM GIỮ (#107, làm cùng FEAT-018) | — |
 | BUG-033 | Nhân viên chuyển sang "Đã nghỉ việc" vẫn đăng nhập được, không cần ngày nghỉ (QA-103 mục N5) | Bug | P2 | NEW | — |
 | BUG-034 | Xếp ca và công bố được vào ngày nghỉ phép; không xếp được người chưa đăng ký ca (QA-103 mục N6) | Bug | P3 | NEW | — |
-| BUG-035 | Đóng chi tiết ở Outstanding thì bị nhảy sang hồ sơ học sinh; mở khoản thu/chi từ Dashboard tài chính thì bị chuyển trang | Bug | P2 | READY (#106) | — |
+| BUG-035 | Đóng chi tiết ở Outstanding thì bị nhảy sang hồ sơ học sinh; mở khoản thu/chi từ Dashboard tài chính thì bị chuyển trang | Bug | P2 | IN_REVIEW (#106, PR #108) | — |
 | BUG-036 | Hoàn học phí trả cả phần giảm giá bằng tiền thật: thực thu 2.000.000 + giảm 400.000, chưa học buổi nào, app cho hoàn 2.400.000 | Bug | P1 | READY — TẠM GIỮ (#109) | #96 |
 | QA-102 | Test `check_out` trong `tests_server` đỏ khi lượt CI chạy qua 0 giờ Việt Nam (dữ liệu mẫu "vào làm" thuộc ngày trước); phải không phụ thuộc giờ chạy. Thấy ở CI `14c8819` | QA | P3 | NEW | — |
 | QA-103 | Rà soát luồng nghiệp vụ Học sinh, Tài chính, Nhân sự; báo cáo chỗ chưa hợp lý để nâng cấp (22 mục, 7 mục sai số học phí/công nợ; 5 gói đề xuất). Báo cáo cho PO nằm ngoài repo; task con tạo sau khi PO chọn gói | QA | P2 | WAITING_PO — báo cáo xong 2026-12-26 trên `f00964c`, PO đã trả lời đủ 6 câu (D-021, D-022, D-023), gói 1 tách thành #95, #96, #97; FEAT-007…009 từ gói 4–5; còn chờ PO chọn gói 2–4 | — |
