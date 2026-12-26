@@ -788,7 +788,12 @@ CHANGED_AREAS: Mapping[str, frozenset[DataArea]] = MappingProxyType({
     ),
     **_changes(
         "EmployeeService", {DataArea.EMPLOYEES},
-        "get_current_employee", "update_employee",
+        "get_current_employee",
+    ),
+    # Ending the employment deactivates the account.
+    **_changes(
+        "EmployeeService", {DataArea.EMPLOYEES, DataArea.ADMINISTRATION},
+        "update_employee",
     ),
     **_changes(
         "EmployeeWorkingTimeService", {DataArea.EMPLOYEES},

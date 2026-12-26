@@ -34,6 +34,7 @@ from centermanager.services.employee_work_registration_service import (
     EmployeeWorkRegistrationService,
 )
 from centermanager.services.employee_working_time_service import EmployeeWorkingTimeService
+from centermanager.services.permission_service import PermissionService
 from centermanager.services.teacher_assignment_service import TeacherAssignmentService
 from centermanager.services.teacher_document_service import TeacherDocumentService
 from centermanager.services.teacher_service import TeacherService
@@ -182,7 +183,7 @@ WRITE_CASES = {
     ),
     "EmployeeService.get_current_employee": lambda i: ((), {}),
     "EmployeeService.update_employee": lambda i: (
-        (i.employee,), {"phone": "0955555555", "position": "Lead"}
+        (i.employee,), {"phone": "0955555555", "employment_status": "TERMINATED"}
     ),
     "EmployeeWorkingTimeService.create_booking": lambda i: (
         (i.employee, i.worked_day, time(13), time(17), "WORK", None), {}
@@ -384,7 +385,9 @@ def desktop_staff_services(factory, bus, attachments_root) -> dict[str, object]:
         "TeacherDocumentService": TeacherDocumentService(
             factory, timeline, bus, attachments_root=attachments_root
         ),
-        "EmployeeService": EmployeeService(factory),
+        "EmployeeService": EmployeeService(
+            factory, permission_service=PermissionService(factory)
+        ),
         "EmployeeDocumentService": EmployeeDocumentService(factory, attachments_root),
         "EmployeeScheduleService": schedules,
         "EmployeeWorkingTimeService": EmployeeWorkingTimeService(factory, schedules),

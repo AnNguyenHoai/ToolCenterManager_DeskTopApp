@@ -481,6 +481,40 @@ class PermissionService:
             session.commit(); mirror_after_successful_commit(session)
             self._audit("USER_DELETED", None, {"user_id": user_id, "username": deleted_name})
 
+    def _set_active(self, session, user: User, active: bool) -> None:
+        user_id = user.id
+        if not active:
+            self._ensure_not_current_user(user_id, "deactivate")
+            self._ensure_not_last_admin(session, user, "deactivate")
+        was_active = user.is_active
+        user.is_active = active
+        if was_active and not active:
+            self._security_event(session, (user_id,), "user_deactivated")
+
+    def deactivate_in_session(self, session, user_id: int, details=None) -> None:
+        """Deactivate an account in the caller's transaction, audit included.
+
+        The caller calls ``lock_accounts()`` before it reads any account and commits.
+        An account that is inactive already stays as it is.
+        """
+        from centermanager.services.audit_service import AuditService
+
+        user = self._repository_provider.users(session).get_for_change(user_id)
+        if user is None:
+            raise UserNotFoundError(f"User {user_id} not found.")
+        if not user.is_active:
+            return
+        self._set_active(session, user, False)
+        record_for_active_write(
+            session, module="security", action="SET_ACTIVE",
+            entity_type="User", entity_id=user.id, entity_object=user,
+            summary_args={"user_id": user.id},
+        )
+        AuditService(self._session_factory, self._repository_provider).record_in_session(
+            session, "USER_DEACTIVATED", "admin", "user", user.id, user.username,
+            details=details,
+        )
+
     def set_user_active(self, user_id: int, active: bool) -> User:
         with self._session_factory() as session:
             user_repo = self._repository_provider.users(session)
@@ -488,18 +522,12 @@ class PermissionService:
             user = user_repo.get_for_change(user_id)
             if user is None:
                 raise UserNotFoundError(f"User {user_id} not found.")
-            if not active:
-                self._ensure_not_current_user(user_id, "deactivate")
-                self._ensure_not_last_admin(session, user, "deactivate")
-            was_active = user.is_active
-            user.is_active = active
+            self._set_active(session, user, active)
             record_for_active_write(
                 session, module="security", action="SET_ACTIVE",
                 entity_type="User", entity_id=user.id, entity_object=user,
                 summary_args={"user_id": user.id},
             )
-            if was_active and not active:
-                self._security_event(session, (user.id,), "user_deactivated")
             session.commit(); mirror_after_successful_commit(session); user_repo.refresh(user)
             logger.info("User account status changed: user_id=%s active=%s", user_id, active)
             self._audit("USER_ACTIVATED" if active else "USER_DEACTIVATED", user)

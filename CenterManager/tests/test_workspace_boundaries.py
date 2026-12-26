@@ -15,7 +15,7 @@ def principal(role, permissions=()):
 
 def test_admin_can_access_employee_workspace_and_view_all_employees():
     admin = principal("admin")
-    service = EmployeeService(None)
+    service = EmployeeService(None, permission_service=None)
 
     assert service.can_access_workspace(admin)
     assert service.can_view_all(admin)
@@ -23,7 +23,7 @@ def test_admin_can_access_employee_workspace_and_view_all_employees():
 
 def test_manager_can_access_employee_workspace_and_view_all_employees():
     manager = principal("manager")
-    service = EmployeeService(None)
+    service = EmployeeService(None, permission_service=None)
 
     assert service.can_access_workspace(manager)
     assert service.can_view_all(manager)
@@ -31,7 +31,7 @@ def test_manager_can_access_employee_workspace_and_view_all_employees():
 
 def test_regular_employee_requires_employee_self_view_capability():
     employee = principal("teacher")
-    service = EmployeeService(None)
+    service = EmployeeService(None, permission_service=None)
 
     assert not service.can_access_workspace(employee)
 
