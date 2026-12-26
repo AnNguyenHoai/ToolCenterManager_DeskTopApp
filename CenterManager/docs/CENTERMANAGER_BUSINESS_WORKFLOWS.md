@@ -351,7 +351,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 
 ### WF-24 — Employee profile, documents, schedule and working time
 
-**Actors:** employee or authorized HR manager. **Requirements:** HR-002/003/004.
+**Actors:** employee or authorized HR manager. **Requirements:** HR-002/003/004/006.
 
 1. Employee Workspace offers manager list/detail and self-service profile as allowed.
 2. Manager maintains employment status, job identity and approved documents; employee sees authorized own data and restricted editable personal details.
@@ -359,6 +359,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 4. Preserve role separation: self-profile access ≠ other-employee edit; planned schedule ≠ worked time ≠ approved payroll.
 5. Lazy-loaded tabs must respect permission, refresh and correct employee identity when navigating.
 6. In client-server mode the server sets the acting user and the check-in/check-out time, and limits an employee to their own rows (HR-005). A form stays open with its content until the server has saved it (COL-016). Employee documents are sent and opened as in COL-020: a manager adds them to every profile, an employee to their own.
+7. When the manager saves the status TERMINATED, the form asks first, then the status and the lock of the linked account are saved together (HR-006). Somebody who comes back is unlocked by an administrator.
 
 **[VERIFY]** Payroll rate and overtime calculations require their separate current approved specification; do not invent rates from UI. **Code:** `ui/employee_workspace/`, `services/employee_service.py` and related schedule/working-time services.
 

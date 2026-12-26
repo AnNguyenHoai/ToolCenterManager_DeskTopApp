@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
 import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -75,3 +78,18 @@ def verify_access_token_session(token: str, settings: Settings) -> tuple[int, st
 def new_refresh_token() -> str:
     """Return a cryptographically random opaque refresh token."""
     return secrets.token_urlsafe(32)
+
+
+def successor_refresh_token(token: str, settings: Settings) -> str:
+    """Return the refresh token that replaces ``token``, the same one on every call.
+
+    The server keeps only hashes, so it could not repeat a random successor to a
+    client whose answer was lost. Without the server's secret nobody can compute it.
+    """
+    digest = hmac.new(
+        settings.jwt_secret.get_secret_value().encode("utf-8"),
+        # No JWT is signed over a text with a colon, so the two uses never meet.
+        b"refresh-token-successor:" + token.encode("utf-8"),
+        hashlib.sha256,
+    ).digest()
+    return base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")

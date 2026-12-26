@@ -14,11 +14,9 @@ from centermanager.models.teacher import Teacher
 from centermanager.models.teacher_timeline_event import TeacherTimelineEventType
 from centermanager.repositories.provider import RepositoryProvider, SqlAlchemyRepositoryProvider
 from centermanager.services.teacher_timeline_service import TeacherTimelineService
+from centermanager.services.unset import UNSET
 from centermanager.events.dispatcher import EventDispatcherProtocol
 from centermanager.events.teacher_events import TeacherCreated, TeacherUpdated, TeacherArchived, TeacherRestored
-
-
-UNSET = object()
 
 
 class TeacherServiceError(Exception):

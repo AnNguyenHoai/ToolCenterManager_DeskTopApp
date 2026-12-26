@@ -512,7 +512,9 @@ def test_existing_employee_self_link_repair_still_requires_write(reporting):
         db.commit()
     actor = PermissionService(w.factory).get_user(1)
     with CurrentUserContext(actor):
-        repaired = EmployeeService(w.factory).get_current_employee()
+        repaired = EmployeeService(
+            w.factory, permission_service=PermissionService(w.factory)
+        ).get_current_employee()
         assert repaired.user_id == 1
     assert w.tx.finish_editing()
 

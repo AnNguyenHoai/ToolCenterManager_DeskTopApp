@@ -9,6 +9,7 @@ import threading
 import uuid
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi.testclient import TestClient
@@ -17,6 +18,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.exc import OperationalError
 
 import centermanager.models  # noqa: F401
+from centermanager.core.clock import get_clock, set_clock, zoned_clock
 from centermanager.core.current_user import CurrentUserContext
 from centermanager.database.base import Base
 from centermanager.database.seed import seed_roles_and_permissions
@@ -598,7 +600,10 @@ def write_env():
 
 
 @pytest.fixture
-def env(write_env):
+def env(write_env, at_center_time):
+    # The seeded rows belong to TODAY: an open check-in, the coming week. A run that
+    # crosses midnight at the center must not find them a day old (QA-102).
+    at_center_time(*TODAY.timetuple()[:3], 10, 30)
     write_env.remote.restore()
     write_env.local.restore()
     return write_env
@@ -658,6 +663,26 @@ def test_write_is_allowed_for_exactly_the_approved_roles(env, name: str, role: s
             assert refusal is PermissionDeniedError
         assert "events" not in response.json()
         assert env.remote.fingerprint() == env.remote.seeded
+
+
+@pytest.fixture(params=[(0, 23, 59), (1, 0, 1)], ids=["23:59", "00:01"])
+def around_midnight(request, write_env):
+    """The hour at which the test run arrives here; the rows were seeded on TODAY."""
+    days, hour, minute = request.param
+    zone = ZoneInfo("Asia/Ho_Chi_Minh")
+    arrival = datetime.combine(TODAY + timedelta(days=days), time(hour, minute), zone)
+    installed = get_clock()
+    set_clock(zoned_clock(zone, lambda: arrival))
+    yield
+    set_clock(installed)
+
+
+def test_a_check_out_does_not_depend_on_the_hour_of_the_run(around_midnight, env) -> None:
+    """QA-102: the seeded check-in is of TODAY, and a check-out must be on its day."""
+    name = "EmployeeWorkingTimeService.check_out"
+    args, kwargs = env.write_case(name)
+    entry = env.result("manager", name, *args, **kwargs)
+    assert entry.end_time is not None and entry.work_date == TODAY
 
 
 @pytest.mark.parametrize("status", ["ARCHIVED", "ACTIVE"])
@@ -773,9 +798,7 @@ PARITY_WRITES = sorted(name for name in WRITE_CASES if not name.startswith("Perm
 
 
 @pytest.mark.parametrize("name", PARITY_WRITES)
-def test_write_over_http_equals_direct_service_call(env, at_center_time, name: str) -> None:
-    # A check-in stores the time of day, so both calls must happen at the same one.
-    at_center_time(*TODAY.timetuple()[:3], 10, 30)
+def test_write_over_http_equals_direct_service_call(env, name: str) -> None:
     args, kwargs = env.write_case(name)
     # A non-admin wherever possible: its name must reach timeline and audit.
     actor = next(role for role in ("teacher", "manager", "admin")

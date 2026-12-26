@@ -5,6 +5,7 @@ from centermanager.database.base import Base
 from centermanager.database.engine import create_engine_for_path
 from centermanager.models import User, Role, Employee, Permission
 from centermanager.services.employee_service import EmployeeService
+from centermanager.services.permission_service import PermissionService
 from centermanager.services.employee_working_time_service import (
     EmployeeWorkingTimeService, EmployeeWorkingTimeValidationError, EmployeeWorkingTimeAccessDeniedError,
 )
@@ -28,7 +29,7 @@ def setup_db(tmp_path):
         teacher=User(username='teacher',password_hash='x',full_name='Teacher',role_id=tr.id,is_active=True,force_password_change=False)
         teacher2=User(username='teacher2',password_hash='x',full_name='Teacher 2',role_id=tr.id,is_active=True,force_password_change=False)
         s.add_all([manager,teacher,teacher2]); s.flush(); s.commit(); s.refresh(manager); s.refresh(teacher); s.refresh(teacher2)
-    es=EmployeeService(Session)
+    es=EmployeeService(Session, permission_service=PermissionService(Session))
     with CurrentUserContext(manager): emp=es.create_employee('Teacher',user_id=teacher.id)
     return Session, manager, teacher, teacher2, emp
 
@@ -49,7 +50,7 @@ def test_self_booking_checkin_checkout_and_overlap(tmp_path):
 
 def test_self_cannot_access_other_employee_and_manager_can_manage(tmp_path):
     Session, manager, teacher, teacher2, emp = setup_db(tmp_path)
-    es=EmployeeService(Session)
+    es=EmployeeService(Session, permission_service=PermissionService(Session))
     with CurrentUserContext(manager): other=es.create_employee('Other',user_id=teacher2.id)
     svc=EmployeeWorkingTimeService(Session, EmployeeScheduleService(Session))
     with CurrentUserContext(teacher):

@@ -16,10 +16,14 @@ from centermanager_server.auth.tokens import (
     InvalidToken,
     issue_access_token,
     new_refresh_token,
+    successor_refresh_token,
 )
 from centermanager_server.settings import Settings
 
 _REFRESH_LIFETIME = timedelta(hours=12)
+# How long a replaced token still gets its answer again. The client gives up on an
+# answer after 15 seconds and asks again at most 30 seconds later (BUG-018).
+_RESEND_PERIOD = timedelta(seconds=60)
 
 
 def _utcnow() -> datetime:
@@ -107,13 +111,15 @@ class SessionService:
     def rotate(self, refresh: str) -> tuple[str, str]:
         """Rotate within the original family lifetime; never extend its expiry.
 
-        Reuse of a rotated token revokes the whole family.
+        A client that lost the answer sends the same token again and gets the same
+        replacement, so there is one chain even if both requests run at once. Any
+        other use of a rotated token revokes the whole family.
         """
         if not isinstance(refresh, str) or not refresh:
             raise InvalidToken("Invalid refresh token")
 
         access_token: str | None = None
-        replacement_token: str | None = None
+        replacement_token = successor_refresh_token(refresh, self._settings)
         failure: str | None = None
         now = _utcnow()
         token_hash = _hash_refresh_token(refresh)
@@ -132,6 +138,15 @@ class SessionService:
                 )
                 if current is None:
                     failure = "Invalid refresh token"
+                elif self._answer_may_be_lost(db, current, replacement_token, now):
+                    if user is None or not user.is_active:
+                        failure = "User is not allowed to refresh this session"
+                    else:
+                        access_token = issue_access_token(
+                            current.user_id,
+                            self._settings,
+                            family_id=current.family_id,
+                        )
                 elif current.revoked_at is not None:
                     if current.revoked_reason == "rotated":
                         db.execute(
@@ -156,7 +171,6 @@ class SessionService:
                         current.revoked_reason = "user_inactive"
                         failure = "User is not allowed to refresh this session"
                     else:
-                        replacement_token = new_refresh_token()
                         current.last_used_at = now
                         current.revoked_at = now
                         current.revoked_reason = "rotated"
@@ -182,8 +196,27 @@ class SessionService:
 
         if failure is not None:
             raise InvalidToken(failure)
-        assert access_token is not None and replacement_token is not None
+        assert access_token is not None
         return access_token, replacement_token
+
+    @staticmethod
+    def _answer_may_be_lost(
+        db: Session, rotated: AuthSession, replacement_token: str, now: datetime
+    ) -> bool:
+        """Whether ``rotated`` was replaced just now and its replacement never was.
+
+        Once the replacement was itself replaced its owner has it, so whoever still
+        sends the old token is somebody else.
+        """
+        if rotated.revoked_reason != "rotated" or now - rotated.revoked_at > _RESEND_PERIOD:
+            return False
+        return db.scalar(
+            select(AuthSession.id).where(
+                AuthSession.refresh_token_hash == _hash_refresh_token(replacement_token),
+                AuthSession.revoked_at.is_(None),
+                AuthSession.expires_at > now,
+            )
+        ) is not None
 
     def get_refresh_expires_at(self, refresh: str) -> datetime:
         """Return the persisted absolute expiry for a refresh token."""
@@ -201,22 +234,32 @@ class SessionService:
         return expires_at
 
     def revoke(self, refresh: str) -> None:
-        """Revoke one refresh session without treating logout as token reuse."""
+        """End the sign-in of this token without treating logout as token reuse.
+
+        The client may hold a token whose replacement it never received; that one
+        must not outlive the sign-in.
+        """
         if not isinstance(refresh, str) or not refresh:
             return
         now = _utcnow()
         with self._session_factory() as db:
             with db.begin():
-                current = db.scalar(
-                    select(AuthSession)
+                family_id = db.scalar(
+                    select(AuthSession.family_id)
                     .where(
                         AuthSession.refresh_token_hash == _hash_refresh_token(refresh)
                     )
+                    # A renewal of this token ends first, so its new row is seen below.
                     .with_for_update()
                 )
-                if current is not None and current.revoked_at is None:
-                    current.revoked_at = now
-                    current.revoked_reason = "logout"
+                db.execute(
+                    update(AuthSession)
+                    .where(
+                        AuthSession.family_id == family_id,
+                        AuthSession.revoked_at.is_(None),
+                    )
+                    .values(revoked_at=now, revoked_reason="logout")
+                )
 
     def revoke_all_for_users_in_session(
         self, db: Session, user_ids: Sequence[int], reason: str

@@ -30,6 +30,7 @@ from centermanager.database.engine import create_engine_for_path
 from centermanager.models import User, Role, Employee, Permission
 from centermanager.models.role import RoleDefinitions
 from centermanager.services.employee_service import EmployeeService
+from centermanager.services.permission_service import PermissionService
 from centermanager.services.employee_schedule_service import EmployeeScheduleService, EmployeeScheduleValidationError, EmployeeScheduleAccessDeniedError
 from centermanager.core.current_user import CurrentUserContext
 
@@ -42,7 +43,7 @@ def test_schedule_service_rejects_overlap_and_self_write(tmp_path):
         s.add_all([mr,tr,schedule_manage,schedule_view_self]); s.flush(); tr.permissions.append(schedule_view_self); mr.permissions.append(schedule_manage); s.add_all([mr,tr]); s.flush()
         manager=User(username='manager',password_hash='x',full_name='Manager',role_id=mr.id,is_active=True,force_password_change=False)
         teacher=User(username='teacher',password_hash='x',full_name='Teacher',role_id=tr.id,is_active=True,force_password_change=False);s.add_all([manager,teacher]);s.commit();s.refresh(manager);s.refresh(teacher)
-    es=EmployeeService(Session)
+    es=EmployeeService(Session, permission_service=PermissionService(Session))
     with CurrentUserContext(manager): employee=es.create_employee('Teacher',user_id=teacher.id)
     ss=EmployeeScheduleService(Session)
     with CurrentUserContext(manager):
@@ -66,7 +67,7 @@ def test_schedule_manage_allows_read_without_granting_manage_from_view_all(tmp_p
         manager=User(username='manager',password_hash='x',full_name='Manager',role_id=manager_role.id,is_active=True,force_password_change=False)
         teacher=User(username='teacher',password_hash='x',full_name='Teacher',role_id=teacher_role.id,is_active=True,force_password_change=False)
         s.add_all([manager,teacher]); s.commit(); s.refresh(manager); s.refresh(teacher)
-    es=EmployeeService(Session)
+    es=EmployeeService(Session, permission_service=PermissionService(Session))
     with CurrentUserContext(manager): employee=es.create_employee('Teacher',user_id=teacher.id)
     ss=EmployeeScheduleService(Session)
     with CurrentUserContext(manager):

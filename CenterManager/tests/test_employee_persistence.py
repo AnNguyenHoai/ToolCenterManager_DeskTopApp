@@ -7,6 +7,7 @@ from centermanager.database.base import Base
 from centermanager.models import Employee, EmployeeDocument, User, Role
 from centermanager.core.current_user import CurrentUserContext
 from centermanager.services.employee_service import EmployeeService
+from centermanager.services.permission_service import PermissionService
 from sqlalchemy.orm import sessionmaker
 
 
@@ -34,7 +35,7 @@ def test_employee_service_can_create_employee(test_db_path):
         session.commit()
         session.refresh(user)
 
-    service = EmployeeService(Session)
+    service = EmployeeService(Session, permission_service=PermissionService(Session))
     with CurrentUserContext(user):
         employee = service.create_employee(
             "Regression Employee",

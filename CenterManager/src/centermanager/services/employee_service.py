@@ -14,6 +14,7 @@ from centermanager.repositories.provider import RepositoryProvider, create_defau
 from centermanager.core.current_user import get_current_user
 from centermanager.core.clock import get_clock
 from centermanager.services.employee_capability_policy import EmployeeCapabilityPolicy
+from centermanager.services.permission_service import PermissionService, UserLifecycleError
 
 logger = logging.getLogger(__name__)
 
@@ -44,8 +45,13 @@ class EmployeeService:
     UPDATE = "employee.update"
     ARCHIVE = "employee.archive"
 
-    def __init__(self, session_factory: Callable[[], Any], repository_provider: RepositoryProvider | None = None):
+    def __init__(
+        self, session_factory: Callable[[], Any],
+        repository_provider: RepositoryProvider | None = None,
+        *, permission_service: PermissionService,
+    ):
         self._session_factory = session_factory
+        self._permission_service = permission_service
         self._repository_provider = repository_provider or create_default_repository_provider()
 
     @staticmethod
@@ -116,6 +122,33 @@ class EmployeeService:
 
     def _require_capability(self, user: User, capability: str) -> None:
         EmployeeCapabilityPolicy.require(user, capability, EmployeeAccessDeniedError)
+
+    def _lock_accounts_to_terminate(self, session, status: Optional[str]) -> None:
+        """Called before anything is read, so the account is seen as it is now."""
+        if status == Employee.STATUS_TERMINATED:
+            self._repository_provider.users(session).lock_accounts()
+
+    def _lock_account_of_leaver(self, session, employee: Employee) -> None:
+        """Whoever has left cannot sign in; coming back does not undo it (BUG-033)."""
+        if employee.employment_status != Employee.STATUS_TERMINATED or employee.user_id is None:
+            return
+        actor = get_current_user()
+        if actor is not None and actor.id == employee.user_id:
+            raise EmployeeValidationError(
+                "Không thể lưu trạng thái nghỉ việc cho chính mình, vì tài khoản bạn đang "
+                "dùng sẽ bị khóa. Hãy nhờ người quản lý khác làm việc này."
+            )
+        try:
+            self._permission_service.deactivate_in_session(
+                session, employee.user_id,
+                details={"employee_code": employee.employee_code, "reason": "employee_terminated"},
+            )
+        except UserLifecycleError as exc:
+            # The own account is refused above, so this is the last administrator.
+            raise EmployeeValidationError(
+                "Không thể lưu trạng thái nghỉ việc, vì tài khoản của nhân viên này là quản "
+                "trị viên cuối cùng còn hoạt động. Hãy giao quyền quản trị cho người khác trước."
+            ) from exc
 
     def get_current_employee(self, user: Optional[User] = None) -> Employee:
         """Resolve the employee identity from an authenticated employee account.
@@ -206,6 +239,7 @@ class EmployeeService:
                 raise EmployeeValidationError("Invalid email format.")
         status = self._validate_status(employment_status)
         with self._session_factory() as s:
+            self._lock_accounts_to_terminate(s, status)
             repo = self._repository_provider.employees(s)
             user_repo = self._repository_provider.users(s)
             user = user_repo.get_by_id_with_role(user_id)
@@ -226,6 +260,7 @@ class EmployeeService:
                 user_id=user_id,
             )
             repo.add(e)
+            self._lock_account_of_leaver(s, e)
             record_for_active_write(s, module="employee", action="CREATE", entity_type="Employee", entity_id=e.id, entity_object=e, summary_args={"employee_id": e.id})
             s.commit(); mirror_after_successful_commit(s); repo.refresh(e); return e
 
@@ -258,6 +293,7 @@ class EmployeeService:
                 raise EmployeeValidationError("Invalid email format.")
         status = self._validate_status(employment_status)
         with self._session_factory() as s:
+            self._lock_accounts_to_terminate(s, status)
             user_repo = self._repository_provider.users(s)
             if user_repo.get_by_username(username):
                 raise EmployeeValidationError(f"Username '{username}' already exists.")
@@ -282,6 +318,7 @@ class EmployeeService:
                 hire_date=hire_date or get_clock().today(), user_id=user.id,
             )
             repo.add(employee)
+            self._lock_account_of_leaver(s, employee)
             record_for_active_write(s, module="employee", action="CREATE_WITH_ACCOUNT", entity_type="Employee", entity_id=employee.id, entity_object=employee, summary_args={"employee_id": employee.id})
             s.commit(); mirror_after_successful_commit(s); repo.refresh(employee)
             employee._temporary_password = temp_password
@@ -320,18 +357,25 @@ class EmployeeService:
     def update_status(self, employee_id: int, status: str, termination_date: Optional[date] = None) -> Employee:
         actor = self._require_user(None)
         self._require_capability(actor, self.UPDATE)
+        status = self._validate_status(status)
         with self._session_factory() as s:
+            self._lock_accounts_to_terminate(s, status)
             e = self._repository_provider.employees(s).get_by_id(employee_id)
             if not e:
                 raise EmployeeNotFoundError(f"Employee {employee_id} not found.")
-            e.employment_status = self._validate_status(status)
+            e.employment_status = status
             e.termination_date = termination_date
+            self._lock_account_of_leaver(s, e)
             record_for_active_write(s, module="employee", action="CHANGE_STATUS", entity_type="Employee", entity_id=e.id, entity_object=e, summary_args={"employee_id": e.id})
             s.commit(); mirror_after_successful_commit(s); self._repository_provider.employees(s).refresh(e); return e
 
     def update_employee(self, employee_id: int, **data) -> Employee:
         actor = self._require_user(None)
+        status = None
+        if "employment_status" in data:
+            status = self._validate_status(data["employment_status"])
         with self._session_factory() as s:
+            self._lock_accounts_to_terminate(s, status)
             repo = self._repository_provider.employees(s)
             e = repo.get_by_id(employee_id)
             if not e:
@@ -357,7 +401,8 @@ class EmployeeService:
                 raise EmployeeValidationError("Invalid email format.")
             if "employment_status" in data:
                 self._require_capability(actor, self.UPDATE)
-                e.employment_status = self._validate_status(data["employment_status"])
+                e.employment_status = status
+                self._lock_account_of_leaver(s, e)
             if "hire_date" in data:
                 self._require_capability(actor, self.UPDATE)
                 e.hire_date = data["hire_date"]

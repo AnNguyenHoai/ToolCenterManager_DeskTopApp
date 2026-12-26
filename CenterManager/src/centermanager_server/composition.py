@@ -153,7 +153,7 @@ def build_rpc_services(
     session_note_service = SessionNoteService(session_factory, session_service)
     highlight_service = StudentHighlightService(session_factory, session_service, event_bus)
     teacher_timeline_service = TeacherTimelineService(session_factory)
-    employee_service = EmployeeService(session_factory)
+    employee_service = EmployeeService(session_factory, permission_service=permission_service)
     employee_schedule_service = EmployeeScheduleService(session_factory)
     return {
         "PermissionService": permission_service,
