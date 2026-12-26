@@ -394,7 +394,7 @@ def test_a_wrong_key(filled) -> None:
 @pytest.mark.parametrize("how", ["INT", "TERM", "KILL"])
 def test_an_interrupted_backup(filled, how) -> None:
     before = _status()
-    large = _add_file(400)  # more than the store can take, so it never finishes first
+    large = _add_file(400)  # so there is time to interrupt it
     try:
         process = _in_background(filled, "backup", "now")
         _wait_for(_is_sending)
@@ -416,15 +416,18 @@ def test_an_interrupted_backup(filled, how) -> None:
 def test_a_damaged_store_is_found_and_reported(filled) -> None:
     filled.cm("backup", "check")  # also removes what the interrupted runs had sent
     pack = _run("sh", "-c", f"ls -S {STORE}/copies/data/*/* | head -n 1").stdout.strip()
-    _run("cp", "-p", pack, "/tmp/cm-test-pack")
+    _run("cp", "-a", f"{STORE}/copies/data", "/tmp/cm-test-data")
     _run("sh", "-c", f"chmod u+w {pack}; printf broken | dd of={pack} conv=notrunc 2>/dev/null")
     try:
         assert "bị hỏng" in filled.cm("backup", "check", ok=False)
         assert _status()["CHECK"] == "damaged" and "bị hỏng" in filled.cm("status")
+        # The newest backup need not use that one pack, but it cannot do without all.
+        _run("find", f"{STORE}/copies/data", "-type", "f", "-exec", "truncate", "-s", "0", "{}", "+")
         filled.cm("restore", "--test", ok=False)
         assert _healthy()
     finally:
-        _run("mv", "-f", "/tmp/cm-test-pack", pack)
+        _run("rm", "-rf", f"{STORE}/copies/data")
+        _run("mv", "/tmp/cm-test-data", f"{STORE}/copies/data")
     assert "nguyên vẹn" in filled.cm("backup", "check")
     assert _status()["CHECK"] == "ok" and "bị hỏng" not in filled.cm("status")
 
