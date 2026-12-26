@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from typing import Optional
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSize, Qt
+from PySide6.QtGui import QFont, QFontMetrics
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget
 
 from centermanager.ui.app_icon import AppIcon
@@ -27,6 +28,42 @@ _TONES = {
     "info": (COLORS["state_info_bg"], COLORS["state_info"]),
     "neutral": (COLORS["gray_100"], COLORS["text_secondary"]),
 }
+
+
+# Values never get smaller than this; a card that needs more room asks for it.
+_SMALLEST_VALUE = 14
+
+
+class _MetricValue(QLabel):
+    """One line that writes smaller where room is short and never loses a digit."""
+
+    def _width_at(self, size: int) -> int:
+        self.ensurePolished()
+        font = QFont(self.font())
+        font.setPixelSize(size)
+        # The spare pixels cover glyphs that reach past their advance width.
+        return QFontMetrics(font).horizontalAdvance(self.text()) + 4
+
+    def sizeHint(self) -> QSize:
+        return QSize(self._width_at(TYPOGRAPHY["stat_value"]), super().sizeHint().height())
+
+    def minimumSizeHint(self) -> QSize:
+        return QSize(self._width_at(_SMALLEST_VALUE), super().minimumSizeHint().height())
+
+    def setText(self, text: str) -> None:
+        super().setText(text)
+        self._fit()
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._fit()
+
+    def _fit(self) -> None:
+        size = TYPOGRAPHY["stat_value"]
+        while size > _SMALLEST_VALUE and self._width_at(size) > self.width():
+            size -= 1
+        if size != self.fontInfo().pixelSize():
+            self.setStyleSheet(f"font-size: {size}px;")
 
 
 class MetricCard(QFrame):
@@ -132,7 +169,7 @@ class MetricCard(QFrame):
         label_label.setWordWrap(True)
         copy.addWidget(label_label)
 
-        self.value_label = QLabel(value, self)
+        self.value_label = _MetricValue(value, self)
         self.value_label.setObjectName("MetricValue")
         copy.addWidget(self.value_label)
 
@@ -146,6 +183,8 @@ class MetricCard(QFrame):
 
     def set_value(self, value: str) -> None:
         self.value_label.setText(value)
+        # The grid asks for the new width at once, not after the next layout pass.
+        self.layout().activate()
 
     def set_sub_value(self, value: Optional[str]) -> None:
         self.sub_value_label.setText(value or "")
