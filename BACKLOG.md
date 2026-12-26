@@ -26,8 +26,15 @@
 | BUG-021 | Danh sách tài khoản, vai trò, nhân viên: bấm tiêu đề cột hiện mũi tên nhưng không sắp xếp. Có từ trước, Developer báo ở PR #84 | Bug | P3 | READY (#93) | — |
 | BUG-022 | Chế độ server: đóng cửa sổ chính khi đang tải file lên hoặc đang xuất file thì file không được gửi hay tạo và app không báo. Cần hỏi lại trước khi đóng. Reviewer thấy khi đọc code PR #90 | Bug | P3 | READY (#93) | — |
 | BUG-023 | Báo cáo PDF học sinh: cột "Quan hệ" của phụ huynh luôn trống (code đọc `relationship`, model có `relation_type`). Câu báo lỗi từng dòng khi nhập Excel còn bằng tiếng Anh. Có từ trước, Developer báo ở PR #91, Reviewer xác nhận bằng đọc code | Bug | P3 | READY (#93) | — |
+| BUG-024 | Chuyển lớp làm mất giảm giá; phải giữ cùng tỉ lệ giảm (D-021) | Bug | P1 | READY — TẠM GIỮ (#95) | BUG-015…023 (#93) |
+| BUG-025 | Hoàn học phí đề nghị trả cả phần đã học; chỉ được hoàn phần chưa học (D-021) | Bug | P1 | READY — TẠM GIỮ (#95) | — |
+| BUG-026 | Lệnh ghi danh nhận `discount_amount` không cần quyền và lý do | Bug | P1 | READY — TẠM GIỮ (#95) | — |
+| BUG-027 | Lưu trữ học sinh không kết thúc ghi danh nên vẫn bị tính tiền các buổi sau | Bug | P1 | READY — TẠM GIỮ (#96) | #95 |
+| BUG-028 | Buổi dạy thay cho buổi bị hủy nằm ngoài hợp đồng: không tính tiền, không có danh sách điểm danh | Bug | P1 | READY — TẠM GIỮ (#96) | #95 |
+| BUG-029 | Khôi phục ghi danh tính tiền cả các buổi đã nghỉ; phải miễn (D-021) | Bug | P1 | READY — TẠM GIỮ (#96) | BUG-028 |
+| BUG-030 | Báo cáo PDF học sinh bù trừ công nợ giữa các lớp và bỏ sót nợ của lớp đã nghỉ | Bug | P1 | READY — TẠM GIỮ (#97) | #96 |
 | QA-102 | Test `check_out` trong `tests_server` đỏ khi lượt CI chạy qua 0 giờ Việt Nam (dữ liệu mẫu "vào làm" thuộc ngày trước); phải không phụ thuộc giờ chạy. Thấy ở CI `14c8819` | QA | P3 | NEW | — |
-| QA-103 | Rà soát luồng nghiệp vụ Học sinh, Tài chính, Nhân sự; báo cáo chỗ chưa hợp lý để nâng cấp (22 mục, 7 mục sai số học phí/công nợ; 5 gói đề xuất). Báo cáo cho PO nằm ngoài repo; task con tạo sau khi PO chọn gói | QA | P2 | WAITING_PO — báo cáo xong 2026-12-26 trên `f00964c`, chờ PO trả lời 6 câu hỏi và chọn gói | — |
+| QA-103 | Rà soát luồng nghiệp vụ Học sinh, Tài chính, Nhân sự; báo cáo chỗ chưa hợp lý để nâng cấp (22 mục, 7 mục sai số học phí/công nợ; 5 gói đề xuất). Báo cáo cho PO nằm ngoài repo; task con tạo sau khi PO chọn gói | QA | P2 | WAITING_PO — báo cáo xong 2026-12-26 trên `f00964c`, PO đã trả lời 4 câu (D-021), gói 1 tách thành #95, #96, #97; còn chờ PO: 2 câu hỏi và gói 2–5 | — |
 | TECH-002 | Đưa dữ liệu runtime giả ra khỏi Git | Maintenance | P2 | WAITING_PO (#558, PR #559) | — |
 | TECH-008 | Dọn snapshot mồ côi trong `runtime/snapshots/` | Bug | P2 | WAITING_PO (#560, PR #561) | — |
 | TECH-003 | Làm sạch & cập nhật hệ thống tài liệu | Maintenance | P2 | WAITING_PO (#562, PR #563) | — |
@@ -46,6 +53,7 @@
 | TECH-009 | Giám sát dung lượng chứng từ/repo + ngưỡng cảnh báo | Improvement | P2 | NEW | FEAT-003 |
 | TECH-010 | Đồng bộ tài liệu nhân viên tăng dần | Improvement | P2 | NEW | BUG-006 |
 | FEAT-005 | Đồng bộ tài liệu học sinh/giáo viên giữa các máy, xem theo quyền | Feature | P2 | ANALYZED — PO xác nhận cần (D-009) | FEAT-003 |
+| FEAT-006 | Buổi quên điểm danh vẫn tính tiền nhưng phải được ghi nhận và hiện là bất thường (D-021) | Feature | P1 | READY — TẠM GIỮ (#97) | #96 |
 | TECH-101 | ADR + thiết kế chi tiết client–server (D-011) | Refactor | P1 | DONE — PO accepted 2026-12-21 · (#2) — thiết kế APPROVED 2026-12-20 | — |
 | TECH-102 | Nền server: CI, event bus không Qt, test PostgreSQL, server skeleton, Alembic baseline (tách 102a–e, xem thiết kế §6); chọn VPS | Refactor | P1 | DONE — PO accepted 2026-12-21 · 102a–e đã merge; còn chọn VPS (chuyển sang TECH-111) | TECH-101 |
 | TECH-102a | CI GitHub Actions Linux + Windows | Maintenance | P1 | DONE — PO accepted 2026-12-21 · (#3, PR #8, merge `371dcb7`) | TECH-101 |

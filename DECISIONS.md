@@ -146,3 +146,15 @@
 - **Đánh đổi:** không tốn phí thuê, dữ liệu ở trung tâm. Đổi lại, mất điện hoặc mất Internet ở trung tâm thì cả app lẫn website ngừng; Cloudflare đứng giữa nên về kỹ thuật có thể đọc lưu lượng đi qua.
 - **Hệ quả kỹ thuật (TECH-111):** giới hạn đăng nhập hiện tính theo địa chỉ kết nối trực tiếp (`request.client.host`); sau Tunnel mọi người có cùng địa chỉ, nên phải lấy địa chỉ thật từ proxy tin cậy.
 - **Thực hiện:** TECH-111, PO chọn làm cuối cùng, sau các phần còn lại của chương trình và trước QA-101 (cutover). Chia Issue khi PO yêu cầu.
+
+## D-021 — Quy tắc học phí khi vắng, nghỉ, chuyển lớp và hoàn tiền
+- **Ngày:** 2026-12-26 · **Trạng thái:** ACCEPTED (PO, 2026-12-26)
+- **Bối cảnh:** rà soát nghiệp vụ QA-103 thấy app tính sai hoặc chưa rõ ở các tình huống này.
+- **Quyết định:**
+  1. Vắng không phép và buổi giáo viên quên điểm danh **vẫn tính tiền**. Buổi quên điểm danh phải được ghi nhận là **bất thường**. Vắng có phép vẫn không tính.
+  2. Học sinh nghỉ rồi quay lại được **miễn** học phí các buổi trong thời gian nghỉ.
+  3. Chuyển lớp **giữ** mức giảm giá cũ.
+  4. **Không hoàn** phần đã học, không có ngoại lệ.
+- **Cách thực hiện (Reviewer chọn):** giảm giá giữ theo cùng tỉ lệ, kể cả khi ban đầu giảm theo số tiền; các buổi được miễn ghi bằng khoảng bảo lưu đã đóng; dữ liệu cũ không tự sửa, chỉ liệt kê.
+- **Chưa quyết:** học phí thỏa thuận riêng (không phải giảm giá) khi chuyển lớp.
+- **Thực hiện:** #95, #96, #97.
