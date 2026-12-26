@@ -48,6 +48,6 @@ def test_admin_current_employee_resolution_is_denied_before_database_access():
         def __call__(self):
             raise AssertionError("Admin identity check must not open an employee DB session")
 
-    service = EmployeeService(_FailIfOpened())
+    service = EmployeeService(_FailIfOpened(), permission_service=None)
     with pytest.raises(EmployeeAccessDeniedError, match="do not have an employee identity"):
         service.get_current_employee(_User(RoleDefinitions.ADMIN))

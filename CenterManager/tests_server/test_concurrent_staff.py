@@ -85,7 +85,9 @@ def test_teachers_added_at_the_same_time_get_their_own_codes(env) -> None:
 def test_employees_added_at_the_same_time_get_their_own_codes(env) -> None:
     """Both ways to add one share the lock, though only the first is exposed over RPC."""
     permissions = env.client.app.state.permission_service
-    service = EmployeeService(env.factory)
+    service = EmployeeService(
+        env.factory, permission_service=env.client.app.state.permission_service
+    )
     admin = permissions.get_user(permissions.get_user_by_username("admin").id)
 
     def add(worker: int, round_: int) -> None:
@@ -106,7 +108,9 @@ def test_employees_added_at_the_same_time_get_their_own_codes(env) -> None:
 
 
 def test_screens_opened_together_create_one_profile_per_account(env) -> None:
-    service = EmployeeService(env.factory)
+    service = EmployeeService(
+        env.factory, permission_service=env.client.app.state.permission_service
+    )
     with env.factory.begin() as db:
         role = db.scalar(select(Role).where(Role.name == "teacher"))
         db.add_all([

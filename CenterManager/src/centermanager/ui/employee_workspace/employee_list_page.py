@@ -433,8 +433,32 @@ class EmployeeProfileDialog(QDialog):
             })
         return data
 
+    def _agreed_to_lock_the_account(self) -> bool:
+        """Ask before the end of the employment also ends the access to the app."""
+        account = self.employee.user
+        if (
+            self.self_mode
+            or self.status.currentText() != Employee.STATUS_TERMINATED
+            or account is None
+            or not account.is_active
+        ):
+            return True
+        now = (
+            "Người này không đăng nhập được nữa, và mọi phiên đang mở của họ bị kết thúc ngay."
+            if server_mode() else "Người này không đăng nhập được nữa."
+        )
+        return QMessageBox.question(
+            self, "Nghỉ việc và khóa tài khoản",
+            f"Lưu trạng thái nghỉ việc (TERMINATED) cho {self.employee.full_name}?\n\n"
+            f"Tài khoản “{account.username}” sẽ bị khóa cùng lúc. {now}\n\n"
+            "Sau này nếu chuyển lại đang làm (ACTIVE), tài khoản vẫn khóa cho tới khi quản "
+            "trị viên kích hoạt lại trong trang quản trị người dùng.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        ) == QMessageBox.StandardButton.Yes
+
     def save(self):
-        if not self.editable:
+        if not self.editable or not self._agreed_to_lock_the_account():
             return
         self.unsaved_line.clear()
         try:

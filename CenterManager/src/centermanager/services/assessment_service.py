@@ -12,6 +12,7 @@ from centermanager.services.recovery_change_outbox import record_for_active_writ
 from centermanager.models.assessment import Assessment, AssessmentType
 from centermanager.models.timeline_event import TimelineEventType
 from centermanager.services.timeline_service import TimelineService
+from centermanager.services.unset import UNSET
 from centermanager.events.dispatcher import EventDispatcherProtocol
 from centermanager.events.student_events import StudentAssessmentChanged
 from centermanager.repositories.provider import RepositoryProvider, SqlAlchemyRepositoryProvider
@@ -173,8 +174,9 @@ class AssessmentService:
         strengths: Optional[str] = None,
         improvements: Optional[str] = None,
         next_goal: Optional[str] = None,
-        teacher_comment: Optional[str] = None,
+        teacher_comment: Optional[str] = UNSET,
     ) -> Assessment:
+        """Change what is passed; None empties the teacher's comment (BUG-031)."""
         with self._session_factory() as session:
             repo = self._repository_provider.assessments(session)
             assessment = repo.get_by_id(assessment_id)
@@ -225,7 +227,7 @@ class AssessmentService:
                 if old_val != new_val:
                     changes.append(f"next_goal: '{old_val}' -> '{new_val}'")
                 assessment.next_goal = new_val
-            if teacher_comment is not None:
+            if teacher_comment is not UNSET:
                 new_val = self._normalize_text(teacher_comment)
                 old_val = assessment.teacher_comment or "(none)"
                 if old_val != (new_val or "(none)"):
