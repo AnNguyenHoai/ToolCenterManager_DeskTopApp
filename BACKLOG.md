@@ -26,9 +26,9 @@
 | BUG-021 | Danh sách tài khoản, vai trò, nhân viên: bấm tiêu đề cột hiện mũi tên nhưng không sắp xếp. Có từ trước, Developer báo ở PR #84 | Bug | P3 | DONE — PO accepted 2026-12-26 · (#93, PR #94, merge `2a75db5`) | — |
 | BUG-022 | Chế độ server: đóng cửa sổ chính khi đang tải file lên hoặc đang xuất file thì file không được gửi hay tạo và app không báo. Cần hỏi lại trước khi đóng. Reviewer thấy khi đọc code PR #90 | Bug | P3 | DONE — PO accepted 2026-12-26 · (#93, PR #94, merge `2a75db5`) | — |
 | BUG-023 | Báo cáo PDF học sinh: cột "Quan hệ" của phụ huynh luôn trống (code đọc `relationship`, model có `relation_type`). Câu báo lỗi từng dòng khi nhập Excel còn bằng tiếng Anh. Có từ trước, Developer báo ở PR #91, Reviewer xác nhận bằng đọc code | Bug | P3 | DONE — PO accepted 2026-12-26 · (#93, PR #94, merge `2a75db5`) | — |
-| BUG-024 | Chuyển lớp làm mất giảm giá; phải giữ cùng tỉ lệ giảm (D-021) | Bug | P1 | READY (#95) | BUG-015…023 (#93) |
-| BUG-025 | Hoàn học phí đề nghị trả cả phần đã học; chỉ được hoàn phần chưa học (D-021) | Bug | P1 | READY (#95) | — |
-| BUG-026 | Lệnh ghi danh nhận `discount_amount` không cần quyền và lý do; bỏ luôn học phí thỏa thuận riêng khi ghi danh mới (D-022) | Bug | P1 | READY (#95) | — |
+| BUG-024 | Chuyển lớp làm mất giảm giá; phải giữ cùng tỉ lệ giảm (D-021) | Bug | P1 | IN_REVIEW (#95, PR #99) | BUG-015…023 (#93) |
+| BUG-025 | Hoàn học phí đề nghị trả cả phần đã học; chỉ được hoàn phần chưa học (D-021) | Bug | P1 | IN_REVIEW (#95, PR #99) | — |
+| BUG-026 | Lệnh ghi danh nhận `discount_amount` không cần quyền và lý do; bỏ luôn học phí thỏa thuận riêng khi ghi danh mới (D-022) | Bug | P1 | IN_REVIEW (#95, PR #99) | — |
 | BUG-027 | Lưu trữ học sinh không kết thúc ghi danh nên vẫn bị tính tiền các buổi sau | Bug | P1 | READY — TẠM GIỮ (#96) | #95 |
 | BUG-028 | Buổi dạy thay cho buổi bị hủy nằm ngoài hợp đồng: không tính tiền, không có danh sách điểm danh | Bug | P1 | READY — TẠM GIỮ (#96) | #95 |
 | BUG-029 | Khôi phục ghi danh tính tiền cả các buổi đã nghỉ; phải miễn (D-021) | Bug | P1 | READY — TẠM GIỮ (#96) | BUG-028 |
