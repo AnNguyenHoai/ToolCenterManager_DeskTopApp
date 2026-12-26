@@ -140,9 +140,11 @@ class ParentDialog(QDialog):
     def _show_parent(self, parent: Parent) -> None:
         self._parent = parent
         self.name_edit.setText(parent.name or "")
-        self.relationship_combo.setCurrentIndex(
-            max(self.relationship_combo.findText(parent.relation_type or ""), 0)
-        )
+        relation_type = parent.relation_type or ""
+        if self.relationship_combo.findText(relation_type) < 0:
+            # Shown as blank, it would be cleared by the next save.
+            self.relationship_combo.addItem(relation_type)
+        self.relationship_combo.setCurrentIndex(self.relationship_combo.findText(relation_type))
         self.phone_edit.setText(parent.phone or "")
         self.email_edit.setText(parent.email or "")
         self.occupation_edit.setText(parent.occupation or "")
@@ -153,15 +155,19 @@ class ParentDialog(QDialog):
     def _save(self) -> None:
         self.unsaved_line.clear()
         name = self.name_edit.text().strip()
-        relationship = self.relationship_combo.currentText().strip() or None
-        phone = self.phone_edit.text().strip() or None
-        email = self.email_edit.text().strip() or None
-        occupation = self.occupation_edit.text().strip() or None
-        notes = self.notes_edit.toPlainText().strip() or None
+        # An emptied field is sent as "": to update_parent None means "not changed".
+        relationship = self.relationship_combo.currentText()
+        phone = self.phone_edit.text().strip()
+        email = self.email_edit.text().strip()
+        occupation = self.occupation_edit.text().strip()
+        address = self.address_edit.text().strip()
+        notes = self.notes_edit.toPlainText().strip()
         is_primary = self.primary_check.isChecked()
 
         try:
             if self._is_edit:
+                if relationship == self._parent.relation_type:
+                    relationship = None  # An old value may not be one of the choices.
                 with based_on(self._parent):
                     self._service.update_parent(
                         parent_id=self._parent_id,
@@ -170,6 +176,7 @@ class ParentDialog(QDialog):
                         phone=phone,
                         email=email,
                         occupation=occupation,
+                        address=address,
                         notes=notes,
                         is_primary_contact=is_primary,
                     )
@@ -181,6 +188,7 @@ class ParentDialog(QDialog):
                     phone=phone,
                     email=email,
                     occupation=occupation,
+                    address=address,
                     notes=notes,
                     is_primary_contact=is_primary,
                 )
