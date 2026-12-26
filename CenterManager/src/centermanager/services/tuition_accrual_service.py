@@ -11,6 +11,7 @@ from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Callable, Mapping, Optional, Tuple
 
+from centermanager.models.session import session_effective_date
 from centermanager.repositories.provider import RepositoryProvider, SqlAlchemyRepositoryProvider
 from centermanager.services.tuition_policy import BillableSessionPolicy
 
@@ -59,11 +60,6 @@ class TuitionAccrualService:
     ) -> None:
         self._session_factory = session_factory
         self._repository_provider = repository_provider or SqlAlchemyRepositoryProvider()
-
-    @staticmethod
-    def _session_effective_date(session) -> date:
-        """Completed-session date used by the as-of boundary."""
-        return getattr(session, "actual_date", None) or session.scheduled_date
 
     @staticmethod
     def _attendance_map(attendances) -> dict[int, object]:
@@ -119,7 +115,7 @@ class TuitionAccrualService:
 
         eligible = []
         for teaching_session in sessions:
-            if cls._session_effective_date(teaching_session) > as_of_date:
+            if session_effective_date(teaching_session) > as_of_date:
                 continue
             attendance = attendance_by_session_id.get(
                 getattr(teaching_session, "id", None)

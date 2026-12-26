@@ -114,8 +114,9 @@ class ClassDashboardPage(QWidget):
                 and enrollment.reconciled_into_enrollment_id is None
             )
             upcoming_sessions = 0
-            from datetime import date, timedelta
-            today = date.today()
+            from datetime import timedelta
+            from centermanager.core.clock import get_clock
+            today = get_clock().today()
             week_later = today + timedelta(days=7)
             can_view_sessions = can("SessionService.get_sessions_for_classes")
             sessions_by_class = (

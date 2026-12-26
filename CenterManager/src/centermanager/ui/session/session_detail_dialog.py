@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
 )
 
 from centermanager.core.data_areas import DataArea
-from centermanager.models.session import Session, SessionStatus
+from centermanager.models.session import Session, SessionStatus, session_effective_date
 from centermanager.services.session_service import SessionService
 from centermanager.services.session_note_service import SessionNoteService
 from centermanager.services.student_highlight_service import StudentHighlightService
@@ -477,7 +477,7 @@ class SessionDetailDialog(QDialog):
             "border: 1px solid #fbbf24; border-radius: 8px; }"
         )
         self.completion_title.setText("⚠  Buổi học chưa xác nhận hoàn thành")
-        effective_date = self._session.actual_date or self._session.scheduled_date
+        effective_date = session_effective_date(self._session)
         if effective_date > get_clock().today():
             self.completion_description.setText(
                 "Buổi học chưa tới ngày thực tế. "
@@ -524,7 +524,7 @@ class SessionDetailDialog(QDialog):
         self.refresh_completion_controls()
         if (
             current.status != SessionStatus.SCHEDULED.value
-            or (current.actual_date or current.scheduled_date) > get_clock().today()
+            or session_effective_date(current) > get_clock().today()
         ):
             return
         # Attendance and Session completion remain independent. Explicitly
@@ -659,8 +659,7 @@ class SessionDetailDialog(QDialog):
             self._session = current
             self._update_header()
             return
-        from centermanager.core.clock import get_clock
-        if (current.actual_date or current.scheduled_date) > get_clock().today():
+        if session_effective_date(current) > get_clock().today():
             return
         answer = QMessageBox.question(
             self,

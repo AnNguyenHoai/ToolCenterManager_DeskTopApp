@@ -70,7 +70,7 @@ def test_domain_completion_is_permission_gated_and_checks_current_state():
     )[0]
     assert 'session_obj.status != SessionStatus.SCHEDULED.value' in method
     assert 'self._require_active_class(db_session, session_obj.class_id)' in method
-    assert "get_clock().today()" in method
+    assert "self._taught_on(session_obj.scheduled_date, None)" in method
     assert "record_for_active_write(" in method
     assert "db_session.commit()" in method
     assert "self._publish_class_session_changed(" in method

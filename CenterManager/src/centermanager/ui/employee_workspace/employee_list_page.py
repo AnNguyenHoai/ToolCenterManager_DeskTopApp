@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import logging
+from datetime import date
 from pathlib import Path
 
-from PySide6.QtCore import QDate, Qt, Signal
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QComboBox, QDateEdit, QDialog, QDialogButtonBox, QFileDialog, QInputDialog,
+    QComboBox, QDialog, QDialogButtonBox, QFileDialog, QInputDialog,
     QFormLayout, QGroupBox, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QTabWidget,
     QMessageBox, QPushButton, QTextEdit, QVBoxLayout, QWidget,
 )
@@ -20,12 +21,12 @@ from centermanager.services.employee_admin_management_service import (
 )
 from centermanager.models.role import RoleDefinitions
 from centermanager.core.based_on import based_on
-from centermanager.core.clock import get_clock
 from centermanager.core.current_user import get_current_user
 from centermanager.ui.design_system.foundation import Button, ButtonVariant, ComponentSize, Tabs, Toolbar
 from centermanager.ui.edit_access import restrict, server_mode
 from centermanager.ui.file_transfer import SAVE_AS_LABEL, FileTransfer, opens_directly
 from centermanager.ui.new_data_line import NewDataLine
+from centermanager.ui.optional_date import OptionalDateEdit
 from centermanager.ui.remote_errors import (
     NOT_LOADED_TITLE, show_not_loaded, shown_by_main_window,
 )
@@ -151,9 +152,7 @@ class EmployeeProfileDialog(QDialog):
 
         self.code = QLabel("-")
         self.name = QLineEdit()
-        self.dob = QDateEdit()
-        self.dob.setCalendarPopup(True)
-        self.dob.setDisplayFormat("dd/MM/yyyy")
+        self.dob = OptionalDateEdit(suggest=lambda: date(2000, 1, 1))
         self.gender = QLineEdit()
         self.phone = QLineEdit()
         self.email = QLineEdit()
@@ -181,9 +180,7 @@ class EmployeeProfileDialog(QDialog):
         self.position = QLineEdit()
         self.status = QComboBox()
         self.status.addItems(sorted(Employee.VALID_STATUSES))
-        self.hire = QDateEdit()
-        self.hire.setCalendarPopup(True)
-        self.hire.setDisplayFormat("dd/MM/yyyy")
+        self.hire = OptionalDateEdit()
 
         self._add_field(eg, 0, 0, "Department", self.department, 1)
         self._add_field(eg, 0, 2, "Position", self.position, 3)
@@ -311,10 +308,7 @@ class EmployeeProfileDialog(QDialog):
         )
         self.code.setText(e.employee_code or "-")
         self.name.setText(e.full_name or "")
-        if e.date_of_birth:
-            self.dob.setDate(QDate(e.date_of_birth.year, e.date_of_birth.month, e.date_of_birth.day))
-        else:
-            self.dob.setDate(QDate(2000, 1, 1))
+        self.dob.set_value(e.date_of_birth)
         self.gender.setText(e.gender or "")
         self.phone.setText(e.phone or "")
         self.email.setText(e.email or "")
@@ -322,10 +316,7 @@ class EmployeeProfileDialog(QDialog):
         self.department.setText(e.department or "")
         self.position.setText(e.position or "")
         self.status.setCurrentText(e.employment_status or Employee.STATUS_ACTIVE)
-        if e.hire_date:
-            self.hire.setDate(QDate(e.hire_date.year, e.hire_date.month, e.hire_date.day))
-        else:
-            self.hire.setDate(get_clock().today())
+        self.hire.set_value(e.hire_date)
         self._loaded_payload = self._payload()
         self._apply_edit_state()
         self._load_documents()
@@ -418,7 +409,7 @@ class EmployeeProfileDialog(QDialog):
     def _payload(self):
         data = {
             "full_name": self.name.text().strip(),
-            "date_of_birth": self.dob.date().toPython(),
+            "date_of_birth": self.dob.value(),
             "gender": self.gender.text().strip(),
             "phone": self.phone.text().strip(),
             "email": self.email.text().strip(),
@@ -429,7 +420,7 @@ class EmployeeProfileDialog(QDialog):
                 "department": self.department.text().strip(),
                 "position": self.position.text().strip(),
                 "employment_status": self.status.currentText(),
-                "hire_date": self.hire.date().toPython(),
+                "hire_date": self.hire.value(),
             })
         return data
 

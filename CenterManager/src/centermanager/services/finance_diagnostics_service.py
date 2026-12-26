@@ -22,7 +22,9 @@ _INCOME_RULES = ("D01", "D02")
 # Enrollments as they are now, whatever the as-of date (Issues #96 and #109). Only
 # listed: the PO decides what to do with each one.
 _ENROLLMENT_RULES = ("D11", "D12", "D13")
-_RULES = _INCOME_RULES + _ENROLLMENT_RULES
+# Completed sessions as they are now: their actual date decides when tuition accrues (#123).
+_SESSION_RULES = ("D14",)
+_RULES = _INCOME_RULES + _ENROLLMENT_RULES + _SESSION_RULES
 _SOURCE_VERSION = "finance-diagnostics-attribution-v1"
 _EXPORT_COLUMNS = (
     "rule_id", "severity", "entity_type", "entity_id", "student_id",
@@ -125,9 +127,37 @@ class FinanceDiagnosticsService:
             false_positive_note=false_positive,
         )
 
+    @staticmethod
+    def _session_finding(rule_id: str, row, as_of_date: date, detected_at: datetime) -> FinanceFinding:
+        return FinanceFinding(
+            rule_id=rule_id,
+            source_version=_SOURCE_VERSION,
+            as_of_date=as_of_date,
+            detected_at=detected_at,
+            severity="REVIEW",
+            entity_type="Session",
+            entity_id=int(row.session_id),
+            student_id=None,
+            class_id=row.class_id,
+            enrollment_id=None,
+            observed_amount=None,
+            payment_date=None,
+            evidence=(
+                f"Lớp {row.class_name}, buổi #{row.session_number}: lịch ngày "
+                f"{row.scheduled_date:%d/%m/%Y} nhưng ngày dạy thực tế là {row.actual_date:%d/%m/%Y}."
+            ),
+            review_guidance=(
+                "Học phí của buổi được tính vào ngày dạy thực tế. Mở buổi học, chọn sửa và "
+                "nhập đúng ngày nếu ngày này sai."
+            ),
+            false_positive_note="Buổi có thể đã được dạy bù cách ngày theo lịch hơn 7 ngày.",
+        )
+
     def _count(self, session, repo, rule_id: str, as_of_date: date) -> int:
         if rule_id in _ENROLLMENT_RULES:
             return self._repository_provider.enrollments(session).count_diagnostic_cases(rule_id)
+        if rule_id in _SESSION_RULES:
+            return self._repository_provider.sessions(session).count_suspect_actual_dates()
         return repo.count_tuition_attribution_cases(rule_id, as_of_date)
 
     @staticmethod
@@ -151,6 +181,11 @@ class FinanceDiagnosticsService:
                     code, offset=offset, limit=size
                 )
                 finding = self._enrollment_finding
+            elif code in _SESSION_RULES:
+                rows = self._repository_provider.sessions(session).list_suspect_actual_dates(
+                    offset=offset, limit=size
+                )
+                finding = self._session_finding
             else:
                 rows = repo.list_tuition_attribution_cases(
                     code, as_of_date, offset=offset, limit=size

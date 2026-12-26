@@ -14,7 +14,7 @@ from typing import Optional
 
 from centermanager.core.clock import get_clock
 from centermanager.core.spreadsheet_text import text_cell
-from centermanager.models.session import SessionStatus
+from centermanager.models.session import SessionStatus, session_effective_date
 from centermanager.models.attendance import AttendanceStatus
 from centermanager.repositories.provider import RepositoryProvider, SqlAlchemyRepositoryProvider
 from centermanager.services.attendance_service import AttendanceService
@@ -31,7 +31,7 @@ class MonthlyAttendanceExceptionService:
     def _is_due(session_obj, cutoff: date) -> bool:
         if session_obj.status in (SessionStatus.CANCELLED.value, SessionStatus.POSTPONED.value):
             return False
-        occurred = session_obj.actual_date or session_obj.scheduled_date
+        occurred = session_effective_date(session_obj)
         return occurred is not None and occurred <= cutoff
 
     @staticmethod
@@ -151,7 +151,7 @@ class MonthlyAttendanceExceptionService:
                     continue
                 results.append({
                     "session_id": lesson.id, "class_id": lesson.class_id,
-                    "date": lesson.actual_date or lesson.scheduled_date,
+                    "date": session_effective_date(lesson),
                     "class_name": lesson.class_.name,
                     "session_number": lesson.session_number, "title": lesson.title,
                     # The teacher of the lesson, else those of the class today.
