@@ -24,6 +24,7 @@ Use these first when you need to understand how the repository works today:
 - `DEVELOPMENT_GUIDE.md` — current developer setup/workflow;
 - `DATABASE_DESIGN.md` — current database architecture/invariants;
 - `DEPLOYMENT.md` — deployment/runtime mode behavior;
+- `DEPLOY_SERVER_VI.md` — install, update and roll back the real server on Ubuntu (`deploy/cm.sh`);
 - `INSTALL.md` — end-user installation behavior;
 - `TROUBLESHOOTING.md` — safe operational recovery guidance.
 
