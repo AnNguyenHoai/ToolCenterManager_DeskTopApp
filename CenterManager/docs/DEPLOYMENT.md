@@ -17,6 +17,14 @@ Package release có thể chứa:
 
 Máy đích không cần cài Python. Nếu release đã bundle Git theo contract thì cũng không cần cài Git riêng.
 
+### Gói cho máy client của server
+
+Máy dùng dữ liệu trên server cài gói riêng "CenterManager Online", không có Git, migration hay `runtime/`. Hướng dẫn cho nhân viên: `INSTALL_CLIENT_VI.md`.
+
+Build trên Windows: cài Inno Setup 6.7, đặt `CM_ISCC` là đường dẫn tới `ISCC.exe`, rồi chạy `python build_release.py --server`. Kết quả nằm trong `release/`: bộ cài, ZIP và file `.sha256`.
+
+Phát hành: nâng `VERSION` qua PR, rồi chạy workflow "Release CenterManager Online" từ `main` (hoặc đẩy tag `v<VERSION>`). Workflow từ chối phiên bản không mới hơn các tag `v*` đã có. Chỉ nâng `CM_SERVER_MIN_CLIENT_VERSION` trên server sau khi bản mới đã có trên GitHub Releases.
+
 ## 2. Build từ mã nguồn
 
 Baseline CI/build hiện tại là Python 3.10 trên Windows.
@@ -97,6 +105,7 @@ Nếu synchronization thất bại do credential/network/repository state, xử 
 ## 9. Tài liệu liên quan
 
 - `INSTALL.md` — cài đặt cho người dùng;
+- `INSTALL_CLIENT_VI.md` — cài app dùng server cho nhân viên;
 - `TROUBLESHOOTING.md` — xử lý sự cố an toàn;
 - `ARCHITECTURE.md` — implementation architecture;
 - `Deployment_Docs/` — platform/collaboration architecture;

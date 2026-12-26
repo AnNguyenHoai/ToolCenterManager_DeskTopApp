@@ -205,6 +205,7 @@ docker compose
 - Bí mật (`DATABASE_URL`, `JWT_SECRET`, khóa mã hóa backup) qua file `.env` chỉ có trên VPS (quyền 600), không commit.
 - Firewall: chỉ mở 22 (SSH key-only) và 80/443.
 - Client cấu hình `server_url` (HTTPS bắt buộc, kiểm tra chứng chỉ). Header `X-Client-Version`; server từ chối client cũ hơn `MIN_CLIENT_VERSION` với lỗi hướng dẫn cập nhật.
+- Máy client dùng gói riêng "CenterManager Online" (TECH-111c, #112): `build_release.py --server` tạo ZIP và bộ cài; `"edition": "server"` trong `RELEASE_MANIFEST.json` làm mặc định `backend.mode=remote`. Lần đầu app hỏi `server_url` và chỉ lưu khi `/api/v1/health` trả lời đúng. Phát hành bằng `windows-client-release.yml`; cài đặt theo `docs/INSTALL_CLIENT_VI.md`.
 
 ### AD-12 — Migrate dữ liệu từ hệ hiện tại
 

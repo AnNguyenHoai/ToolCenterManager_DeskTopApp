@@ -147,23 +147,34 @@ def run_setup(program: Path, *options: str) -> int:
     return subprocess.run([str(program), *SILENT, *options], timeout=300).returncode
 
 
+def app_has_ended() -> bool:
+    """Windows opens a program file for writing only when nobody runs it."""
+    with (APP / "CenterManager.exe").open("r+b"):
+        return True
+
+
 def install_by_hand(installer: Path, windows: Windows) -> None:
+    """Install with the wizard and close the app that it opens at the end."""
     setup = subprocess.Popen([str(installer)])
-    wizard = windows.wait(f"Cài đặt {NAME}")
+    # The version follows the name.
+    wizard = wait_for("the installer opens", lambda: next(
+        window for window in desktop.windows(control_type="Window")
+        if window.window_text().startswith(f"Cài đặt {NAME}")
+    ))
     windows.picture(wizard, "installer-start")
     press(wizard, "Cài đặt")
     wait_for("the installer has finished", lambda: child(wizard, "Xong"))
     windows.picture(wizard, "installer-end")
-    # The app is started below without Git, so not by the installer.
-    box = next(
-        item for kind in ("CheckBox", "ListItem", "RadioButton")
-        for item in wizard.descendants(control_type=kind) if NAME in item.window_text()
-    )
-    box.set_focus()
-    box.type_keys("{SPACE}")
+    installed = {path.name for path in APP.iterdir()}
+    assert installed == {
+        "CenterManager.exe", "README.txt", "RELEASE_MANIFEST.json",
+        "unins000.dat", "unins000.exe",
+    }, installed
     press(wizard, "Xong")
     wait_for("the installer ends", lambda: setup.poll() is not None)
     assert setup.returncode == 0
+    press(windows.wait(ADDRESS), "Hủy")
+    wait_for("the app ends without an address", app_has_ended)
 
 
 def newer_installer(package: Path, folder: Path) -> Path:
@@ -212,11 +223,6 @@ def main(installer: Path, package: Path, old: Path, pictures: Path) -> None:
         print("OK: the installer refuses the folder of the older app", flush=True)
 
         install_by_hand(installer, windows)
-        installed = {path.name for path in APP.iterdir()}
-        assert installed == {
-            "CenterManager.exe", "README.txt", "RELEASE_MANIFEST.json",
-            "unins000.dat", "unins000.exe",
-        }, installed
         assert is_registered() and all(path.exists() for path in shortcuts()), shortcuts()
         version = installed_version()
         print(f"OK: version {version} is installed without settings, Git or data", flush=True)
@@ -285,6 +291,11 @@ def main(installer: Path, package: Path, old: Path, pictures: Path) -> None:
         press(old_login, "Cancel")
         wait_for("the older app ends", lambda: old_app.poll() is not None)
     except BaseException:
+        for shown in desktop.windows():
+            print("Open window:", repr(shown.window_text()), flush=True)
+            if NAME in shown.window_text() or shown.window_text() in {LOGIN, ADDRESS}:
+                for item in shown.descendants():
+                    print("   ", item.element_info.control_type, repr(item.window_text()))
         from PIL import ImageGrab
 
         ImageGrab.grab().save(pictures / "99-failure.png")

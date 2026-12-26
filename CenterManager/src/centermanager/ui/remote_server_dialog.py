@@ -157,8 +157,7 @@ class RemoteServerDialog(QDialog):
         super().done(result)
 
     def _address_edited(self) -> None:
-        if self._server_url is not None:
-            self._server_url = None
+        self._server_url = None
         self._show("", "")
 
     def _show(self, state: str, text: str) -> None:
