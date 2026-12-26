@@ -17,7 +17,7 @@ from centermanager.platform.collaboration import CollaborationManager
 from centermanager.platform.notification import NotificationService
 from centermanager.ui.student_workspace.enrollment_pricing_dialog import EnrollmentPricingDialog
 from centermanager.core.capabilities import Capability
-from centermanager.ui.edit_access import restrict
+from centermanager.ui.edit_access import holds, restrict
 from centermanager.ui.remote_errors import shown_by_main_window
 from centermanager.ui.unsaved_line import UnsavedLine
 
@@ -116,7 +116,8 @@ class ClassEnrollmentDialog(QDialog):
     def _update_write_state(self) -> None:
         enabled = self._collaboration_manager.ensure_write()
         self.enroll_btn.setEnabled(enabled)
-        restrict(self.enroll_btn, "ClassService.enroll_student", "ClassService.restore_student")
+        # Whoever may not restore still enrolls students who never left this class.
+        restrict(self.enroll_btn, "ClassService.enroll_student")
         self.remove_btn.setEnabled(enabled)
         restrict(self.remove_btn, "ClassService.withdraw_student")
         # The service asks for the override capability on top of the RPC policy.
@@ -222,6 +223,7 @@ class ClassEnrollmentDialog(QDialog):
             pricing = None
         self._unsaved_terms = None
         not_saved: List[int] = []
+        for_manager: List[str] = []
 
         enrollment_kwargs = None
         for position, student_id in enumerate(student_ids):
@@ -230,6 +232,10 @@ class ClassEnrollmentDialog(QDialog):
                 candidate = self._class_service.get_latest_restorable_enrollment(
                     self._class_id, student_id
                 )
+                if candidate is not None and not holds(Capability.ENROLLMENT_MANAGE.value):
+                    # A new Enrollment in place of a restore would change the tuition (D-024).
+                    for_manager.append(items[position].text())
+                    continue
                 if candidate is not None:
                     action = self._ask_existing_enrollment_action(candidate)
                     if action == "cancel":
@@ -295,8 +301,20 @@ class ClassEnrollmentDialog(QDialog):
                     self, "Enrollment Error", f"Failed to enroll/restore student: {str(e)}"
                 )
 
+        if for_manager:
+            QMessageBox.information(self, "Cần quản lý xử lý", self._manager_note(for_manager))
         self._update_lists()
         self._select_students(self.available_list, not_saved)
+
+    @staticmethod
+    def _manager_note(students: List[str]) -> str:
+        names = "\n".join(f"• {student}" for student in students)
+        return (
+            "Các học sinh sau từng học rồi nghỉ lớp này nên chưa được ghi danh:\n\n"
+            f"{names}\n\n"
+            "Tài khoản của bạn không có quyền khôi phục ghi danh. Hãy nhờ quản lý "
+            "khôi phục ghi danh cũ hoặc tạo ghi danh mới."
+        )
 
     def _repair_legacy_duplicates(self) -> None:
         if not self._ensure_enrollment_write("repair legacy enrollment duplicates"):

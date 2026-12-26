@@ -29,7 +29,7 @@ from centermanager.services.tuition_adjustment_service import (
 )
 from centermanager.services.tuition_detail_service import TuitionDetailService
 from tests.test_bug_024_025_026_tuition_rules import (
-    RECEPTION,
+    MANAGER,
     _enroll,
     _get,
     _manual,
@@ -214,7 +214,7 @@ def test_waived_lessons_after_a_full_refund_release_only_their_money(center):  #
     with center.factory.begin() as db:
         enrollment = db.get(Enrollment, enrollment_id)
         enrollment.status, enrollment.withdrawn_from_session = "WITHDRAWN", 5
-    center.enrollments.restore(enrollment_id, reason="Back", actor=RECEPTION)
+    center.enrollments.restore(enrollment_id, reason="Back", actor=MANAGER)
     detail = TuitionDetailService(center.factory).get_detail(enrollment_id)
     assert detail.net_accrued == 400_000, "lessons 5 and 6 are waived"
     assert _refundable(center, enrollment_id) == D("166666.66")
@@ -302,7 +302,7 @@ def _third_class(center) -> int:  # noqa: F811
 
 def _move(center, source_id: int, class_id: int, credit=None) -> EnrollmentTransfer:  # noqa: F811
     amount = {"transfer_all_credit": True} if credit is None else {"transferred_credit": credit}
-    return center.transfers.transfer(source_id, class_id, reason="Level", actor=RECEPTION, **amount)
+    return center.transfers.transfer(source_id, class_id, reason="Level", actor=MANAGER, **amount)
 
 
 def test_a_transfer_moves_money_and_credit_in_proportion(center):  # noqa: F811

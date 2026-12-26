@@ -132,7 +132,7 @@ def test_service_audits_freeze_resume_and_blocks_terminal_transition_while_open(
     assert "record_in_session(" in source
     assert "Resume the open tuition freeze before completing or withdrawing" in source
     assert "Freeze cannot start on or before an already completed session" in source
-    assert "Capability.STUDENT_UPDATE" in source
+    assert "Capability.ENROLLMENT_MANAGE" in source
     assert "FinancePeriod" not in source
 
 

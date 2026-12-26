@@ -39,7 +39,8 @@ def mutation_permissions(table, action, column=None):
                  'notes', 'session_notes', 'student_highlights', 'documents'):
         groups[name] = ('student.create', 'student.update', 'student.delete', 'attendance.create', 'attendance.update')
     for name in ('enrollments', 'enrollment_freezes', 'enrollment_transfers'):
-        groups[name] = ('student.update', 'class.create', 'class.update', 'class.delete', 'tuition.enrollment.override')
+        groups[name] = ('student.update', 'enrollment.manage', 'class.create', 'class.update', 'class.delete',
+                        'tuition.enrollment.override')
     for name in ('employee_schedule_rules', 'employee_schedule_exceptions',
                  'employee_schedule_weeks', 'employee_schedule_assignments'):
         groups[name] = ('schedule.manage',)
@@ -47,8 +48,8 @@ def mutation_permissions(table, action, column=None):
         groups[name] = ('work_registration.self', 'work_registration.manage', 'work_registration.delete', 'work_registration.period.admin_override')
     groups['teacher_documents'] = ('teacher.create', 'teacher.update', 'teacher.delete')
     groups['teacher_timeline_events'] = groups['teacher_documents']
-    groups['class_timeline_events'] = ('class.create', 'class.update', 'class.delete', 'lesson.create', 'lesson.update', 'lesson.cancel', 'attendance.create', 'attendance.update', 'student.update')
-    groups['timeline_events'] = tuple(c.value for c in Capability if c.value.startswith(('student.', 'attendance.', 'class.', 'finance.income.')) and not c.value.endswith(('.view', '.read', '.export')))
+    groups['class_timeline_events'] = ('class.create', 'class.update', 'class.delete', 'lesson.create', 'lesson.update', 'lesson.cancel', 'attendance.create', 'attendance.update', 'student.update', 'enrollment.manage')
+    groups['timeline_events'] = tuple(c.value for c in Capability if c.value.startswith(('student.', 'enrollment.', 'attendance.', 'class.', 'finance.income.')) and not c.value.endswith(('.view', '.read', '.export')))
     groups['audit_logs'] = tuple(c.value for c in Capability if not c.value.endswith(('.view', '.read', '.export', '.view.self', '.view.all')))
     # Transactional recovery index is a side effect of an authorized business
     # write, never an independent privilege or READ-time persistence path.

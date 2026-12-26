@@ -10,8 +10,11 @@ from datetime import time
 import pytest
 from PySide6.QtWidgets import QDialog, QInputDialog, QLabel, QMessageBox
 
+from centermanager.core.capabilities import Capability
 from centermanager.models.employee_work_registration import EmployeeWorkRegistration
 from centermanager.models.employee_working_time import EmployeeWorkingTimeEntry
+from centermanager.models.permission import Permission
+from centermanager.models.role import Role
 from centermanager.models.session_note import SessionNote
 from centermanager.models.student_highlight import StudentHighlight
 from centermanager.ui.class_workspace.class_enrollment_dialog import ClassEnrollmentDialog
@@ -201,7 +204,16 @@ def _transfer(monkeypatch, window) -> None:
     _answer(monkeypatch, EnrollmentTransferDialog, fill)
 
 
-def test_transfer_from_the_student(desktop, monkeypatch) -> None:
+def _let_reception_transfer(server) -> None:
+    """A role without finance.view but with enrollment.manage (D-024), so the amounts stay hidden."""
+    with server[1].factory.begin() as db:
+        manage = db.query(Permission).filter_by(name=Capability.ENROLLMENT_MANAGE.value).one()
+        reception = db.query(Role).filter_by(name="reception").one()
+        reception.permissions.append(manage)
+
+
+def test_transfer_from_the_student(desktop, server, monkeypatch) -> None:
+    _let_reception_transfer(server)
     window = desktop("reception")
     page = window.open_student(window.ids.student)
     page.tab_widget.setCurrentWidget(page.enrollment_tab)
@@ -215,7 +227,8 @@ def test_transfer_from_the_student(desktop, monkeypatch) -> None:
     assert "CLS002" in _current_texts(active) and "CLS001" not in _current_texts(active)
 
 
-def test_transfer_from_the_class(desktop, monkeypatch) -> None:
+def test_transfer_from_the_class(desktop, server, monkeypatch) -> None:
+    _let_reception_transfer(server)
     window = desktop("reception")
     page = window.open_class(window.ids.class_)
     assert "HS-MAIN" in _current_texts(page.student_layout)

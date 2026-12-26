@@ -178,7 +178,6 @@ EXPECTED_CAPABILITY = {
         "ClassService.get_active_enrollment",
         "ClassService.get_student_enrollments",
         "ClassService.get_latest_restorable_enrollment",
-        "ClassService.preview_restore_student",
         "ClassService.find_legacy_enrollment_duplicates",
         "ClassService.preview_enrollment_pricing",
         "ClassTimelineService.get_class_timeline",
@@ -187,6 +186,7 @@ EXPECTED_CAPABILITY = {
         "EnrollmentService.get_latest_restorable",
         "EnrollmentService.list_freezes",
     },
+    Capability.ENROLLMENT_MANAGE: {"ClassService.preview_restore_student"},
     Capability.LESSON_VIEW: {
         "SessionService.get_session",
         "SessionService.get_sessions_for_class",

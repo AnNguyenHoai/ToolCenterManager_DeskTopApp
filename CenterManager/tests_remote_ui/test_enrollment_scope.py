@@ -203,3 +203,27 @@ def test_the_restore_question_states_the_waived_sessions(desktop, factory, monke
         db.get(Enrollment, window.ids.withdrawn_enrollment).end_date = None
     text, possible = _restore_box(window, monkeypatch)
     assert "Không thể khôi phục: Không xác định được" in text and not possible
+
+
+@pytest.mark.parametrize("role", ["reception", "teacher"])
+def test_a_former_student_is_left_to_the_manager(desktop, factory, monkeypatch, role) -> None:
+    """Issue #98: no restore and no new enrollment in its place without enrollment.manage."""
+    window = desktop(role)
+    told: list[str] = []
+    monkeypatch.setattr(QMessageBox, "information", lambda _parent, _title, text: told.append(text))
+    monkeypatch.setattr(QMessageBox, "exec", lambda _box: pytest.fail("The restore was offered."))
+    dialog = ClassEnrollmentDialog(
+        window.window._class_service, window.ids.class_, window.window._collaboration_manager,
+        window.window._notification_service, parent=window.window,
+    )
+    dialog._select_students(dialog.available_list, [window.ids.withdrawn])
+    assert dialog.enroll_btn.isEnabled()
+    dialog.enroll_btn.click()
+    with factory() as db:
+        rows = db.query(Enrollment).filter_by(
+            student_id=window.ids.withdrawn, class_id=window.ids.class_).all()
+        assert [row.status for row in rows] == ["WITHDRAWN"]
+        name = db.get(Student, window.ids.withdrawn).full_name
+    (message,) = told
+    assert name in message and "nhờ quản lý" in message
+    assert window.messages == []

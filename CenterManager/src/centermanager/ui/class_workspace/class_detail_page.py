@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QScrollArea, QFrame, QSizePolicy, QMessageBox, QTabWidget, QInputDialog, QDialog
 )
 
+from centermanager.core.capabilities import Capability
 from centermanager.core.data_areas import DataArea
 from centermanager.models.class_ import Class
 from centermanager.models.teacher import Teacher
@@ -306,7 +307,7 @@ class ClassDetailPage(QWidget):
             restrict(button, "ClassService.assign_teacher", "ClassService.remove_teacher")
         for button in self.student_container.findChildren(QPushButton):
             button.setEnabled(can_mutate)
-            restrict(button, *button.property("rpcMethods"))
+            restrict(button, *button.property("rpcMethods"), needs=button.property("needs") or "")
 
     def _update_teachers(self, teachers: List[Teacher]) -> None:
         self._clear_layout(self.teacher_layout)
@@ -380,6 +381,7 @@ class ClassDetailPage(QWidget):
             transfer_btn.setProperty("rpcMethods", [
                 "EnrollmentTransferService.preview", "EnrollmentTransferService.transfer",
             ])
+            transfer_btn.setProperty("needs", Capability.ENROLLMENT_MANAGE.value)
             layout.addWidget(transfer_btn)
             withdraw_btn = QPushButton("Withdraw")
             withdraw_btn.setStyleSheet("color: #d32f2f; background: transparent; border: none;")
