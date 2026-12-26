@@ -38,6 +38,7 @@ from centermanager.models.teacher_assignment import TeacherAssignment
 from centermanager.models.class_timeline_event import ClassTimelineEvent, ClassTimelineEventType
 from centermanager.models.income import Income
 from centermanager.models.expense import Expense
+from centermanager.models.wallet_transfer import WalletTransfer
 from centermanager.models.finance_attachment import FinanceAttachment
 from centermanager.models.expense_timeline_event import ExpenseTimelineEvent
 from centermanager.models.finance_period import FinancePeriod, FinancePeriodDefinition
@@ -55,6 +56,6 @@ __all__ = [
     "EmployeeScheduleAssignment", "EmployeeWorkingTimeEntry", "EmployeeWorkRegistration",
     "EmployeeWorkRegistrationPeriod", "Teacher", "TeacherDocument", "TeacherTimelineEvent",
     "TeacherTimelineEventType", "TeacherAssignment", "ClassTimelineEvent", "ClassTimelineEventType",
-    "Income", "Expense", "FinanceAttachment", "ExpenseTimelineEvent", "FinancePeriod", "FinancePeriodDefinition",
+    "Income", "Expense", "WalletTransfer", "FinanceAttachment", "ExpenseTimelineEvent", "FinancePeriod", "FinancePeriodDefinition",
     "FinancialSettlement", "ClassFeeHistory", "Attendance", "AttendanceStatus", "ReportCache",
 ]

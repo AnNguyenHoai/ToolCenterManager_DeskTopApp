@@ -88,7 +88,11 @@ Trang Audit không tự cập nhật; bấm Refresh khi cần.
    - **Chưa hết kỳ:** ở kỳ hiện tại lưu nháp được, nhưng "Confirm Settlement" bị khóa và trang ghi rõ chốt được sau ngày nào.
    - **Mở lại kỳ trước:** mở lại kỳ tháng trước rồi xem kỳ hiện tại: không còn kỳ nào được chốt nên số dư đầu kỳ lại nhập tay. Khi đã chốt nhiều kỳ, chỉ kỳ chốt gần nhất mở lại được.
 5. **Xuất CSV:** thử ở Income, Expense, Outstanding và Diagnostics. File được lưu ở nơi bạn chọn trên máy.
-6. **Mất mạng khi thu tiền:** dừng server khi form thu đang mở, bấm Lưu, chạy lại server rồi bấm Lưu lần nữa. Danh sách chỉ có **một** khoản thu.
+6. **Chuyển ví:** ở trang "Chuyển ví" đã có sẵn vài khoản giả. Ghi lại hai số dư dự kiến và tổng thu, tổng chi ở Dashboard, rồi bấm "Thêm chuyển tiền", chuyển 500.000 từ Tiền mặt sang Ngân hàng. Tổng thu, tổng chi không đổi; Settlement có thêm ở hai dòng "Chuyển vào" và "Chuyển ra".
+   - **Hủy:** chọn khoản vừa thêm, bấm "Hủy khoản đã chọn" và nhập lý do. Các số trở về như cũ; lọc trạng thái "Đã hủy" vẫn thấy khoản đó.
+   - **Kỳ đã chốt:** chọn một kỳ đã chốt, nút thêm và nút hủy bị khóa.
+   - **Số dư âm:** chuyển một số tiền lớn hơn số dư dự kiến. App hỏi lại chứ không cấm, vì sổ có thể ghi chậm hơn thực tế.
+7. **Mất mạng khi thu tiền:** dừng server khi form thu đang mở, bấm Lưu, chạy lại server rồi bấm Lưu lần nữa. Danh sách chỉ có **một** khoản thu.
 
 ### Giáo viên, Nhân sự và Quản trị
 

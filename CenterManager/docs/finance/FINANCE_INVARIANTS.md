@@ -14,6 +14,7 @@ Baseline: `main_repos@5d1ede1`. These are approved domain rules or verified curr
 | I08 | Refund, credit and transfer must preserve origin, reason, authorization and idempotency where applicable; a credit without Wallet movement must not be counted as new bank/cash receipt. | `tuition_adjustment_service.py`, `enrollment_transfer_service.py`. Exact financial effects must be selected by adjustment kind. |
 | I09 | Financial totals are complete regardless of record count. UI paging must not truncate an aggregate. | `AGENTS.md` and Wallet V2 spec. Current Dashboard violates this above 10,000 matching rows; see F-25. |
 | I10 | A diagnostic read must not flush, commit, repair, reclassify or change a financial row. An error is distinct from an empty result. | Phase 0B contract; data-source exceptions must remain visible to the reviewer. |
+| I11 | A wallet transfer changes the expected balance of both Wallets by the same amount and never Income, Expense or their sum. It is cancelled with a reason, not edited or deleted, and not in a closed period. | `wallet_transfer_service.py`, `wallet_service.py` (FEAT-014). |
 
 ## Accounting versus academic dates
 

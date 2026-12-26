@@ -198,6 +198,10 @@ class FinancialSettlementService:
             "income_bank": summary.bank.realized_income,
             "expense_cash": summary.cash.realized_expense,
             "expense_bank": summary.bank.realized_expense,
+            "transfer_in_cash": summary.cash.transfer_in,
+            "transfer_in_bank": summary.bank.transfer_in,
+            "transfer_out_cash": summary.cash.transfer_out,
+            "transfer_out_bank": summary.bank.transfer_out,
         }
 
     @staticmethod
@@ -215,6 +219,7 @@ class FinancialSettlementService:
         ):
             expected = None if opening is None else (
                 opening + totals[f"income_{wallet}"] - totals[f"expense_{wallet}"]
+                + totals.get(f"transfer_in_{wallet}", 0) - totals.get(f"transfer_out_{wallet}", 0)
             )
             result[f"expected_closing_{wallet}"] = expected
             result[f"difference_{wallet}"] = (
@@ -247,6 +252,10 @@ class FinancialSettlementService:
             "income_bank": row.income_bank,
             "expense_cash": row.expense_cash,
             "expense_bank": row.expense_bank,
+            "transfer_in_cash": row.transfer_in_cash,
+            "transfer_in_bank": row.transfer_in_bank,
+            "transfer_out_cash": row.transfer_out_cash,
+            "transfer_out_bank": row.transfer_out_bank,
             "expected_closing_cash": row.expected_closing_cash,
             "expected_closing_bank": row.expected_closing_bank,
             "actual_closing_cash": row.actual_closing_cash,
@@ -422,6 +431,10 @@ class FinancialSettlementService:
             row.income_bank = totals["income_bank"]
             row.expense_cash = totals["expense_cash"]
             row.expense_bank = totals["expense_bank"]
+            row.transfer_in_cash = totals["transfer_in_cash"]
+            row.transfer_in_bank = totals["transfer_in_bank"]
+            row.transfer_out_cash = totals["transfer_out_cash"]
+            row.transfer_out_bank = totals["transfer_out_bank"]
             row.expected_closing_cash = calculated["expected_closing_cash"]
             row.expected_closing_bank = calculated["expected_closing_bank"]
             row.actual_closing_cash = actual_cash_value
@@ -455,6 +468,10 @@ class FinancialSettlementService:
                         "carry_state": opening.source,
                         "opening_cash": str(row.opening_cash),
                         "opening_bank": str(row.opening_bank),
+                        "transfer_in_cash": str(row.transfer_in_cash),
+                        "transfer_in_bank": str(row.transfer_in_bank),
+                        "transfer_out_cash": str(row.transfer_out_cash),
+                        "transfer_out_bank": str(row.transfer_out_bank),
                         "expected_closing_cash": str(row.expected_closing_cash),
                         "expected_closing_bank": str(row.expected_closing_bank),
                         "actual_closing_cash": str(row.actual_closing_cash),

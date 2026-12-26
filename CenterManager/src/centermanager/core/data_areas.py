@@ -12,7 +12,7 @@ class DataArea(str, Enum):
     CLASSES = "classes"  # with the class history
     ENROLLMENTS = "enrollments"  # with freezes and transfers
     SESSIONS = "sessions"  # with attendance, session notes and highlights
-    FINANCE = "finance"  # income, expenses, tuition adjustments, periods, settlements
+    FINANCE = "finance"  # income, expenses, wallet transfers, tuition adjustments, periods, settlements
     TEACHERS = "teachers"  # with their class assignments and history
     EMPLOYEES = "employees"  # with schedules, registrations and working time
     ADMINISTRATION = "administration"  # accounts, roles and the center's settings

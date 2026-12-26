@@ -235,6 +235,7 @@ def test_finance_shell_reuses_application_event_bus(qtbot):
         dashboard_service=_Dashboard(),
         outstanding_service=object(),
         finance_period_service=None,
+        wallet_transfer_service=object(),
         settlement_service=object(),
         diagnostics_service=object(),
         attachment_service=object(),

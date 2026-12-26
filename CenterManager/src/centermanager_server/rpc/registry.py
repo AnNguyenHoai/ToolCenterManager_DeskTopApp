@@ -444,6 +444,20 @@ RPC_METHODS: Mapping[str, Mapping[str, Requires | ServiceEnforced]] = MappingPro
         ),
         **_finance_writes(Capability.FINANCE_EXPENSE_DELETE, "delete_expense"),
     }),
+    # Money between the wallets; EnrollmentTransferService moves students. An entry is
+    # written like an expense: accountant and manager hold both rights.
+    "WalletTransferService": MappingProxyType({
+        **_reads(
+            Capability.FINANCE_VIEW,
+            "list_transfers",
+            "sum_by_direction",
+            # The service answers None without finance.settlement.view.
+            "get_expected_balance",
+            "export_transfers_csv_text",
+        ),
+        **_finance_writes(Capability.FINANCE_EXPENSE_CREATE, "create_transfer"),
+        **_finance_writes(Capability.FINANCE_EXPENSE_DELETE, "void_transfer"),
+    }),
     "FinanceDashboardService": MappingProxyType(_reads(
         Capability.FINANCE_VIEW,
         "get_dashboard_data",
@@ -779,6 +793,10 @@ CHANGED_AREAS: Mapping[str, frozenset[DataArea]] = MappingProxyType({
     **_changes(
         "ExpenseService", {DataArea.FINANCE},
         "create_expense", "update_expense", "reimburse_expense", "delete_expense",
+    ),
+    **_changes(
+        "WalletTransferService", {DataArea.FINANCE},
+        "create_transfer", "void_transfer",
     ),
     **_changes("FinanceAttachmentService", {DataArea.FINANCE}, "remove_attachment"),
     **_changes(

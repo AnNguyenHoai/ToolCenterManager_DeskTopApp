@@ -177,6 +177,12 @@ def _keep_the_books(env: _Env) -> None:
     do("ExpenseService.reimburse_expense", advance, "BANK", YESTERDAY)
     spend("Equipment", "5000", "PERSONAL", YESTERDAY)
     spend("Electricity", "20000.05", "CASH", TODAY)
+    # Between the wallets: in no figure of income or expense.
+    do("WalletTransferService.create_transfer", YESTERDAY, "CASH", "BANK", D("700000.50"),
+       note="Slip 12")
+    do("WalletTransferService.create_transfer", TODAY, "BANK", "CASH", D("50000.25"))
+    wrong = do("WalletTransferService.create_transfer", TODAY, "CASH", "BANK", D("888888"))
+    do("WalletTransferService.void_transfer", wrong.id, "Entered twice")
     with env.factory.begin() as db:
         # A legacy payment that names no contract: finding D01.
         db.add(Income(
@@ -360,6 +366,15 @@ SCREEN_CALLS = {
     ],
     "ExpenseService.sum_expenses": lambda i: [((), {}), ((), {"realized_only": True})],
     "ExpenseService.get_expense": lambda i: [((i.expense,), {})],
+    "WalletTransferService.list_transfers": lambda i: [
+        ((), {}), ((), {"status": None, "sort_by": "amount", "ascending": True}),
+    ],
+    "WalletTransferService.sum_by_direction": lambda i: [
+        ((DECEMBER["period_start"], TODAY), {})],
+    "WalletTransferService.get_expected_balance": lambda i: [
+        ((wallet, day), {}) for wallet in ("CASH", "BANK") for day in (TODAY, date(2026, 11, 1))
+    ],
+    "WalletTransferService.export_transfers_csv_text": lambda i: [((), {"status": None})],
     "OutstandingService.get_outstanding_page": lambda i: [
         ((), {"view": view, "on_date": TODAY, "as_of_date": TODAY, "limit": 50})
         for view in ("PERIOD_ACTIVITY", "OPEN_RECEIVABLES", "COURSE_BALANCES")
@@ -409,7 +424,7 @@ def test_the_server_gives_the_figures_of_the_desktop(books, name: str) -> None:
 
 _MONEY = re.compile(
     r"amount|paid|outstanding|prepaid|expected|accrued|balance$|opening|closing|difference|"
-    r"^(income|expense)_(cash|bank)$|revenue|^expense_(today|month|\w*period)$|net_cash|"
+    r"^(income|expense|transfer_in|transfer_out)_(cash|bank)$|^transfer_(in|out)$|revenue|^expense_(today|month|\w*period)$|net_cash|"
     r"unit_fee|agreed_course_fee|discount|received$|adjustments|contribution"
 )
 # Counts and texts whose names resemble amounts.
@@ -473,6 +488,21 @@ def test_december_is_the_same_on_every_screen(books) -> None:
     assert (preview["income_cash"], preview["income_bank"]) == (DECEMBER_CASH_IN, DECEMBER_BANK_IN)
     assert (preview["expense_cash"], preview["expense_bank"]) == (
         DECEMBER_CASH_OUT, DECEMBER_BANK_OUT)
+    assert (preview["transfer_out_cash"], preview["transfer_in_bank"]) == (
+        D("700000.50"), D("700000.50"))
+    assert (preview["transfer_in_cash"], preview["transfer_out_bank"]) == (
+        D("50000.25"), D("50000.25"))
+    # November closed with 1149999.75 and 2900000.75 counted.
+    assert preview["expected_closing_cash"] == (
+        D("1149999.75") + DECEMBER_CASH_IN - DECEMBER_CASH_OUT - D("700000.50") + D("50000.25"))
+    assert preview["expected_closing_cash"] + preview["expected_closing_bank"] == (
+        D("1149999.75") + D("2900000.75") + income - spent)
+    assert data["wallet_position"] == {
+        name: {"transfer_in": preview[f"transfer_in_{name.lower()}"],
+               "transfer_out": preview[f"transfer_out_{name.lower()}"],
+               "expected": preview[f"expected_closing_{name.lower()}"]}
+        for name in ("Cash", "Bank")
+    }
     assert preview["status"] == "DRAFT"
     assert not books.both("FinancePeriodService.is_period_closed", TODAY)
 

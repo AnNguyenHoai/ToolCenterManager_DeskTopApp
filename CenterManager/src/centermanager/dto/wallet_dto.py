@@ -16,10 +16,16 @@ class WalletBalanceDTO:
     realized_income: Decimal
     realized_expense: Decimal
     expected_closing: Optional[Decimal]
+    # Money moved from or to the other wallet: neither income nor expense.
+    transfer_in: Decimal = Decimal("0.00")
+    transfer_out: Decimal = Decimal("0.00")
 
     @property
     def movement(self) -> Decimal:
-        return self.realized_income - self.realized_expense
+        return (
+            self.realized_income - self.realized_expense
+            + self.transfer_in - self.transfer_out
+        )
 
 
 @dataclass(frozen=True)

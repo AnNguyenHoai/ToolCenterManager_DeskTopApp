@@ -16,6 +16,7 @@ from centermanager.client.export_services import (
     RemoteStudentExportService,
     RemoteStudentImportService,
     RemoteStudentReportService,
+    RemoteWalletTransferService,
 )
 from centermanager.client.file_services import (
     RemoteEmployeeDocumentService,
@@ -41,7 +42,7 @@ __all__ = [
     "RemoteTeacherDocumentService",
     "RemoteExpenseService", "RemoteIncomeService", "RemoteMonthlyAttendanceExceptionService",
     "RemoteSessionReportService", "RemoteStudentExportService", "RemoteStudentImportService",
-    "RemoteStudentReportService",
+    "RemoteStudentReportService", "RemoteWalletTransferService",
     "RemoteHTTPError", "RemotePermissionService", "RemoteServiceProxy", "RpcManifest",
     "ServerUnavailable", "SessionExpired", "WriteOutcomeUnknown",
 ]

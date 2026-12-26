@@ -103,12 +103,30 @@ class _ExpenseAggregate:
         return self.rows
 
 
+_NO_TRANSFERS = {
+    f"transfer_{direction}_{wallet}": Decimal("0.00")
+    for direction in ("in", "out") for wallet in ("cash", "bank")
+}
+
+
+class _TransferAggregate:
+    def __init__(self, rows=()):
+        self.rows = rows
+        self.calls = []
+
+    def aggregate_active_amounts(self, **kwargs):
+        self.calls.append(kwargs)
+        return self.rows
+
+
 class _Provider:
-    def __init__(self, *, periods=None, settlements=None, incomes=None, expenses=None):
+    def __init__(self, *, periods=None, settlements=None, incomes=None, expenses=None,
+                 transfers=None):
         self.periods = periods or _FinancePeriods()
         self.settlements = settlements
         self.incomes_repo = incomes
         self.expenses_repo = expenses
+        self.transfers_repo = transfers or _TransferAggregate()
 
     def finance_periods(self, session):
         return self.periods
@@ -121,6 +139,9 @@ class _Provider:
 
     def expenses(self, session):
         return self.expenses_repo
+
+    def wallet_transfers(self, session):
+        return self.transfers_repo
 
 
 class _Audit:
@@ -183,7 +204,10 @@ def test_complete_ledger_aggregation_uses_repository_sums_without_row_limits():
     expenses = _ExpenseAggregate(
         [("TÀI KHOẢN CÁ NHÂN", Decimal("20.00")), ("Bank", Decimal("10.00"))]
     )
-    service, _ = _service(_Provider(incomes=incomes, expenses=expenses))
+    transfers = _TransferAggregate([("CASH", "BANK", Decimal("30.00"))])
+    service, _ = _service(
+        _Provider(incomes=incomes, expenses=expenses, transfers=transfers)
+    )
 
     totals = service._aggregate_activity(
         object(), date(2026, 9, 15), date(2026, 10, 14)
@@ -194,7 +218,14 @@ def test_complete_ledger_aggregation_uses_repository_sums_without_row_limits():
         "income_bank": Decimal("80.00"),
         "expense_cash": Decimal("20.00"),
         "expense_bank": Decimal("10.00"),
+        "transfer_in_cash": Decimal("0.00"),
+        "transfer_in_bank": Decimal("30.00"),
+        "transfer_out_cash": Decimal("30.00"),
+        "transfer_out_bank": Decimal("0.00"),
     }
+    assert transfers.calls == [{
+        "date_from": date(2026, 9, 15), "date_to": date(2026, 10, 14),
+    }]
     assert incomes.calls == [{
         "finance_period_start": date(2026, 9, 15),
         "date_from": date(2026, 9, 15),
@@ -222,6 +253,7 @@ def test_confirm_recalculates_snapshot_and_commits_audit_atomically():
         "income_bank": Decimal("50.00"),
         "expense_cash": Decimal("20.00"),
         "expense_bank": Decimal("10.00"),
+        **_NO_TRANSFERS,
     }
     fixed_now = datetime(2026, 10, 15, 9, 30, 0)
     set_clock(Clock(now_fn=lambda: fixed_now, today_fn=lambda: fixed_now.date()))
@@ -260,6 +292,7 @@ def test_confirm_requires_actual_balances_and_comment_for_nonzero_difference():
         "income_bank": Decimal("0.00"),
         "expense_cash": Decimal("0.00"),
         "expense_bank": Decimal("0.00"),
+        **_NO_TRANSFERS,
     }
 
     with pytest.raises(ValueError, match="Actual closing cash and bank"):
@@ -292,6 +325,7 @@ def test_confirm_audit_failure_prevents_commit_and_therefore_period_closure():
         "income_bank": Decimal("0.00"),
         "expense_cash": Decimal("0.00"),
         "expense_bank": Decimal("0.00"),
+        **_NO_TRANSFERS,
     }
 
     with pytest.raises(RuntimeError, match="audit unavailable"):

@@ -36,6 +36,7 @@ from centermanager.models import (
     Session as TeachingSession,
     Student,
     TuitionAdjustment,
+    WalletTransfer,
 )
 from centermanager.models.finance_attachment import FinanceAttachment
 from centermanager.services.outstanding_service import OutstandingService
@@ -62,6 +63,7 @@ CONFIRMED_AT = datetime(2026, 11, 2, 8, 30, 15, 123457)
 
 PAID_INCOME_ID = 1
 SPENT_EXPENSE_ID = 1
+MOVED_TRANSFER_ID = 1
 DRAFT_SETTLEMENT_ID = 2
 NOVEMBER = "2026-11-01..2026-11-30"
 
@@ -136,6 +138,16 @@ def _populate(engine, path: Path) -> None:
         expense(SPENT_EXPENSE_ID, "20.5000", "CASH", date(2026, 11, 5))
         expense(2, "30.0000", "BANK", date(2026, 10, 6))
         expense(3, "40.0000", "BANK", date(2026, 12, 6), status="Pending")
+
+        def transfer(id, source, target, amount, day, status="ACTIVE"):
+            session.add(WalletTransfer(
+                id=id, transfer_date=day, finance_period_id=1, from_wallet=source,
+                to_wallet=target, amount=Decimal(amount), status=status,
+            ))
+
+        transfer(MOVED_TRANSFER_ID, "CASH", "BANK", "100.2500", date(2026, 11, 6))
+        transfer(2, "BANK", "CASH", "7.0000", date(2026, 11, 7))
+        transfer(3, "CASH", "BANK", "555.0000", date(2026, 11, 8), status="VOIDED")
 
         session.add(TuitionAdjustment(
             id=1, enrollment_id=3, kind="CREDIT_ADJUSTMENT", amount=Decimal("12.3456"),
@@ -282,7 +294,10 @@ def test_figures_are_the_real_application_results(loaded):
     assert november["CASH.opening_balance"] == Decimal("1000.00")
     assert november["CASH.realized_income"] == Decimal("150.25")
     assert november["CASH.realized_expense"] == Decimal("20.50")
-    assert november["CASH.expected_closing"] == Decimal("1129.75")
+    assert november["CASH.transfer_out"] == november["BANK.transfer_in"] == Decimal("100.25")
+    assert november["CASH.transfer_in"] == november["BANK.transfer_out"] == Decimal("7")
+    assert november["CASH.expected_closing"] == Decimal("1036.50")
+    assert november["BANK.expected_closing"] == Decimal("2093.25")
     assert figures["outstanding_course_balances"][1]["outstanding"] == Decimal("249.75")
     assert figures["outstanding_course_balances"][3]["outstanding"] == Decimal("387.6544")
     # The cut-off reaches the services instead of the wall clock.
@@ -406,6 +421,19 @@ def test_a_database_upgraded_with_its_refunds_loads_and_reconciles(tmp_path, emp
                 ("wallet_period", None, NOVEMBER, "CASH.expected_closing"),
             },
             id="deleted-row",
+        ),
+        pytest.param(
+            f"UPDATE wallet_transfers SET amount = amount + 1 WHERE id = {MOVED_TRANSFER_ID}",
+            {
+                ("row_content", "wallet_transfers", MOVED_TRANSFER_ID, ("amount",)),
+                ("ledger_total", None, NOVEMBER, "transfer_in.BANK"),
+                ("ledger_total", None, "ALL_DATES", "transfer_in.BANK"),
+                ("wallet_period", None, NOVEMBER, "CASH.transfer_out"),
+                ("wallet_period", None, NOVEMBER, "CASH.expected_closing"),
+                ("wallet_period", None, NOVEMBER, "BANK.transfer_in"),
+                ("wallet_period", None, NOVEMBER, "BANK.expected_closing"),
+            },
+            id="wallet-transfer",
         ),
         pytest.param(
             "UPDATE students SET created_at = created_at + interval '1 microsecond' WHERE id = 5",

@@ -90,6 +90,7 @@ from centermanager.services.enrollment_transfer_service import EnrollmentTransfe
 from centermanager.services.finance_period_service import FinancePeriodService
 from centermanager.services.financial_settlement_service import FinancialSettlementService
 from centermanager.services.wallet_service import WalletService
+from centermanager.services.wallet_transfer_service import WalletTransferService
 from centermanager.services.finance_diagnostics_service import FinanceDiagnosticsService
 from centermanager.services.finance_attachment_service import FinanceAttachmentService
 from centermanager.services.tuition_adjustment_service import TuitionAdjustmentService
@@ -478,9 +479,13 @@ def main() -> int:
         )
         outstanding_service = OutstandingService(session_factory)
         tuition_detail_service = TuitionDetailService.from_outstanding_service(outstanding_service)
+        wallet_service = WalletService(session_factory)
         finance_dashboard_service = FinanceDashboardService(
             income_service, expense_service, outstanding_service,
-            wallet_service=WalletService(session_factory),
+            wallet_service=wallet_service,
+        )
+        wallet_transfer_service = WalletTransferService(
+            session_factory, event_bus=event_bus, wallet_service=wallet_service
         )
         finance_period_service = FinancePeriodService(session_factory)
         settlement_service = FinancialSettlementService(session_factory)
@@ -596,6 +601,7 @@ def main() -> int:
             permission_service=permission_service,
             income_service=income_service,
             expense_service=expense_service,
+            wallet_transfer_service=wallet_transfer_service,
             finance_dashboard_service=finance_dashboard_service,
             outstanding_service=outstanding_service,
             attendance_service=attendance_service,
