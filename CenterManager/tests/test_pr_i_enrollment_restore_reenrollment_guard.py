@@ -148,13 +148,20 @@ def test_withdraw_is_explicit_and_audited():
 def test_class_enrollment_ui_distinguishes_restore_reenroll_and_withdraw():
     source = (ROOT / "ui/class_workspace/class_enrollment_dialog.py").read_text(encoding="utf-8")
 
+    # The question itself is shared with the student profile (Issue #127).
+    question = (ROOT / "ui/former_student.py").read_text(encoding="utf-8")
+    profile = (ROOT / "ui/student_workspace/enrollment_widget.py").read_text(encoding="utf-8")
+
     assert '"← Withdraw"' in source
-    assert '"Restore existing"' in source
-    assert '"Create new Enrollment"' in source
-    assert "get_latest_restorable_enrollment" in source
-    assert "restore_student(" in source
+    assert '"Restore existing"' in question
+    assert '"Create new Enrollment"' in question
+    assert "A restore reason is required." in question
     assert "A withdrawal reason is required." in source
-    assert "A restore reason is required." in source
+    for screen in (source, profile):
+        assert "get_latest_restorable_enrollment" in screen
+        assert "ask_existing_enrollment_action(self, self._class_service" in screen
+        assert "ask_restore_reason(" in screen
+        assert "restore_student(" in screen
 
 
 def test_class_service_validates_restore_identity_before_mutation():
