@@ -5,6 +5,9 @@
 ## [Unreleased]
 
 ### Changed
+- 2026-12-26 — BUG-030, BUG-037, FEAT-006: PDF học sinh liệt kê công nợ từng ghi danh, tổng nợ và tổng trả trước là hai dòng riêng; buổi hoàn thành mà thiếu điểm danh được ghi nhận và liệt kê; khôi phục ghi danh bị từ chối khi còn buổi đã qua ngày chưa đánh dấu. (Issue #97, PR #121)
+- 2026-12-26 — BUG-038: nâng cấp database SQLite chạy trọn trong một transaction, có hoàn học phí vẫn nâng cấp được, lỗi giữa chừng thì giữ nguyên dữ liệu. (Issue #117, PR #120)
+- 2026-12-26 — TECH-111a: bộ cài server cho Ubuntu `CenterManager/deploy/cm.sh` (cài, nâng cấp, quay lui, xem tình trạng); giới hạn đăng nhập theo địa chỉ thật sau proxy tin cậy; tắt trang tài liệu API. Hướng dẫn `CenterManager/docs/DEPLOY_SERVER_VI.md`. (Issue #111, PR #116)
 - 2026-12-26 — TECH-111c: bộ cài Windows "CenterManager Online" cho máy nhân viên, không cần quyền quản trị, chạy cạnh app cũ; lần mở đầu hỏi và kiểm tra địa chỉ máy chủ, đổi được ở màn hình đăng nhập; workflow phát hành từ `main`. Hướng dẫn `CenterManager/docs/INSTALL_CLIENT_VI.md`. (Issue #112, PR #115)
 - 2026-12-26 — BUG-036: chỉ hoàn phần tiền thật ứng với buổi chưa học, phần giảm giá của các buổi đó bị thu hồi; chuyển lớp giữ tỉ lệ tiền thật và giảm giá; Finance Diagnostics thêm D13. Có migration ở cả SQLite và PostgreSQL. (Issue #109, PR #114)
 - 2026-12-26 — BUG-027, 028, 029: lưu trữ học sinh thì kết thúc các ghi danh đang mở, nợ và số dư giữ nguyên; hủy buổi thì ghi danh được cộng một buổi ở cuối và buổi đã hủy không mở lại; khôi phục ghi danh miễn học phí các buổi đã dạy trong lúc nghỉ. Finance Diagnostics thêm D11, D12. (Issue #96, PR #110)
