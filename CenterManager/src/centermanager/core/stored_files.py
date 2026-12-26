@@ -18,13 +18,17 @@ from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Optional, Protocol
+from typing import Any, BinaryIO, Optional, Protocol
 
 logger = logging.getLogger(__name__)
 
 _MB = 1024 * 1024
 MAX_UPLOAD_BYTES = 5 * _MB
 MAX_FILE_NAME = 255
+# What stays free on the server's disk: the database, logs and backups may share it.
+MIN_FREE_BYTES = 1024 * _MB
+# A file that is being written; one that stays was left by a process that was killed.
+UNFINISHED_PREFIX = ".storing_"
 # Older rows start with the name of the folder itself, in one of two spellings.
 _FOLDER_ALIASES = {"attachment", "attachments"}
 _UPLOADS = "Uploads"
@@ -215,10 +219,16 @@ def open_stored_file(root: Path, stored: Optional[str], name: str) -> StoredFile
 
 def store_file(source: Path, target: Path) -> None:
     """Copy ``source`` so that ``target`` is complete on the disk or not there."""
+    with Path(source).open("rb") as reader:
+        store_stream(reader, target)
+
+
+def store_stream(reader: BinaryIO, target: Path) -> None:
+    """The same for an open file; an error while reading leaves nothing behind."""
     target.parent.mkdir(parents=True, exist_ok=True)
-    handle, temporary = tempfile.mkstemp(prefix=".storing_", dir=target.parent)
+    handle, temporary = tempfile.mkstemp(prefix=UNFINISHED_PREFIX, dir=target.parent)
     try:
-        with os.fdopen(handle, "wb") as writer, Path(source).open("rb") as reader:
+        with os.fdopen(handle, "wb") as writer:
             shutil.copyfileobj(reader, writer, _MB)
             writer.flush()
             os.fsync(writer.fileno())
@@ -250,10 +260,14 @@ def discard_file(root: Path, stored: str) -> None:
 
 
 def file_sha256(path: Path) -> str:
-    digest = hashlib.sha256()
     with Path(path).open("rb") as stream:
-        for block in iter(lambda: stream.read(_MB), b""):
-            digest.update(block)
+        return stream_sha256(stream)
+
+
+def stream_sha256(stream: BinaryIO) -> str:
+    digest = hashlib.sha256()
+    for block in iter(lambda: stream.read(_MB), b""):
+        digest.update(block)
     return digest.hexdigest()
 
 
@@ -355,9 +369,11 @@ def _discard_unless_saved(
 
 
 __all__ = [
-    "FILE_TYPES", "FileTooLargeError", "FileType", "MAX_UPLOAD_BYTES", "StorageFullError",
-    "StoredFile", "StoredFileError", "StoredFileNotFoundError", "Upload", "UPLOAD_SUFFIXES",
+    "FILE_TYPES", "FileTooLargeError", "FileType", "MAX_UPLOAD_BYTES", "MIN_FREE_BYTES",
+    "StorageFullError", "StoredFile", "StoredFileError", "StoredFileNotFoundError",
+    "UNFINISHED_PREFIX", "Upload", "UPLOAD_SUFFIXES",
     "UploadConflictError", "UploadRejectedError", "check_upload", "clean_file_name",
-    "discard_file", "file_sha256", "file_type_of", "is_upload_path", "open_stored_file", "path_below_folder", "resolve_stored_path", "store_file",
+    "discard_file", "file_sha256", "file_type_of", "is_upload_path", "open_stored_file",
+    "path_below_folder", "resolve_stored_path", "store_file", "store_stream", "stream_sha256",
     "undo_upload_on_error", "windows_file_name",
 ]

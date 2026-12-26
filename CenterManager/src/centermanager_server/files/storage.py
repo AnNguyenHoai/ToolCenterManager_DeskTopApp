@@ -13,14 +13,13 @@ from typing import BinaryIO
 
 from centermanager.core.stored_files import (
     MAX_UPLOAD_BYTES,
+    MIN_FREE_BYTES,
     FileTooLargeError,
     StorageFullError,
     file_type_of,
 )
 from centermanager.services.finance_csv_vouchers import VoucherExport, write_vouchers
 
-# The database, the logs and the backups may share the disk.
-MIN_FREE_BYTES = 1024**3
 _BLOCK = 256 * 1024
 _NO_SPACE_FOR_ZIP = (
     "Máy chủ không đủ dung lượng trống để tạo file ZIP này. Hãy lọc ít giao dịch hơn, "
