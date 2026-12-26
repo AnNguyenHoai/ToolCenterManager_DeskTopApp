@@ -127,7 +127,7 @@
 | TECH-111a | Bộ cài server thật: Docker Compose, bí mật riêng, tự chạy khi bật máy, nâng cấp và quay lui, giới hạn đăng nhập theo địa chỉ thật | Maintenance | P1 | READY (#111) | — |
 | TECH-111b | Sao lưu mã hóa hằng ngày database + file ra ngoài máy, cảnh báo khi hỏng, lệnh khôi phục | Maintenance | P1 | READY — TẠM GIỮ (#113) | #111 |
 | TECH-111c | Gói cài máy client: hỏi địa chỉ server ở lần mở đầu, bỏ phần Git khỏi hướng dẫn, hướng dẫn cài và cập nhật | Feature | P1 | READY (#112) | — |
-| TECH-111d | Cài lên laptop Ubuntu, tên miền và đường ra Internet, diễn tập khôi phục | Maintenance | P1 | ANALYZED — đã có báo cáo laptop; cần thêm chỗ trống trên ổ và PO chọn đường ra Internet | TECH-111a, TECH-111b |
+| TECH-111d | Cài lên laptop Ubuntu, tên miền và đường ra Internet, diễn tập khôi phục | Maintenance | P1 | ANALYZED — đã có báo cáo laptop; đi qua VPS của website (D-020); cần chỗ trống trên ổ và người quản lý VPS đồng ý | TECH-111a, TECH-111b |
 | QA-101 | Chạy song song, đối soát, UAT và cutover | QA | P1 | NEW | TECH-104, TECH-108, TECH-110d, TECH-111, BUG-024…030, BUG-036, FEAT-010, FEAT-013, FEAT-014, FEAT-017 |
 | TECH-112 | Gỡ Git sync, WRITE lease, recovery journal, Protected Data Service, SQLCipher client | Refactor | P2 | NEW | QA-101 |
 | TECH-006 | Tách các hàm quá dài | Refactor | P3 | NEW | — |
