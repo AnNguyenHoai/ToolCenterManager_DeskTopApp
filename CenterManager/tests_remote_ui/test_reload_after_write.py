@@ -208,7 +208,8 @@ def _let_reception_transfer(server) -> None:
     """A role without finance.view but with enrollment.manage (D-024), so the amounts stay hidden."""
     with server[1].factory.begin() as db:
         manage = db.query(Permission).filter_by(name=Capability.ENROLLMENT_MANAGE.value).one()
-        db.query(Role).filter_by(name="reception").one().permissions.append(manage)
+        reception = db.query(Role).filter_by(name="reception").one()
+        reception.permissions.append(manage)
 
 
 def test_transfer_from_the_student(desktop, server, monkeypatch) -> None:
