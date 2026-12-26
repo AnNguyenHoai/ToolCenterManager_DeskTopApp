@@ -185,3 +185,10 @@
 - **Bối cảnh:** các việc này làm học phí thay đổi gián tiếp, nhưng lễ tân và giáo viên đang làm được vì có `student.update`.
 - **Quyết định:** chỉ manager và admin. Ghi danh theo giá niêm yết và cho nghỉ giữ quyền hiện tại.
 - **Thực hiện:** FEAT-010 (#98).
+
+## D-025 — Số dư đầu kỳ lấy từ số thực tế cuối kỳ trước
+- **Ngày:** 2026-12-26 · **Trạng thái:** ACCEPTED (PO, 2026-12-26)
+- **Quyết định:** số dư đầu kỳ của tiền mặt và ngân hàng là bản sao số thực tế cuối kỳ (actual closing) của kỳ trước.
+- **Hệ quả (Reviewer):** chốt sổ phải theo thứ tự, chỉ chốt kỳ đã kết thúc, chỉ mở lại kỳ đã chốt gần nhất. Kỳ đầu tiên nhập tay.
+- **Đang nghiên cứu, chưa quyết:** sổ thủ quỹ tách khỏi sổ kế toán tiền mặt (FEAT-015, FEAT-016). Chờ PO trả lời: một két hai sổ hay hai chỗ giữ tiền; ai giữ két. Nguyên tắc: sổ thủ quỹ không được giữ khoản thu ngoài sổ kế toán.
+- **Thực hiện:** #103 (FEAT-013), #104 (FEAT-014).
