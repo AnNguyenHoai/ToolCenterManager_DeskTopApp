@@ -4,7 +4,6 @@ Class repository - data access for Class entity.
 """
 from datetime import date
 from typing import List, Optional, Tuple
-import re
 
 from sqlalchemy.orm import Session, joinedload, selectinload, with_loader_criteria
 from sqlalchemy import or_
@@ -106,18 +105,6 @@ class ClassRepository(BaseRepository[Class]):
         if query:
             q = q.filter(or_(Class.name.ilike(f"%{query}%"), Class.course.ilike(f"%{query}%"), Class.teacher.ilike(f"%{query}%")))
         return q.all()
-
-    def get_highest_class_number(self) -> Optional[int]:
-        all_codes = [c.name for c in self._session.query(Class.name).all() if c.name]
-        pattern = re.compile(r"^CLS(\d+)$")
-        max_num = None
-        for code in all_codes:
-            match = pattern.match(code)
-            if match:
-                num = int(match.group(1))
-                if max_num is None or num > max_num:
-                    max_num = num
-        return max_num
 
     def add(self, class_obj: Class) -> Class:
         self._session.add(class_obj)

@@ -120,12 +120,6 @@ class ClassService:
         if sessions_per_week is None or sessions_per_week <= 0:
             raise ClassValidationError("Sessions per week must be greater than zero.")
 
-    def _generate_class_code(self, session: Session) -> str:
-        repo = self._repository_provider.classes(session)
-        highest = repo.get_highest_class_number()
-        next_num = (highest or 0) + 1
-        return f"CLS{next_num:03d}"
-
     @staticmethod
     def _repo_flush_if_supported(repo) -> None:
         flush = getattr(repo, "flush", None)
@@ -212,7 +206,6 @@ class ClassService:
         )
 
         with self._session_factory() as session:
-            class_code = self._generate_class_code(session)
             class_obj = Class(
                 name=norm_name,
                 course=norm_course,
@@ -251,8 +244,7 @@ class ClassService:
                     class_id=class_obj.id,
                     event_type=ClassTimelineEventType.CLASS_CREATED,
                     title="Class Created",
-                    description=f"{class_obj.name} ({class_code}) was created.",
-                    metadata={"class_code": class_code},
+                    description=f"{class_obj.name} was created.",
                 )
             self._publish(ClassCreated(
                 class_id=class_obj.id,
