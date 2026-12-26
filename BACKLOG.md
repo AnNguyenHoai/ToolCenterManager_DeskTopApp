@@ -29,9 +29,9 @@
 | BUG-024 | Chuyển lớp làm mất giảm giá; phải giữ cùng tỉ lệ giảm (D-021) | Bug | P1 | DONE — PO accepted 2026-12-26 · (#95, PR #99, merge `823f9d6`) | BUG-015…023 (#93) |
 | BUG-025 | Hoàn học phí đề nghị trả cả phần đã học; chỉ được hoàn phần chưa học (D-021) | Bug | P1 | DONE — PO accepted 2026-12-26 · (#95, PR #99, merge `823f9d6`) | — |
 | BUG-026 | Lệnh ghi danh nhận `discount_amount` không cần quyền và lý do; bỏ luôn học phí thỏa thuận riêng khi ghi danh mới (D-022) | Bug | P1 | DONE — PO accepted 2026-12-26 · (#95, PR #99, merge `823f9d6`) | — |
-| BUG-027 | Lưu trữ học sinh không kết thúc ghi danh nên vẫn bị tính tiền các buổi sau | Bug | P1 | WAITING_PO — PR #110 đã merge 2026-12-26 (`4ca9132`) · #96 | #95 |
-| BUG-028 | Buổi dạy thay cho buổi bị hủy nằm ngoài hợp đồng: không tính tiền, không có danh sách điểm danh | Bug | P1 | WAITING_PO — PR #110 đã merge 2026-12-26 (`4ca9132`) · #96 | #95 |
-| BUG-029 | Khôi phục ghi danh tính tiền cả các buổi đã nghỉ; phải miễn (D-021) | Bug | P1 | WAITING_PO — PR #110 đã merge 2026-12-26 (`4ca9132`) · #96 | BUG-028 |
+| BUG-027 | Lưu trữ học sinh không kết thúc ghi danh nên vẫn bị tính tiền các buổi sau | Bug | P1 | DONE — PO accepted 2026-12-26 · (#96, PR #110, merge `4ca9132`) | #95 |
+| BUG-028 | Buổi dạy thay cho buổi bị hủy nằm ngoài hợp đồng: không tính tiền, không có danh sách điểm danh | Bug | P1 | DONE — PO accepted 2026-12-26 · (#96, PR #110, merge `4ca9132`) | #95 |
+| BUG-029 | Khôi phục ghi danh tính tiền cả các buổi đã nghỉ; phải miễn (D-021) | Bug | P1 | DONE — PO accepted 2026-12-26 · (#96, PR #110, merge `4ca9132`) | BUG-028 |
 | BUG-030 | Báo cáo PDF học sinh bù trừ công nợ giữa các lớp và bỏ sót nợ của lớp đã nghỉ | Bug | P1 | READY — TẠM GIỮ (#97) | #109 |
 | BUG-031 | Xóa trắng ô rồi lưu thì giá trị cũ vẫn còn: chủ đề và ghi chú của buổi học, nhận xét đánh giá, email và điện thoại của tài khoản. Developer báo ở PR #94, Reviewer xác nhận bằng đọc code | Bug | P2 | NEW | — |
 | BUG-032 | Mũi tên sắp xếp không có tác dụng ở Audit Log, điểm danh và tài chính trong hồ sơ học sinh; danh sách tài khoản, vai trò, nhân viên xếp chữ có dấu (Đ, Á) sau chữ không dấu. Từ PR #94 | Bug | P3 | READY — TẠM GIỮ (#107, làm cùng FEAT-018) | — |
