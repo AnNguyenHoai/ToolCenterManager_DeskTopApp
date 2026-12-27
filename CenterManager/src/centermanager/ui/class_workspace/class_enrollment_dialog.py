@@ -12,12 +12,15 @@ from PySide6.QtWidgets import (
 )
 
 from centermanager.services.class_service import ClassService
-from centermanager.services.enrollment_service import EnrollmentError
 from centermanager.platform.collaboration import CollaborationManager
 from centermanager.platform.notification import NotificationService
 from centermanager.ui.student_workspace.enrollment_pricing_dialog import EnrollmentPricingDialog
 from centermanager.core.capabilities import Capability
-from centermanager.ui.edit_access import holds, restrict
+from centermanager.ui.edit_access import restrict
+from centermanager.ui.former_student import (
+    FOR_MANAGER_TEXT, FOR_MANAGER_TITLE, ask_existing_enrollment_action, ask_restore_reason,
+    may_enroll_former_student,
+)
 from centermanager.ui.remote_errors import shown_by_main_window
 from centermanager.ui.unsaved_line import UnsavedLine
 
@@ -164,49 +167,8 @@ class ClassEnrollmentDialog(QDialog):
             if item.data(Qt.ItemDataRole.UserRole) in student_ids:
                 item.setSelected(True)
 
-    def _restore_note(self, enrollment) -> tuple[str, bool]:
-        """What restoring would do, and whether it is possible at all."""
-        try:
-            preview = self._class_service.preview_restore_student(
-                self._class_id, enrollment.student_id, enrollment.id
-            )
-        except EnrollmentError as exc:
-            return f"Không thể khôi phục: {exc}", False
-        waived = preview["waived_sessions"]
-        if not waived:
-            return "Khôi phục: không có buổi nào đã dạy trong thời gian nghỉ.", True
-        return (
-            f"Khôi phục: {len(waived)} buổi đã dạy trong thời gian nghỉ được miễn học phí "
-            f"(buổi {', '.join(map(str, waived))}).",
-            True,
-        )
-
     def _ask_existing_enrollment_action(self, enrollment) -> str:
-        note, can_restore = self._restore_note(enrollment)
-        box = QMessageBox(self)
-        box.setWindowTitle("Existing Enrollment History")
-        box.setIcon(QMessageBox.Icon.Question)
-        box.setText(
-            "This student has a withdrawn Enrollment in this class.\n\n"
-            f"Enrollment #{enrollment.id}\n"
-            f"Session range: {enrollment.enrolled_from_session or '-'}"
-            f"–{enrollment.enrolled_until_session or '-'}\n"
-            f"Withdrawn on: {enrollment.end_date or '-'}\n\n"
-            "Restore the existing contract if the withdrawal was a mistake. "
-            "Create a new Enrollment only for a genuine re-enrollment.\n\n"
-            f"{note}"
-        )
-        restore_btn = box.addButton("Restore existing", QMessageBox.ButtonRole.AcceptRole)
-        restore_btn.setEnabled(can_restore)
-        new_btn = box.addButton("Create new Enrollment", QMessageBox.ButtonRole.ActionRole)
-        box.addButton(QMessageBox.StandardButton.Cancel)
-        box.exec()
-        clicked = box.clickedButton()
-        if clicked is restore_btn:
-            return "restore"
-        if clicked is new_btn:
-            return "new"
-        return "cancel"
+        return ask_existing_enrollment_action(self, self._class_service, enrollment)
 
     def _enroll_selected(self) -> None:
         if not self._ensure_enrollment_write("enroll students"):
@@ -232,8 +194,7 @@ class ClassEnrollmentDialog(QDialog):
                 candidate = self._class_service.get_latest_restorable_enrollment(
                     self._class_id, student_id
                 )
-                if candidate is not None and not holds(Capability.ENROLLMENT_MANAGE.value):
-                    # A new Enrollment in place of a restore would change the tuition (D-024).
+                if candidate is not None and not may_enroll_former_student():
                     for_manager.append(items[position].text())
                     continue
                 if candidate is not None:
@@ -241,20 +202,12 @@ class ClassEnrollmentDialog(QDialog):
                     if action == "cancel":
                         continue
                     if action == "restore":
-                        reason, accepted = QInputDialog.getText(
-                            self,
-                            "Restore Enrollment",
-                            "Reason for restoring this withdrawn Enrollment:",
-                            text=self._unsaved_restore_reasons.pop(student_id, ""),
+                        entered = ask_restore_reason(
+                            self, self._unsaved_restore_reasons.pop(student_id, "")
                         )
-                        if not accepted:
+                        if entered is None:
                             continue
-                        reason = reason.strip()
-                        if not reason:
-                            QMessageBox.warning(
-                                self, "Restore Enrollment", "A restore reason is required."
-                            )
-                            continue
+                        reason = entered
                         self._class_service.restore_student(
                             self._class_id,
                             student_id,
@@ -302,7 +255,7 @@ class ClassEnrollmentDialog(QDialog):
                 )
 
         if for_manager:
-            QMessageBox.information(self, "Cần quản lý xử lý", self._manager_note(for_manager))
+            QMessageBox.information(self, FOR_MANAGER_TITLE, self._manager_note(for_manager))
         self._update_lists()
         self._select_students(self.available_list, not_saved)
 
@@ -312,8 +265,7 @@ class ClassEnrollmentDialog(QDialog):
         return (
             "Các học sinh sau từng học rồi nghỉ lớp này nên chưa được ghi danh:\n\n"
             f"{names}\n\n"
-            "Tài khoản của bạn không có quyền khôi phục ghi danh. Hãy nhờ quản lý "
-            "khôi phục ghi danh cũ hoặc tạo ghi danh mới."
+            f"{FOR_MANAGER_TEXT}"
         )
 
     def _repair_legacy_duplicates(self) -> None:

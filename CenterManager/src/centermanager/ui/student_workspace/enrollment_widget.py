@@ -20,6 +20,7 @@ from centermanager.services.enrollment_service import (
     EnrollmentStatus,
 )
 from centermanager.services.enrollment_transfer_service import EnrollmentTransferError
+from centermanager.services.permission_service import PermissionDeniedError
 from centermanager.services.tuition_adjustment_service import TuitionAdjustmentValidationError
 from centermanager.ui.design_system.feedback import ConfirmationDialog, FeedbackController
 from centermanager.ui.design_system.form_detail import EditStateBanner
@@ -28,6 +29,10 @@ from centermanager.ui.design_system.tokens import COLORS, FONT_WEIGHTS, SPACING,
 from centermanager.ui.student_workspace.enrollment_pricing_dialog import EnrollmentPricingDialog
 from centermanager.ui.enrollment_transfer_dialog import EnrollmentTransferDialog
 from centermanager.ui.edit_access import restrict
+from centermanager.ui.former_student import (
+    FOR_MANAGER_TEXT, FOR_MANAGER_TITLE, ask_existing_enrollment_action, ask_restore_reason,
+    may_enroll_former_student,
+)
 from centermanager.ui.save_errors import already_recorded_text
 from centermanager.ui.submission_keys import SubmissionKeys
 
@@ -59,6 +64,8 @@ class EnrollmentWidget(QWidget):
         self._feedback = feedback_controller or FeedbackController(self)
         self._student_id: Optional[int] = None
         self._write_enabled = False
+        # Reasons of restores that the server could not confirm, by enrollment.
+        self._unsaved_restore_reasons: dict[int, str] = {}
         self._build_ui()
 
     def set_feedback_controller(self, controller: FeedbackController) -> None:
@@ -541,11 +548,68 @@ class EnrollmentWidget(QWidget):
         if class_id is None:
             self._feedback.info("Select a class before enrolling the student.", key="student-enrollment")
             return
+        try:
+            former = self._class_service.get_latest_restorable_enrollment(
+                int(class_id), self._student_id
+            )
+            action = "new" if former is None else self._ask_about(former)
+        except Exception as exc:
+            self._feedback.system_error(exc, message="The earlier enrollments of this class could not be checked.", key="student-enrollment")
+            return
+        if action == "restore":
+            self._restore(former)
+        if action != "new":
+            return
         pricing = EnrollmentPricingDialog(self._enrollment_service, int(class_id), parent=self)
         # Terms that could not be saved are offered again as the user left them.
         while pricing.exec() == QDialog.DialogCode.Accepted:
             if not self._enroll_with(pricing, int(class_id)):
                 return
+
+    def _ask_about(self, former) -> str:
+        """What to do about an earlier withdrawal: "restore", "new" or "cancel"."""
+        if may_enroll_former_student():
+            return ask_existing_enrollment_action(self, self._class_service, former)
+        class_name = former.class_name or f"#{former.class_id}"
+        self._feedback.warning(
+            f"Học sinh này từng học rồi nghỉ lớp {class_name} nên chưa được ghi danh. "
+            f"{FOR_MANAGER_TEXT}",
+            title=FOR_MANAGER_TITLE, key="student-enrollment",
+        )
+        return "cancel"
+
+    def _restore(self, former) -> None:
+        reason = ask_restore_reason(self, self._unsaved_restore_reasons.pop(former.id, ""))
+        if reason is None:
+            return
+        operation_id = "student-enrollment-restore"
+        if not self._feedback.begin_operation(operation_id, "Restoring enrollment…"):
+            return
+        try:
+            self._class_service.restore_student(
+                former.class_id, former.student_id, former.id, reason=reason
+            )
+            self.refresh()
+            self.enrollment_changed.emit()
+            self._feedback.finish_operation(operation_id)
+            self._feedback.success("Enrollment restored", key="student-enrollment")
+        except EnrollmentError as exc:
+            self._feedback.finish_operation(operation_id)
+            self._feedback.warning(str(exc), title="Enrollment unavailable", key="student-enrollment")
+        except PermissionDeniedError:
+            self._feedback.finish_operation(operation_id)
+            self._leave_to_manager()
+        except Exception as exc:
+            self._feedback.finish_operation(operation_id)
+            self._unsaved_restore_reasons[former.id] = reason
+            self._feedback.system_error(exc, message="The enrollment could not be restored.", key="student-enrollment")
+
+    def _leave_to_manager(self) -> None:
+        """The service refused; its text may name a permission, so it is not shown."""
+        self._feedback.warning(
+            "Tài khoản của bạn không có quyền ghi danh học sinh này vào lớp. Hãy nhờ quản lý xử lý.",
+            title=FOR_MANAGER_TITLE, key="student-enrollment",
+        )
 
     def _enroll_with(self, pricing: EnrollmentPricingDialog, class_id: int) -> bool:
         """Save the accepted terms; True asks to open them again."""
@@ -561,6 +625,9 @@ class EnrollmentWidget(QWidget):
         except (EnrollmentAlreadyActiveError, EnrollmentCapacityError, EnrollmentError) as exc:
             self._feedback.finish_operation(operation_id)
             self._feedback.warning(str(exc), title="Enrollment unavailable", key="student-enrollment")
+        except PermissionDeniedError:
+            self._feedback.finish_operation(operation_id)
+            self._leave_to_manager()
         except Exception as exc:
             self._feedback.finish_operation(operation_id)
             self._feedback.system_error(exc, message="The student could not be enrolled.", key="student-enrollment")

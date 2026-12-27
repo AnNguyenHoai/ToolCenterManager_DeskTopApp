@@ -19,6 +19,7 @@ from centermanager.events.student_events import StudentEnrollmentChanged
 from centermanager.services.audit_service import AuditService
 from centermanager.services.recovery_change_outbox import record_for_active_write, mirror_after_successful_commit
 from centermanager.services.authorization_service import AuthorizationService
+from centermanager.services.permission_service import PermissionDeniedError
 from centermanager.services.session_scope import (
     cancelled_numbers,
     count_sessions,
@@ -328,16 +329,36 @@ class EnrollmentService:
                 "Học sinh đang được lưu trữ. Hãy kích hoạt lại học sinh trước khi ghi danh."
             )
 
+    @staticmethod
+    def _latest_withdrawn(rows) -> Optional[Enrollment]:
+        """The earlier withdrawal that a restore would undo.
+
+        ``rows`` are the enrollments of one student in one class, the latest first
+        and without the duplicates that were merged into another one.
+        """
+        return next(
+            (item for item in rows if item.status == EnrollmentStatus.WITHDRAWN.value), None
+        )
+
+    @staticmethod
+    def _require_may_enroll_again(actor) -> None:
+        """A new contract in place of a restore changes tuition just as much (D-024)."""
+        if actor is not None and not AuthorizationService.allows(
+            actor, Capability.ENROLLMENT_MANAGE
+        ):
+            raise PermissionDeniedError(
+                "Học sinh từng học rồi nghỉ lớp này. Hãy nhờ quản lý khôi phục ghi danh cũ "
+                "hoặc tạo ghi danh mới."
+            )
+
     def get_latest_restorable(self, student_id: int, class_id: int) -> Optional[Enrollment]:
         """Return the latest withdrawn contract that may be restored by the UI."""
         with self._session_factory() as session:
             rows = self._repository_provider.enrollments(session).get_by_student_and_class(
                 student_id, class_id
             )
-            return next(
-                (item for item in rows if item.status == EnrollmentStatus.WITHDRAWN.value),
-                None,
-            )
+            return self._latest_withdrawn(rows)
+
     def enroll(
         self,
         student_id: int,
@@ -357,6 +378,9 @@ class EnrollmentService:
     ) -> Enrollment:
         """Enroll at the list price of the class, less an approved discount.
 
+        A student who withdrew from this class before needs ``enrollment.manage``,
+        as the restore does (D-024).
+
         ``agreed_course_fee_override`` is refused for everyone (D-022). It and its
         ``override_reason`` stay so that older clients get a clear answer.
         """
@@ -365,6 +389,7 @@ class EnrollmentService:
                 "Không còn học phí thỏa thuận riêng. Học phí theo giá niêm yết của lớp; "
                 "muốn thu ít hơn, hãy dùng giảm giá."
             )
+        resolved_actor = actor if actor is not None else get_current_user()
         with self._session_factory() as session:
             repo = self._repository_provider.enrollments(session)
             lock_scope = getattr(repo, "lock_scope", None)
@@ -379,6 +404,10 @@ class EnrollmentService:
             self._require_not_archived(student)
             if repo.exists(student_id, class_id, active_only=True):
                 raise EnrollmentAlreadyActiveError("Student already has an active enrollment in this class.")
+            history_getter = getattr(repo, "get_by_student_and_class", None)
+            history = history_getter(student_id, class_id) if callable(history_getter) else []
+            if self._latest_withdrawn(history) is not None:
+                self._require_may_enroll_again(resolved_actor)
             if class_obj.capacity is not None and len(repo.get_active_by_class(class_id)) >= class_obj.capacity:
                 raise EnrollmentCapacityError(f"Class capacity ({class_obj.capacity}) reached.")
             session_factory = getattr(self._repository_provider, "sessions", None)
@@ -399,15 +428,13 @@ class EnrollmentService:
                 discount_source=discount_source,
                 discount_reason=discount_reason,
             )
-            history_getter = getattr(repo, "get_by_student_and_class", None)
-            if callable(history_getter) and callable(session_factory):
+            if callable(session_factory):
                 self._ensure_no_overlapping_contract(
-                    history_getter(student_id, class_id),
+                    history,
                     sessions,
                     new_start=int(tuition_snapshot["enrolled_from_session"]),
                     new_end=int(tuition_snapshot["enrolled_until_session"]),
                 )
-            resolved_actor = actor if actor is not None else get_current_user()
             discount_source_value = tuition_snapshot.get("discount_source")
             discount_reason_value = tuition_snapshot.get("discount_reason")
             has_discount = tuition_snapshot["discount_amount"] > 0
