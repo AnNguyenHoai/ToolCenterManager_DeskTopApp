@@ -134,12 +134,14 @@ def test_check_in_and_check_out_use_the_time_of_the_center(env, at_center_time) 
 
 
 def test_the_registration_week_changes_at_midnight_of_the_center(env, at_center_time) -> None:
-    at_center_time(2026, 12, 7, 6, 0)  # Monday in Vietnam, still Sunday on UTC
+    # Monday in Vietnam, still Sunday on UTC. Long before the seeded weeks, which move
+    # with the day of the test run and one of which is closed.
+    at_center_time(2026, 3, 2, 6, 0)
     create = "EmployeeWorkRegistrationService.create"
     hours = (time(8), time(12))
     own = env.ids.own_employee
-    assert env.rpc("staff_a", create, own, date(2026, 12, 7), *hours).status_code == 422
-    assert env.rpc("staff_a", create, own, date(2026, 12, 14), *hours).status_code == 200
+    assert env.rpc("staff_a", create, own, date(2026, 3, 2), *hours).status_code == 422
+    assert env.rpc("staff_a", create, own, date(2026, 3, 9), *hours).status_code == 200
 
 
 def test_a_new_teacher_joins_on_the_date_of_the_center(env, at_center_time) -> None:

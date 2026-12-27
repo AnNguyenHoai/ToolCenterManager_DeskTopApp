@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from datetime import time, timedelta
+from datetime import datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
 from PySide6.QtCore import QTime
 from sqlalchemy import select
 
 from centermanager.client import AuthClient, HTTPTransport, RemoteBackend, SessionExpired
-from centermanager.core.clock import get_clock
 from centermanager.models.employee import Employee
 from centermanager.models.employee_schedule import EmployeeScheduleAssignment, EmployeeScheduleWeek
 from centermanager.models.employee_work_registration import EmployeeWorkRegistration
@@ -102,7 +102,9 @@ def test_from_a_new_account_to_a_closed_one(server, database) -> None:
     desktop.answer(ChangePasswordDialog, change_password)
     desktop.run(NAME, given["password"], teacher)
     assert not one(select(User).where(User.username == NAME)).force_password_change
-    monday = get_clock().today() - timedelta(days=get_clock().today().weekday())
+    # The day of the server, not of this computer, which may be on UTC.
+    today = datetime.now(ZoneInfo("Asia/Ho_Chi_Minh")).date()
+    monday = today - timedelta(days=today.weekday())
     next_week = monday + timedelta(days=7)
 
     # The manager accepts it, plans and publishes the week, and books hours worked.
