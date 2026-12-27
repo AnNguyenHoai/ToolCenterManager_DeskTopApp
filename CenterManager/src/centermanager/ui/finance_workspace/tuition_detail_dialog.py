@@ -2,6 +2,8 @@
 """Read-only explainable tuition detail dialog."""
 from __future__ import annotations
 
+import logging
+from datetime import date
 from decimal import Decimal
 from typing import Optional
 
@@ -13,6 +15,7 @@ from PySide6.QtWidgets import (
     QGroupBox,
     QHeaderView,
     QLabel,
+    QMessageBox,
     QTableWidget,
     QTableWidgetItem,
     QTabWidget,
@@ -26,9 +29,20 @@ from centermanager.dto.outstanding_dto import (
     BALANCE_STATE_PAID,
     BALANCE_STATE_PREPAID,
 )
-from centermanager.services.tuition_detail_service import TuitionDetailReadModel
+from centermanager.services.tuition_detail_service import (
+    TuitionDetailNotFoundError,
+    TuitionDetailReadModel,
+    TuitionDetailService,
+)
 from centermanager.ui.design_system.foundation import Tabs
 from centermanager.ui.design_system.tokens import COLORS, FONT_FAMILY, FONT_WEIGHTS, SPACING, TYPOGRAPHY
+from centermanager.ui.record_navigation import RecordNavigator
+from centermanager.ui.remote_errors import shown_by_main_window
+from centermanager.ui.shared.row_actions import RowAction, offer_row_actions
+
+logger = logging.getLogger(__name__)
+
+ENROLLMENT_GONE_TEXT = "Ghi danh này không còn trong dữ liệu. Có thể người khác vừa xóa."
 
 
 def _money(value: Optional[Decimal]) -> str:
@@ -64,6 +78,10 @@ class TuitionDetailDialog(QDialog):
         self.setWindowTitle(f"Chi tiết học phí · {detail.student_name}")
         self.resize(1040, 740)
         self._setup_ui()
+
+    @property
+    def student_id(self) -> int:
+        return self._detail.student_id
 
     @staticmethod
     def _balance_label(detail: TuitionDetailReadModel) -> str:
@@ -185,8 +203,21 @@ class TuitionDetailDialog(QDialog):
         table.horizontalHeader().setStretchLastSection(True)
         table.setAlternatingRowColors(True)
         table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        offer_row_actions(table, self._session_actions)
+        self.session_table = table
         layout.addWidget(table)
         return widget
+
+    def _session_actions(self, row: int) -> list[RowAction]:
+        records = RecordNavigator.of(self)
+        if records is None or not records.can_view_session():
+            return []
+        number = self._detail.sessions[row].session_number
+        return [RowAction(
+            "Xem buổi học",
+            lambda: records.view_numbered_session(self._detail.class_id, number, self),
+            main=True,
+        )]
 
     def _settlement_tab(self) -> QWidget:
         widget = QWidget()
@@ -250,7 +281,39 @@ class TuitionDetailDialog(QDialog):
         table.horizontalHeader().setStretchLastSection(True)
         table.setAlternatingRowColors(True)
         table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        offer_row_actions(table, self._payment_actions)
+        self.payment_table = table
         layout.addWidget(table)
         if not self._detail.payments:
             layout.addWidget(QLabel("Chưa có khoản Tuition ACTIVE nào được gắn với Enrollment này."))
         return widget
+
+    def _payment_actions(self, row: int) -> list[RowAction]:
+        records = RecordNavigator.of(self)
+        if records is None:
+            return []
+        return records.income_actions(self._detail.payments[row].income_id, self)
+
+
+def open_tuition_detail(
+    service: TuitionDetailService,
+    enrollment_id: int,
+    parent: QWidget,
+    *,
+    as_of_date: Optional[date],
+    can_open_student: bool,
+) -> Optional[TuitionDetailDialog]:
+    """Show the dialog until it is closed; None if it could not be read, which is reported."""
+    try:
+        detail = service.get_detail(enrollment_id, as_of_date=as_of_date)
+        dialog = TuitionDetailDialog(detail, parent, can_open_student=can_open_student)
+        dialog.exec()
+    except TuitionDetailNotFoundError:
+        QMessageBox.warning(parent, "Không mở được chi tiết học phí", ENROLLMENT_GONE_TEXT)
+        return None
+    except Exception as exc:
+        logger.exception("Tuition detail could not be shown")
+        if not shown_by_main_window(exc):
+            QMessageBox.critical(parent, "Lỗi", f"Không thể tải chi tiết học phí.\n{exc}")
+        return None
+    return dialog

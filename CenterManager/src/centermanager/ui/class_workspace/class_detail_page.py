@@ -26,7 +26,7 @@ from centermanager.services.student_highlight_service import StudentHighlightSer
 from centermanager.services.student_service import StudentService
 from centermanager.services.attendance_service import AttendanceService
 from centermanager.ui.design_system import SectionHeader, PrimaryButton, SecondaryButton
-from centermanager.ui.design_system.foundation import ButtonVariant, Toolbar
+from centermanager.ui.design_system.foundation import ButtonVariant, EmptyState, Toolbar
 from centermanager.ui.shared import EntityHeader
 from centermanager.ui.design_system.tokens import COLORS, SPACING
 from centermanager.ui.class_workspace.class_form_dialog import ClassFormDialog
@@ -108,6 +108,10 @@ class ClassDetailPage(QWidget):
         # Overview tab (no tabs, just scroll)
         self.overview_tab = self._create_overview_tab()
         main_layout.addWidget(self.overview_tab)
+
+        self.not_loaded_state = EmptyState(icon=None, title="", description="", parent=self)
+        self.not_loaded_state.setVisible(False)
+        main_layout.addWidget(self.not_loaded_state)
 
     def _create_overview_tab(self) -> QWidget:
         tab = QWidget()
@@ -245,7 +249,15 @@ class ClassDetailPage(QWidget):
     def _show_empty(self) -> None:
         self.overview_tab.setVisible(False)
 
+    def _show_not_loaded(self, title: str, text: str) -> None:
+        self._show_empty()
+        self.not_loaded_state.title_label.setText(title)
+        self.not_loaded_state.message_label.setText(text)
+        self.not_loaded_state.message_label.setVisible(True)
+        self.not_loaded_state.setVisible(True)
+
     def _show_detail(self) -> None:
+        self.not_loaded_state.setVisible(False)
         self.overview_tab.setVisible(True)
 
     def load_class(self, class_id: int) -> None:
@@ -260,9 +272,14 @@ class ClassDetailPage(QWidget):
             self._populate(class_obj)
             self.set_write_enabled(self._write_enabled)
             self._show_detail()
+        except ClassNotFoundError:
+            logger.warning("Class %s not found", class_id)
+            self._show_not_loaded(
+                "Lớp này không còn trong dữ liệu", "Có thể người khác vừa xóa. Bấm Back để quay lại."
+            )
         except Exception as e:
             logger.exception(f"Error loading class {class_id}")
-            self._show_empty()
+            self._show_not_loaded("Chưa tải được lớp", "Bấm Back để quay lại rồi mở lại.")
 
     def _populate(self, class_obj: Class) -> None:
         self.entity_header.set_identity(

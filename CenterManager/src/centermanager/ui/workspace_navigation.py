@@ -167,6 +167,9 @@ class WorkspaceNavigation(QWidget):
     def _on_page_clicked(self, page_id: str) -> None:
         self.page_selected.emit(page_id)
 
+    def active_page(self) -> str:
+        return next(button._page_id for button in self._buttons if button.isChecked())
+
     def set_active_page(self, page_id: str) -> None:
         for button in self._buttons:
             if button._page_id == page_id:

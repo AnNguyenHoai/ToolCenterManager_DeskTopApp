@@ -445,6 +445,10 @@ class FinanceWorkspaceShell(QWidget):
         if current is not None:
             self._refresh_page(current)
 
+    @staticmethod
+    def current_record() -> None:
+        """Finance shows its records in dialogs, so there is never one in front."""
+
     def visible_page(self):
         """The page in front, for the automatic refresh."""
         return self.content_stack.currentWidget()

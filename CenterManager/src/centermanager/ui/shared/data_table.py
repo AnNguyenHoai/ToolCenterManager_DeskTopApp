@@ -37,6 +37,8 @@ from centermanager.ui.design_system.tokens import (
     SPACING,
     TYPOGRAPHY,
 )
+from centermanager.ui.shared.row_actions import on_enter
+from centermanager.ui.shared.sorting import sorted_records
 
 
 class TableDensity(str, Enum):
@@ -145,7 +147,12 @@ class DataTable(QWidget):
         density: Union[TableDensity, str] = TableDensity.COMFORTABLE,
         empty_title: str = "No results",
         empty_message: str = "No records match the current view.",
+        sort_local_data: bool = False,
     ) -> None:
+        """``sort_local_data``: rows given to ``set_data`` are ordered here, for a page that
+        holds them all. A row may carry ``"_sort": {key: value}`` where the text of a cell
+        does not order well, such as a date or money.
+        """
         super().__init__(parent)
         self._columns = columns
         self._page_size = max(1, int(page_size))
@@ -155,6 +162,7 @@ class DataTable(QWidget):
         self._selected_rows = set()
         self._sort_column: Optional[int] = None
         self._sort_ascending = True
+        self._sort_local_data = sort_local_data
         self._server_side = False
         self._density = self._normalize_density(density)
         self._empty_title = empty_title
@@ -359,6 +367,7 @@ class DataTable(QWidget):
         self.table.itemSelectionChanged.connect(self._on_selection_changed)
         self.table.doubleClicked.connect(lambda idx: self.row_double_clicked.emit(idx.row()))
         self.table.customContextMenuRequested.connect(self._on_context_menu)
+        on_enter(self.table, self.row_double_clicked.emit)
 
     def set_density(self, density: Union[TableDensity, str]) -> None:
         self._density = self._normalize_density(density)
@@ -413,7 +422,7 @@ class DataTable(QWidget):
     def set_data(self, data: List[Dict[str, Any]], total: int) -> None:
         """Legacy/local mode: DataTable owns page slicing."""
         self._server_side = False
-        self._data = list(data)
+        self._data = self._in_local_order(data)
         self._total_rows = max(0, int(total))
         self._current_page = 0
         self._update_table()
@@ -557,7 +566,19 @@ class DataTable(QWidget):
         )
         self.table.horizontalHeader().setSortIndicator(col, order)
         key = self._columns[col]["key"]
+        if self._sort_local_data and not self._server_side:
+            self._data = self._in_local_order(self._data)
+            self._current_page = 0
+            self._update_table()
         self.sort_requested.emit(key, self._sort_ascending)
+
+    def _in_local_order(self, data: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        if not self._sort_local_data or self._sort_column is None:
+            return list(data)
+        key = self._columns[self._sort_column]["key"]
+        return sorted_records(
+            data, lambda row: row.get("_sort", {}).get(key, row.get(key)), self._sort_ascending
+        )
 
     def _on_selection_changed(self) -> None:
         selected = {item.row() for item in self.table.selectedItems()}
@@ -568,6 +589,10 @@ class DataTable(QWidget):
         index = self.table.indexAt(pos)
         if index.isValid():
             self.context_menu_requested.emit(self.table.mapToGlobal(pos), index.row())
+
+    def row_data(self, row: int) -> Dict[str, Any]:
+        """The data of a row as it is shown now, on any page and in any order."""
+        return self._data[self.data_index_for_visible_row(row)]
 
     def data_index_for_visible_row(self, row: int) -> int:
         """Map a visible row to the backing local-data index.

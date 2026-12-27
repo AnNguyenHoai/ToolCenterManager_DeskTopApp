@@ -18,6 +18,7 @@ from centermanager.services.expense_service import ExpenseService
 from centermanager.ui.design_system import PrimaryButton, SecondaryButton
 from centermanager.ui.design_system.tokens import COLORS, SPACING
 from centermanager.ui.shared import DataTable, FilterSummaryBar, LoadingWidget, SearchToolbar, TableDensity
+from centermanager.ui.shared.row_actions import RowAction, add_row_actions
 from centermanager.ui.edit_access import restrict, server_mode
 from centermanager.ui.file_transfer import FileTransfer
 from centermanager.ui.remote_errors import show_not_loaded, shown_by_main_window
@@ -462,7 +463,7 @@ class ExpenseListPage(QWidget):
     def _on_context_menu(self, pos, row: int) -> None:
         if row < 0 or row >= len(self._expenses): return
         exp = self._expenses[row]; menu = QMenu(self)
-        menu.addAction("Xem", lambda: self._show_detail_dialog(exp.id))
+        add_row_actions(menu, [RowAction("Xem", lambda: self._show_detail_dialog(exp.id), main=True)])
         edit_action = menu.addAction("Sửa", lambda: self._show_edit_dialog(exp.id)); edit_action.setEnabled(self._can(Capability.FINANCE_EXPENSE_UPDATE))
         self._restrict(edit_action, "ExpenseService.get_expense", "ExpenseService.update_expense")
         delete_action = menu.addAction("Xóa", lambda: self._delete_expense(exp.id)); delete_action.setEnabled(self._can(Capability.FINANCE_EXPENSE_DELETE))

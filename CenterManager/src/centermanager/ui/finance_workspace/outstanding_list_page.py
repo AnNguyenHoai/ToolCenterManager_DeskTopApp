@@ -36,10 +36,12 @@ from centermanager.ui.design_system import SecondaryButton
 from centermanager.ui.design_system.tokens import COLORS, SPACING
 from centermanager.ui.edit_access import restrict, server_mode
 from centermanager.ui.finance_workspace.action_state import has_capability
-from centermanager.ui.finance_workspace.tuition_detail_dialog import TuitionDetailDialog
+from centermanager.ui.finance_workspace.tuition_detail_dialog import open_tuition_detail
 from centermanager.ui.finance_workspace.tuition_period_movement_dialog import TuitionPeriodMovementDialog
+from centermanager.ui.record_navigation import RecordNavigator
 from centermanager.ui.remote_errors import show_not_loaded, shown_by_main_window
 from centermanager.ui.shared import DataTable, LoadingWidget, SearchToolbar, TableDensity
+from centermanager.ui.shared.row_actions import RowAction, offer_row_actions
 
 logger = logging.getLogger(__name__)
 
@@ -201,10 +203,10 @@ class OutstandingListPage(QWidget):
         grid.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         for index, width in enumerate((110, 175, 195, 150, 135, 165, 145)):
             grid.setColumnWidth(index, width)
-        self.data_table.setToolTip("Nhấp đúp một dòng để xem chi tiết học phí Enrollment.")
+        self.data_table.setToolTip("Nhấp đúp một dòng để xem chi tiết học phí Enrollment; chuột phải để xem thêm.")
         self.data_table.sort_requested.connect(self._on_sort)
         self.data_table.page_requested.connect(self._on_page_requested)
-        self.data_table.row_double_clicked.connect(self._on_row_double_clicked)
+        offer_row_actions(self.data_table, self._row_actions)
         layout.addWidget(self.data_table)
 
         self.loading = LoadingWidget()
@@ -441,28 +443,31 @@ class OutstandingListPage(QWidget):
         self._current_page = 1
         self._load_page()
 
-    def _on_row_double_clicked(self, row: int) -> None:
+    def _row_actions(self, row: int) -> list[RowAction]:
         if not (0 <= row < len(self._items)):
-            return
+            return []
         item = self._items[row]
+        actions = [RowAction("Xem chi tiết học phí", lambda: self._show_detail(item), main=True)]
+        records = RecordNavigator.of(self)
+        if records is not None:
+            actions += [
+                *records.student_action(item.student_id),
+                *records.class_action(item.class_id),
+                RowAction("Các khoản đã thu của em này", lambda: records.view_payments(
+                    item.student_id, item.student_name, self
+                )),
+            ]
+        return actions
+
+    def _show_detail(self, item: OutstandingDTO) -> None:
         if item.enrollment_id is None:
             self._notify("Không xác định được Enrollment để mở chi tiết học phí.", "warning")
             return
-        try:
-            detail = self._detail_service.get_detail(
-                item.enrollment_id,
-                as_of_date=self._target_date,
-            )
-            dialog = TuitionDetailDialog(
-                detail, self, can_open_student=has_capability(Capability.STUDENT_VIEW)
-            )
-            dialog.exec()
-        except Exception as exc:
-            logger.exception("Tuition detail drill-down failed")
-            if not shown_by_main_window(exc):
-                QMessageBox.critical(self, "Lỗi", f"Không thể tải chi tiết học phí.\n{exc}")
-            return
-        if dialog.student_requested:
+        dialog = open_tuition_detail(
+            self._detail_service, item.enrollment_id, self, as_of_date=self._target_date,
+            can_open_student=has_capability(Capability.STUDENT_VIEW),
+        )
+        if dialog is not None and dialog.student_requested:
             self.student_selected.emit(item.student_id)
 
     def _clear_filters(self) -> None:

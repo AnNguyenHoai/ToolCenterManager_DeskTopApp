@@ -11,7 +11,9 @@ from centermanager.services.attendance_service import AttendanceService
 from centermanager.ui.design_system.feedback import FeedbackController
 from centermanager.ui.design_system.foundation import Card
 from centermanager.ui.design_system.tokens import COLORS, FONT_WEIGHTS, SPACING, TYPOGRAPHY
+from centermanager.ui.record_navigation import RecordNavigator
 from centermanager.ui.shared import DataTable, TableDensity
+from centermanager.ui.shared.row_actions import RowAction, offer_row_actions
 
 logger = logging.getLogger(__name__)
 
@@ -64,11 +66,25 @@ class StudentAttendanceWidget(QWidget):
             density=TableDensity.COMPACT,
             empty_title="No attendance records",
             empty_message="Attendance will appear after the student has recorded class sessions.",
+            sort_local_data=True,
             parent=self,
         )
+        offer_row_actions(self.data_table, self._row_actions)
         layout.addWidget(self.data_table, 1)
         # Compatibility alias retained for callers/tests that previously inspected table.
         self.table = self.data_table.table
+
+    def _row_actions(self, row: int) -> list[RowAction]:
+        records = RecordNavigator.of(self)
+        if records is None:
+            return []
+        shown = self.data_table.row_data(row)
+        actions = []
+        if records.can_view_session():
+            actions.append(RowAction(
+                "Xem buổi học", lambda: records.view_session(shown["_session_id"], self), main=True
+            ))
+        return actions + records.class_action(shown["_class_id"])
 
     def _show_empty(self) -> None:
         self.data_table.set_data([], 0)
@@ -96,6 +112,12 @@ class StudentAttendanceWidget(QWidget):
                         "class": class_name,
                         "session": f"#{session.session_number} - {session.title}",
                         "status": attendance.status,
+                        "_sort": {
+                            "date": session.scheduled_date,
+                            "class": session.class_.name if session.class_ else None,
+                        },
+                        "_session_id": session.id,
+                        "_class_id": session.class_id,
                     }
                 )
             self.data_table.set_data(rows, len(rows))

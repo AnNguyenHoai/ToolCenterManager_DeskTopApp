@@ -34,6 +34,7 @@ from centermanager.ui.employee_workspace import EmployeeWorkspaceShell
 from centermanager.services.permission_service import PermissionService
 from centermanager.core.current_user import get_current_user
 from centermanager.ui.permission_helpers import UIPermissionHelper
+from centermanager.ui.record_navigation import RecordNavigator
 
 from centermanager.platform.context import PlatformContext
 from centermanager.platform.collaboration import (
@@ -233,6 +234,8 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("CenterManager")
         self.setMinimumSize(1000, 700)
         self._setup_application_shell()
+        # The pages find it through their parents.
+        self.records = RecordNavigator(self)
 
         self._setup_home()
         self._setup_student_workspace()
@@ -1770,6 +1773,7 @@ class MainWindow(QMainWindow):
                 )
                 return
 
+        self.records.forget_trail()
         if workspace_id == "student":
             self.global_sidebar.set_active("student")
             self.central_stack.setCurrentWidget(self.student_workspace)
@@ -1816,6 +1820,7 @@ class MainWindow(QMainWindow):
             )
 
     def _go_home(self) -> None:
+        self.records.forget_trail()
         self.global_sidebar.set_active("home")
         self.central_stack.setCurrentWidget(self.home_page)
         self.home_page.refresh()
@@ -1827,15 +1832,10 @@ class MainWindow(QMainWindow):
 
     def _show_student_from_finance(self, student_id: int) -> None:
         """Open Student Detail from Finance Outstanding workflow."""
-        self.global_sidebar.set_active("student")
-        self.central_stack.setCurrentWidget(self.student_workspace)
-        self.student_workspace.show_student(student_id)
-        self.statusBar().showMessage("Student Workspace")
-        self._update_waiting_status()
+        self.records.open_student(student_id)
 
     def _on_navigate_to_class(self, class_id: int) -> None:
-        self._on_workspace_selected("class")
-        self.class_workspace.show_class(class_id)
+        self.records.open_class(class_id)
 
     # ===== Helper Methods =====
 

@@ -134,6 +134,15 @@ class TeacherWorkspaceShell(QWidget):
         """``navigate_to`` reads ``list_page`` again, so its rows are current."""
         self.navigate_to("teachers")
 
+    def current_record(self) -> Optional[tuple]:
+        """What ``show_record`` needs to show the teacher in front again, if one is."""
+        if self.content_stack.currentWidget() is not self.detail_page:
+            return None
+        return (self._current_teacher_id,)
+
+    def show_record(self, teacher_id: int) -> None:
+        self._on_teacher_selected(teacher_id)
+
     def _on_teacher_updated(self) -> None:
         self._refresh_teacher_views()
 

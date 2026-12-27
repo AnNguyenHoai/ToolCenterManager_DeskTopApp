@@ -25,6 +25,7 @@ from centermanager.ui.finance_workspace import (
     expense_list_page, income_list_page, wallet_transfer_list_page,
 )
 from centermanager.ui.finance_workspace.action_state import PERIOD_CLOSED_TEXT
+from centermanager.ui.shared import row_actions
 from conftest import Desktop
 from test_buttons_by_role import _menu
 # The same bookkeeping on SQLite and behind the server.
@@ -185,7 +186,7 @@ class _Clicker:
         monkeypatch.setattr(desktop.transport, "request", request)
         monkeypatch.setattr(sys, "excepthook", lambda _type, error, _trace: self.errors.append(error))
         monkeypatch.setattr(QDialog, "exec", lambda dialog: self._use_dialog(dialog))
-        for module in menus:
+        for module in (*menus, row_actions):
             monkeypatch.setattr(module, "QMenu", PressedMenu)
         monkeypatch.setattr(QFileDialog, "getSaveFileName", staticmethod(
             lambda *_args, **_kwargs: (str(folder / f"{next(files)}.csv"), "")))
@@ -245,7 +246,8 @@ def test_no_offered_button_fails(desktop, monkeypatch, tmp_path, role) -> None:
         clicker.press_all(opened.finance.period_config_btn.parentWidget())
         assert {"IncomeFormDialog", "ExpenseFormDialog", "IncomeDetailDialog",
                 "ExpenseDetailDialog", "TuitionDetailDialog", "WalletTransferFormDialog",
-                "TuitionPeriodMovementDialog"} <= clicker.dialogs
+                "TuitionPeriodMovementDialog", "WalletTransferDetailDialog",
+                "StudentPaymentsDialog"} <= clicker.dialogs
         assert ("FinancePeriodConfigDialog" in clicker.dialogs) is (role == "admin")
         assert {"Xuất CSV", "Export CSV", "Save Draft", "Void", "Sửa", "Hủy…"} <= clicker.pressed
         assert len(list(tmp_path.glob("*.csv"))) >= 5

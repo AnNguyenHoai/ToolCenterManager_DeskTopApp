@@ -6,7 +6,7 @@ from decimal import Decimal
 
 import pytest
 from PySide6.QtCore import QDate, QPoint
-from PySide6.QtWidgets import QFileDialog, QInputDialog, QLabel, QMessageBox
+from PySide6.QtWidgets import QFileDialog, QInputDialog, QMenu, QLabel, QMessageBox
 
 from centermanager.core.current_user import CurrentUserContext
 from centermanager.ui.finance_workspace import wallet_transfer_list_page as page_module
@@ -106,9 +106,14 @@ def test_cancelling_needs_a_reason_and_keeps_the_row(
     page.data_table.table.selectRow(0)
     assert not page.void_btn.isEnabled()
     opened = []
-    monkeypatch.setattr(page_module, "QMenu", lambda *_args: opened.append(1))
+
+    class KeptMenu(QMenu):
+        def exec(self, *_args):
+            opened.extend(action.text() for action in self.actions())
+
+    monkeypatch.setattr(page_module, "QMenu", KeptMenu)
     page._on_context_menu(QPoint(), 0)
-    assert opened == [], "a cancelled transfer offers nothing"
+    assert opened == ["Xem chi tiết"], "a cancelled transfer can only be looked at"
 
 
 def test_a_closed_period_locks_the_buttons(page, books) -> None:  # noqa: F811

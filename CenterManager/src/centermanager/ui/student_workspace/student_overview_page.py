@@ -6,7 +6,9 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QCombo
                                QSpinBox, QLineEdit, QPushButton, QMessageBox)
 from centermanager.core.clock import get_clock
 from centermanager.core.data_areas import DataArea
+from centermanager.ui.record_navigation import RecordNavigator
 from centermanager.ui.shared import DataTable, TableDensity
+from centermanager.ui.shared.row_actions import RowAction, offer_row_actions
 from centermanager.ui.remote_errors import shown_by_main_window
 
 
@@ -20,6 +22,7 @@ class StudentOverviewPage(QWidget):
         super().__init__(parent)
         self._service = service
         self._rows = []
+        self._shown = []  # the rows of the table, in its order
         now = get_clock().today()
         layout = QVBoxLayout(self)
         bar = QHBoxLayout()
@@ -59,6 +62,7 @@ class StudentOverviewPage(QWidget):
             )
         ]
         self.table = DataTable(columns, page_size=50, density=TableDensity.COMPACT)
+        offer_row_actions(self.table, self._row_actions)
         layout.addWidget(self.table)
         for control in (self.year, self.month):
             control.valueChanged.connect(self.refresh)
@@ -82,6 +86,7 @@ class StudentOverviewPage(QWidget):
                 or keyword in (row["student_name"] or "").casefold())
             and (status is None or row["status"] == status)
         ]
+        self._shown = rows
         rendered = [
             {
                 **row,
@@ -98,3 +103,16 @@ class StudentOverviewPage(QWidget):
         if all(row["debt"] is not None for row in rows):
             summary += f' · {sum(row["debt"] for row in rows):,} VND công nợ'
         self.summary.setText(summary)
+
+    def _row_actions(self, row: int) -> list[RowAction]:
+        records = RecordNavigator.of(self)
+        if records is None or not 0 <= row < len(self._shown):
+            return []
+        student = self._shown[row]
+        actions = [
+            *records.student_action(student["student_id"], main=True),
+            *records.student_finance_action(student["student_id"]),
+        ]
+        for class_ in student.get("class_links", []):  # An older server does not send it.
+            actions += records.class_action(class_["id"], f"Mở lớp {class_['name']}")
+        return actions

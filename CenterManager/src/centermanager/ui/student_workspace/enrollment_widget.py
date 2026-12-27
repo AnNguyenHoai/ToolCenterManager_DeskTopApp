@@ -25,11 +25,14 @@ from centermanager.services.permission_service import PermissionDeniedError
 from centermanager.services.tuition_adjustment_service import TuitionAdjustmentValidationError
 from centermanager.ui.design_system.feedback import ConfirmationDialog, FeedbackController
 from centermanager.ui.design_system.form_detail import EditStateBanner
-from centermanager.ui.design_system.foundation import Badge, Button, ButtonVariant, Card, Select
+from centermanager.ui.design_system.foundation import (
+    Badge, Button, ButtonVariant, Card, ComponentSize, Select,
+)
 from centermanager.ui.design_system.tokens import COLORS, FONT_WEIGHTS, SPACING, TYPOGRAPHY
 from centermanager.ui.student_workspace.enrollment_pricing_dialog import EnrollmentPricingDialog
 from centermanager.ui.enrollment_transfer_dialog import EnrollmentTransferDialog
 from centermanager.ui.edit_access import restrict
+from centermanager.ui.record_navigation import RecordNavigator
 from centermanager.ui.former_student import (
     FOR_MANAGER_TEXT, FOR_MANAGER_TITLE, ask_existing_enrollment_action, ask_restore_reason,
     may_enroll_former_student,
@@ -233,6 +236,15 @@ class EnrollmentWidget(QWidget):
         )
         header_layout.addWidget(name, 1)
         header_layout.addWidget(Badge.from_status(enrollment.status, parent=header))
+        records = RecordNavigator.of(self)
+        if records is not None and enrollment.class_id is not None and records.can_open_class():
+            open_class = Button(
+                "Mở lớp", variant=ButtonVariant.GHOST, size=ComponentSize.SMALL, parent=header
+            )
+            open_class.clicked.connect(
+                lambda _=False, class_id=enrollment.class_id: records.open_class(class_id)
+            )
+            header_layout.addWidget(open_class)
         card.add_widget(header)
         metadata = []
         if enrollment.course_name:

@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
 
 from centermanager.ui.workspace_navigation import WorkspaceNavigation
 from centermanager.ui.workspace_header import WorkspaceHeader
+from centermanager.ui.record_navigation import go_back, note_origin
 from centermanager.ui.class_workspace.class_list_page import ClassListPage
 from centermanager.ui.class_workspace.class_detail_page import ClassDetailPage
 from centermanager.ui.class_workspace.class_dashboard_page import ClassDashboardPage
@@ -229,6 +230,7 @@ class ClassWorkspaceShell(QWidget):
             self.detail_page.load_class(self._current_class_id)
 
     def _on_class_selected(self, class_id: int) -> None:
+        note_origin(self, class_id)
         self._current_class_id = class_id
         self.detail_page.load_class(class_id)
         self.content_stack.setCurrentWidget(self.detail_page)
@@ -243,8 +245,18 @@ class ClassWorkspaceShell(QWidget):
         self.monthly_attendance_page.refresh()
 
     def _on_back_from_detail(self) -> None:
-        self.navigate_to("classes")
-        self.list_page.refresh()
+        if not go_back(self):
+            self.navigate_to("classes")
+            self.list_page.refresh()
+
+    def current_record(self) -> Optional[tuple]:
+        """What ``show_record`` needs to show the class in front again, if one is."""
+        if self.content_stack.currentWidget() is not self.detail_page:
+            return None
+        return (self._current_class_id,)
+
+    def show_record(self, class_id: int) -> None:
+        self.show_class(class_id)
 
     def _on_class_updated(self) -> None:
         self.list_page.refresh()
@@ -253,11 +265,7 @@ class ClassWorkspaceShell(QWidget):
         self.attendance_updated.emit()
 
     def show_class(self, class_id: int) -> None:
-        self._current_class_id = class_id
-        self.detail_page.load_class(class_id)
-        self.content_stack.setCurrentWidget(self.detail_page)
-        self.nav.set_active_page("classes")
-        self.header.set_context("Class Workspace", "Class Detail")
+        self._on_class_selected(class_id)
 
     def set_write_enabled(self, enabled: bool) -> None:
         if hasattr(self.list_page, 'set_write_enabled'):
