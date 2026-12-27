@@ -207,6 +207,28 @@ def _wallet_period(session_factory, period) -> dict[str, Any]:
     }
 
 
+def _current_position(session_factory, as_of: date) -> dict[str, Any]:
+    """What the app shows on that day: who is enrolled, and the balance of each wallet.
+
+    A balance is None as long as the app shows none: without a finance period, or
+    until the period before is closed.
+    """
+    with session_factory() as session:
+        active = session.scalar(
+            select(func.count()).select_from(Enrollment).where(Enrollment.status == "ACTIVE")
+        )
+    figures = {"active_enrollments": active, "CASH.balance": None, "BANK.balance": None}
+    period = FinancePeriodService(session_factory).resolve_period(as_of)
+    if period is not None:
+        # Without given balances the period opens as on the Wallet page.
+        summary = WalletService(session_factory).get_period_summary(
+            period_start=period.period_start, period_end=period.period_end
+        )
+        for balance in (summary.cash, summary.bank):
+            figures[f"{balance.wallet.value}.balance"] = balance.expected_closing
+    return figures
+
+
 def _settlement_figures(session_factory) -> Figures:
     with session_factory() as session:
         rows = session.execute(select(
@@ -320,6 +342,9 @@ def collect_figures(connection, as_of: date) -> dict[str, Figures]:
                 }
             ),
             "settlement_count": _settlement_figures(session_factory),
+            "current_position": {
+                "ALL": _figures(lambda: _current_position(session_factory, as_of))
+            },
             "outstanding_course_balances": course,
             "outstanding_open_receivables": receivable,
             "enrollment_coverage": _coverage_figures(session_factory, course, receivable),
@@ -477,8 +502,14 @@ def reconcile_databases(
     as_of: date | None = None,
     expected_source_sha256: str | None = None,
     files_dir: Path | None = None,
+    encryption_key: bytes | None = None,
+    show_figures: Callable[[dict[str, Figures], dict[str, Figures]], None] | None = None,
 ) -> dict[str, Any]:
-    """Compare both databases and, with ``files_dir``, the files the target names."""
+    """Compare both databases and, with ``files_dir``, the files the target names.
+
+    Without ``encryption_key`` the source has the key of this installation.
+    ``show_figures`` gets what was calculated from the source and from the target.
+    """
     if files_dir is not None and not Path(files_dir).is_dir():
         raise MigrationReconcileError("The files folder does not exist.")
     # Resolved once so both sides use the same cut-off even across midnight.
@@ -487,14 +518,14 @@ def reconcile_databases(
     source_hash = _sha256(source_path)
     if expected_source_sha256 not in (None, source_hash):
         raise MigrationReconcileError("Frozen source is not the file that was loaded.")
-    preflight = inspect_source_database(source_path, plain=plain)
+    preflight = inspect_source_database(source_path, plain=plain, encryption_key=encryption_key)
     if preflight["status"] != "CLEAN":
         raise MigrationReconcileError("Source preflight is blocked; reconciliation did not run.")
     target_url = _target_url(target_url_env)
     expected_head = _server_head()
     skipped = [Base.metadata.tables[name] for name in sorted(SKIPPED_TABLES)]
 
-    source_engine = _source_engine(source_path, plain=plain)
+    source_engine = _source_engine(source_path, plain=plain, encryption_key=encryption_key)
     target_engine = _target_engine(target_url)
     try:
         with (
@@ -505,6 +536,8 @@ def reconcile_databases(
             _verify_target_schema(target_connection, expected_head)
             source_figures = collect_figures(source_connection, as_of)
             target_figures = collect_figures(target_connection, as_of)
+            if show_figures is not None:
+                show_figures(source_figures, target_figures)
             mismatches = compare_figures(source_figures, target_figures)
             for table in _compared_tables():
                 mismatches.extend(

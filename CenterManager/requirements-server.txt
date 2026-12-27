@@ -8,3 +8,5 @@ bcrypt>=4.0
 PyJWT>=2.8
 tzdata>=2024.1
 python-multipart>=0.0.18
+# To read the file of the old app (cm.sh import); as in requirements.txt.
+sqlcipher3>=0.6.2,<0.7.0

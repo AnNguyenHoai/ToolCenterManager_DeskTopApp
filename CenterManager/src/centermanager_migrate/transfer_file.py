@@ -99,6 +99,11 @@ def _read_header(stream: BinaryIO) -> TransferHeader:
         raise TransferFileError(_DAMAGED) from None
 
 
+def read_header(source: Path) -> TransferHeader:
+    with open(source, "rb") as stream:
+        return _read_header(stream)
+
+
 def unpack(source: Path, database: Path) -> TransferHeader:
     """Take the still encrypted database out, if it is complete and unchanged."""
     digest, size = hashlib.sha256(), 0

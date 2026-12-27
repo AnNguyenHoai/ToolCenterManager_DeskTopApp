@@ -6,11 +6,13 @@ FROM python:3.12-slim
 WORKDIR /opt/centermanager/server
 COPY requirements-server.txt ./
 RUN pip install --no-cache-dir -r requirements-server.txt
-COPY VERSION alembic_server.ini ./
+COPY VERSION alembic.ini alembic_server.ini ./
 COPY src/centermanager ./src/centermanager
 COPY src/centermanager_server ./src/centermanager_server
-# For `python -m centermanager_migrate files`, which has to reach the database and the files.
+# For `python -m centermanager_migrate files` and `import`, which have to reach the database
+# and the files; the migrations bring the data of the old app up to date.
 COPY src/centermanager_migrate ./src/centermanager_migrate
+COPY migrations ./migrations
 
 ENV PYTHONPATH=/opt/centermanager/server/src PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 # A fixed number, because the folder of the files on the host belongs to it.

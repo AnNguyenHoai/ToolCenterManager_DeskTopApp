@@ -10,9 +10,10 @@
 #   state       the running version and the one before it
 #   pending     exists only while the version or all data is being changed
 #   backup/     backups outside this computer, see backup.sh
+#   import/     data brought from the old app, see import.sh
 #   tunnel/     the way out to the Internet, see tunnel.sh
 #
-# A change of version, or a restored backup, writes each stage to "pending" before it begins. Whatever ends it
+# A change of version, or of all data (restore, import), writes each stage to "pending" before it begins. Whatever ends it
 # early, a failure, Ctrl+C, a closed terminal or a power cut, `recover` reads that file
 # and puts the old version and its data back.
 
@@ -31,6 +32,8 @@ INTERRUPTED=0
 # shellcheck source-path=SCRIPTDIR
 . "$DEPLOY/backup.sh"
 # shellcheck source-path=SCRIPTDIR
+. "$DEPLOY/import.sh"
+# shellcheck source-path=SCRIPTDIR
 . "$DEPLOY/tunnel.sh"
 # shellcheck source-path=SCRIPTDIR
 . "$DEPLOY/check.sh"
@@ -40,6 +43,7 @@ use_folder() {
   ENV_FILE=$HOME_DIR/.env STATE=$HOME_DIR/state PENDING=$HOME_DIR/pending
   LOG=$HOME_DIR/logs/cm.log
   use_backup_folder
+  use_import_folder
   use_tunnel_folder
 }
 
@@ -297,7 +301,7 @@ prepare_version() { # version
     rm -rf "$folder.new"
     (umask 022 && mkdir "$folder.new") || fail "Không tạo được thư mục $folder"
     # From the top folder: git archive would look for the paths below the current one.
-    as_owner_of_clone git -C "$CLONE/.." archive "$version:CenterManager" deploy src VERSION alembic_server.ini requirements-server.txt \
+    as_owner_of_clone git -C "$CLONE/.." archive "$version:CenterManager" deploy src migrations VERSION alembic.ini alembic_server.ini requirements-server.txt \
       | tar -x --no-same-owner -C "$folder.new" && mv "$folder.new" "$folder" \
       || fail "Không lấy được mã nguồn của bản ${version:0:12}."
   fi
@@ -386,9 +390,9 @@ give_up() {
   recover
 }
 
-# Exchange all data for the backup that fetch_and_check has prepared.
-replace_data() { # version
-  OPERATION=restore FROM=$1 TO=$1
+# Exchange all data for what fetch_and_check or prepare_import has prepared.
+replace_data() { # restore|import, version
+  OPERATION=$1 FROM=$2 TO=$2
   FROM_SCHEMA=$(schema_of_database "$FROM") || fail "Không đọc được database. Xem $LOG"
   name_dump
   trap '' PIPE
@@ -396,8 +400,8 @@ replace_data() { # version
   if step "Dừng server" stop_server "$FROM" \
     && step "Chép dự phòng dữ liệu đang có" dump_database "$FROM" "$DUMP" \
     && set_stage changing \
-    && step "Thay dữ liệu bằng bản sao lưu" put_restored_data_in_place "$FROM" \
-    && step "Chạy thử với dữ liệu đã khôi phục" check_version "$TO" \
+    && step "Thay dữ liệu đang có" "put_${OPERATION}_in_place" "$FROM" \
+    && step "Chạy thử với dữ liệu mới" check_version "$TO" \
     && set_stage switched; then
     open_server && return
   fi
@@ -405,8 +409,10 @@ replace_data() { # version
 }
 
 finish_change() {
-  if [ "$OPERATION" = restore ]; then
-    # The version stays, and with it what `rollback` can go back to.
+  # With other data the version stays, and with it what `rollback` can go back to.
+  if [ "$OPERATION" = import ]; then
+    drop_restored "$TO"
+  elif [ "$OPERATION" = restore ]; then
     drop_restored "$TO"
     find "$HOME_DIR/backups" -maxdepth 1 -name 'cm-*-files' ! -path "${DUMP%.dump}-files" -exec rm -rf {} +
   elif [ "$OPERATION" = update ]; then
@@ -454,7 +460,7 @@ Sửa nguyên nhân rồi chạy lại: sudo deploy/cm.sh start"
     set_stage stopped || fail "$unfinished"
   fi
   rm -f "$HOME_DIR"/backups/*.partial
-  [ "$OPERATION" != restore ] || drop_restored "$FROM"
+  case $OPERATION in restore | import) drop_restored "$FROM" ;; esac
   start_server "$FROM" || fail "$unfinished"
   rm -f "$PENDING"
   remove_old_versions
@@ -464,7 +470,7 @@ Sửa nguyên nhân rồi chạy lại: sudo deploy/cm.sh start"
 
 recover_if_unfinished() {
   [ -f "$PENDING" ] || return 0
-  say "Lần nâng cấp, quay lui hoặc khôi phục trước chưa xong."
+  say "Lần nâng cấp, quay lui, khôi phục hoặc nhập dữ liệu trước chưa xong."
   if recover; then say "Đã hoàn tất, server chạy bản $(name_of_version "$TO")."; fi
 }
 
@@ -653,7 +659,7 @@ command_status() {
   [ -z "$low" ] || say "CẢNH BÁO: sắp hết chỗ trên ổ đĩa, và chưa nâng cấp được.
 $low"
   if [ -f "$PENDING" ]; then
-    say "CHÚ Ý: có lần đổi phiên bản hoặc khôi phục đang chạy hoặc chưa xong. Nếu không có lệnh nào đang chạy, gõ: sudo deploy/cm.sh start"
+    say "CHÚ Ý: có lần đổi phiên bản, khôi phục hoặc nhập dữ liệu đang chạy hoặc chưa xong. Nếu không có lệnh nào đang chạy, gõ: sudo deploy/cm.sh start"
     return 1
   fi
   [ "$health" = ok ]
@@ -741,13 +747,16 @@ Quản lý server CenterManager. Hướng dẫn: docs/DEPLOY_SERVER_VI.md
   sudo deploy/cm.sh backup check             đọc lại và kiểm tra toàn bộ kho
   sudo deploy/cm.sh restore --test           khôi phục thử, không đụng dữ liệu đang chạy
   sudo deploy/cm.sh restore <bản>            thay toàn bộ dữ liệu bằng một bản sao lưu
+
+  sudo deploy/cm.sh import --test <file>     nhập thử dữ liệu của app cũ và đối chiếu
+  sudo deploy/cm.sh import <file>            thay toàn bộ dữ liệu bằng dữ liệu của app cũ
 TEXT
 }
 
 main() {
   local name=${1:-}
   case $name in
-    install | start | stop | status | logs | update | rollback | backup | restore | tunnel | check) shift ;;
+    install | start | stop | status | logs | update | rollback | backup | restore | import | tunnel | check) shift ;;
     *) usage; exit 2 ;;
   esac
   [ "$(id -u)" = 0 ] || fail "Hãy chạy bằng sudo: sudo deploy/cm.sh $name"

@@ -7,7 +7,7 @@
 
 | Hạng mục | Hiện trạng |
 |---|---|
-| Loại ứng dụng | Desktop Windows (PySide6), phiên bản `1.0.0-rc1` |
+| Loại ứng dụng | Desktop Windows (PySide6), phiên bản `1.0.0-rc2` |
 | Dữ liệu | SQLite, SQLAlchemy 2.x, Alembic (45 file migration). Production bắt buộc **SQLCipher** |
 | Bí mật | Khóa DB 256-bit bảo vệ bằng Windows DPAPI; cấu hình Git dạng `DPAPI:v2:` (định dạng `ENC:v1:` cũ chỉ còn để migrate) |
 | Cô lập dữ liệu | SEC-02 Protected Data Service: dịch vụ Windows `AnTechKidsData` giữ DB/khóa/backup, ứng dụng gọi qua named pipe có xác thực |

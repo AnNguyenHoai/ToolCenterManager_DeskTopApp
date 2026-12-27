@@ -28,6 +28,8 @@ Code  preflight                   load                            reconcile
 3     like 0, but the report could not be written
 ====  =====================================================================
 
+``import`` is what ``cm.sh import`` runs in a container of the server, see ``import_file``.
+
 Invalid command-line arguments exit 1, not argparse's usual 2.
 """
 from __future__ import annotations
@@ -47,4 +49,7 @@ if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "files":
         from .files import files_main
         raise SystemExit(files_main(sys.argv[2:]))
+    if len(sys.argv) > 1 and sys.argv[1] == "import":
+        from .import_file import import_main
+        raise SystemExit(import_main(sys.argv[2:]))
     raise SystemExit(preflight_main())

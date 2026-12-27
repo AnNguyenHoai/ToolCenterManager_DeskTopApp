@@ -128,7 +128,7 @@ Lỗi sao lưu không làm hỏng các bản cũ và không làm dừng server. 
 | `Không kết nối được tới nơi lưu bản sao` | Kiểm tra mạng, rồi `backup now` |
 | `Khóa trên máy này không mở được kho sao lưu` | Chạy lại `backup setup` và gõ khóa đã cất |
 | `Ổ đĩa của máy này không đủ chỗ` | Dọn ổ đĩa của laptop |
-| `Có lần đổi phiên bản hoặc khôi phục chưa xong` | `sudo deploy/cm.sh start` |
+| `Có lần đổi phiên bản, khôi phục hoặc nhập dữ liệu chưa xong` | `sudo deploy/cm.sh start` |
 | `Phân vùng chứa dữ liệu chưa được gắn` | Xem mục lỗi trong [DEPLOY_SERVER_VI.md](DEPLOY_SERVER_VI.md). Khi đó không có bản sao nào được tạo |
 | `Kho sao lưu có phần bị hỏng` | Chạy `backup check`. Vẫn báo hỏng thì đổi tên thư mục kho cũ (đừng xóa), chạy `backup setup` để tạo kho mới, rồi báo người phụ trách kỹ thuật |
 | `Lưu ý: … bản ghi đã thiếu hoặc sai file từ trước` | Không phải lỗi của bản sao: file đã thiếu sẵn trên server. Xem [MIGRATE_FILES_VI.md](MIGRATE_FILES_VI.md) |

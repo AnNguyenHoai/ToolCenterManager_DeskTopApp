@@ -63,7 +63,7 @@ explain() { # code
     LOCAL_FULL) echo "Ổ đĩa của máy này không đủ chỗ để chuẩn bị bản sao." ;;
     DATABASE) echo "Không chép được database." ;;
     FILES) echo "Không đọc được thư mục file đính kèm." ;;
-    UNFINISHED) echo "Có lần đổi phiên bản hoặc khôi phục chưa xong. Chạy: sudo deploy/cm.sh start" ;;
+    UNFINISHED) echo "Có lần đổi phiên bản, khôi phục hoặc nhập dữ liệu chưa xong. Chạy: sudo deploy/cm.sh start" ;;
     INTERRUPTED) echo "Bị ngắt giữa chừng." ;;
     damaged) echo "Kho sao lưu có phần bị hỏng. Xem docs/BACKUP_RESTORE_VI.md" ;;
     *) echo "Có lỗi, xem $LOG" ;;
@@ -318,7 +318,7 @@ make_backup() { # returns 0 only if a new backup is in the store
 # A copy that only root can change, which stays when the clone is moved or updated.
 install_schedule() {
   install -d "$TOOLS/deploy" \
-    && install -m 644 "$DEPLOY"/{backup,tunnel,check}.sh "$DEPLOY/backup.Dockerfile" "$TOOLS/deploy/" \
+    && install -m 644 "$DEPLOY"/{backup,import,tunnel,check}.sh "$DEPLOY/backup.Dockerfile" "$TOOLS/deploy/" \
     && install -m 755 "$DEPLOY/cm.sh" "$TOOLS/deploy/cm.sh" || return 1
   if [ ! -d /run/systemd/system ]; then
     say "Máy này không có systemd, nên không tự sao lưu theo lịch."
@@ -681,7 +681,7 @@ fetch_and_check() { # snapshot, version
 
 drop_restored() { # version
   sql "$1" postgres "DROP DATABASE IF EXISTS $RESTORED WITH (FORCE)" >/dev/null
-  rm -rf "$FETCHED" "$STAGE" "$ERRORS" "$BACKUP/answer"
+  rm -rf "$FETCHED" "$STAGE" "$ERRORS" "$BACKUP/answer" "$IMPORT/work"
 }
 
 command_restore() {
@@ -732,7 +732,7 @@ Xem các bản bằng: sudo deploy/cm.sh backup list"
     fail "Không khôi phục được. $(explain "$PROBLEM")
 Dữ liệu đang có không thay đổi, server vẫn chạy."
   fi
-  replace_data "$version" || fail "Khôi phục không thành công, dữ liệu vẫn như trước khi chạy lệnh."
+  replace_data restore "$version" || fail "Khôi phục không thành công, dữ liệu vẫn như trước khi chạy lệnh."
   say "Xong. Server chạy với dữ liệu lúc $taken."
   say "Dữ liệu ngay trước khi khôi phục được giữ ở $DUMP và ${DUMP%.dump}-files"
   if [ "$(backup_setting SCHEDULED)" != yes ]; then
@@ -741,7 +741,7 @@ Dữ liệu đang có không thay đổi, server vẫn chạy."
   fi
 }
 
-put_restored_data_in_place() { # version
+put_restore_in_place() { # version
   local kept=${DUMP%.dump}-files
   swap_database "$1" && mv "$HOME_DIR/files" "$kept" && mv "$FETCHED/files" "$HOME_DIR/files" \
     && sync "$HOME_DIR" "$HOME_DIR/backups"
