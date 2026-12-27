@@ -31,6 +31,7 @@ from centermanager.ui.design_system.foundation import ButtonVariant, Toolbar
 from centermanager.ui.design_system.state_patterns import EmptySearchState
 from centermanager.ui.design_system.tokens import SPACING
 from centermanager.ui.shared import BulkActionBar, DataTable, SearchToolbar, TableDensity
+from centermanager.ui.shared.row_actions import RowAction, add_row_actions
 from centermanager.ui.students.student_filter_dialog import StudentFilterDialog
 from centermanager.ui.students.student_form_dialog import StudentFormDialog
 from centermanager.ui.students.student_import_dialog import StudentImportDialog
@@ -548,9 +549,9 @@ class StudentListPage(WorkspaceBase):
             return
         student = self._filtered[data_index]
         menu = QMenu(self)
-        view_action = QAction("View student", self)
-        view_action.triggered.connect(lambda: self.student_selected.emit(student.id))
-        menu.addAction(view_action)
+        add_row_actions(menu, [
+            RowAction("View student", lambda: self.student_selected.emit(student.id), main=True)
+        ])
 
         can_write = self._write_enabled or self.can_write()
         edit_action = QAction("Edit student", self)

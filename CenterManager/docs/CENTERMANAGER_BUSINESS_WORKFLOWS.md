@@ -94,7 +94,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 1. Open Student Workspace dashboard or list. Normal Student List and Student Overview **default to Active**; user can intentionally choose All or Archived.
 2. Search by code/name/guardian contact, apply filters/sort/pagination; exact Student ID is kept for detail navigation.
 3. Create/update Student profile and guardian links under authorized WRITE; validate required name, code identity and uniqueness.
-4. In Detail view, inspect enrollments, session attendance, assessments, notes, timeline, related financial view.
+4. In Detail view, inspect enrollments, session attendance, assessments, notes, timeline, related financial view. A row of the attendance and finance tables opens its session, tuition or income to be looked at; “Mở lớp” goes on to the class, and Back returns (SYS-010).
 5. Archive a Student through lifecycle command; archive hides it from normal Active list **but not** historical debt, payment, audit or completed session records. The question names the classes whose Enrollments end, with debt or prepaid balance only for users with `finance.view`; the same transaction ends them like a withdrawal. A Student with an open tuition pause is refused until the pause ends. Reactivate explicitly; the question says that Enrollments stay ended (D-021, BUG-027).
 6. Export selected/filtered records under permitted READ without altering database.
 
@@ -237,7 +237,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 4. For refund/credit/fee adjustment, preserve original reference and adjustment type, authorize and audit; classify Wallet effect separately from academic credit effect. A refund is limited to the real money for lessons not yet learned; the limit is calculated again in the transaction that saves the refund, and the limit of a chosen origin payment applies as well (D-021). The discount of those lessons is taken back with the refund, and the dialog names the money received, the discount, the tuition learned, the refundable amount and the discount taken back (D-028). Voiding the refund gives that discount back. Earlier refunds above the money received are only listed, in Finance Diagnostics D13. The user also says whether the refunded income had an invoice, so that the refund is taken from that part (FIN-021).
 5. Archived Student, archived Class, withdrawn/completed and re-enrolled histories remain traceable; do not lose old debt when operational default is Active.
 6. If the outcome of a refund or credit is unknown (“Chưa chắc đã lưu”), entering the same content again repeats the same command and never pays twice; the app then says that the earlier attempt had been saved.
-7. A double click on an Outstanding row opens the tuition detail; closing it returns to the same page, filter, sort order and row. Only its “Mở học sinh” button, shown with `student.view`, goes on to the Student record (BUG-035).
+7. A double click on an Outstanding row opens the tuition detail; closing it returns to the same page, filter, sort order and row. Its “Mở học sinh” button, shown with `student.view`, goes on to the Student record (BUG-035). The context menu also offers “Mở học sinh”, “Mở lớp” and “Các khoản đã thu của em này” (all periods); in the tuition detail a session opens to be looked at and a payment opens its income (SYS-010).
 
 **Exceptions:** voided payment, already refunded credit, duplicate Enrollment, fee-history ambiguity, historical discount mismatch; do not silently apply credits across different enrollments. **Code:** `services/outstanding_service.py`, `tuition_adjustment_service.py`, `income_service.py`, `ui/finance_workspace/outstanding_list_page.py`.
 
@@ -263,7 +263,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 3. Read Cash/Bank realized results and relevant finance projections; these are **accounting** totals, not fresh per-period tuition repricing.
 4. Change period to an actual configured period; refresh all dependent panels/exports and indicate closed/no-configuration state.
 5. In client-server mode the current period, “today” and default dates follow the center’s time zone (COL-017), and each Finance read is checked against its permission on the server (FIN-015). The workspace opens for `finance.view`, also for a user without Student or Class access; only the visible page is read, and there is no Start Editing (FIN-018).
-6. A recent income or expense opens its detail on the Dashboard; closing it returns to the Dashboard as it was (BUG-035).
+6. A recent income or expense opens its detail on the Dashboard; closing it returns to the Dashboard as it was (BUG-035). A wallet transfer opens its detail by double click; it is cancelled only from the menu or the button (SYS-010).
 
 **Exceptions:** no covering FinancePeriod → explicit “not configured” and restrict operations needing a period, without fabricating one. **Code:** `ui/finance_workspace/finance_workspace_shell.py`, `finance_period_service.py`, `finance_dashboard_service.py`.
 
@@ -275,7 +275,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 2. Validate date, amount, method/wallet, the answer to “Hóa đơn”, identity, permissions and period openness; persist with transaction audit. To classify older income, filter “Hóa đơn: Chưa phân loại” in an open period and edit each entry; for a refund only this answer can be edited.
 3. Upload PDF/JPG/PNG supporting document through FinanceAttachmentService; file stored content-addressed, metadata linked to `entity_type=INCOME`, exact Income ID.
 4. On update/void/delete, check closed FinancePeriod/tuition credit impact; preserve historical reference/audit and never silently drop existing evidence.
-5. List, detail and CSV/ZIP exports reflect voucher metadata and actual files.
+5. List, detail and CSV/ZIP exports reflect voucher metadata and actual files. The menu of an income also leads to its tuition detail, student and class (SYS-010).
 6. In client-server mode the server checks and keeps the file (COL-020): the same content for the same record is saved once, a sixth voucher is refused even when several people add at once, and removing a voucher hides it while its file stays. The vouchers of a new income or expense are sent after it is saved. If some fail, the form stays open and names them; saving again sends only these and never creates a second income or expense.
 
 **Exceptions:** missing file, invalid MIME/signature, duplicate file hash, missing receipt, permission denied, locked period. **Code:** `income_service.py`, `finance_attachment_service.py`, `ui/finance_workspace/income_list_page.py`.
@@ -338,7 +338,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 **Actors:** authorized finance reader/admin. **Requirements:** FIN-007/008/014.
 
 1. Access Finance Diagnostics under `finance.view` and inspect issue classifications and financial invariant checks.
-2. Inspect source entities/transactions for unpaid legacy/unknown funding sources, unmatched enrollment, missing voucher evidence or other emitted diagnostics. D11 and D12 list open Enrollments that BUG-027 and BUG-028 left behind; they are listed only, never changed. D15 and D16 list closed periods that do not continue the closed period before; the way to correct them is to reopen and close again in order (WF-21).
+2. Inspect source entities/transactions for unpaid legacy/unknown funding sources, unmatched enrollment, missing voucher evidence or other emitted diagnostics. The menu of a finding leads to its income, student and class (SYS-010). D11 and D12 list open Enrollments that BUG-027 and BUG-028 left behind; they are listed only, never changed. D15 and D16 list closed periods that do not continue the closed period before; the way to correct them is to reopen and close again in order (WF-21).
 3. Diagnostics only reads and reports; fixes must be separately authorized WRITE business operations with audit.
 4. Archived/withdrawn student/class and closed period records remain historically available; do not apply UI Active default as an accounting exclusion.
 

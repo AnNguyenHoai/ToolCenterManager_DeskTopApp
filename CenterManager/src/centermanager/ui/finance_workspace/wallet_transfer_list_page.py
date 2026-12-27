@@ -21,11 +21,15 @@ from centermanager.ui.design_system import PrimaryButton, SecondaryButton
 from centermanager.ui.design_system.tokens import COLORS, SPACING
 from centermanager.ui.edit_access import restrict
 from centermanager.ui.finance_workspace.action_state import PERIOD_CLOSED_TEXT, can_mutate
+from centermanager.ui.finance_workspace.wallet_transfer_detail_dialog import (
+    WalletTransferDetailDialog,
+)
 from centermanager.ui.finance_workspace.wallet_transfer_form_dialog import (
     WALLET_LABELS, WalletTransferFormDialog,
 )
 from centermanager.ui.remote_errors import show_not_loaded, shown_by_main_window
 from centermanager.ui.shared import DataTable, TableDensity
+from centermanager.ui.shared.row_actions import RowAction, add_row_actions, run_main
 
 logger = logging.getLogger(__name__)
 
@@ -109,6 +113,7 @@ class WalletTransferListPage(QWidget):
         self.data_table.page_requested.connect(self._on_page_requested)
         self.data_table.selection_changed.connect(self._on_selection_changed)
         self.data_table.context_menu_requested.connect(self._on_context_menu)
+        self.data_table.row_double_clicked.connect(self._on_row_double_clicked)
         layout.addWidget(self.data_table)
 
         self.totals_label = QLabel(self)
@@ -267,14 +272,27 @@ class WalletTransferListPage(QWidget):
         )
         self._restrict(self.void_btn, "void_transfer")
 
+    def _row_actions(self, transfer: WalletTransfer) -> list[RowAction]:
+        return [RowAction("Xem chi tiết", lambda: self._show_detail(transfer), main=True)]
+
+    def _on_row_double_clicked(self, row: int) -> None:
+        if 0 <= row < len(self._transfers):
+            run_main(self._row_actions(self._transfers[row]))
+
+    def _show_detail(self, transfer: WalletTransfer) -> None:
+        WalletTransferDetailDialog(transfer, _STATUS_LABELS[transfer.status], parent=self).exec()
+
     def _on_context_menu(self, pos, row: int) -> None:
-        if not 0 <= row < len(self._transfers) or not self._transfers[row].is_active:
+        if not 0 <= row < len(self._transfers):
             return
         transfer = self._transfers[row]
         menu = QMenu(self)
-        action = menu.addAction("Hủy…", lambda: self._void(transfer))
-        action.setEnabled(self._can(Capability.FINANCE_EXPENSE_DELETE))
-        self._restrict(action, "void_transfer")
+        add_row_actions(menu, self._row_actions(transfer))
+        if transfer.is_active:
+            menu.addSeparator()
+            action = menu.addAction("Hủy…", lambda: self._void(transfer))
+            action.setEnabled(self._can(Capability.FINANCE_EXPENSE_DELETE))
+            self._restrict(action, "void_transfer")
         menu.exec(pos)
 
     def _ensure_write(self, capability) -> bool:

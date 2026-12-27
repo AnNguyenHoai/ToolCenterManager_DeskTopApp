@@ -76,6 +76,27 @@ def test_ui_live_findings_filters_detail_and_server_pages(db, qtbot):
         assert page.data_table.content_stack.currentWidget() is page.data_table.empty_state
 
 
+def test_the_selected_finding_stays_when_the_page_is_read_again(db, qtbot):
+    """FEAT-018: the local read ends only after the page was told to show its place."""
+    factory, _ = db
+    student_id, class_id = _identity(factory)
+    ids = [_income(factory, student_id, class_id) for _ in range(3)]
+    page = FinanceDiagnosticsPage(FinanceDiagnosticsService(factory))
+    qtbot.addWidget(page)
+    with CurrentUserContext(VIEWER):
+        page.refresh()
+        _wait(qtbot, page)
+        shown = [finding.entity_id for finding in page._findings]
+        assert sorted(shown) == ids
+        page.data_table.table.selectRow(1)
+        with factory.begin() as session:
+            session.get(Income, shown[0]).status = "VOIDED"
+        page.refresh()
+        _wait(qtbot, page)
+    assert {index.row() for index in page.data_table.table.selectedIndexes()} == {0}
+    assert page._findings[0].entity_id == shown[1]
+
+
 def test_ui_backend_failure_is_error_and_unauthorized_read_is_denied(db, qtbot):
     factory, _ = db
 

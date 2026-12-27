@@ -22,7 +22,9 @@ from centermanager.services.finance_diagnostics_service import FinanceDiagnostic
 from centermanager.ui.design_system import SecondaryButton
 from centermanager.ui.design_system.tokens import COLORS, SPACING
 from centermanager.ui.edit_access import restrict, server_mode
+from centermanager.ui.record_navigation import RecordNavigator
 from centermanager.ui.shared import DataTable, TableDensity
+from centermanager.ui.shared.row_actions import RowAction, offer_row_actions
 
 
 _RULES = ("D01", "D02", "D11", "D12", "D13", "D14", "D15", "D16")
@@ -95,6 +97,8 @@ class FinanceDiagnosticsPage(QWidget):
         # The finding in the detail text, and the one to show again after a refresh.
         self._detail_of = None
         self._kept_detail = None
+        # A local read ends after the page is back in front, so it selects the row itself.
+        self._kept_row = None
         self._page = 1
         self._page_size = self.PAGE_SIZE
         self._setup_ui()
@@ -163,7 +167,7 @@ class FinanceDiagnosticsPage(QWidget):
         self.rule_combo.currentIndexChanged.connect(self._filters_changed)
         self.as_of_edit.dateChanged.connect(self._filters_changed)
         self.data_table.page_requested.connect(self._page_requested)
-        self.data_table.row_double_clicked.connect(self._show_detail)
+        offer_row_actions(self.data_table, self._row_actions)
 
     def _scope(self):
         return {
@@ -200,6 +204,8 @@ class FinanceDiagnosticsPage(QWidget):
     def refresh(self, **_context):
         # On a server somebody else's change refreshes the page while the user reads.
         self._kept_detail = self._detail_of if server_mode() else None
+        row = self.data_table.table.currentRow()
+        self._kept_row = self._key(self._findings[row]) if 0 <= row < len(self._findings) else None
         self._start("page", {**self._scope(), "page": self._page, "per_page": self._page_size})
 
     def _filters_changed(self, *_args):
@@ -259,6 +265,8 @@ class FinanceDiagnosticsPage(QWidget):
             } for f in result.findings]
             self.data_table.set_server_data(rows, result.total_count, result.page, result.per_page)
             for row, finding in enumerate(self._findings):
+                if self._key(finding) == self._kept_row:
+                    self.data_table.table.selectRow(row)
                 if self._key(finding) == self._kept_detail:
                     self._show_detail(row)
         else:
@@ -284,6 +292,21 @@ class FinanceDiagnosticsPage(QWidget):
                     self.export_status.setText(f"Export success: {result.total_count:,} findings saved.")
             else:
                 self.export_status.setText("Export ERROR: no file was created.")
+
+    def _row_actions(self, row) -> list[RowAction]:
+        if not 0 <= row < len(self._findings):
+            return []
+        finding = self._findings[row]
+        actions = [RowAction("Xem chi tiết", lambda: self._show_detail(row), main=True)]
+        records = RecordNavigator.of(self)
+        if records is not None:
+            if finding.entity_type == "Income":
+                actions.append(RowAction(
+                    "Mở khoản thu", lambda: records.view_income(finding.entity_id, self)
+                ))
+            actions += records.student_action(finding.student_id)
+            actions += records.class_action(finding.class_id)
+        return actions
 
     def _show_detail(self, row):
         if not 0 <= row < len(self._findings):

@@ -55,7 +55,15 @@ SCREENS = {
     "finance: period selector": lambda d: d.finance.period_combo.setCurrentIndex(1),
     "finance: one income": lambda d: d.finance.income_page._show_detail_dialog(d.ids.income),
     "finance: one expense": lambda d: d.finance.expense_page._show_detail_dialog(d.ids.expense),
-    "finance: one tuition": lambda d: d.finance.outstanding_page._on_row_double_clicked(0),
+    "finance: one tuition": lambda d: d.finance.outstanding_page.data_table.row_double_clicked.emit(0),
+    # Opened by a row of another page (FEAT-018).
+    "finance: payments of a student": lambda d: d.window.records.view_payments(
+        d.ids.student, "Student Main", d.finance.income_page
+    ),
+    "one session to look at": lambda d: d.window.records.view_session(d.ids.session, d.window),
+    "one numbered session": lambda d: d.window.records.view_numbered_session(
+        d.ids.class_, 1, d.window
+    ),
     "finance: tuition movement": lambda d: d.finance.outstanding_page._open_movement_report(),
     "finance: period settings": lambda d: d.finance._open_period_config(),
     **{

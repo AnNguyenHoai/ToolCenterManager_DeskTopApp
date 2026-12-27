@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
 
 from centermanager.core.invoice import invoice_label
 from centermanager.models.income import Income
-from centermanager.services.income_service import IncomeService
+from centermanager.services.income_service import IncomeNotFoundError, IncomeService
 from centermanager.ui.design_system.form_detail import DetailSection
 from centermanager.ui.design_system.foundation import Button, ButtonVariant, ComponentSize
 from centermanager.ui.design_system.tokens import SPACING
@@ -172,6 +172,12 @@ class IncomeDetailDialog(QDialog):
                 self.void_reason_label,
             ):
                 widget.setVisible(is_voided)
+        except IncomeNotFoundError:
+            QMessageBox.warning(
+                self, "Không mở được khoản thu",
+                "Khoản thu này không còn trong dữ liệu. Có thể người khác vừa xóa.",
+            )
+            close_unloaded(self)
         except Exception as exc:
             logger.exception("Error loading income detail")
             if not shown_by_main_window(exc):

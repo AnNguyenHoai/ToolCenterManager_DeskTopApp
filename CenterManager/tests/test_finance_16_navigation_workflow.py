@@ -34,7 +34,10 @@ def test_outstanding_can_open_student_workspace():
     assert "student_selected = Signal(int)" in shell
     assert "self.outstanding_page.student_selected.connect(self.student_selected.emit)" in shell
     assert "self.finance_workspace.student_selected.connect(self._show_student_from_finance)" in main
-    assert "self.student_workspace.show_student(student_id)" in main
+    # FEAT-018: one shared place takes every page to a student and back.
+    assert "self.records.open_student(student_id)" in main
+    navigation = read("src/centermanager/ui/record_navigation.py")
+    assert "self._window.student_workspace.show_student(student_id)" in navigation
 
 
 def test_navigation_uses_existing_detail_dialogs():

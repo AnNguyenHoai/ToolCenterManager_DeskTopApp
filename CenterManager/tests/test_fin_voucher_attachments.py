@@ -244,5 +244,6 @@ def test_forms_and_lists_offer_vouchers_only_with_service():
         assert "self._commit_vouchers(" in source
     for page in ("expense_list_page.py", "income_list_page.py"):
         source = (ROOT / "src/centermanager/ui/finance_workspace" / page).read_text(encoding="utf-8")
-        assert 'menu.addAction("Chứng từ…"' in source
+        entry = "RowAction" if page == "income_list_page.py" else "menu.addAction"  # FEAT-018
+        assert f'{entry}("Chứng từ…"' in source
         assert "domain_allowed=True" in source

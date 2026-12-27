@@ -48,8 +48,10 @@ from centermanager.ui.finance_workspace.action_state import (
 )
 from centermanager.ui.finance_workspace.income_detail_dialog import IncomeDetailDialog
 from centermanager.ui.finance_workspace.income_form_dialog import IncomeFormDialog
+from centermanager.ui.record_navigation import RecordNavigator
 from centermanager.ui.remote_errors import show_not_loaded, shown_by_main_window
 from centermanager.ui.shared import DataTable, FilterSummaryBar, LoadingWidget, SearchToolbar, TableDensity
+from centermanager.ui.shared.row_actions import RowAction, add_row_actions, run_main
 
 logger = logging.getLogger(__name__)
 
@@ -465,7 +467,22 @@ class IncomeListPage(QWidget):
 
     def _on_row_double_clicked(self, row: int) -> None:
         if 0 <= row < len(self._incomes):
-            self._show_detail_dialog(self._incomes[row].id)
+            run_main(self._row_actions(self._incomes[row]))
+
+    def _row_actions(self, income: Income) -> list[RowAction]:
+        """What only shows something; the menu adds the changes below."""
+        actions = [RowAction("Xem", lambda: self._show_detail_dialog(income.id), main=True)]
+        if self._attachment_service is not None:
+            actions.append(RowAction("Chứng từ…", lambda: self._show_voucher_dialog(income.id)))
+        records = RecordNavigator.of(self)
+        if records is not None:
+            if income.enrollment_id is not None:
+                actions.append(RowAction("Chi tiết học phí", lambda: records.view_tuition(
+                    income.enrollment_id, self
+                )))
+            actions += records.student_action(income.student_id)
+            actions += records.class_action(income.class_id)
+        return actions
 
     def _can(self, capability) -> bool:
         return can_mutate(
@@ -485,9 +502,8 @@ class IncomeListPage(QWidget):
 
         income = self._incomes[row]
         menu = QMenu(self)
-        menu.addAction("Xem", lambda: self._show_detail_dialog(income.id))
-        if self._attachment_service is not None:
-            menu.addAction("Chứng từ…", lambda: self._show_voucher_dialog(income.id))
+        add_row_actions(menu, self._row_actions(income))
+        menu.addSeparator()
 
         if income.status == Income.STATUS_ACTIVE:
             edit_action = menu.addAction("Sửa", lambda: self._show_edit_dialog(income.id))

@@ -16,6 +16,7 @@ from centermanager.platform.context import PlatformContext
 from centermanager.platform.sync.events import ReloadRequired
 from centermanager.ui.design_system.feedback import FeedbackController
 from centermanager.ui.edit_access import server_mode
+from centermanager.ui.record_navigation import go_back, note_origin
 from centermanager.ui.student_workspace.student_analytics_page import StudentAnalyticsPage
 from centermanager.ui.student_workspace.student_overview_page import StudentOverviewPage
 from centermanager.ui.student_workspace.student_dashboard_page import StudentDashboardPage
@@ -422,6 +423,7 @@ class StudentWorkspaceShell(WorkspaceBase):
                 widget.set_write_enabled(enabled)
 
     def _on_student_selected(self, student_id: int) -> None:
+        note_origin(self, student_id)
         self._current_student_id = student_id
         self.detail_page.load_student(student_id)
         self.content_stack.setCurrentWidget(self.detail_page)
@@ -433,7 +435,18 @@ class StudentWorkspaceShell(WorkspaceBase):
         self._on_student_selected(student_id)
 
     def _on_back_from_detail(self) -> None:
-        self.navigate_to("students")
+        if not go_back(self):
+            self.navigate_to("students")
+
+    def current_record(self) -> Optional[tuple]:
+        """What ``show_record`` needs to show the student in front again, if one is."""
+        if self.content_stack.currentWidget() is not self.detail_page:
+            return None
+        return self._current_student_id, self.detail_page.tab_widget.currentIndex()
+
+    def show_record(self, student_id: int, tab: int) -> None:
+        self.detail_page.choose_tab(tab)
+        self.show_student(student_id)
 
     def _on_list_data_updated(self) -> None:
         # A hidden dashboard is loaded by navigate_to when it is shown again.

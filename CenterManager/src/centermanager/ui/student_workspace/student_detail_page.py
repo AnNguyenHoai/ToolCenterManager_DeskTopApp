@@ -148,7 +148,7 @@ class StudentDetailPage(QWidget):
 
         toolbar = Toolbar(self)
         self.back_btn = toolbar.add_action(
-            "Back to students",
+            "Back",
             self.back_clicked.emit,
             variant=ButtonVariant.GHOST,
             align="start",
@@ -364,6 +364,16 @@ class StudentDetailPage(QWidget):
         self._current_student = student
         self._stale_tabs = {self.tab_widget.widget(index) for index in range(self.tab_widget.count())}
         self._load_current_tab(student)
+
+    def choose_tab(self, index: int) -> None:
+        """Choose the tab for the student who is loaded next."""
+        # Unblocked, the student in front now would be read once more.
+        blocked = self.tab_widget.blockSignals(True)
+        self.tab_widget.setCurrentIndex(index)
+        self.tab_widget.blockSignals(blocked)
+
+    def choose_finance_tab(self) -> None:
+        self.choose_tab(self._finance_tab_index)
 
     def _on_tab_changed(self, _index: int) -> None:
         if self._current_student is not None:

@@ -159,6 +159,9 @@ class GlobalSidebar(QFrame):
         layout.addWidget(item)
         self._items[item_id] = item
 
+    def active_item(self) -> str:
+        return next((name for name, item in self._items.items() if item.isChecked()), "home")
+
     def set_active(self, item_id: str) -> None:
         item = self._items.get(item_id)
         if item is not None:

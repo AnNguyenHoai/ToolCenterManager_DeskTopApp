@@ -24,7 +24,9 @@ from centermanager.ui.design_system.feedback import FeedbackController
 from centermanager.ui.design_system.foundation import Button, ButtonVariant, Card
 from centermanager.ui.design_system.state_patterns import PermissionState
 from centermanager.ui.design_system.tokens import COLORS, FONT_WEIGHTS, SPACING, TYPOGRAPHY
+from centermanager.ui.record_navigation import RecordNavigator
 from centermanager.ui.shared import DataTable, TableDensity
+from centermanager.ui.shared.row_actions import RowAction, offer_row_actions
 from centermanager.ui.edit_access import restrict
 
 logger = logging.getLogger(__name__)
@@ -147,6 +149,7 @@ class StudentFinancialWidget(QWidget):
             density=TableDensity.COMPACT,
             empty_title="No class tuition data",
             empty_message="Tuition details will appear when the student has a configured enrollment.",
+            sort_local_data=True,
             parent=class_card,
         )
         # A five-column enrollment balance must remain legible in the narrow
@@ -158,6 +161,7 @@ class StudentFinancialWidget(QWidget):
         detail_grid.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         for col, width in enumerate((200, 125, 125, 155, 125)):
             detail_grid.setColumnWidth(col, width)
+        offer_row_actions(self.detail_data_table, self._tuition_actions)
         class_card.add_widget(self.detail_data_table)
         layout.addWidget(class_card)
 
@@ -179,6 +183,7 @@ class StudentFinancialWidget(QWidget):
             density=TableDensity.COMPACT,
             empty_title="No payment records",
             empty_message="Payments for this finance period will appear here.",
+            sort_local_data=True,
             parent=history_card,
         )
         history_grid = self.payment_table.table
@@ -188,6 +193,7 @@ class StudentFinancialWidget(QWidget):
         history_grid.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         for col, width in enumerate((110, 190, 130, 140, 140, 160)):
             history_grid.setColumnWidth(col, width)
+        offer_row_actions(self.payment_table, self._payment_actions)
         history_card.add_widget(self.payment_table)
         layout.addWidget(history_card, 1)
 
@@ -198,6 +204,25 @@ class StudentFinancialWidget(QWidget):
         # Compatibility aliases retained for older tests/callers.
         self.detail_table = self.detail_data_table.table
         self.table = self.payment_table.table
+
+    def _tuition_actions(self, row: int) -> list[RowAction]:
+        records = RecordNavigator.of(self)
+        if records is None:
+            return []
+        shown = self.detail_data_table.row_data(row)
+        actions = []
+        if shown["_id"] is not None and records.can_view_finance():
+            # The dialog is over the profile of this very student.
+            actions.append(RowAction("Xem chi tiết học phí", lambda: records.view_tuition(
+                shown["_id"], self, as_of_date=self._cutoff(), may_open_student=False
+            ), main=True))
+        return actions + records.class_action(shown["_class_id"])
+
+    def _payment_actions(self, row: int) -> list[RowAction]:
+        records = RecordNavigator.of(self)
+        if records is None:
+            return []
+        return records.income_actions(self.payment_table.row_data(row)["_id"], self)
 
     def _create_summary_card(self, label: str, value: str) -> Card:
         card = Card(parent=self.content)
@@ -258,7 +283,7 @@ class StudentFinancialWidget(QWidget):
         # Course tuition must remain available even when the accounting
         # FinancePeriod has not been configured. The selected date is only
         # an as-of cutoff, never a new billing bucket.
-        target_date = self._requested_on_date or self._requested_period_start or date.today()
+        target_date = self._cutoff()
         self._resolved_period_start = None
         self._resolved_period_end = None
         self._update_period_label()
@@ -307,8 +332,11 @@ class StudentFinancialWidget(QWidget):
             )
             return target_date, self._requested_period_start, None
 
+    def _cutoff(self) -> date:
+        return self._requested_on_date or self._requested_period_start or date.today()
+
     def _update_period_label(self) -> None:
-        cutoff = self._requested_on_date or self._requested_period_start or date.today()
+        cutoff = self._cutoff()
         self.period_label.setText(
             f"Học phí theo Enrollment đến {cutoff:%d/%m/%Y} — "
             "không chia nhỏ theo kỳ Finance"
@@ -439,6 +467,13 @@ class StudentFinancialWidget(QWidget):
             for detail in self._summary.details:
                 rows.append(
                     {
+                        "_id": detail.enrollment_id,
+                        "_class_id": detail.class_id,
+                        "_sort": {
+                            "expected": detail.expected_tuition if detail.tuition_configured else None,
+                            "paid": detail.paid,
+                            "outstanding": detail.outstanding if detail.tuition_configured else None,
+                        },
                         "class": detail.class_name,
                         "expected": f"{detail.expected_tuition:,.0f} VND" if detail.tuition_configured else "Not configured",
                         "paid": f"{detail.paid:,.0f} VND",
@@ -454,6 +489,12 @@ class StudentFinancialWidget(QWidget):
             rows.append(
                 {
                     "_id": income.id,
+                    "_sort": {
+                        "date": income.payment_date,
+                        "class": income.class_.name if income.class_ else None,
+                        "amount": income.amount,
+                        "received_by": income.received_by,
+                    },
                     "date": income.payment_date.strftime("%d/%m/%Y"),
                     "class": income.class_.name if income.class_ else "—",
                     "type": income.income_type,

@@ -197,5 +197,7 @@ def test_ui_renders_service_read_model_without_tuition_arithmetic():
     assert "TuitionAccrualService" not in dialog_source
     assert "sum_active_tuition_for_enrollment" not in dialog_source
     assert "TuitionDetailService" in page_source
-    assert "get_detail(" in page_source
+    # FEAT-018: the page opens the detail through the function shared with the other pages.
+    assert "open_tuition_detail(" in page_source
+    assert "service.get_detail(" in dialog_source
     assert "TuitionAccrualService" not in page_source
