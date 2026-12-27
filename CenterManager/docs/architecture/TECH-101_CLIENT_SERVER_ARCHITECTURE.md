@@ -249,6 +249,14 @@ docker compose (project "centermanager")        /srv/centermanager trên máy
 - Báo cáo đối soát bắt buộc: số dòng từng bảng; tổng tiền Income/Expense theo kỳ và theo CASH/BANK; tổng tiền thu theo hóa đơn của từng ví (FEAT-017); tổng tiền chuyển ví theo kỳ (FEAT-014); số dư Wallet từng kỳ; outstanding từng enrollment; số settlement CONFIRMED. Chênh lệch ≠ 0 → dừng, không cutover.
 - Tool chạy lặp lại được (idempotent trên DB đích rỗng); mỗi lần chạy ghi report có timestamp.
 
+Chuyển dữ liệu thật dùng file trung gian đã mã hóa, làm ở TECH-114 (#134). Phần chạy trên Windows (`centermanager_migrate/export.py`, cửa sổ `export_old_data.py`, đóng gói bằng `build_release.py --export-tool`):
+
+- App cũ chỉ bị đọc: DB (cùng `-wal`, `-journal` nếu có) được chép nguyên dạng đã mã hóa rồi mới mở. Mọi việc sau đó, kể cả nâng revision và pre-flight, làm trên bản chép.
+- Bản chép giữ khóa cũ cho tới khi file mới có khóa của nó (`sqlcipher_export`), nên trên đĩa không lúc nào có bản đọc được. Bảng tạm của SQLCipher nằm trong RAM (`TEMP_STORE`, có kiểm). Bản chép nằm trong `PrivateFiles`: bị ngắt thì lần chạy sau dọn.
+- File `.cmdata` (`transfer_file.py`): một dòng nhận dạng, một dòng JSON (số byte, SHA-256, salt, revision, giờ tạo), rồi DB SQLCipher có khóa thô = scrypt(mật khẩu, salt). Nhờ băm nằm ngoài phần mã hóa, bên nhận phân biệt được file hỏng với sai mật khẩu. SHA-256 đó để phát hiện chép lỗi; chống sửa đổi là HMAC từng trang của SQLCipher.
+- Ghi xong thì đọc lại và so từng bảng với bản chép, đúng mới hiện mật khẩu.
+- Máy còn thay đổi chưa đồng bộ hay cũ hơn GitHub: đọc journal, receipt và `.git` của app cũ, hỏi GitHub bằng một lời gọi `info/refs`; không chạy Git vì Git có thể ghi vào thư mục đó.
+
 File đính kèm cũ chuyển bằng lệnh riêng, làm ở TECH-110d (#88); các bước cho PO ở `docs/MIGRATE_FILES_VI.md`:
 
 - `python -m centermanager_migrate files` chạy **trên máy server** sau `load`, chỉ cần `requirements-server.txt`. Nguồn là một hoặc nhiều thư mục `runtime` chép từ các máy Windows, chỉ đọc.

@@ -293,13 +293,16 @@ def _value_violations(connection) -> list[dict[str, Any]]:
     return violations
 
 
-def inspect_source_database(source: Path, *, plain: bool = False) -> dict[str, Any]:
+def inspect_source_database(
+    source: Path, *, plain: bool = False, encryption_key: bytes | None = None
+) -> dict[str, Any]:
+    """Without ``encryption_key`` the source has the key of this installation."""
     source_path = Path(source).expanduser().resolve()
     if not source_path.is_file():
         raise FileNotFoundError(source_path)
 
     expected_revision = _expected_revision(source_path)
-    key = None if plain else DatabaseKeyStore().load()
+    key = None if plain else encryption_key or DatabaseKeyStore().load()
     engine = create_engine_for_path(
         source_path,
         allow_create=False,

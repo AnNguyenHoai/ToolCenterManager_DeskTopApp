@@ -413,7 +413,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 
 ### WF-28 — Backup, diagnostic, deploy and release acceptance
 
-**Actors:** Admin, authorized maintainer/release owner. **Requirements:** SYS-001/005..009, COL-003/009..012, COL-022..025.
+**Actors:** Admin, authorized maintainer/release owner. **Requirements:** SYS-001/005..009, COL-003/009..012, COL-022..026.
 
 1. For backup/export, capture and verify the proper data, WAL/SHM, attachment files, metadata/key provenance and Git OID evidence as required; do not assume a CSV/ZIP financial export is a restorable full backup.
 2. On suspected recovery/publish failure, diagnose before discarding local changes; compare to Git MAIN and manually reconcile missing domain operations.
@@ -425,6 +425,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 8. The app for client computers (COL-022): raise `VERSION`, then run `windows-client-release.yml` from `main` or push the tag `v<VERSION>`. It runs all tests on that commit, installs, updates and uninstalls the built installer on Windows beside the older app, and publishes exactly these files on GitHub Releases. Raise `CM_SERVER_MIN_CLIENT_VERSION` on the server only after the release is there.
 9. Backup of the server (COL-024): set it up with `deploy/cm.sh backup setup`, put the key away outside the computer, and accept it only after `restore --test` has succeeded; no real data on the server before that. Repeat the test monthly. If the computer is lost: install on another one, connect it to the same store with the key, `restore latest`, and never let the old computer go on with the same store. Guide: `docs/BACKUP_RESTORE_VI.md`.
 10. Going live with the server (COL-025): follow `docs/GO_LIVE_SERVER_VI.md` in its order. `cm.sh check` has nothing left to repair, `cm.sh tunnel setup` has checked the address from outside, `backup setup` and `restore --test` have succeeded, and the server has come back after a restart of the computer and after a loss of the Internet, **before** real data goes on it.
+11. Taking the data out of the old app (COL-026): close the old app on every computer, run `CenterManagerExport-v….exe` where the data is newest, compare the numbers it shows with the old app, and write the password down on paper. From then on nothing more is entered in the old app. It is published with the app for client computers (step 8) and tried on Windows by the same workflow.
 
 **Exceptions:** mismatched source/data branch, earlier broken-source regression, wrong Alembic chain, Windows path-length error, missing attachment, disk full, interrupted publish, old EXE with Git credentials. No silent reset of database to “fix” app startup. **Code:** `build_release.py`, `.github/workflows/`, `platform/sync/`, `platform/write_recovery.py`.
 

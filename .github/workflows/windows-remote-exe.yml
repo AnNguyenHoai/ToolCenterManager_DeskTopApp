@@ -2,8 +2,9 @@ name: Windows packaged app in server mode
 
 # Builds the package as windows-prototype-release.yml does and signs in with it. Then
 # builds the package and the installer for client computers, and installs, updates and
-# uninstalls it beside the first one. It publishes nothing: windows-client-release.yml
-# calls it and publishes the files that were checked here.
+# uninstalls it beside the first one. Last comes the program that takes the data out of
+# the old app (TECH-114), used on invented installations. It publishes nothing:
+# windows-client-release.yml calls it and publishes the files that were checked here.
 
 on:
   pull_request:
@@ -11,11 +12,14 @@ on:
       - main
     paths:
       - "CenterManager/build_release.py"
+      - "CenterManager/export_old_data.py"
       - "CenterManager/run.py"
       - "CenterManager/VERSION"
       - "CenterManager/requirements.txt"
       - "CenterManager/installer/**"
+      - "CenterManager/migrations/**"
       - "CenterManager/scripts/ci/check_client_installer.py"
+      - "CenterManager/scripts/ci/check_export_tool.py"
       - "CenterManager/scripts/ci/check_remote_exe.py"
       - "CenterManager/scripts/verify_server_release.py"
       - "CenterManager/src/centermanager/**/__init__.py"
@@ -24,10 +28,15 @@ on:
       - "CenterManager/src/centermanager/client/**"
       - "CenterManager/src/centermanager/core/application_identity.py"
       - "CenterManager/src/centermanager/core/config.py"
+      - "CenterManager/src/centermanager/core/private_files.py"
+      - "CenterManager/src/centermanager/core/secret_store.py"
       - "CenterManager/src/centermanager/core/version.py"
+      - "CenterManager/src/centermanager/database/**"
       - "CenterManager/src/centermanager/wire/**"
       - "CenterManager/src/centermanager/ui/login_dialog.py"
       - "CenterManager/src/centermanager/ui/remote_*.py"
+      - "CenterManager/src/centermanager_migrate/**"
+      - "CenterManager/tests/old_app.py"
       - ".github/workflows/windows-remote-exe.yml"
   # Called for a release; github.workflow is then the caller, so the run does not
   # cancel the one of the last push.
@@ -45,7 +54,7 @@ jobs:
   remote-exe:
     name: Windows EXE in server mode
     runs-on: windows-latest
-    timeout-minutes: 50
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: CenterManager
@@ -128,6 +137,22 @@ jobs:
           }
           if ($result -ne 0) { throw "The installer does not work" }
 
+      - name: Build the program that takes the data out of the old app
+        shell: pwsh
+        run: |
+          $env:GITHUB_SHA = (git rev-parse HEAD).Trim()
+          python build_release.py --export-tool
+          if ($LASTEXITCODE -ne 0) { throw "Build failed" }
+
+      - name: Take the data out of invented old installations
+        shell: pwsh
+        run: |
+          $version = (Get-Content VERSION -Raw).Trim()
+          python scripts/ci/check_export_tool.py `
+            "release/CenterManagerExport-v$version.exe" `
+            (Join-Path $env:RUNNER_TEMP "pictures")
+          if ($LASTEXITCODE -ne 0) { throw "The export tool does not work" }
+
       - name: Upload pictures of the windows
         if: always()
         uses: actions/upload-artifact@v4
@@ -144,4 +169,6 @@ jobs:
             CenterManager/release/CenterManagerOnline-*.exe
             CenterManager/release/CenterManagerOnline-*.zip
             CenterManager/release/CenterManagerOnline-*.sha256
+            CenterManager/release/CenterManagerExport-*.exe
+            CenterManager/release/CenterManagerExport-*.sha256
           if-no-files-found: error

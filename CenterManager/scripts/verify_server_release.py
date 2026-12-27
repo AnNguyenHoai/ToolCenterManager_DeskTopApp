@@ -32,6 +32,24 @@ def forbidden_content(names: list[str]) -> list[str]:
     return found
 
 
+def verify_export_tool(executable: Path, revisions: list[str], *, names=None) -> None:
+    """The tool of TECH-114 brings every migration, and no data, key or setting."""
+    packed = {name.replace("\\", "/") for name in (names or packed_names)(executable)}
+    missing = {f"migrations/versions/{name}" for name in revisions} - packed
+    if missing or not {"alembic.ini", "migrations/env.py"} <= packed:
+        raise RuntimeError(f"Migrations are missing from the export tool: {sorted(missing)[:10]}")
+    forbidden = [
+        name for name in forbidden_content(sorted(packed))
+        if name != "alembic.ini" and not name.startswith("migrations/")
+    ]
+    forbidden += [
+        name for name in packed
+        if name.startswith("migrations/") and name.lower().endswith(_FORBIDDEN_SUFFIXES)
+    ]
+    if forbidden:
+        raise RuntimeError(f"Forbidden inside the export tool: {forbidden[:10]}")
+
+
 def packed_names(executable: Path) -> list[str]:
     """The files and, as ``name.py``, the modules of a one-file executable."""
     from PyInstaller.archive.readers import CArchiveReader
