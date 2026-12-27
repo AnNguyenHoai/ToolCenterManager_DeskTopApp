@@ -10,6 +10,7 @@ from sqlalchemy import and_, asc, case, desc, func, or_, select
 from sqlalchemy.orm import Session, aliased, joinedload
 
 from centermanager.core.clock import get_clock
+from centermanager.core.invoice import UNCLASSIFIED
 from centermanager.core.wallet import WalletMappingError, wallet_aliases
 from centermanager.models.class_ import Class
 from centermanager.models.enrollment_transfer import EnrollmentTransfer
@@ -237,8 +238,13 @@ class IncomeRepository(BaseRepository[Income]):
     def _apply_filters(self, query, *, student_id=None, class_id=None, enrollment_id=None,
                        income_type=None, payment_method=None, payment_period=None, date_from=None,
                        date_to=None, search_text=None, finance_period_start=None,
-                       status: Optional[str] = Income.STATUS_ACTIVE):
+                       status: Optional[str] = Income.STATUS_ACTIVE,
+                       invoice_status: Optional[str] = None):
         query = query.filter(Income.deleted_at.is_(None))
+        if invoice_status == UNCLASSIFIED:
+            query = query.filter(Income.invoice_status.is_(None))
+        elif invoice_status:
+            query = query.filter(Income.invoice_status == invoice_status)
         if status:
             query = query.filter(Income.status == status)
         if student_id is not None:
@@ -267,13 +273,14 @@ class IncomeRepository(BaseRepository[Income]):
                      payment_method=None, payment_period=None, date_from=None, date_to=None,
                      search_text=None, offset: int = 0, limit: int = 20, finance_period_start=None,
                      status: Optional[str] = Income.STATUS_ACTIVE, sort_by: str = "payment_date",
-                     ascending: bool = False) -> List[Income]:
+                     ascending: bool = False, invoice_status: Optional[str] = None) -> List[Income]:
         query = self._session.query(Income).options(*self._load_options())
         query = self._apply_filters(
             query, student_id=student_id, class_id=class_id, enrollment_id=enrollment_id,
             income_type=income_type, payment_method=payment_method, payment_period=payment_period,
             date_from=date_from, date_to=date_to, search_text=search_text,
             finance_period_start=finance_period_start, status=status,
+            invoice_status=invoice_status,
         )
         sort_column = self._SORT_COLUMNS.get(sort_by, Income.payment_date)
         primary_order = sort_order(self._session, sort_column, ascending)
@@ -282,20 +289,23 @@ class IncomeRepository(BaseRepository[Income]):
     def count_records(self, *, student_id=None, class_id=None, enrollment_id=None, income_type=None,
                       payment_method=None, payment_period=None, date_from=None, date_to=None,
                       search_text=None, finance_period_start=None,
-                      status: Optional[str] = Income.STATUS_ACTIVE) -> int:
+                      status: Optional[str] = Income.STATUS_ACTIVE,
+                      invoice_status: Optional[str] = None) -> int:
         query = self._session.query(Income)
         query = self._apply_filters(
             query, student_id=student_id, class_id=class_id, enrollment_id=enrollment_id,
             income_type=income_type, payment_method=payment_method, payment_period=payment_period,
             date_from=date_from, date_to=date_to, search_text=search_text,
             finance_period_start=finance_period_start, status=status,
+            invoice_status=invoice_status,
         )
         return query.count()
 
     def sum_records(self, *, student_id=None, class_id=None, enrollment_id=None, income_type=None,
                     payment_method=None, payment_period=None, date_from=None, date_to=None,
                     search_text=None, finance_period_start=None,
-                    status: Optional[str] = Income.STATUS_ACTIVE) -> Decimal:
+                    status: Optional[str] = Income.STATUS_ACTIVE,
+                    invoice_status: Optional[str] = None) -> Decimal:
         query = self._session.query(func.coalesce(func.sum(Income.amount), 0))
         query = self._apply_filters(
             query,
@@ -310,6 +320,7 @@ class IncomeRepository(BaseRepository[Income]):
             search_text=search_text,
             finance_period_start=finance_period_start,
             status=status,
+            invoice_status=invoice_status,
         )
         return self._decimal(query.scalar())
 
@@ -622,8 +633,18 @@ class IncomeRepository(BaseRepository[Income]):
 
     def aggregate_active_amounts_by_payment_method(self, *, finance_period_start: Optional[date] = None,
                                                    date_from: date, date_to: date):
+        totals = {}
+        for payment_method, _, amount in self.aggregate_active_amounts_by_invoice(
+            finance_period_start=finance_period_start, date_from=date_from, date_to=date_to
+        ):
+            totals[payment_method] = totals.get(payment_method, Decimal("0")) + amount
+        return list(totals.items())
+
+    def aggregate_active_amounts_by_invoice(self, *, finance_period_start: Optional[date] = None,
+                                            date_from: date, date_to: date):
+        """(payment method, invoice status, amount); the status is None if unclassified."""
         query = self._session.query(
-            Income.payment_method, func.coalesce(func.sum(Income.amount), 0)
+            Income.payment_method, Income.invoice_status, func.coalesce(func.sum(Income.amount), 0)
         ).filter(
             Income.deleted_at.is_(None), Income.status == Income.STATUS_ACTIVE,
             Income.payment_date >= date_from, Income.payment_date <= date_to,
@@ -631,8 +652,10 @@ class IncomeRepository(BaseRepository[Income]):
         if finance_period_start is not None:
             query = query.filter(Income.finance_period_start == finance_period_start)
         return [
-            (payment_method, self._decimal(amount))
-            for payment_method, amount in query.group_by(Income.payment_method).all()
+            (payment_method, invoice_status, self._decimal(amount))
+            for payment_method, invoice_status, amount in query.group_by(
+                Income.payment_method, Income.invoice_status
+            ).all()
         ]
 
     def delete(self, income: Income) -> None:

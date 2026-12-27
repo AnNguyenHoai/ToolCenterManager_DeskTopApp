@@ -14,6 +14,7 @@ SPECIAL = {
     ("enrollments", "discount_type"): ("PERCENT", "FIXED"),
     ("enrollments", "discount_value"): (10, 500),
     ("financial_settlements", "status"): ("CONFIRMED", "DRAFT"),
+    ("incomes", "invoice_status"): ("INVOICED", "NOT_INVOICED"),
     ("tuition_adjustments", "kind"): ("REFUND", "CREDIT_ADJUSTMENT"),
     ("tuition_adjustments", "linked_income_id"): (FIRST, None),
     ("tuition_adjustments", "origin_income_id"): (SECOND, None),

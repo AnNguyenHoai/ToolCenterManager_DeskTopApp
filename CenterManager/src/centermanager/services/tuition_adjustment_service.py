@@ -12,6 +12,7 @@ from sqlalchemy.orm import sessionmaker
 from centermanager.services.recovery_change_outbox import record_for_active_write, mirror_after_successful_commit
 from centermanager.core.clock import get_clock
 from centermanager.core.current_user import get_current_user
+from centermanager.core.invoice import InvoiceStatusError, invoice_label, validate_invoice_status
 from centermanager.core.permission_guard import require_permission
 from centermanager.core.wallet import WalletMappingError, canonical_wallet_value
 from centermanager.events.event_bus import EventBus
@@ -145,11 +146,37 @@ class TuitionAdjustmentService:
             and existing.wallet == wallet and existing.reason == reason
         )
 
-    def _return_existing_or_conflict(self, repo, key: str, **command) -> Optional[TuitionAdjustment]:
+    @staticmethod
+    def _invoice_status(value: Optional[str], origin_income_id: Optional[int]) -> Optional[str]:
+        """The label the caller states; only a refund of a named payment may leave it out."""
+        if value is None and origin_income_id is not None:
+            return None
+        try:
+            return validate_invoice_status(value)
+        except InvoiceStatusError as exc:
+            raise TuitionAdjustmentValidationError(str(exc)) from exc
+
+    @staticmethod
+    def _refund_invoice_status(stated: Optional[str], origin: Optional[Income]) -> Optional[str]:
+        """The refund is taken from the part its origin payment is in, also if unclassified."""
+        if origin is None:
+            return stated
+        if stated is not None and stated != origin.invoice_status:
+            raise TuitionAdjustmentValidationError(
+                "Lần hoàn phải theo khoản thu gốc, đang ghi là "
+                f"\"{invoice_label(origin.invoice_status)}\"."
+            )
+        return origin.invoice_status
+
+    def _return_existing_or_conflict(
+        self, repo, key: str, *, invoice_status: Optional[str] = None, **command
+    ) -> Optional[TuitionAdjustment]:
         existing = repo.get_by_idempotency_key(key)
         if existing is None:
             return None
-        if not self._same_command(existing, **command):
+        if not self._same_command(existing, **command) or (
+            invoice_status is not None and repo.get_refund_invoice_status(existing) != invoice_status
+        ):
             raise TuitionAdjustmentValidationError("Idempotency key is already used by a different adjustment command.")
         existing.already_recorded = True
         return existing
@@ -250,14 +277,20 @@ class TuitionAdjustmentService:
 
     @require_permission("finance.income.create")
     def refund(self, enrollment_id: int, amount, payment_method: str, adjustment_date: date, *, reason: str,
-               idempotency_key: str, origin_income_id: Optional[int] = None, prepaid_only: bool = False) -> TuitionAdjustment:
+               idempotency_key: str, origin_income_id: Optional[int] = None, prepaid_only: bool = False,
+               invoice_status: Optional[str] = None) -> TuitionAdjustment:
         """Refund tuition that has been paid in real money but not yet learned (D-021).
 
         The discount of those lessons is taken back in the same transaction (D-028).
 
         ``prepaid_only`` changes nothing: every refund has that limit. It stays
         so that older callers and clients can still send it.
+
+        ``invoice_status`` says from which part of the income the refund is taken
+        (FEAT-017). With an origin payment it is that of the payment; without one it
+        is required.
         """
+        stated_invoice = self._invoice_status(invoice_status, origin_income_id)
         value = self._validate_amount(amount)
         effective_date = self._validate_date(adjustment_date)
         resolved_reason = self._reason(reason)
@@ -265,7 +298,7 @@ class TuitionAdjustmentService:
         wallet = self._wallet(payment_method)
         command = dict(kind=TuitionAdjustment.KIND_REFUND, enrollment_id=enrollment_id, amount=value,
                        adjustment_date=effective_date, origin_income_id=origin_income_id, origin_adjustment_id=None,
-                       wallet=wallet, reason=resolved_reason)
+                       wallet=wallet, reason=resolved_reason, invoice_status=stated_invoice)
         try:
             with self._session_factory() as session:
                 adjustments = self._repository_provider.tuition_adjustments(session)
@@ -293,6 +326,7 @@ class TuitionAdjustmentService:
                     remaining = max(_money(origin.amount) - already_refunded, Decimal("0.00"))
                     if value > remaining:
                         raise RefundExceedsAvailableError(f"Refund amount {value} exceeds origin remaining refundable {remaining}.")
+                refund_invoice = self._refund_invoice_status(stated_invoice, origin)
                 limit = self._refund_limit(session, enrollment, effective_date)
                 if value > limit.refundable:
                     raise RefundExceedsAvailableError(
@@ -301,7 +335,8 @@ class TuitionAdjustmentService:
                 accounting_config, accounting_period_start = self._ensure_date_mutable(session, effective_date)
                 actor = get_current_user()
                 income = Income(student_id=enrollment.student_id, class_id=enrollment.class_id, enrollment_id=enrollment.id,
-                                amount=-value, income_type="Tuition", payment_method=wallet, payment_date=effective_date,
+                                amount=-value, income_type="Tuition", payment_method=wallet,
+                                invoice_status=refund_invoice, payment_date=effective_date,
                                 payment_period="REFUND", finance_period_id=accounting_config.id,
                                 finance_period_start=accounting_period_start, received_by=self._actor_name(actor),
                                 note=f"tuition_adjustment_refund; reason={resolved_reason}", status=Income.STATUS_ACTIVE)
@@ -329,6 +364,7 @@ class TuitionAdjustmentService:
                     target_id=adjustment.id, target_name=f"Tuition Refund #{adjustment.id}", actor=actor,
                     details={"enrollment_id": enrollment.id, "origin_income_id": origin_income_id,
                              "linked_income_id": income.id, "amount": str(value), "wallet": wallet,
+                             "invoice_status": refund_invoice,
                              "credit_reversed": str(credit_reversed),
                              "adjustment_date": effective_date.isoformat(),
                              "accounting_period_start": accounting_period_start.isoformat(),

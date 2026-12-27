@@ -101,13 +101,15 @@ def store(connection) -> dict[int, tuple[str, Decimal | None]]:
 
 
 def snapshot(connection) -> dict[str, list]:
-    """Every ledger row, without the new column."""
+    """Every ledger row, without the columns that later revisions add."""
     metadata = sa.MetaData()
     metadata.reflect(connection)
     return {
         name: connection.execute(
-            sa.select(*[column for column in metadata.tables[name].columns
-                        if column.name != "transferred_cash"]).order_by(metadata.tables[name].c.id)
+            sa.select(*[
+                column for column in metadata.tables[name].columns
+                if column.name not in ("transferred_cash", "invoice_status")
+            ]).order_by(metadata.tables[name].c.id)
         ).all()
         for name in ("incomes", "tuition_adjustments", "enrollment_transfers")
     }

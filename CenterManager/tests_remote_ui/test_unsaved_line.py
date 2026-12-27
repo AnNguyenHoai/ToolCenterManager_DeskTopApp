@@ -175,6 +175,7 @@ def _fill_other_income(dialog) -> None:
     dialog.source_combo.setCurrentIndex(1)
     dialog.other_source_edit.setText("Book fair")
     dialog.amount_spin.setValue(50_000)
+    dialog.invoice_combo.setCurrentIndex(1)
 
 
 def _choose_contract(dialog) -> None:
@@ -188,11 +189,14 @@ def _choose_contract(dialog) -> None:
 def _fill_tuition(dialog) -> None:
     _choose_contract(dialog)
     dialog.amount_spin.setValue(200_000)
+    dialog.invoice_combo.setCurrentIndex(1)
 
 
 def _fill_credit(dialog, amount: int) -> None:
     _choose_contract(dialog)
     dialog.amount_spin.setValue(amount)
+    if amount:
+        dialog.invoice_combo.setCurrentIndex(1)
     dialog.credit_enabled.setChecked(True)
     dialog.credit_amount_spin.setValue(3_000)
     dialog.credit_reason_edit.setText("Sibling")

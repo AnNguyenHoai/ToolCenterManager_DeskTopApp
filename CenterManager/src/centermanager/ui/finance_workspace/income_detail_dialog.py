@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from centermanager.core.invoice import invoice_label
 from centermanager.models.income import Income
 from centermanager.services.income_service import IncomeService
 from centermanager.ui.design_system.form_detail import DetailSection
@@ -64,6 +65,7 @@ class IncomeDetailDialog(QDialog):
         self.type_label = QLabel()
         self.amount_label = QLabel()
         self.method_label = QLabel()
+        self.invoice_label = QLabel()
         self.date_label = QLabel()
         self.payment_period_label = QLabel()
         self.finance_period_label = QLabel()
@@ -85,6 +87,7 @@ class IncomeDetailDialog(QDialog):
         form.addRow("Loại thu:", self.type_label)
         form.addRow("Số tiền:", self.amount_label)
         form.addRow("Hình thức:", self.method_label)
+        form.addRow("Hóa đơn:", self.invoice_label)
         form.addRow("Ngày thu:", self.date_label)
         form.addRow("Kỳ thanh toán (ghi chú):", self.payment_period_label)
         form.addRow("Finance Period:", self.finance_period_label)
@@ -141,6 +144,7 @@ class IncomeDetailDialog(QDialog):
             self.type_label.setText(income.income_type)
             self.amount_label.setText(f"{income.amount:,.0f} VND")
             self.method_label.setText(income.payment_method)
+            self.invoice_label.setText(invoice_label(income.invoice_status))
             self.date_label.setText(income.payment_date.strftime("%d/%m/%Y"))
             self.payment_period_label.setText(income.payment_period or "-")
             self.finance_period_label.setText(

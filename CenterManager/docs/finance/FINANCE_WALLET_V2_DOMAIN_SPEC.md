@@ -427,6 +427,26 @@ net_assets_effect(transfer) = 0
 - A transfer that makes the expected balance of its source wallet negative is allowed, because the books may be behind the cash box. The form warns first when the balance is known.
 - A Settlement stores the transfers it was confirmed with (`transfer_in_cash`, `transfer_out_cash`, `transfer_in_bank`, `transfer_out_bank`). Settlements from before this change hold 0.
 
+## 5.5 Income by invoice
+
+[D-026, FEAT-017, Issue #105] Every Income says whether an invoice was issued (`incomes.invoice_status`):
+
+| Value | Shown as |
+|---|---|
+| `INVOICED` | Có hóa đơn |
+| `NOT_INVOICED` | Không hóa đơn |
+| `NULL` | Chưa phân loại: recorded before the label existed |
+
+- The value is a label. All Income stays in one ledger, and no total, Wallet balance or tuition balance depends on it. It does not decide which Income may go without an invoice.
+- Whoever records an Income MUST choose; nothing is preselected, for both wallets and for tuition and other Income. The service refuses a missing answer, so a client from before the label is told to update and nothing is saved.
+- `NULL` MUST NOT be guessed, by a migration or by a screen. The Income list finds these rows with the filter “Chưa phân loại”.
+- While the period is open, whoever may update the Income may change the label; the audit log keeps the old and the new value. It can be corrected, not removed. A change of the label alone is also allowed for a payment that was saved with a tuition discount and for a refund, because it moves no money.
+- A tuition refund (a negative Income) is taken from one of the parts. If it names its origin payment, it has the label of that payment, also if unclassified; another stated label is refused. Without an origin payment, whoever records the refund must choose. A later change of the payment's label does not change refunds that are already recorded; each is corrected by itself.
+- For each wallet, `income = invoiced + not_invoiced + unclassified`, exactly.
+- A Settlement stores the six parts it was confirmed with (`income_invoiced_cash` … `income_unclassified_bank`). Settlements closed before this change hold `NULL`, shown as “Không có dữ liệu”: not 0, and not calculated afterwards. When such a period is reopened and closed again, the parts are calculated from the labels at that time.
+- Unclassified Income in the period is announced before the Settlement is confirmed. It does not stop the confirmation.
+- Only Income is split. Opening, expected and actual balances, Expense and transfers are not. A discount (tuition credit) is no Income and has no label.
+
 ---
 
 ## 6. Transaction state semantics
@@ -437,6 +457,8 @@ Canonical accounting states:
 
 - `ACTIVE`: realized and included in Wallet/period totals;
 - `VOIDED`: excluded from live totals but retained for audit/history.
+
+The invoice label (5.5) is not a state and changes neither.
 
 ### Expense
 
@@ -731,6 +753,10 @@ Wallet V2 domain implementation is complete only when all of the following are t
 | Create/cancel a transfer in a closed period, also at the moment of closing | In the confirmed totals or rejected |
 | Transfer sent again after a lost answer | One transfer |
 | Transfer while the period before is open | Recorded; opening and expected balances stay unknown |
+| Income without an answer about the invoice, also from an older client | Rejected, nothing saved |
+| Label changed | Totals, Wallet and tuition balances unchanged; rejected in a closed period |
+| Refund, void, unclassified rows, both wallets | The three parts of each wallet add up to its Income |
+| Settlement closed before the label existed | No split shown, not 0 |
 
 ---
 

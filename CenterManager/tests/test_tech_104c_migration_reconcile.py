@@ -385,6 +385,8 @@ def test_a_database_upgraded_with_its_refunds_loads_and_reconciles(tmp_path, emp
                 ("row_content", "incomes", PAID_INCOME_ID, ("amount",)),
                 ("ledger_total", None, NOVEMBER, "income.CASH"),
                 ("ledger_total", None, "ALL_DATES", "income.CASH"),
+                ("ledger_total", None, NOVEMBER, "income.CASH.UNCLASSIFIED"),
+                ("ledger_total", None, "ALL_DATES", "income.CASH.UNCLASSIFIED"),
                 ("ledger_total", None, "ALL_STATUSES", "income"),
                 ("wallet_period", None, NOVEMBER, "CASH.realized_income"),
                 ("wallet_period", None, NOVEMBER, "CASH.expected_closing"),
@@ -394,6 +396,17 @@ def test_a_database_upgraded_with_its_refunds_loads_and_reconciles(tmp_path, emp
                 ("outstanding_open_receivables", None, 1, "outstanding"),
             },
             id="money",
+        ),
+        pytest.param(
+            f"UPDATE incomes SET invoice_status = 'INVOICED' WHERE id = {PAID_INCOME_ID}",
+            {
+                ("row_content", "incomes", PAID_INCOME_ID, ("invoice_status",)),
+                ("ledger_total", None, NOVEMBER, "income.CASH.INVOICED"),
+                ("ledger_total", None, "ALL_DATES", "income.CASH.INVOICED"),
+                ("ledger_total", None, NOVEMBER, "income.CASH.UNCLASSIFIED"),
+                ("ledger_total", None, "ALL_DATES", "income.CASH.UNCLASSIFIED"),
+            },
+            id="invoice-label",
         ),
         pytest.param(
             f"UPDATE financial_settlements SET status = 'CONFIRMED' WHERE id = {DRAFT_SETTLEMENT_ID}",

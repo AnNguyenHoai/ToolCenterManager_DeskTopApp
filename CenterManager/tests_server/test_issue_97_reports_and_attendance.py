@@ -48,10 +48,10 @@ def test_the_report_lists_debt_and_prepaid_apart(env) -> None:  # noqa: F811
         "finance", "IncomeService.create_tuition_payment_with_credit",
         student_id=student, class_id=paid_ahead, enrollment_id=credit, amount=Decimal(300_000),
         payment_method="CASH", payment_date=TODAY, credit_amount=Decimal(100_000),
-        credit_reason="Discount",
+        credit_reason="Discount", invoice_status="INVOICED",
     )
     env.result("finance", "TuitionAdjustmentService.refund", credit, Decimal(150_000), "CASH",
-               TODAY, reason="Part", idempotency_key="issue-97")
+               TODAY, reason="Part", idempotency_key="issue-97", invoice_status="INVOICED")
 
     tuition = env.result("manager", REPORT, student).tuition
     lines = {line.status: line for line in tuition.lines}

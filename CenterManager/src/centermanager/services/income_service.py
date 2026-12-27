@@ -15,6 +15,12 @@ from sqlalchemy.orm import sessionmaker
 
 from centermanager.core.clock import get_clock
 from centermanager.core.current_user import get_current_user
+from centermanager.core.invoice import (
+    InvoiceStatusError,
+    invoice_label,
+    validate_invoice_filter,
+    validate_invoice_status,
+)
 from centermanager.core.permission_guard import require_permission
 from centermanager.core.wallet import WalletMappingError, canonical_wallet_value
 from centermanager.core.spreadsheet_text import text_cell
@@ -176,7 +182,7 @@ class IncomeService:
     @staticmethod
     def _same_receipt(existing, *, amount, income_type, payment_method,
                       payment_date, student_id, class_id, enrollment_id,
-                      payment_period, received_by, note):
+                      payment_period, received_by, note, invoice_status):
         return (
             existing.status == Income.STATUS_ACTIVE
             and existing.deleted_at is None
@@ -190,6 +196,7 @@ class IncomeService:
             and existing.payment_period == payment_period
             and existing.received_by == received_by
             and existing.note == note
+            and existing.invoice_status == invoice_status
         )
 
     def _ensure_payment_time_credit_not_orphaned(self, session, income: Income) -> None:
@@ -255,6 +262,20 @@ class IncomeService:
         try:
             return canonical_wallet_value(payment_method)
         except WalletMappingError as exc:
+            raise IncomeValidationError(str(exc)) from exc
+
+    @staticmethod
+    def _validate_invoice_status(value: Optional[str]) -> str:
+        try:
+            return validate_invoice_status(value)
+        except InvoiceStatusError as exc:
+            raise IncomeValidationError(str(exc)) from exc
+
+    @staticmethod
+    def _validate_invoice_filter(value: Optional[str]) -> Optional[str]:
+        try:
+            return validate_invoice_filter(value)
+        except InvoiceStatusError as exc:
             raise IncomeValidationError(str(exc)) from exc
 
     def _validate_status(self, status: Optional[str]) -> Optional[str]:
@@ -403,6 +424,7 @@ class IncomeService:
             "amount": str(income.amount),
             "income_type": income.income_type,
             "payment_method": income.payment_method,
+            "invoice_status": income.invoice_status,
             "payment_date": income.payment_date.isoformat() if income.payment_date else None,
             "payment_period": income.payment_period,
             "finance_period_id": income.finance_period_id,
@@ -662,7 +684,14 @@ class IncomeService:
         received_by: Optional[str] = None,
         note: Optional[str] = None,
         idempotency_key: Optional[str] = None,
+        invoice_status: Optional[str] = None,
     ) -> Income:
+        """Record one income.
+
+        ``invoice_status`` is required. It has a default so that a client from before
+        FEAT-017 gets a refusal that says what is missing.
+        """
+        invoice_status = self._validate_invoice_status(invoice_status)
         idempotency_key = self._submission_key(idempotency_key)
         amount = self._validate_amount(amount)
         income_type = self._validate_income_type(income_type)
@@ -701,7 +730,7 @@ class IncomeService:
                         student_id=student_id, class_id=class_id,
                         enrollment_id=enrollment_id or previous.enrollment_id,
                         payment_period=payment_period, received_by=received_by,
-                        note=note,
+                        note=note, invoice_status=invoice_status,
                     ) or (enrollment_id is None and income_type == "Tuition"
                           and previous.enrollment_id is None):
                         raise IncomeValidationError(
@@ -736,6 +765,7 @@ class IncomeService:
                 amount=amount,
                 income_type=income_type,
                 payment_method=payment_method,
+                invoice_status=invoice_status,
                 payment_date=payment_date,
                 payment_period=payment_period,
                 finance_period_id=finance_period.id,
@@ -838,13 +868,17 @@ class IncomeService:
         received_by: Optional[str] = None,
         note: Optional[str] = None,
         idempotency_key: Optional[str] = None,
+        invoice_status: Optional[str] = None,
     ) -> tuple[Income, TuitionAdjustment]:
         """Atomically post actual cash/bank received plus one non-cash tuition credit.
 
         The Income amount is always the real money received. The credit adjustment
         settles the remaining tuition obligation without creating a fake wallet
         movement, so accounting cash and tuition settlement stay reconcilable.
+        ``invoice_status`` is required as in ``create_income`` and labels the money
+        received; the credit is no income and has no label.
         """
+        invoice_status = self._validate_invoice_status(invoice_status)
         idempotency_key = self._submission_key(idempotency_key)
         amount = self._validate_amount(amount)
         payment_method = self._validate_payment_method(payment_method)
@@ -888,6 +922,7 @@ class IncomeService:
                         student_id=student_id, class_id=class_id,
                         enrollment_id=enrollment_id, payment_period=payment_period,
                         received_by=received_by, note=note,
+                        invoice_status=invoice_status,
                     ) or linked_credit is None or (
                         Decimal(str(linked_credit.amount)) != resolved_credit
                         or linked_credit.reason != resolved_reason
@@ -919,6 +954,7 @@ class IncomeService:
                 amount=amount,
                 income_type="Tuition",
                 payment_method=payment_method,
+                invoice_status=invoice_status,
                 payment_date=payment_date,
                 payment_period=payment_period,
                 finance_period_id=finance_period.id,
@@ -1047,12 +1083,14 @@ class IncomeService:
         status: Optional[str] = Income.STATUS_ACTIVE,
         sort_by: str = "payment_date",
         ascending: bool = False,
+        invoice_status: Optional[str] = None,
     ) -> Tuple[List[Income], int]:
         if page < 1:
             raise IncomeValidationError("Page must be >= 1.")
         if per_page < 1:
             raise IncomeValidationError("Per-page value must be >= 1.")
         normalized_status = self._validate_status(status)
+        invoice_status = self._validate_invoice_filter(invoice_status)
         offset = (page - 1) * per_page
         with self._session_factory() as session:
             repo = self._repository_provider.incomes(session)
@@ -1068,6 +1106,7 @@ class IncomeService:
                 date_to=date_to,
                 search_text=search_text,
                 status=normalized_status,
+                invoice_status=invoice_status,
             )
             items = repo.list_records(
                 **common,
@@ -1093,8 +1132,10 @@ class IncomeService:
         search_text: Optional[str] = None,
         finance_period_start: Optional[date] = None,
         status: Optional[str] = Income.STATUS_ACTIVE,
+        invoice_status: Optional[str] = None,
     ) -> Decimal:
         normalized_status = self._validate_status(status)
+        invoice_status = self._validate_invoice_filter(invoice_status)
         with self._session_factory() as session:
             repo = self._repository_provider.incomes(session)
             return repo.sum_records(
@@ -1109,6 +1150,7 @@ class IncomeService:
                 search_text=search_text,
                 finance_period_start=finance_period_start,
                 status=normalized_status,
+                invoice_status=invoice_status,
             )
 
     @require_permission("finance.view")
@@ -1176,7 +1218,18 @@ class IncomeService:
         payment_period: Optional[str] = None,
         note: Optional[str] = None,
         received_by: Optional[str] = None,
+        invoice_status: Optional[str] = None,
     ) -> Income:
+        """Change what is given; an ``invoice_status`` can be corrected, not taken away."""
+        if invoice_status is not None:
+            invoice_status = self._validate_invoice_status(invoice_status)
+        # The label moves no money, so the guards of the payment facts do not hold it
+        # back: an old payment with a discount can still be classified.
+        label_only = invoice_status is not None and all(
+            value is None for value in (
+                amount, payment_method, payment_date, payment_period, note, received_by,
+            )
+        )
         with self._session_factory() as session:
             repo = self._repository_provider.incomes(session)
             income = repo.get_by_id_including_deleted(income_id)
@@ -1187,9 +1240,16 @@ class IncomeService:
                 raise IncomeValidationError("Only ACTIVE income can be edited.")
 
             self._ensure_income_period_mutable(session, income)
-            self._ensure_payment_time_credit_not_orphaned(session, income)
+            if not label_only:
+                self._ensure_payment_time_credit_not_orphaned(session, income)
             before = self._audit_snapshot(income)
             changed = []
+
+            if invoice_status is not None and income.invoice_status != invoice_status:
+                changed.append(
+                    f"invoice: {invoice_label(income.invoice_status)} -> {invoice_label(invoice_status)}"
+                )
+                income.invoice_status = invoice_status
 
             if amount is not None:
                 amount = self._validate_amount(amount)
@@ -1218,7 +1278,8 @@ class IncomeService:
                 self._validate_realized_posting_date(income.payment_date)
 
             if (
-                income.income_type != "Tuition"
+                not label_only
+                and income.income_type != "Tuition"
                 and income.student_id is not None
                 and income.class_id is not None
                 and not self._check_student_enrolled_on(
@@ -1361,9 +1422,11 @@ class IncomeService:
         status: Optional[str] = Income.STATUS_ACTIVE,
         sort_by: str = "payment_date",
         ascending: bool = False,
+        invoice_status: Optional[str] = None,
     ) -> VoucherExport:
         """The filtered incomes as CSV with their vouchers, from one read."""
         normalized_status = self._validate_status(status)
+        invoice_status = self._validate_invoice_filter(invoice_status)
         with self._session_factory() as session:
             repo = self._repository_provider.incomes(session)
             common = dict(
@@ -1378,6 +1441,7 @@ class IncomeService:
                 date_to=date_to,
                 search_text=search_text,
                 status=normalized_status,
+                invoice_status=invoice_status,
             )
             total = repo.count_records(**common)
             records = repo.list_records(
@@ -1398,7 +1462,7 @@ class IncomeService:
             "Tuition Attribution", "Income Type", "Amount", "Payment Method",
             "Payment Period", "Finance Period Start", "Received By", "Note",
             "Status", "Voided At", "Voided By", "Void Reason",
-            "Voucher Count", "Voucher Filenames", "Voucher SHA256",
+            "Hóa đơn", "Voucher Count", "Voucher Filenames", "Voucher SHA256",
         ])
         for income in records:
             linked = income.student_id is not None
@@ -1421,6 +1485,7 @@ class IncomeService:
                 income.voided_at.isoformat() if income.voided_at else "",
                 text_cell(income.voided_by or ""),
                 text_cell(income.void_reason or ""),
+                invoice_label(income.invoice_status),
                 *voucher_csv_fields(vouchers_by_id.get(income.id, [])),
             ])
         return VoucherExport("INCOME", output.getvalue(), len(records), vouchers_by_id)

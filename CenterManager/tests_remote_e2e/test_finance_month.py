@@ -30,6 +30,7 @@ def _pay_tuition(dialog, day=None) -> None:
         if results.item(row).data(0x0100).student_code == "HS-MAIN"
     ))
     dialog.amount_spin.setValue(float(TUITION))
+    dialog.invoice_combo.setCurrentIndex(1)
     if day is not None:
         dialog.date_edit.setDate(QDate(day.year, day.month, day.day))
 

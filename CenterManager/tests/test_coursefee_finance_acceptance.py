@@ -63,7 +63,7 @@ def test_fin03_income_save_retry_reuses_one_ledger_row(history):
         amount=120000, income_type="Other", payment_method="CASH",
         payment_date=date(2026, 10, 20), payment_period=None,
         received_by="Finance", note="Synthetic income",
-        idempotency_key="income:retry-1",
+        idempotency_key="income:retry-1", invoice_status="NOT_INVOICED",
     )
     with CurrentUserContext(actor):
         first = service.create_income(**payload)
@@ -71,6 +71,8 @@ def test_fin03_income_save_retry_reuses_one_ledger_row(history):
         assert first.id == again.id
         with pytest.raises(IncomeValidationError, match="different details"):
             service.create_income(**{**payload, "amount": 240000})
+        with pytest.raises(IncomeValidationError, match="different details"):
+            service.create_income(**{**payload, "invoice_status": "INVOICED"})
     with factory() as db:
         assert db.query(Income).count() == 1
 

@@ -21,6 +21,7 @@ from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import Session as Database
 
 import centermanager.models  # noqa: F401 - registers every table
+from centermanager.core.invoice import INVOICED, NOT_INVOICED
 from centermanager.database.seed import seed_roles_and_permissions
 from centermanager.models.attendance import Attendance
 from centermanager.models.class_ import Class
@@ -76,8 +77,12 @@ CLASSES = (
 )
 STUDENTS_PER_CLASS = 8
 PLANNED, TAUGHT = 12, 4
-# Every month: day, what, amount, wallet.
-MONTHLY_INCOMES = ((6, "Bán sách bài tập", 450_000, "CASH"), (18, "Bán bộ robot", 1_350_000, "BANK"))
+# Every month: day, what, amount, wallet, invoice.
+MONTHLY_INCOMES = (
+    (6, "Bán sách bài tập", 450_000, "CASH", NOT_INVOICED),
+    (18, "Bán bộ robot", 1_350_000, "BANK", INVOICED),
+)
+# Every month: day, category, what, amount, wallet.
 MONTHLY_EXPENSES = (
     (3, "Office Rent", "Thuê phòng học", 3_000_000, "BANK"),
     (8, "Electricity", "Tiền điện", 420_000, "CASH"),
@@ -170,6 +175,8 @@ def add_center(db: Database, today: date) -> None:
                 db.add(Income(
                     student_id=student.id, class_id=class_.id, enrollment_id=enrollment.id,
                     amount=Decimal(fee), income_type="Tuition", payment_method="CASH",
+                    # The first ones are left as an older version recorded them.
+                    invoice_status=None if number <= 2 else INVOICED if number % 2 else NOT_INVOICED,
                     payment_date=first_day, received_by="Lễ tân (thử)", status="ACTIVE",
                 ))
 
@@ -182,9 +189,10 @@ def add_books(db: Database, today: date) -> None:
         income.finance_period_start = income.payment_date.replace(day=1)
     month = today.replace(day=1)
     for _ in range(MONTHS_OF_BOOKS):
-        for day, source, amount, wallet in MONTHLY_INCOMES:
+        for day, source, amount, wallet, invoice in MONTHLY_INCOMES:
             db.add(Income(
                 amount=Decimal(amount), income_type="Other", payment_method=wallet,
+                invoice_status=invoice,
                 payment_date=min(month.replace(day=day), today), finance_period_start=month,
                 received_by="Kế toán (thử)", note=f"Nguồn khác: {source}", status="ACTIVE",
             ))

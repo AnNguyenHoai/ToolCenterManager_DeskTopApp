@@ -110,6 +110,7 @@ def test_a_connection_lost_at_the_second_of_three_vouchers(
         form.source_combo.setCurrentIndex(1)
         form.other_source_edit.setText("Donation")
         form.amount_spin.setValue(120_000)
+        form.invoice_combo.setCurrentIndex(1)
         form.voucher_widget.add_btn.click()
         network.lose_answer_to("2.pdf")
         form.save_btn.click()

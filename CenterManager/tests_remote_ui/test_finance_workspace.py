@@ -43,7 +43,7 @@ def _add_income(desktop) -> int:
     return desktop.window._income_service.create_income(
         Decimal("250000.50"), "Tuition", "CASH", desktop.ids.lesson_day,
         student_id=desktop.ids.student, class_id=desktop.ids.class_,
-        enrollment_id=desktop.ids.enrollment,
+        enrollment_id=desktop.ids.enrollment, invoice_status="INVOICED",
     ).id
 
 

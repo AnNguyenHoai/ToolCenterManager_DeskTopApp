@@ -263,6 +263,7 @@ def test_the_finance_staff_opens_vouchers_from_both_lists(open_as, monkeypatch, 
     service.create_income(
         Decimal("250000"), "Tuition", "CASH", opened.ids.lesson_day, student_id=opened.ids.student,
         class_id=opened.ids.class_, enrollment_id=opened.ids.enrollment,
+        invoice_status="INVOICED",
     )
     seen = []
 
@@ -560,6 +561,7 @@ def _new_income(opened) -> IncomeFormDialog:
     form.source_combo.setCurrentIndex(1)
     form.other_source_edit.setText("Quyên góp")
     form.amount_spin.setValue(120_000)
+    form.invoice_combo.setCurrentIndex(1)
     return form
 
 
@@ -640,6 +642,7 @@ def test_a_saved_record_is_in_the_list_although_its_form_was_closed(
         if page_id == "income":
             form.source_combo.setCurrentIndex(1)
             form.other_source_edit.setText("Quyên góp")
+            form.invoice_combo.setCurrentIndex(1)
         else:
             form.desc_edit.setPlainText("Văn phòng phẩm")
             form.method_combo.setCurrentIndex(form.method_combo.findData("CASH"))

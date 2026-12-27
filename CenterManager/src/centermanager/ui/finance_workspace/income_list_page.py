@@ -24,6 +24,12 @@ from PySide6.QtWidgets import (
 from centermanager.core.capabilities import Capability
 from centermanager.core.clock import get_clock
 from centermanager.core.data_areas import DataArea
+from centermanager.core.invoice import (
+    INVOICE_CHOICES,
+    UNCLASSIFIED,
+    UNCLASSIFIED_LABEL,
+    invoice_label,
+)
 from centermanager.models.income import Income
 from centermanager.platform.collaboration import CollaborationManager
 from centermanager.services.class_service import ClassService
@@ -107,6 +113,15 @@ class IncomeListPage(QWidget):
         self.search_bar.search_changed.connect(self._schedule_search)
         top_row.addWidget(self.search_bar)
 
+        # Up here, because the row of the other filters is as wide as a small screen.
+        self.invoice_combo = QComboBox()
+        self.invoice_combo.addItem("Tất cả", "")
+        for value, label in (*INVOICE_CHOICES, (UNCLASSIFIED, UNCLASSIFIED_LABEL)):
+            self.invoice_combo.addItem(label, value)
+        self.invoice_combo.currentIndexChanged.connect(self._filters_changed)
+        top_row.addWidget(QLabel("Hóa đơn:"))
+        top_row.addWidget(self.invoice_combo)
+
         self.refresh_btn = SecondaryButton("Làm mới")
         self.refresh_btn.clicked.connect(self.refresh)
         top_row.addWidget(self.refresh_btn)
@@ -188,6 +203,7 @@ class IncomeListPage(QWidget):
             {"key": "income_type", "label": "Loại", "sortable": True},
             {"key": "amount", "label": "Số tiền", "sortable": True},
             {"key": "payment_method", "label": "Wallet", "sortable": True},
+            {"key": "invoice", "label": "Hóa đơn", "sortable": False},
             {"key": "payment_period", "label": "Kỳ ghi chú", "sortable": True},
             {"key": "status", "label": "Trạng thái", "sortable": False},
             {"key": "received_by", "label": "Người thu", "sortable": True},
@@ -312,6 +328,7 @@ class IncomeListPage(QWidget):
         return {
             "income_type": self.type_combo.currentData() or None,
             "payment_method": self.method_combo.currentData() or None,
+            "invoice_status": self.invoice_combo.currentData() or None,
             "date_from": date_from,
             "date_to": date_to,
             "search_text": self.search_bar.text().strip() or None,
@@ -406,6 +423,7 @@ class IncomeListPage(QWidget):
                     "income_type": income.income_type,
                     "amount": f"{income.amount:,.0f}",
                     "payment_method": income.payment_method,
+                    "invoice": invoice_label(income.invoice_status),
                     "payment_period": income.payment_period or "-",
                     "status": income.status,
                     "received_by": income.received_by or "-",
@@ -659,6 +677,7 @@ class IncomeListPage(QWidget):
             self.search_bar,
             self.type_combo,
             self.method_combo,
+            self.invoice_combo,
             self.status_combo,
             self.date_from_edit,
             self.date_to_edit,
@@ -669,6 +688,7 @@ class IncomeListPage(QWidget):
             self.search_bar.clear()
             self.type_combo.setCurrentIndex(0)
             self.method_combo.setCurrentIndex(0)
+            self.invoice_combo.setCurrentIndex(0)
             self.status_combo.setCurrentIndex(0)
             if self._period_start is not None and self._period_end is not None:
                 self.date_from_edit.setDate(self._to_qdate(self._period_start))

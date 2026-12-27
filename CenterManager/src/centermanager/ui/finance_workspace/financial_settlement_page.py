@@ -41,7 +41,7 @@ from centermanager.ui.design_system.tokens import (
     SPACING,
     TYPOGRAPHY,
 )
-from centermanager.ui.edit_access import restrict, server_mode
+from centermanager.ui.edit_access import restrict
 from centermanager.ui.finance_workspace.action_state import (
     PERIOD_CLOSED_TEXT, can_mutate, has_capability,
 )
@@ -53,6 +53,14 @@ from centermanager.ui.unsaved_line import UnsavedLine
 _TRANSFER_FIELDS = (
     "transfer_in_cash", "transfer_in_bank", "transfer_out_cash", "transfer_out_bank",
 )
+
+# The rows below the income: field part and text.
+_INVOICE_ROWS = (
+    ("invoiced", "Thu có hóa đơn"),
+    ("not_invoiced", "Thu không hóa đơn"),
+    ("unclassified", "Chưa phân loại"),
+)
+_NO_SPLIT_TEXT = "Không có dữ liệu"
 
 
 def _format_vnd(value) -> str:
@@ -151,6 +159,7 @@ class FinancialSettlementPage(QWidget):
         self._opening_source = MANUAL
         self._confirm_obstacle = ""
         self._reopen_obstacle = ""
+        self._unclassified_count = 0
         # The draft that the form is based on; None if the period had none.
         self._version: RowVersion | FinancialSettlement | None = None
         self._target_date = get_clock().today()
@@ -160,20 +169,18 @@ class FinancialSettlementPage(QWidget):
         self._setup_ui()
 
     def _setup_ui(self) -> None:
-        body: QWidget = self
-        if server_mode():
-            # The banner and the line of a failed save take height from the form,
-            # so the form scrolls above the line and the buttons.
-            scroll = QScrollArea(self)
-            scroll.setWidgetResizable(True)
-            scroll.setFrameShape(QFrame.Shape.NoFrame)
-            body = QWidget()
-            scroll.setWidget(body)
-            for surface in (scroll.viewport(), body):
-                surface.setAutoFillBackground(False)
-            outer = QVBoxLayout(self)
-            outer.setContentsMargins(0, 0, 0, 0)
-            outer.addWidget(scroll, 1)
+        # The form is higher than a small screen, so it scrolls above the line of a
+        # failed save and the buttons.
+        scroll = QScrollArea(self)
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        body = QWidget()
+        scroll.setWidget(body)
+        for surface in (scroll.viewport(), body):
+            surface.setAutoFillBackground(False)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(scroll, 1)
         layout = QVBoxLayout(body)
         layout.setContentsMargins(SPACING["xl"], SPACING["lg"], SPACING["xl"], SPACING["xl"])
         layout.setSpacing(SPACING["lg"])
@@ -276,56 +283,72 @@ class FinancialSettlementPage(QWidget):
         grid.addWidget(self.income_cash, 2, 1)
         grid.addWidget(self.income_bank, 2, 2)
 
-        grid.addWidget(self._row_label("System expense"), 3, 0)
+        # The income again, by invoice: a part of the row above, never added to it.
+        self._split_labels: dict[str, QLabel] = {}
+        for row, (part, text) in enumerate(_INVOICE_ROWS, start=3):
+            caption = self._sub_label(f"    {text}")
+            grid.addWidget(caption, row, 0)
+            for column, wallet in enumerate(("cash", "bank"), start=1):
+                amount = self._sub_label("0 ₫", right=True)
+                grid.addWidget(amount, row, column)
+                self._split_labels[f"income_{part}_{wallet}"] = amount
+            if part == "unclassified":
+                self._unclassified_row = (
+                    caption, *(self._split_labels[f"income_{part}_{w}"] for w in ("cash", "bank")),
+                )
+                for widget in self._unclassified_row:
+                    widget.setVisible(False)
+
+        grid.addWidget(self._row_label("System expense"), 6, 0)
         self.expense_cash = self._money_label()
         self.expense_bank = self._money_label()
-        grid.addWidget(self.expense_cash, 3, 1)
-        grid.addWidget(self.expense_bank, 3, 2)
+        grid.addWidget(self.expense_cash, 6, 1)
+        grid.addWidget(self.expense_bank, 6, 2)
 
         # Neither income nor expense: what one wallet receives has left the other.
-        grid.addWidget(self._row_label("Chuyển vào"), 4, 0)
+        grid.addWidget(self._row_label("Chuyển vào"), 7, 0)
         self.transfer_in_cash = self._money_label()
         self.transfer_in_bank = self._money_label()
-        grid.addWidget(self.transfer_in_cash, 4, 1)
-        grid.addWidget(self.transfer_in_bank, 4, 2)
+        grid.addWidget(self.transfer_in_cash, 7, 1)
+        grid.addWidget(self.transfer_in_bank, 7, 2)
 
-        grid.addWidget(self._row_label("Chuyển ra"), 5, 0)
+        grid.addWidget(self._row_label("Chuyển ra"), 8, 0)
         self.transfer_out_cash = self._money_label()
         self.transfer_out_bank = self._money_label()
-        grid.addWidget(self.transfer_out_cash, 5, 1)
-        grid.addWidget(self.transfer_out_bank, 5, 2)
+        grid.addWidget(self.transfer_out_cash, 8, 1)
+        grid.addWidget(self.transfer_out_bank, 8, 2)
 
-        grid.addWidget(self._row_label("Expected closing", strong=True), 6, 0)
+        grid.addWidget(self._row_label("Expected closing", strong=True), 9, 0)
         self.expected_cash = self._money_label(strong=True)
         self.expected_bank = self._money_label(strong=True)
-        grid.addWidget(self.expected_cash, 6, 1)
-        grid.addWidget(self.expected_bank, 6, 2)
+        grid.addWidget(self.expected_cash, 9, 1)
+        grid.addWidget(self.expected_bank, 9, 2)
 
         separator = QFrame(group)
         separator.setFrameShape(QFrame.Shape.HLine)
         separator.setStyleSheet(f"color:{COLORS['border_default']};")
-        grid.addWidget(separator, 7, 0, 1, 3)
+        grid.addWidget(separator, 10, 0, 1, 3)
 
-        grid.addWidget(self._row_label("Actual closing", strong=True), 8, 0)
+        grid.addWidget(self._row_label("Actual closing", strong=True), 11, 0)
         self.actual_cash = self._money_input(optional=True)
         self.actual_bank = self._money_input(optional=True)
-        grid.addWidget(self.actual_cash, 8, 1)
-        grid.addWidget(self.actual_bank, 8, 2)
+        grid.addWidget(self.actual_cash, 11, 1)
+        grid.addWidget(self.actual_bank, 11, 2)
         for editor in (self.actual_cash, self.actual_bank):
             editor.textChanged.connect(self._update_live_projection)
 
-        grid.addWidget(self._row_label("Difference", strong=True), 9, 0)
+        grid.addWidget(self._row_label("Difference", strong=True), 12, 0)
         self.difference_cash = self._money_label(strong=True)
         self.difference_bank = self._money_label(strong=True)
-        grid.addWidget(self.difference_cash, 9, 1)
-        grid.addWidget(self.difference_bank, 9, 2)
+        grid.addWidget(self.difference_cash, 12, 1)
+        grid.addWidget(self.difference_bank, 12, 2)
         # Where the opening balance comes from, and why the period cannot be
         # closed or reopened now.
         self.opening_note = QLabel("", group)
         self.obstacle_note = QLabel("", group)
         for row, (note, color) in enumerate((
             (self.opening_note, "text_secondary"), (self.obstacle_note, "state_warning"),
-        ), start=10):
+        ), start=13):
             note.setWordWrap(True)
             note.setVisible(False)
             note.setStyleSheet(
@@ -354,12 +377,11 @@ class FinancialSettlementPage(QWidget):
         )
         layout.addWidget(self.comment_edit)
 
-        if server_mode():
-            layout.addStretch(1)
-            layout = QVBoxLayout()
-            layout.setContentsMargins(SPACING["xl"], SPACING["sm"], SPACING["xl"], SPACING["lg"])
-            layout.setSpacing(SPACING["sm"])
-            outer.addLayout(layout)
+        layout.addStretch(1)
+        layout = QVBoxLayout()
+        layout.setContentsMargins(SPACING["xl"], SPACING["sm"], SPACING["xl"], SPACING["lg"])
+        layout.setSpacing(SPACING["sm"])
+        outer.addLayout(layout)
 
         self.unsaved_line = UnsavedLine(self, reload=self._reload)
         layout.addWidget(self.unsaved_line)
@@ -388,8 +410,6 @@ class FinancialSettlementPage(QWidget):
         buttons.addWidget(self.confirm_btn)
         buttons.addWidget(self.reopen_btn)
         layout.addLayout(buttons)
-        if not server_mode():
-            layout.addStretch(1)
         self._apply_write_state()
 
     @staticmethod
@@ -410,6 +430,17 @@ class FinancialSettlementPage(QWidget):
         label.setStyleSheet(
             f"font-family:{FONT_FAMILY}; font-size:{size}px; "
             f"font-weight:{weight}; color:{COLORS['text_primary']};"
+        )
+        return label
+
+    @staticmethod
+    def _sub_label(text: str, *, right: bool = False) -> QLabel:
+        label = QLabel(text)
+        if right:
+            label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        label.setStyleSheet(
+            f"font-family:{FONT_FAMILY}; font-size:{TYPOGRAPHY['body']}px; "
+            f"color:{COLORS['text_secondary']};"
         )
         return label
 
@@ -525,8 +556,21 @@ class FinancialSettlementPage(QWidget):
             "" if repeated else self._confirm_obstacle or self._reopen_obstacle,
         )
 
+    def _show_invoice_split(self, data: dict) -> None:
+        """A period closed before FEAT-017 has no split, which is not 0."""
+        for field, label in self._split_labels.items():
+            amount = data.get(field)
+            label.setText(_NO_SPLIT_TEXT if amount is None else self._format_money(amount))
+        unclassified = any(
+            data.get(f"income_unclassified_{wallet}") for wallet in ("cash", "bank")
+        )
+        for widget in self._unclassified_row:
+            widget.setVisible(unclassified)
+        self._unclassified_count = data.get("unclassified_count", 0)
+
     def _clear_projection(self, message: str) -> None:
         self._show_chain({})
+        self._show_invoice_split({})
         self._projection_totals = None
         self._loaded_payload = None
         self.period_label.setText(message)
@@ -536,6 +580,7 @@ class FinancialSettlementPage(QWidget):
         for label in (
             self.income_cash,
             self.income_bank,
+            *self._split_labels.values(),
             self.expense_cash,
             self.expense_bank,
             self.transfer_in_cash,
@@ -632,6 +677,7 @@ class FinancialSettlementPage(QWidget):
         self.opening_bank.set_money_value(data["opening_bank"])
         self.income_cash.setText(self._format_money(data["income_cash"]))
         self.income_bank.setText(self._format_money(data["income_bank"]))
+        self._show_invoice_split(data)
         self.expense_cash.setText(self._format_money(data["expense_cash"]))
         self.expense_bank.setText(self._format_money(data["expense_bank"]))
         transfers = {key: data.get(key, 0) for key in _TRANSFER_FIELDS}
@@ -721,10 +767,17 @@ class FinancialSettlementPage(QWidget):
         payload = None
         try:
             payload = self._request_payload()
+            question = "Confirm this FinancePeriod settlement? Confirmed settlements close the period for normal ledger mutation."
+            if self._unclassified_count:
+                question = (
+                    f"Còn {self._unclassified_count} khoản thu chưa phân loại hóa đơn. Sau khi chốt "
+                    "không sửa được nữa, trừ khi mở lại kỳ. Để phân loại trước, bấm No rồi vào "
+                    f"trang Income, lọc Hóa đơn: Chưa phân loại.\n\n{question}"
+                )
             answer = QMessageBox.question(
                 self,
                 "Confirm Settlement",
-                "Confirm this FinancePeriod settlement? Confirmed settlements close the period for normal ledger mutation.",
+                question,
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No,
             )

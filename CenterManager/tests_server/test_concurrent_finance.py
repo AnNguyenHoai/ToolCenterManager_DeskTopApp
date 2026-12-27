@@ -127,7 +127,7 @@ def test_an_entry_is_in_the_closed_totals_or_refused(env) -> None:  # noqa: F811
                 amount = Decimal(1000 + worker) + Decimal(attempt) / 100
                 if worker % 2:
                     response = env.rpc("finance", "IncomeService.create_income",
-                                       amount, "Other", wallet, day)
+                                       amount, "Other", wallet, day, invoice_status="NOT_INVOICED")
                 else:
                     response = env.rpc("finance", "ExpenseService.create_expense",
                                        "Office Rent", "Rent", amount, wallet, day)
@@ -201,13 +201,14 @@ def test_mixed_writes_around_closing_never_deadlock(env) -> None:  # noqa: F811
     first, second = date(2021, 3, 10), date(2021, 4, 10)
     contract = {"student_id": ids.student, "class_id": ids.class_, "enrollment_id": ids.enrollment}
     moved = [
-        env.result("admin", "IncomeService.create_income", Decimal("5000"), "Other", "CASH", day).id
+        env.result("admin", "IncomeService.create_income", Decimal("5000"), "Other", "CASH", day,
+                   invoice_status="NOT_INVOICED").id
         for day in (first, second)
     ]
     paid = env.result("admin", "ExpenseService.create_expense", "Office Rent", "Rent",
                       Decimal("700"), "BANK", first).id
     env.result("admin", "IncomeService.create_income", Decimal("500000"), "Tuition", "CASH",
-               date(2021, 2, 10), **contract)
+               date(2021, 2, 10), invoice_status="INVOICED", **contract)
     statuses: Counter = Counter()
     refused: Counter = Counter()
     start = threading.Barrier(8, timeout=WAIT_SECONDS)
@@ -238,9 +239,11 @@ def test_mixed_writes_around_closing_never_deadlock(env) -> None:  # noqa: F811
 
     _run(
         repeat(lambda n: env.rpc("finance", "IncomeService.create_income", Decimal("900"),
-                                 "Tuition", "CASH", days(n)[0], **contract)),
+                                 "Tuition", "CASH", days(n)[0], invoice_status="INVOICED",
+                                 **contract)),
         repeat(lambda n: env.rpc("finance", REFUND, ids.enrollment, Decimal("10"), "BANK",
-                                 days(n)[1], reason="Overpaid", idempotency_key=f"mixed-{n}")),
+                                 days(n)[1], reason="Overpaid", idempotency_key=f"mixed-{n}",
+                                 invoice_status="INVOICED")),
         repeat(lambda n: env.rpc("finance", "IncomeService.update_income", moved[0],
                                  payment_date=days(n)[0])),
         repeat(lambda n: env.rpc("finance", "IncomeService.update_income", moved[n % 2],

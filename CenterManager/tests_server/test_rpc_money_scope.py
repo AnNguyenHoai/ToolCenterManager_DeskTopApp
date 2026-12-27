@@ -84,7 +84,8 @@ def _seed_money(env: _MoneyEnv) -> set[str]:
 
     with env.factory() as db:
         duplicate_student = db.get(Enrollment, ids.duplicate_enrollment).student_id
-    common = {"payment_method": "CASH", "payment_date": ids.lesson_day}
+    common = {"payment_method": "CASH", "payment_date": ids.lesson_day,
+              "invoice_status": "INVOICED"}
     income("create_income", TUITION, "Tuition", student_id=ids.student, class_id=ids.class_,
            enrollment_id=ids.enrollment, **common)
     other = income("create_income", OTHER_INCOME, "Tuition", student_id=ids.student,
@@ -236,6 +237,8 @@ def test_a_refused_refund_quotes_the_available_amount_only_with_finance_view(
     details = {"reason": "Too much", "idempotency_key": "refund-9", "prepaid_only": prepaid_only}
     if by_origin:
         details["origin_income_id"] = ids.income
+    else:
+        details["invoice_status"] = "INVOICED"
     args = (ids.enrollment, Decimal("99999999"), "CASH", TODAY)
 
     full = env.rpc("manager", REFUND, *args, **details)
@@ -272,14 +275,16 @@ def test_a_refund_stops_at_the_tuition_not_yet_learned(env) -> None:
             response = env.rpc(
                 username, REFUND, ids.enrollment, refundable + 1, "CASH", TODAY,
                 reason="Too much", idempotency_key="over", prepaid_only=prepaid_only,
+                invoice_status="INVOICED",
             )
             assert response.status_code == 422, response.text
+            assert "RefundExceedsAvailableError" in response.text
     assert env.database.fingerprint() == env.database.seeded
 
     env.result("manager", REFUND, ids.enrollment, refundable, "CASH", TODAY,
-               reason="Stops", idempotency_key="all")
+               reason="Stops", idempotency_key="all", invoice_status="INVOICED")
     again = env.rpc("manager", REFUND, ids.enrollment, Decimal("0.01"), "CASH", TODAY,
-                    reason="Stops", idempotency_key="more")
+                    reason="Stops", idempotency_key="more", invoice_status="INVOICED")
     assert again.status_code == 422, again.text
 
 
@@ -291,7 +296,7 @@ def test_two_refunds_at_once_stay_within_the_limit(env) -> None:
     with ThreadPoolExecutor(2) as pool:
         answers = list(pool.map(
             lambda key: env.rpc("manager", REFUND, ids.enrollment, part, "CASH", TODAY,
-                                reason="Stops", idempotency_key=key),
+                                reason="Stops", idempotency_key=key, invoice_status="INVOICED"),
             ("first", "second"),
         ))
     assert sorted(answer.status_code for answer in answers) == [200, 422]

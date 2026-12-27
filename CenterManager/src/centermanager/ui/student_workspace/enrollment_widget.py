@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
 
 from centermanager.core.capabilities import Capability
 from centermanager.core.clock import get_clock
+from centermanager.core.invoice import INVOICE_CHOICE_MISSING, INVOICE_CHOICES
 from centermanager.services.enrollment_service import (
     EnrollmentAlreadyActiveError,
     EnrollmentCapacityError,
@@ -399,6 +400,22 @@ class EnrollmentWidget(QWidget):
                 return amount
             problem = "Số tiền phải lớn hơn 0 và không quá mức tối đa.\n"
 
+    def _ask_refund_invoice(self) -> Optional[str]:
+        """Which part of the income the refund is taken from; None when the user cancels."""
+        labels = {label: value for value, label in INVOICE_CHOICES}
+        problem = ""
+        while True:
+            label, ok = QInputDialog.getItem(
+                self, "Refund tuition",
+                f"{problem}Khoản thu được hoàn đã xuất hóa đơn chưa?",
+                ["— Chọn —", *labels], 0, False,
+            )
+            if not ok:
+                return None
+            if label in labels:
+                return labels[label]
+            problem = f"{INVOICE_CHOICE_MISSING}\n"
+
     def _refund(self, enrollment) -> None:
         if not self._require_write():
             return
@@ -433,10 +450,13 @@ class EnrollmentWidget(QWidget):
         wallet, ok = QInputDialog.getItem(self, "Refund tuition", wallet_label, ["CASH", "BANK"], 0, False)
         if not ok:
             return
+        invoice_status = self._ask_refund_invoice()
+        if invoice_status is None:
+            return
         reason, ok = QInputDialog.getMultiLineText(self, "Refund tuition", "Refund reason:")
         if not ok:
             return
-        command = ("ui-refund", enrollment.id, amount, str(wallet), reason.strip())
+        command = ("ui-refund", enrollment.id, amount, str(wallet), invoice_status, reason.strip())
         key, effective_date = self._submission_keys.begin(*command)
         try:
             recorded = self._adjustment_service.refund(
@@ -446,6 +466,7 @@ class EnrollmentWidget(QWidget):
                 effective_date,
                 reason=reason,
                 idempotency_key=key,
+                invoice_status=invoice_status,
             )
             self._submission_keys.settle(*command)
             self.enrollment_changed.emit()

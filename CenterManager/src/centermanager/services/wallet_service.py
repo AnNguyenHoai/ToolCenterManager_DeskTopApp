@@ -8,6 +8,7 @@ from sqlalchemy.orm import sessionmaker
 
 from centermanager.core.capabilities import Capability
 from centermanager.core.current_user import get_current_user
+from centermanager.core.invoice import INVOICED, NOT_INVOICED
 from centermanager.core.permission_guard import require_permission
 from centermanager.core.wallet import Wallet, resolve_wallet
 from centermanager.dto.wallet_dto import WalletBalanceDTO, WalletPeriodSummaryDTO
@@ -74,6 +75,33 @@ class WalletService:
         return self.aggregate_wallet_rows(rows, source=source)
 
     @classmethod
+    def split_income_by_invoice(
+        cls, rows: Iterable[Tuple[Optional[str], Optional[str], Any]]
+    ) -> dict[Wallet, dict[Optional[str], Decimal]]:
+        """Each wallet's income (payment method, invoice status, amount) by invoice.
+
+        The parts add up to ``aggregate_wallet_rows`` of the same rows. That total is
+        rounded per payment method, so a cent left over by rounding the parts goes to
+        the largest one.
+        """
+        rows = list(rows)
+        methods: dict[Optional[str], Decimal] = {}
+        for payment_method, _, amount in rows:
+            methods[payment_method] = methods.get(payment_method, Decimal("0")) + amount
+        totals = cls.aggregate_wallet_rows(methods.items(), source="Income ledger")
+        split = {}
+        for wallet, total in totals.items():
+            parts = {INVOICED: Decimal("0"), NOT_INVOICED: Decimal("0"), None: Decimal("0")}
+            for payment_method, invoice_status, amount in rows:
+                if resolve_wallet(payment_method) == wallet:
+                    parts[invoice_status] += amount
+            largest = max(parts, key=lambda status: abs(parts[status]))
+            parts = {status: cls._money(amount) for status, amount in parts.items()}
+            parts[largest] += total - sum(parts.values())
+            split[wallet] = parts
+        return split
+
+    @classmethod
     def aggregate_transfer_rows(
         cls, rows: Iterable[Tuple[str, str, Any]]
     ) -> tuple[dict[Wallet, Decimal], dict[Wallet, Decimal]]:
@@ -103,7 +131,7 @@ class WalletService:
 
         income_rows = self._repository_provider.incomes(
             session
-        ).aggregate_active_amounts_by_payment_method(
+        ).aggregate_active_amounts_by_invoice(
             finance_period_start=period_start,
             date_from=period_start,
             date_to=period_end,
@@ -116,7 +144,8 @@ class WalletService:
             realized_only=realized_only,
         )
 
-        income = self._sum_rows(income_rows, source="Income ledger")
+        invoices = self.split_income_by_invoice(income_rows)
+        income = {wallet: sum(parts.values()) for wallet, parts in invoices.items()}
         expense = self._sum_rows(expense_rows, source="Expense ledger")
         transfer_in, transfer_out = self.aggregate_transfer_rows(
             self._repository_provider.wallet_transfers(session).aggregate_active_amounts(
@@ -142,6 +171,9 @@ class WalletService:
                 expected_closing=None if expected is None else self._money(expected),
                 transfer_in=transfer_in[wallet],
                 transfer_out=transfer_out[wallet],
+                income_invoiced=invoices[wallet][INVOICED],
+                income_not_invoiced=invoices[wallet][NOT_INVOICED],
+                income_unclassified=invoices[wallet][None],
             )
 
         return WalletPeriodSummaryDTO(

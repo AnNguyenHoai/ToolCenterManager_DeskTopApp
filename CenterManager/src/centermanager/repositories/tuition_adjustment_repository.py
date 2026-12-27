@@ -97,6 +97,14 @@ class TuitionAdjustmentRepository(BaseRepository[TuitionAdjustment]):
         ).scalar()
         return Decimal(str(value or 0))
 
+    def get_refund_invoice_status(self, refund: TuitionAdjustment) -> Optional[str]:
+        """The invoice label of the Income that holds the refund's money (FEAT-017)."""
+        from centermanager.models.income import Income
+
+        return self._session.query(Income.invoice_status).filter(
+            Income.id == refund.linked_income_id
+        ).scalar()
+
     def refund_reversed_credit(self, income_id: int) -> bool:
         """Whether ``income_id`` is a refund that took credit back (D-028)."""
         refund = aliased(TuitionAdjustment)
