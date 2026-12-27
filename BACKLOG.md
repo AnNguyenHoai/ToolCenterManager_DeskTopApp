@@ -42,7 +42,7 @@
 | BUG-037 | Buổi trong thời gian nghỉ mà giáo viên đánh dấu hoàn thành sau khi khôi phục thì vẫn bị tính tiền | Bug | P2 | DONE — PO accepted 2026-12-26 · (#97, PR #121, merge `c4fd872`) | #109 |
 | BUG-038 | Nâng cấp database SQLite từ `1e10a046` bị dừng nếu đã có hoàn học phí; chặn việc chuyển dữ liệu thật | Bug | P1 | DONE — PO accepted 2026-12-26 · (#117, PR #120, merge `0bb6375`) | — |
 | BUG-039 | Form buổi học tự ghi sai ngày dạy thực tế: buổi tương lai hoàn thành và tính tiền được trước ngày dạy; sửa chủ đề làm ngày thành 01/01/2000 | Bug | P1 | DONE — PO accepted 2026-12-27 · (#123, PR #126, merge `7df3e38`) | — |
-| BUG-040 | Nút "Enroll in class" trong hồ sơ học sinh không hỏi về lần nghỉ trước: người không có quyền khôi phục vẫn tạo được ghi danh mới cho em từng nghỉ lớp đó, khác với hộp ghi danh ở trang lớp (D-024). Developer báo ở PR #124, Reviewer đã tái hiện | Bug | P2 | WAITING_PO — PR #130 đã merge 2026-12-27 (`b4a7d21`) · #127 | FEAT-010 |
+| BUG-040 | Nút "Enroll in class" trong hồ sơ học sinh không hỏi về lần nghỉ trước: người không có quyền khôi phục vẫn tạo được ghi danh mới cho em từng nghỉ lớp đó, khác với hộp ghi danh ở trang lớp (D-024). Developer báo ở PR #124, Reviewer đã tái hiện | Bug | P2 | DONE — PO accepted 2026-12-27 · (#127, PR #130, merge `b4a7d21`) | FEAT-010 |
 | QA-102 | Test `check_out` trong `tests_server` đỏ khi lượt CI chạy qua 0 giờ Việt Nam (dữ liệu mẫu "vào làm" thuộc ngày trước); phải không phụ thuộc giờ chạy. Thấy ở CI `14c8819` | QA | P3 | DONE — PO accepted 2026-12-26 · (#118, PR #122, merge `c8644d3`) | — |
 | QA-103 | Rà soát luồng nghiệp vụ Học sinh, Tài chính, Nhân sự; báo cáo chỗ chưa hợp lý để nâng cấp (22 mục, 7 mục sai số học phí/công nợ; 5 gói đề xuất). Báo cáo cho PO nằm ngoài repo; task con tạo sau khi PO chọn gói | QA | P2 | DONE — PO accepted 2026-12-26 | — |
 | TECH-002 | Đưa dữ liệu runtime giả ra khỏi Git | Maintenance | P2 | DONE — PO accepted 2026-12-26 · (#558, PR #559) | — |
@@ -71,7 +71,7 @@
 | FEAT-011 | Nhân viên ghi việc đã làm theo tuần, quản lý trực tiếp duyệt; thay bấm vào/ra (D-023, QA-103 mục N1–N4) | Feature | P2 | READY — TẠM GIỮ (#101) | #100 |
 | FEAT-012 | Xuất bảng chấm công tháng ra Excel (D-023) | Feature | P2 | READY — TẠM GIỮ (#102) | #101 |
 | FEAT-013 | Số dư đầu kỳ lấy từ số thực tế cuối kỳ trước; chốt sổ theo thứ tự, chỉ khi kỳ đã kết thúc (D-025, QA-103 mục T1, T3) | Feature | P1 | DONE — PO accepted 2026-12-27 · (#103, PR #129, merge `926c7ce`) | #98 |
-| FEAT-014 | Chuyển tiền giữa ví tiền mặt và ngân hàng, không tính là thu chi (QA-103 mục T2) | Feature | P1 | WAITING_PO — PR #131 đã merge 2026-12-27 (`b9e6daf`) · #104 | #103 |
+| FEAT-014 | Chuyển tiền giữa ví tiền mặt và ngân hàng, không tính là thu chi (QA-103 mục T2) | Feature | P1 | DONE — PO accepted 2026-12-27 · (#104, PR #131, merge `b9e6daf`) | #103 |
 | FEAT-015 | Sổ thủ quỹ tiền mặt tách khỏi sổ kế toán: ghi tiền thật ra vào két, danh sách chờ kế toán ghi sổ | Feature | P2 | CANCELLED — PO 2026-12-26 (D-026) | FEAT-014 |
 | FEAT-016 | Đếm két cuối ngày, bảng đối chiếu sổ thủ quỹ với sổ kế toán, xuất Excel | Feature | P2 | CANCELLED — PO 2026-12-26 (D-026) | FEAT-015 |
 | FEAT-017 | Khi ghi thu chọn có hoặc không xuất hóa đơn; Settlement tách dòng theo hai phần (D-026) | Feature | P1 | READY (#105) | #104 |
