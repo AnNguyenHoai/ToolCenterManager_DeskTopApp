@@ -5,6 +5,9 @@
 ## [Unreleased]
 
 ### Changed
+- 2026-12-27 — TECH-111d (phần code): `cm.sh tunnel` đưa server ra Internet qua Cloudflare, `cm.sh check` kiểm tra máy, hướng dẫn `CenterManager/docs/GO_LIVE_SERVER_VI.md`. Chưa kiểm với Cloudflare thật và laptop thật. (Issue #119, PR #128)
+- 2026-12-27 — FEAT-014: ghi và hủy khoản chuyển giữa ví tiền mặt và ngân hàng, không tính vào thu chi; có dòng riêng ở chốt sổ và dashboard. Có migration ở cả hai chuỗi. (Issue #104, PR #131)
+- 2026-12-27 — BUG-040: ghi danh mới cho em từng nghỉ lớp đó cần `enrollment.manage`, kiểm ở service. (Issue #127, PR #130)
 - 2026-12-26 — FEAT-013: số dư đầu kỳ lấy từ số thực tế cuối kỳ trước, không gõ tay (trừ kỳ đầu tiên); chốt theo thứ tự, sau ngày cuối kỳ; chỉ mở lại được kỳ chốt gần nhất. Quy tắc chẩn đoán mới D15, D16. (Issue #103, PR #129)
 - 2026-12-26 — BUG-039: ngày dạy thực tế chỉ được ghi khi buổi đã dạy; không hoàn thành được buổi chưa tới ngày; sửa chủ đề không còn làm sai ngày. Quy tắc chẩn đoán mới D14. (Issue #123, PR #126)
 - 2026-12-26 — TECH-111b: sao lưu mã hóa 4 lần mỗi ngày lên Google Drive hoặc ổ rời, khôi phục thử và khôi phục thật bằng `cm.sh`; admin thấy cảnh báo khi quá 24 giờ chưa sao lưu. Chưa kiểm với Google Drive thật. Hướng dẫn `CenterManager/docs/BACKUP_RESTORE_VI.md`. (Issue #113, PR #125)
