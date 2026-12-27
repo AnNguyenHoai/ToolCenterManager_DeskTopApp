@@ -5,6 +5,7 @@
 ## [Unreleased]
 
 ### Changed
+- 2026-12-27 — Phát hành bản thử "CenterManager Online" `v1.0.0-rc1` từ commit `7e71b0b` (bộ cài, ZIP, SHA-256). Chưa cài thử trên máy Windows thật.
 - 2026-12-27 — FEAT-018 phần 1, BUG-032: bảng tài chính và học sinh có bấm đúp, Enter và menu chuột phải thống nhất; Back về đúng nơi xuất phát, giữ bộ lọc, trang và dòng chọn; sắp xếp theo thứ tự chữ cái tiếng Việt. Còn phần 2 cho các bảng khác. (Issue #107, PR #133)
 - 2026-12-27 — FEAT-017: ghi thu và hoàn học phí phải chọn có hoặc không hóa đơn; chốt sổ tách phần thu theo hai loại, khoản cũ là "Chưa phân loại"; danh sách, CSV và ZIP có cột Hóa đơn. Có migration ở cả hai chuỗi. Server và máy client phải cập nhật cùng lúc. (Issue #105, PR #132)
 - 2026-12-27 — TECH-111d (phần code): `cm.sh tunnel` đưa server ra Internet qua Cloudflare, `cm.sh check` kiểm tra máy, hướng dẫn `CenterManager/docs/GO_LIVE_SERVER_VI.md`. Chưa kiểm với Cloudflare thật và laptop thật. (Issue #119, PR #128)
