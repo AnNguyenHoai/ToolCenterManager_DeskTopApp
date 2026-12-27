@@ -116,6 +116,12 @@ def kept_copies() -> list[Path]:
     return [path for path in WORK.rglob("*") if path.is_file()]
 
 
+def assert_unchanged(folder: Path, before: dict[str, tuple]) -> None:
+    after = old_app.snapshot(folder)
+    changed = {name for name in before.keys() | after.keys() if before.get(name) != after.get(name)}
+    assert not changed, f"{folder.name} was changed: {sorted(changed)}"
+
+
 def main(executable: Path, pictures: Path) -> None:
     pictures.mkdir(parents=True, exist_ok=True)
     assert not kept_copies(), "not a clean computer"
@@ -144,6 +150,9 @@ def _check(executable: Path, pictures: Path, root: Path) -> None:
         tool.read(newest)
         tool.shows("App CenterManager cũ đang mở")
         lock.unlock()
+        # The lock file of this script came and went, which is the new time of its folder.
+        before[newest]["runtime"] = old_app.snapshot(newest)["runtime"]
+        assert_unchanged(newest, before[newest])
         assert not kept_copies()
         print("OK: an open app is refused", flush=True)
 
@@ -155,7 +164,7 @@ def _check(executable: Path, pictures: Path, root: Path) -> None:
         tool.kill()
         assert kept_copies(), "the killed tool should leave its encrypted copy"
         assert_nothing_readable(searched, since, [*old_app.SECRETS, old_app.KEY.hex()])
-        assert old_app.snapshot(newest) == before[newest]
+        assert_unchanged(newest, before[newest])
         print("OK: a killed tool leaves nothing readable", flush=True)
 
         for number, folder in enumerate((newest, older)):
@@ -188,7 +197,7 @@ def _check(executable: Path, pictures: Path, root: Path) -> None:
             wait_for("the tool ends", lambda: tool.process.poll() is not None)
             assert tool.process.returncode == 0, tool.process.returncode
             assert not kept_copies(), kept_copies()
-            assert old_app.snapshot(folder) == before[folder], f"{folder.name} was changed"
+            assert_unchanged(folder, before[folder])
             print(f"OK: {folder.name} is exported and not changed by a byte", flush=True)
 
         count = assert_nothing_readable(searched, since, [*plain, *old_app.SECRETS, old_app.KEY.hex()])
