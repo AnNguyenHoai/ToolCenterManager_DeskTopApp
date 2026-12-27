@@ -79,11 +79,13 @@ jobs:
           sha256sum --check *.sha256
           installer="CenterManagerOnline-Setup-v$VERSION.exe"
           test -f "$installer"
+          test -f "CenterManagerExport-v$VERSION.exe"
           {
             echo "App cho máy của nhân viên, dùng dữ liệu trên máy chủ của trung tâm."
             echo
             echo "- Tải **$installer** rồi mở để cài. Đóng app trước khi cài đè bản mới."
             echo "- Bản ZIP dành cho máy không chạy được bộ cài."
+            echo "- **CenterManagerExport-v$VERSION.exe** không phải app: chỉ dùng một lần, để lấy dữ liệu từ app cũ khi chuyển sang máy chủ."
             echo "- [Hướng dẫn cài đặt](https://github.com/$GITHUB_REPOSITORY/blob/v$VERSION/CenterManager/docs/INSTALL_CLIENT_VI.md)"
             echo
             echo "SHA-256:"

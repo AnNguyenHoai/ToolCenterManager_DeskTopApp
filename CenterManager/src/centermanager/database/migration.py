@@ -206,6 +206,18 @@ def upgrade_database_path_to_head(database_path: Path) -> None:
         engine.dispose()
 
 
+def upgrade_encrypted_copy_to_head(database_path: Path, encryption_key: bytes) -> None:
+    """Upgrade a copy of an encrypted database that is not the one of this installation."""
+    database_path = Path(database_path).resolve()
+    engine = create_engine_for_path(
+        database_path, allow_create=False, encrypted=True, encryption_key=encryption_key
+    )
+    try:
+        _upgrade_database_with_engine(database_path, engine)
+    finally:
+        engine.dispose()
+
+
 def upgrade_fresh_runtime_database_to_head() -> None:
     """Migrate the explicit first-run runtime container to Alembic head.
 

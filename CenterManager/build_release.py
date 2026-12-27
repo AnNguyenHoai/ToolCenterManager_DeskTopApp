@@ -58,6 +58,9 @@ SERVER_RELEASE_NAME = f"CenterManagerOnline-v{VERSION}-windows-x64"
 SERVER_PACKAGE_ROOT = RELEASE_ROOT / SERVER_RELEASE_NAME
 INSTALLER_SCRIPT = PROJECT_ROOT / "installer" / "centermanager-online.iss"
 
+# Takes the data out of the old app for the move to the server (TECH-114).
+EXPORT_TOOL_NAME = f"CenterManagerExport-v{VERSION}"
+
 PORTABLE_GIT_VERSION = "2.54.0"
 PORTABLE_GIT_URL = "https://github.com/git-for-windows/git/releases/download/v2.54.0.windows.1/MinGit-2.54.0-64-bit.zip"
 PORTABLE_GIT_SHA256 = "04f937e1f0918b17b9be6f2294cb2bb66e96e1d9832d1c298e2de088a1d0e668"
@@ -400,6 +403,29 @@ def build_admin_provisioning_executable() -> Path:
     return executable
 
 
+def build_export_tool(source_commit: str) -> Path:
+    """One EXE that runs from any folder; leaves the packages in the release folder alone."""
+    from scripts.verify_server_release import verify_export_tool
+    clean_outputs((DIST_ROOT, BUILD_ROOT))
+    print(f"Building {EXPORT_TOOL_NAME} from {source_commit}...")
+    PyInstaller.__main__.run([
+        "export_old_data.py", "--name", EXPORT_TOOL_NAME, "--onefile", "--windowed",
+        "--paths", str(SRC_ROOT), "--icon", str(generate_windows_icon()),
+        "--add-data", f"{PROJECT_ROOT / 'alembic.ini'}{os.pathsep}.",
+        "--add-data", f"{PROJECT_ROOT / 'migrations'}{os.pathsep}migrations",
+        # Alembic reads its scripts as files, so PyInstaller does not see what they import.
+        "--hidden-import", "logging.config",
+        "--hidden-import", "centermanager.database.migration_transaction",
+        # Modules of the app name it, but the tool never runs Git.
+        "--exclude-module", "git",
+    ])
+    RELEASE_ROOT.mkdir(exist_ok=True)
+    executable = Path(shutil.copy2(DIST_ROOT / f"{EXPORT_TOOL_NAME}.exe", RELEASE_ROOT))
+    verify_export_tool(executable, [path.name for path in (PROJECT_ROOT / "migrations" / "versions").glob("*.py")])
+    write_archive_checksum(executable)
+    return executable
+
+
 def write_archive_checksum(archive: Path) -> Path:
     digest = hashlib.sha256()
     with archive.open("rb") as handle:
@@ -507,9 +533,16 @@ def main() -> None:
         "--server", action="store_true",
         help="build the package and the installer for client computers of the server",
     )
+    parser.add_argument(
+        "--export-tool", action="store_true",
+        help="build the program that takes the data out of the old app",
+    )
     arguments = parser.parse_args()
     source_commit = resolve_source_commit()
     assert_clean_source_checkout(source_commit)
+    if arguments.export_tool:
+        print(f"Export tool: {build_export_tool(source_commit)}")
+        return
     if arguments.server:
         build_server_release(source_commit)
         return
