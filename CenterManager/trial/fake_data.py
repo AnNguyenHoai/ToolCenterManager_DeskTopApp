@@ -42,6 +42,7 @@ from centermanager.models.enrollment import Enrollment
 from centermanager.models.expense import Expense
 from centermanager.models.finance_attachment import FinanceAttachment
 from centermanager.models.finance_period import FinancePeriod
+from centermanager.models.financial_settlement import FinancialSettlement
 from centermanager.models.income import Income
 from centermanager.models.parent import Parent
 from centermanager.models.role import Role
@@ -51,6 +52,7 @@ from centermanager.models.teacher import Teacher
 from centermanager.models.teacher_assignment import TeacherAssignment
 from centermanager.models.teacher_document import TeacherDocument
 from centermanager.models.user import User
+from centermanager.models.wallet_transfer import WalletTransfer
 from centermanager.security.password import hash_password
 
 USERS = {
@@ -80,6 +82,10 @@ MONTHLY_EXPENSES = (
     (3, "Office Rent", "Thuê phòng học", 3_000_000, "BANK"),
     (8, "Electricity", "Tiền điện", 420_000, "CASH"),
     (15, "Teacher Salary", "Lương giáo viên", 4_000_000, "BANK"),
+)
+MONTHLY_TRANSFERS = (
+    (12, "Nộp tiền mặt vào ngân hàng", 600_000, "CASH", "BANK"),
+    (18, "Rút tiền lẻ cho quầy", 200_000, "BANK", "CASH"),
 )
 MONTHS_OF_BOOKS = 4
 
@@ -196,6 +202,31 @@ def add_books(db: Database, today: date) -> None:
         payment_method="PERSONAL", funding_source=Expense.FUNDING_PERSONAL, status="Pending",
         payment_date=today, incurred_date=today, paid_by="Giáo viên (thử)",
     ))
+
+
+def add_wallet_transfers(db: Database, today: date) -> int:
+    """Between the wallets in the months with books; a closed period stays as it is."""
+    db.flush()
+    period = db.scalars(select(FinancePeriod).order_by(FinancePeriod.id)).first()
+    closed = db.scalars(
+        select(FinancialSettlement).where(FinancialSettlement.status == "CONFIRMED")
+    ).all()
+    added = 0
+    month = today.replace(day=1)
+    for _ in range(MONTHS_OF_BOOKS if period is not None else 0):
+        for day, note, amount, source, target in MONTHLY_TRANSFERS:
+            moved_on = min(month.replace(day=day), today)
+            if any(row.finance_period_start <= moved_on <= row.finance_period_end
+                   for row in closed):
+                continue
+            db.add(WalletTransfer(
+                transfer_date=moved_on, finance_period_id=period.id, from_wallet=source,
+                to_wallet=target, amount=Decimal(amount), note=note, status="ACTIVE",
+                created_by="Kế toán (thử)",
+            ))
+            added += 1
+        month = (month - timedelta(days=1)).replace(day=1)
+    return added
 
 
 def add_staff(db: Database, today: date) -> None:
@@ -350,6 +381,7 @@ def fill(db: Database, password: str, today: date, attachments: Path) -> str:
         add_center(db, today)
         add_users(db, password_hash)
         add_books(db, today)
+        add_wallet_transfers(db, today)
         add_staff(db, today)
         add_files(db, attachments, today)
         return (f"Đã tạo {len(CLASSES)} lớp, {len(CLASSES) * STUDENTS_PER_CLASS} học sinh, "
@@ -368,6 +400,10 @@ def fill(db: Database, password: str, today: date, attachments: Path) -> str:
     if db.scalar(select(func.count()).select_from(FinanceAttachment)) == 0:
         add_files(db, attachments, today)
         added.append("tài liệu, ảnh và chứng từ giả")
+    # Transfers are cancelled, never deleted, so one shows that they are here.
+    if (db.scalar(select(func.count()).select_from(WalletTransfer)) == 0
+            and add_wallet_transfers(db, today)):
+        added.append("chuyển tiền giữa hai ví giả")
     if not added:
         return "Dữ liệu đã có sẵn, giữ nguyên."
     return f"Đã thêm {', '.join(added)}. Dữ liệu cũ giữ nguyên."

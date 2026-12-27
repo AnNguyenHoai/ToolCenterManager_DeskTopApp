@@ -95,7 +95,8 @@ def _every_page(desktop):
         "class": ("dashboard", "overview", "classes", "monthly_attendance"),
         "teacher": ("dashboard", "teachers"),
         "finance": (
-            "dashboard", "income", "expense", "outstanding", "settlement", "diagnostics"
+            "dashboard", "income", "expense", "wallet_transfer", "outstanding", "settlement",
+            "diagnostics",
         ),
         "admin": ("users", "roles", "audit", "settings"),
         "employee": ("employees", "registrations"),

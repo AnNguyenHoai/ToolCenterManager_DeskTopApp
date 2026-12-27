@@ -147,8 +147,23 @@ class RemoteExpenseService(WithFiles):
         return count
 
 
+class RemoteWalletTransferService:
+    def __init__(self, backend: RemoteBackend) -> None:
+        self._remote = backend.service("WalletTransferService")
+
+    def __getattr__(self, name: str):
+        return getattr(self._remote, name)
+
+    def export_transfers_csv(self, destination: str, **filters) -> int:
+        """The path stays here: the server only sends the content."""
+        csv_text, count = self._remote.export_transfers_csv_text(**filters)
+        ExpenseService.write_csv_file(destination, csv_text)
+        return count
+
+
 __all__ = [
     "MAX_REQUEST_BYTES", "RemoteExpenseService", "RemoteIncomeService",
     "RemoteMonthlyAttendanceExceptionService", "RemoteSessionReportService",
     "RemoteStudentExportService", "RemoteStudentImportService", "RemoteStudentReportService",
+    "RemoteWalletTransferService",
 ]

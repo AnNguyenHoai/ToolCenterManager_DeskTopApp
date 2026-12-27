@@ -39,6 +39,7 @@ from centermanager.repositories.document_repository import DocumentRepository
 from centermanager.repositories.student_highlight_repository import StudentHighlightRepository
 from centermanager.repositories.finance_period_repository import FinancePeriodRepository
 from centermanager.repositories.financial_settlement_repository import FinancialSettlementRepository
+from centermanager.repositories.wallet_transfer_repository import WalletTransferRepository
 from centermanager.repositories.timeline_repository import TimelineRepository
 
 class RepositoryProvider(Protocol):
@@ -80,6 +81,8 @@ class RepositoryProvider(Protocol):
     def student_highlights(self, session: Session) -> StudentHighlightRepository: ...
     def finance_periods(self, session: Session) -> FinancePeriodRepository: ...
     def financial_settlements(self, session: Session) -> FinancialSettlementRepository: ...
+
+    def wallet_transfers(self, session: Session) -> WalletTransferRepository: ...
     def timeline(self, session: Session) -> TimelineRepository: ...
 
 class SqlAlchemyRepositoryProvider:
@@ -121,6 +124,8 @@ class SqlAlchemyRepositoryProvider:
     def student_highlights(self, session: Session) -> StudentHighlightRepository: return StudentHighlightRepository(session)
     def finance_periods(self, session: Session) -> FinancePeriodRepository: return FinancePeriodRepository(session)
     def financial_settlements(self, session: Session) -> FinancialSettlementRepository: return FinancialSettlementRepository(session)
+
+    def wallet_transfers(self, session: Session) -> WalletTransferRepository: return WalletTransferRepository(session)
     def timeline(self, session: Session) -> TimelineRepository: return TimelineRepository(session)
 
 def create_default_repository_provider() -> RepositoryProvider:

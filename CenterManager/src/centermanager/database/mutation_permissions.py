@@ -12,6 +12,8 @@ def mutation_permissions(table, action, column=None):
         'students': ('student.' + verb, 'student.archive') if verb == 'update' else ('student.' + verb,),
         'incomes': ('finance.income.' + verb,),
         'expenses': ('finance.expense.' + verb,),
+        # A transfer between the wallets is only entered or voided, never edited.
+        'wallet_transfers': ('finance.expense.' + ('create' if verb == 'create' else 'delete'),),
         'expense_timeline_events': ('finance.expense.create', 'finance.expense.update', 'finance.expense.delete'),
         'finance_periods': ('finance.period.manage',),
         'financial_settlements': ('finance.settlement.create', 'finance.settlement.update', 'finance.settlement.confirm', 'finance.settlement.reopen'),

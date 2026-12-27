@@ -23,7 +23,7 @@ _MONEY_QUANTUM = Decimal("0.01")
 
 
 class WalletService:
-    """Canonical Wallet V2 read model over realized Income and Expense.
+    """Canonical Wallet V2 read model over realized Income, Expense and wallet transfers.
 
     This service owns the Cash/Bank aggregation semantics. Unknown historical
     aliases fail explicitly so live accounting never guesses or silently drops
@@ -73,6 +73,17 @@ class WalletService:
     def _sum_rows(self, rows, *, source: str) -> dict[Wallet, Decimal]:
         return self.aggregate_wallet_rows(rows, source=source)
 
+    @classmethod
+    def aggregate_transfer_rows(
+        cls, rows: Iterable[Tuple[str, str, Any]]
+    ) -> tuple[dict[Wallet, Decimal], dict[Wallet, Decimal]]:
+        """What the transfers (from wallet, to wallet, amount) add to and take from each wallet."""
+        moved = cls.aggregate_wallet_rows(
+            ((target, amount) for _, target, amount in rows), source="Wallet transfer ledger"
+        )
+        # There are only two wallets, so what one receives has left the other.
+        return moved, {Wallet.CASH: moved[Wallet.BANK], Wallet.BANK: moved[Wallet.CASH]}
+
     def _calculate_in_session(
         self,
         session,
@@ -107,6 +118,11 @@ class WalletService:
 
         income = self._sum_rows(income_rows, source="Income ledger")
         expense = self._sum_rows(expense_rows, source="Expense ledger")
+        transfer_in, transfer_out = self.aggregate_transfer_rows(
+            self._repository_provider.wallet_transfers(session).aggregate_active_amounts(
+                date_from=period_start, date_to=period_end
+            )
+        )
         opening = {
             Wallet.CASH: None if opening_cash is None else self._money(opening_cash),
             Wallet.BANK: None if opening_bank is None else self._money(opening_bank),
@@ -114,13 +130,18 @@ class WalletService:
 
         def balance(wallet: Wallet) -> WalletBalanceDTO:
             start = opening[wallet]
-            expected = None if start is None else start + income[wallet] - expense[wallet]
+            expected = None if start is None else (
+                start + income[wallet] - expense[wallet]
+                + transfer_in[wallet] - transfer_out[wallet]
+            )
             return WalletBalanceDTO(
                 wallet=wallet,
                 opening_balance=opening[wallet],
                 realized_income=income[wallet],
                 realized_expense=expense[wallet],
                 expected_closing=None if expected is None else self._money(expected),
+                transfer_in=transfer_in[wallet],
+                transfer_out=transfer_out[wallet],
             )
 
         return WalletPeriodSummaryDTO(
@@ -164,5 +185,24 @@ class WalletService:
                 period_end=period_end,
                 opening_cash=opening_cash,
                 opening_bank=opening_bank,
+                realized_only=True,
+            )
+
+    @require_permission("finance.view")
+    def get_period_position(
+        self, *, period_start: date, period_end: date
+    ) -> WalletPeriodSummaryDTO:
+        """The period as its settlement shows it, so far.
+
+        A user who may not see settlements gets the movements without the balances.
+        """
+        opening = self.get_opening(period_start)
+        with self._session_factory() as session:
+            return self._calculate_in_session(
+                session,
+                period_start=period_start,
+                period_end=period_end,
+                opening_cash=None if opening is None else opening.cash,
+                opening_bank=None if opening is None else opening.bank,
                 realized_only=True,
             )

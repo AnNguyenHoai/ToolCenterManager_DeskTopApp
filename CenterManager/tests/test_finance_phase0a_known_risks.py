@@ -86,7 +86,7 @@ def test_dashboard_total_includes_transactions_beyond_first_page(finance_db, kin
     # The Wallet also reads its opening balance: this settlement and the one before.
     assert sum("financial_settlements" in sql for sql in statements) == 2
     statements = [sql for sql in statements if "financial_settlements" not in sql]
-    assert len(statements) == 5  # Three Dashboard GROUP BY reads; Wallet: two GROUP BY reads.
+    assert len(statements) == 6  # Three Dashboard GROUP BY reads; Wallet: income, expense, transfers.
     assert all("GROUP BY" in sql.upper() and "LIMIT" not in sql.upper() for sql in statements)
     print(
         f"F-25 {kind}: old list {legacy_ms:.2f} ms / {legacy_queries} SQL / 10000 of 10001; "

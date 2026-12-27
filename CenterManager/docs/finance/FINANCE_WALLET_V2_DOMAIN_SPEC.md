@@ -203,6 +203,7 @@ After Settlement confirmation, the following operations for that FinancePeriod M
 - create realized Expense;
 - update realized Expense;
 - delete/void realized Expense;
+- create or cancel a WalletTransfer dated in the period;
 - move a transaction into or out of the closed period by changing its date/period.
 
 Read, export and historical reporting remain available.
@@ -304,6 +305,9 @@ At minimum:
 | Create Expense | `finance.expense.create` |
 | Update Expense | `finance.expense.update` |
 | Delete/Void Expense | corresponding Expense mutation capability |
+| View and export WalletTransfers | `finance.view` |
+| Create WalletTransfer | `finance.expense.create` |
+| Cancel WalletTransfer | `finance.expense.delete` |
 | View period configuration | `finance.period.view` where administrative period configuration is shown |
 | Manage period configuration | `finance.period.manage` |
 | View Settlement | settlement view capability |
@@ -361,6 +365,8 @@ closing_expected(W, P)
   = opening_balance(W, P)
   + realized_income(W, P)
   - realized_expense(W, P)
+  + active_transfers_into(W, P)
+  - active_transfers_out_of(W, P)
 ```
 
 Settlement compares:
@@ -387,9 +393,9 @@ difference(W, P)
 
 ## 5.4 Transfers
 
-A transfer between Cash and Bank is not Income and not Expense because it does not change total center assets.
+[FEAT-014, Issue #104] A transfer between Cash and Bank is not Income and not Expense because it does not change total center assets. "Wallet transfer" here never means the transfer of a student between classes.
 
-Target V2 representation:
+Representation (table `wallet_transfers`):
 
 ```text
 WalletTransfer
@@ -400,7 +406,9 @@ WalletTransfer
 - to_wallet
 - amount
 - note
-- status
+- status (ACTIVE / VOIDED)
+- void_reason / voided_at / voided_by
+- idempotency_key
 - created_by / timestamps
 ```
 
@@ -410,7 +418,14 @@ A realized transfer decreases one Wallet and increases the other by the same amo
 net_assets_effect(transfer) = 0
 ```
 
-Transfer implementation may be delivered after the six approved requirements, but the V2 ledger MUST reserve this semantic so future code does not model transfers as fake Income/Expense.
+- The two wallets differ, both are canonical (5.1), and the amount is positive and exact.
+- A transfer follows the period rules of Income and Expense: exactly one FinancePeriod covers its date, the date is not in the future, and nothing is recorded or cancelled in a closed period. Recording and cancelling take the ledger lock of the period, so a transfer is in the confirmed totals or refused.
+- A transfer is never edited or deleted. Cancelling keeps the row, needs a reason and is audited; a correction is a cancellation plus a new transfer.
+- The same submission sent again is one transfer. The same key with other content is refused.
+- Transfers change the **expected** closing balance only. The next period still opens with the **actual** closing balance (5.3).
+- While the opening balance is not known, the expected balances are not known either, and transfers can still be recorded. An unknown balance is never treated as zero.
+- A transfer that makes the expected balance of its source wallet negative is allowed, because the books may be behind the cash box. The form warns first when the balance is known.
+- A Settlement stores the transfers it was confirmed with (`transfer_in_cash`, `transfer_out_cash`, `transfer_in_bank`, `transfer_out_bank`). Settlements from before this change hold 0.
 
 ---
 
@@ -490,6 +505,7 @@ Expense realized to business_date
 Net realized cashflow
 Cash wallet movement
 Bank wallet movement
+Transfers between the wallets, apart from Income and Expense
 Outstanding tuition summary
 Settlement status: OPEN / DRAFT / CLOSED
 ```
@@ -550,6 +566,10 @@ Owns:
 - future-date guard for realized Expense;
 - closed-period mutation guard;
 - Expense permissions.
+
+### WalletTransferService
+
+Owns WalletTransfer validation, persistence, cancellation and export, with the same period, future-date, closed-period and idempotency guards as Income and Expense. It asks the Wallet service for balances and does not calculate them.
 
 ### OutstandingService
 
@@ -631,9 +651,9 @@ Wallet V2 migration MUST be incremental and auditable.
 - migrate legacy Finance forms/dialogs/feedback to Design System V2;
 - remove mixed-language and raw-literal UX debt without changing accounting rules.
 
-### Phase G — Wallet transfer (follow-up)
+### Phase G — Wallet transfer (FEAT-014, Issue #104)
 
-- add WalletTransfer only after the base ledger contract is stable;
+- add WalletTransfer (5.4) in both migration chains; existing Settlements hold 0 transfers;
 - include transfer in Cash/Bank movement and Settlement;
 - keep it out of Income/Expense revenue/cost totals.
 
@@ -706,7 +726,11 @@ Wallet V2 domain implementation is complete only when all of the following are t
 | Legacy Bank Transfer / Vietnamese bank alias | Maps to BANK |
 | Legacy Vietnamese cash alias | Maps to CASH |
 | Unknown wallet alias | Migration/validation exception, never guessed |
-| Cash -> Bank transfer | No Income/Expense effect; total assets unchanged when transfer feature ships |
+| Cash -> Bank or Bank -> Cash transfer | No Income/Expense effect; the sum of both expected balances is unchanged |
+| Transfer to the same or an unknown wallet, not positive, or dated in the future | Rejected |
+| Create/cancel a transfer in a closed period, also at the moment of closing | In the confirmed totals or rejected |
+| Transfer sent again after a lost answer | One transfer |
+| Transfer while the period before is open | Recorded; opening and expected balances stay unknown |
 
 ---
 

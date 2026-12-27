@@ -15,6 +15,9 @@ from centermanager.ui.class_workspace.class_enrollment_dialog import ClassEnroll
 from centermanager.ui.class_workspace.class_form_dialog import ClassFormDialog
 from centermanager.ui.finance_workspace.expense_form_dialog import ExpenseFormDialog
 from centermanager.ui.finance_workspace.income_form_dialog import IncomeFormDialog
+from centermanager.ui.finance_workspace.wallet_transfer_form_dialog import (
+    WalletTransferFormDialog,
+)
 from centermanager.ui.parents.parent_dialog import ParentDialog
 from centermanager.ui.remote_errors import (
     CONNECTION_LOST_TEXT, NOT_LOADED_TITLE, SESSION_EXPIRED_TEXT,
@@ -45,7 +48,8 @@ SCREENS = {
     **{
         f"finance {page}": lambda d, page=page: d.open_finance(page)
         for page in (
-            "dashboard", "income", "expense", "outstanding", "settlement", "diagnostics",
+            "dashboard", "income", "expense", "wallet_transfer", "outstanding", "settlement",
+            "diagnostics",
         )
     },
     "finance: period selector": lambda d: d.finance.period_combo.setCurrentIndex(1),
@@ -207,6 +211,12 @@ def _fill_expense(dialog) -> None:
     dialog._save()
 
 
+def _fill_wallet_transfer(dialog) -> None:
+    # The month before is not closed, so no balance is known and nothing is asked.
+    dialog.amount_edit.setText("50000")
+    dialog._save()
+
+
 def _open_student(desktop):
     return desktop.open_student(desktop.ids.student)
 
@@ -241,6 +251,10 @@ SAVES = {
         _fill_expense, lambda d: d.open_finance("expense"),
         lambda page: page._show_add_dialog(), "ExpenseService.create_expense",
     ),
+    WalletTransferFormDialog: (
+        _fill_wallet_transfer, lambda d: d.open_finance("wallet_transfer"),
+        lambda page: page._show_add_dialog(), "WalletTransferService.create_transfer",
+    ),
     ClassFormDialog: (
         _fill_class, lambda d: d.class_.list_page,
         lambda page: page.show_add_dialog(), "ClassService.create_class",
@@ -272,7 +286,13 @@ def test_failed_save_is_one_message_and_keeps_the_form(
     QApplication.processEvents()
 
     assert results == [QDialog.DialogCode.Rejected.value], "the form was not accepted"
-    assert broken.calls == [method], "sent once, never again"
+    calls = [call for call in broken.calls if call != method]
+    if dialog_class is WalletTransferFormDialog:
+        # It asks for the balance first, and without a connection it stops there.
+        assert calls == ["WalletTransferService.get_expected_balance"]
+        assert broken.calls.count(method) == (problem == "answer"), "sent once, never again"
+    else:
+        assert broken.calls == [method], "sent once, never again"
     assert broken.messages == [] and broken.bands == []
     banner = broken.window.connection_banner
     if problem == "connection":

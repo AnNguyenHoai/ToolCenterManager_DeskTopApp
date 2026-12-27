@@ -259,7 +259,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 **Actors:** finance reader/manager. **Requirements:** FIN-001/007/008/015/018.
 
 1. Open Finance workspace; resolve currently valid canonical FinancePeriod by effective date, exact start/end and configuration.
-2. Navigate Dashboard, Income, Expense, Outstanding, Settlement and Diagnostics with shared period context.
+2. Navigate Dashboard, Income, Expense, Wallet transfers, Outstanding, Settlement and Diagnostics with shared period context.
 3. Read Cash/Bank realized results and relevant finance projections; these are **accounting** totals, not fresh per-period tuition repricing.
 4. Change period to an actual configured period; refresh all dependent panels/exports and indicate closed/no-configuration state.
 5. In client-server mode the current period, “today” and default dates follow the center’s time zone (COL-017), and each Finance read is checked against its permission on the server (FIN-015). The workspace opens for `finance.view`, also for a user without Student or Class access; only the visible page is read, and there is no Start Editing (FIN-018).
@@ -315,16 +315,23 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 
 ### WF-21 — Wallet balance, Settlement draft/confirm/reopen
 
-**Actors:** finance role; confirmation/reopen needs the stronger configured capability/admin rule. **Requirements:** FIN-001..007/016/018/019.
+**Actors:** finance role; confirmation/reopen needs the stronger configured capability/admin rule. **Requirements:** FIN-001..007/016/018..020.
 
-1. Select exact FinancePeriod. Compute complete starting balances and realized CASH/BANK Income/Expense from repositories. The opening balance is the actual closing balance of the period before and cannot be edited; only the first closed period takes one by hand. If the period before is not closed, the page shows “Chưa có, cần chốt kỳ …” instead (D-025, FEAT-013).
+1. Select exact FinancePeriod. Compute complete starting balances and realized CASH/BANK Income/Expense from repositories, plus the transfers between the wallets in their own rows “Chuyển vào” and “Chuyển ra”. The opening balance is the actual closing balance of the period before and cannot be edited; only the first closed period takes one by hand. If the period before is not closed, the page shows “Chưa có, cần chốt kỳ …” instead (D-025, FEAT-013).
 2. Show expected closing balances and enter actual physical Cash/Bank closing amounts; compute differences and require reason where difference nonzero.
 3. Save draft without closing ledger, also while the period before is still open. If the draft held another opening balance, the page shows the carried one and names the replaced figure.
-4. Confirm Settlement after the last day of the period, once the period before is closed and while no later one is, with domain permission, audit and atomic snapshot; period then closes normal realized Income/Expense changes. On the server, confirming waits for entries being saved in the period; an entry that arrives later is refused, so the snapshot equals the ledger.
+4. Confirm Settlement after the last day of the period, once the period before is closed and while no later one is, with domain permission, audit and atomic snapshot; period then closes normal realized Income/Expense changes and wallet transfers. On the server, confirming waits for entries being saved in the period; an entry that arrives later is refused, so the snapshot equals the ledger.
 5. Read/export confirmed history; administrative reopen requires explicit reason, audit and authorized guard; re-evaluate period state. Only the latest closed period can be reopened: to correct an older one, reopen one after the other from the latest back, then close them again in order.
 6. After a draft, confirmation, reopening or period configuration the open page reads itself again. If a save fails because the connection is lost, the counted amounts and the comment stay on the page until they are saved (client-server mode, COL-016). If somebody else changes the finance data meanwhile, the page offers “Tải lại” and does not replace them by itself (COL-019).
 
-**Exceptions:** incomplete period, wrong wallet aliases, future transactions, nonmatching dates, another writer, unapproved reopen. An opening balance that has changed since the page was read, a period that has not ended, a later closed period, days without a period configuration between two periods. **Code:** `opening_balance.py`, `wallet_service.py`, `financial_settlement_service.py`, `finance_period_service.py`.
+**Transfer between Cash and Bank (FEAT-014, FIN-020):**
+1. On the page “Chuyển ví” choose the source wallet, amount, date and note, for example when cash is paid into the bank. The other wallet is the target. The transfer is no income and no expense.
+2. If the expected balance of the source wallet is known and would become negative, the form asks before saving. If it is not known, nothing is asked and the transfer can be recorded.
+3. Dashboard, Settlement and the page show the transfer at once; total income, total expense and the sum of both wallets stay the same. The CSV file holds all transfers of the chosen period and status.
+4. To correct a transfer, cancel it with a reason and record a new one. The cancelled one stays in the list. Both are refused in a closed period.
+5. If the answer to a save is lost, saving the unchanged form again records it once (COL-016, FIN-017).
+
+**Exceptions:** incomplete period, wrong wallet aliases, future transactions, nonmatching dates, another writer, unapproved reopen. An opening balance that has changed since the page was read, a period that has not ended, a later closed period, days without a period configuration between two periods. **Code:** `opening_balance.py`, `wallet_service.py`, `wallet_transfer_service.py`, `financial_settlement_service.py`, `finance_period_service.py`.
 
 ### WF-22 — Finance Diagnostics, closed-period history and exceptions
 
@@ -466,6 +473,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 | Withdrawn student is restored | Sessions completed during the absence are waived and can be refunded | WF-09, 13, 15 |
 | Student absent/excused | Apply stored BillableSessionPolicy version, not fixed UI assumption | WF-12, 13 |
 | FinancePeriod confirmed | Normal realized ledger mutation denied; permitted read/export unchanged | WF-18..22 |
+| Cash paid into the bank | One wallet transfer; never an Expense plus an Income | WF-21 |
 | Expense paid personally, later reimbursed | No double company-wallet subtraction | WF-19, 21 |
 | Income/Expense has two invoices | CSV records both metadata; ZIP contains both actual files | WF-18..20 |
 | Voucher missing/modified on disk | ZIP fails rather than claiming successful complete archive | WF-20 |

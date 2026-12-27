@@ -49,6 +49,7 @@ class AdminDataResetRepository:
         "finance_periods",
         "financial_settlements",
         "tuition_adjustments",
+        "wallet_transfers",
     })
 
     SCOPE_TABLES = {

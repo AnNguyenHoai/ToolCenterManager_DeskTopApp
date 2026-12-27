@@ -30,6 +30,7 @@ from centermanager.client import (
     RemoteStudentReportService,
     RemoteStudentService,
     RemoteTeacherDocumentService,
+    RemoteWalletTransferService,
     forget_stored_session,
 )
 from centermanager.client.server_address import parse_server_address, server_display_name
@@ -228,6 +229,7 @@ def create_main_window(
         attachment_service=RemoteFinanceAttachmentService(backend),
         finance_period_service=RemoteFinancePeriodService(backend),
         expense_service=RemoteExpenseService(backend),
+        wallet_transfer_service=RemoteWalletTransferService(backend),
         employee_schedule_service=RemoteEmployeeScheduleService(backend),
         employee_work_registration_service=RemoteEmployeeWorkRegistrationService(backend),
         employee_working_time_service=RemoteEmployeeWorkingTimeService(backend),

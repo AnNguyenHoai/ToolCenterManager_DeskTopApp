@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import sessionmaker
 
@@ -47,6 +47,7 @@ from centermanager.models.teacher import Teacher
 from centermanager.models.teacher_assignment import TeacherAssignment
 from centermanager.models.timeline_event import TimelineEvent
 from centermanager.models.user import User
+from centermanager.models.wallet_transfer import WalletTransfer
 from centermanager.security.password import hash_password
 from centermanager.services.assessment_service import AssessmentService
 from centermanager.services.attendance_service import AttendanceService
@@ -65,6 +66,7 @@ from centermanager.services.finance_diagnostics_service import FinanceDiagnostic
 from centermanager.services.finance_period_service import FinancePeriodService
 from centermanager.services.financial_settlement_service import FinancialSettlementService
 from centermanager.services.wallet_service import WalletService
+from centermanager.services.wallet_transfer_service import WalletTransferService
 from centermanager.services.home_dashboard_service import HomeDashboardService
 from centermanager.services.income_service import (
     IncomeNotFoundError,
@@ -232,6 +234,10 @@ EXPECTED_CAPABILITY = {
         "FinanceAttachmentService.count_for",
         "ExpenseService.list_expenses",
         "ExpenseService.sum_expenses",
+        "WalletTransferService.list_transfers",
+        "WalletTransferService.sum_by_direction",
+        "WalletTransferService.get_expected_balance",
+        "WalletTransferService.export_transfers_csv_text",
         "FinanceDashboardService.get_dashboard_data",
         "FinanceDiagnosticsService.get_findings",
         "FinancePeriodService.get_active_period",
@@ -406,6 +412,10 @@ PARITY_CASES = {
     "FinanceAttachmentService.count_for": lambda i: (("INCOME", [i.income]), {}),
     "ExpenseService.list_expenses": lambda i: ((), {"category": "Rent"}),
     "ExpenseService.sum_expenses": lambda i: ((), {"category": "Rent"}),
+    "WalletTransferService.list_transfers": lambda i: ((), {"status": None}),
+    "WalletTransferService.sum_by_direction": lambda i: ((LESSON_MONTH, TODAY), {}),
+    "WalletTransferService.get_expected_balance": lambda i: (("CASH", i.lesson_day), {}),
+    "WalletTransferService.export_transfers_csv_text": lambda i: ((), {"status": None}),
     "FinanceDashboardService.get_dashboard_data": lambda i: (
         (), {"target_date": i.lesson_day}
     ),
@@ -578,6 +588,9 @@ def _seed(factory, existing_permissions: bool = False) -> SimpleNamespace:
             student_id=main.id, class_id=class_.id, amount=Decimal("1500.2500"),
             income_type="Tuition", payment_method="BANK", payment_date=lesson_day, status="ACTIVE",
         )
+        period = FinancePeriod(
+            duration_months=1, status="ACTIVE", effective_from=date(2020, 1, 1)
+        )
         db.add_all([
             assessment, note, income, expense, unlinked,
             FinancialSettlement(
@@ -592,8 +605,14 @@ def _seed(factory, existing_permissions: bool = False) -> SimpleNamespace:
             Parent(student_id=main.id, name="Parent Main", relation_type="Mother",
                    phone="0900000000", is_primary_contact=True),
             Parent(student_id=main.id, name="Parent Second", relation_type="Father"),
-            FinancePeriod(duration_months=1, status="ACTIVE", effective_from=date(2020, 1, 1)),
+            period,
         ])
+        db.flush()
+        moved = WalletTransfer(
+            transfer_date=lesson_day, finance_period_id=period.id, from_wallet="CASH",
+            to_wallet="BANK", amount=Decimal("400000.50"), note="Slip 12", created_by="Cashier",
+        )
+        db.add(moved)
         # Distinct timestamps: ties would make both sides' order arbitrary.
         base = datetime(2026, 1, 1, 8, 0, 0)
         for number in range(BULK_STUDENTS):
@@ -625,6 +644,7 @@ def _seed(factory, existing_permissions: bool = False) -> SimpleNamespace:
         ids.class_, ids.target_class, ids.archived_class = class_.id, target.id, archived.id
         ids.session, ids.enrollment, ids.income = lessons[0].id, active.id, income.id
         ids.assessment, ids.note, ids.expense = assessment.id, note.id, expense.id
+        ids.wallet_transfer = moved.id
         staff_cases.seed_staff(db, ids, add_user, permissions, TODAY, BULK_STUDENTS)
         admin_cases.seed_admin(db, ids, BULK_STUDENTS)
         account = db.query(User).filter(User.username == "staff_a").one()
@@ -692,6 +712,9 @@ def _desktop_services(factory) -> dict[str, object]:
         "ExpenseService": expenses,
         "FinanceDashboardService": FinanceDashboardService(
             incomes, expenses, outstanding, wallet_service=WalletService(factory)
+        ),
+        "WalletTransferService": WalletTransferService(
+            factory, event_bus=bus, wallet_service=WalletService(factory)
         ),
         "FinancialSettlementService": FinancialSettlementService(factory),
         "FinanceDiagnosticsService": FinanceDiagnosticsService(factory),
@@ -888,6 +911,7 @@ def test_read_needs_all_of_its_capabilities(env, name: str) -> None:
     "SessionService.delete_session",
     "StudentService.set_profile_image",
     "ExpenseService.export_expenses_csv",
+    "WalletTransferService.export_transfers_csv",
     "IncomeService.reconcile_tuition_enrollment",
 ])
 def test_local_export_file_and_unopened_write_methods_stay_outside_the_allowlist(env, name: str) -> None:
@@ -1024,6 +1048,32 @@ def _check_expenses(env) -> None:
                 db.delete(db.get(Expense, row.id))
 
 
+def _check_wallet_transfers(env) -> None:
+    name = "WalletTransferService.list_transfers"
+    with env.factory.begin() as db:
+        period = db.scalars(select(FinancePeriod.id)).one()
+        extra = [
+            WalletTransfer(transfer_date=TODAY, finance_period_id=period, from_wallet="BANK",
+                           to_wallet="CASH", amount=Decimal("10"))
+            for _ in range(BULK_STUDENTS)
+        ]
+        db.add_all(extra)
+    try:
+        items, total = env.result("all_reads", name, date_from=TODAY)
+        assert (len(items), total) == (20, BULK_STUDENTS)
+        rows, _ = _all_pages(env, name, 20, date_from=TODAY)
+        assert len({row.id for row in rows}) == BULK_STUDENTS
+        # The totals and the file are complete, whatever a page holds.
+        assert env.result("all_reads", "WalletTransferService.sum_by_direction", TODAY, TODAY)[
+            "CASH"] == 10 * BULK_STUDENTS
+        assert env.result("all_reads", "WalletTransferService.export_transfers_csv_text",
+                          date_from=TODAY)[1] == BULK_STUDENTS
+    finally:
+        with env.factory.begin() as db:
+            for row in extra:
+                db.delete(db.get(WalletTransfer, row.id))
+
+
 def _check_tuition_choices(env) -> None:
     name = "IncomeService.search_tuition_enrollment_choices"
     everything = env.result("all_reads", name, mode="ALL", limit=500)
@@ -1062,6 +1112,7 @@ LIMIT_CHECKS = {
     "IncomeService.list_incomes": _check_incomes,
     "IncomeService.search_tuition_enrollment_choices": _check_tuition_choices,
     "ExpenseService.list_expenses": _check_expenses,
+    "WalletTransferService.list_transfers": _check_wallet_transfers,
     "OutstandingService.get_outstanding_page": _check_outstanding,
     "FinanceDiagnosticsService.get_findings": _check_findings,
     "TimelineService.get_student_timeline": _check_unlimited_timeline(

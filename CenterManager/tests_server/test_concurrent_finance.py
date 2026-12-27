@@ -16,6 +16,7 @@ from centermanager.models.expense import Expense
 from centermanager.models.financial_settlement import FinancialSettlement
 from centermanager.models.income import Income
 from centermanager.models.tuition_adjustment import TuitionAdjustment
+from centermanager.models.wallet_transfer import WalletTransfer
 from centermanager.repositories.finance_period_repository import FinancePeriodRepository
 from centermanager.repositories.financial_settlement_repository import (
     FinancialSettlementRepository,
@@ -24,6 +25,7 @@ from centermanager.services.expense_service import ExpenseValidationError
 from centermanager.services.income_service import IncomeValidationError
 from centermanager.services.opening_balance import chain_problems
 from centermanager.services.tuition_adjustment_service import TuitionAdjustmentValidationError
+from centermanager.services.wallet_transfer_service import WalletTransferValidationError
 from centermanager.wire import decode, decode_exception
 from test_concurrent_codes import WAIT_SECONDS, env, seeded_env  # noqa: F401
 from test_rpc_reads import TODAY
@@ -75,6 +77,15 @@ def _booked(db, month: date) -> dict[str, Decimal]:
                     model.deleted_at.is_(None),
                 )
             )
+    for wallet in ("CASH", "BANK"):
+        for direction, column in (("in", WalletTransfer.to_wallet),
+                                  ("out", WalletTransfer.from_wallet)):
+            totals[f"transfer_{direction}_{wallet.lower()}"] = db.scalar(
+                select(func.coalesce(func.sum(WalletTransfer.amount), 0)).where(
+                    WalletTransfer.transfer_date >= month, WalletTransfer.transfer_date < end,
+                    column == wallet, WalletTransfer.status == "ACTIVE",
+                )
+            )
     return totals
 
 
@@ -84,7 +95,9 @@ def _closed_totals(db, month: date) -> dict[str, Decimal]:
     )).one()
     assert row.status == "CONFIRMED"
     return {name: getattr(row, name)
-            for name in ("income_cash", "income_bank", "expense_cash", "expense_bank")}
+            for name in ("income_cash", "income_bank", "expense_cash", "expense_bank",
+                         "transfer_in_cash", "transfer_out_cash",
+                         "transfer_in_bank", "transfer_out_bank")}
 
 
 def _nothing_closed(env) -> None:  # noqa: F811
@@ -141,6 +154,46 @@ def test_an_entry_is_in_the_closed_totals_or_refused(env) -> None:  # noqa: F811
             assert sum(closed.values()) == sum(accepted), month
 
 
+def test_a_transfer_or_its_cancelling_is_in_the_closed_totals_or_refused(env) -> None:  # noqa: F811
+    _nothing_closed(env)
+    for month in MONTHS:
+        day = month.replace(day=15)
+        started = threading.Barrier(WRITERS + 1, timeout=WAIT_SECONDS)
+
+        def write(worker: int) -> None:
+            source, target = (("CASH", "BANK"), ("BANK", "CASH"))[worker % 2]
+            last = None
+            for attempt in range(500):
+                if worker < 2 or attempt % 2 == 0:
+                    response = env.rpc("finance", "WalletTransferService.create_transfer",
+                                       day, source, target, Decimal(1000 + worker + attempt))
+                else:
+                    response = env.rpc("finance", "WalletTransferService.void_transfer",
+                                       last, "Entered twice")
+                if attempt == 0:
+                    assert response.status_code == 200, response.text
+                    started.wait()
+                if response.status_code != 200:
+                    assert response.status_code == 422, response.text
+                    assert "closed" in _error(response)
+                    return
+                last = decode(response.json()["result"]).id
+            raise AssertionError("the period was never closed")
+
+        def close() -> None:
+            started.wait()
+            response = env.rpc("admin", CONFIRM, target_date=day, **COUNTED)
+            assert response.status_code == 200, response.text
+
+        _run(*(lambda worker=worker: write(worker) for worker in range(WRITERS)), close)
+
+        with env.factory() as db:
+            closed = _closed_totals(db, month)
+            assert closed == _booked(db, month), month
+        assert closed["transfer_in_bank"] == closed["transfer_out_cash"] > 0
+        assert closed["transfer_in_cash"] == closed["transfer_out_bank"]
+
+
 def test_mixed_writes_around_closing_never_deadlock(env) -> None:  # noqa: F811
     """Refunds and payments of one contract, moves between months, closing and reopening."""
     _nothing_closed(env)
@@ -157,7 +210,7 @@ def test_mixed_writes_around_closing_never_deadlock(env) -> None:  # noqa: F811
                date(2021, 2, 10), **contract)
     statuses: Counter = Counter()
     refused: Counter = Counter()
-    start = threading.Barrier(7, timeout=WAIT_SECONDS)
+    start = threading.Barrier(8, timeout=WAIT_SECONDS)
 
     def repeat(step):
         def work() -> None:
@@ -194,10 +247,12 @@ def test_mixed_writes_around_closing_never_deadlock(env) -> None:  # noqa: F811
                                  payment_date=days(n)[1])),
         repeat(lambda n: env.rpc("finance", "ExpenseService.update_expense", paid,
                                  payment_date=days(n)[0], amount=Decimal(700 + n))),
+        repeat(lambda n: env.rpc("finance", "WalletTransferService.create_transfer", days(n)[0],
+                                 "CASH", "BANK", Decimal(100 + n))),
         repeat(settle(first)), repeat(settle(second)),
     )
 
-    assert sum(statuses.values()) == 7 * 12 and statuses[200] > 0
+    assert sum(statuses.values()) == 8 * 12 and statuses[200] > 0
     for message in refused:
         assert any(part in message for part in (
             "closed", "has just moved",
@@ -309,6 +364,8 @@ LEDGER_WRITES = {
     "ExpenseService.update_expense": ("lesson_day", True),
     "ExpenseService.reimburse_expense": ("today", True),
     "ExpenseService.delete_expense": ("lesson_day", True),
+    "WalletTransferService.create_transfer": ("today", True),
+    "WalletTransferService.void_transfer": ("lesson_day", True),
     "TuitionAdjustmentService.refund": ("today", True),
     "TuitionAdjustmentService.credit_adjustment": ("today", True),
     "EnrollmentTransferService.transfer": ("today", False),
@@ -394,7 +451,8 @@ def test_reopening_waits_for_a_reader_of_the_closed_period(env) -> None:  # noqa
 def test_entries_of_one_period_do_not_wait_for_each_other(env) -> None:  # noqa: F811
     with env.factory() as writer:
         FinancePeriodRepository(writer).lock_ledger([TODAY])
-        for name in ("IncomeService.create_income", "ExpenseService.create_expense"):
+        for name in ("IncomeService.create_income", "ExpenseService.create_expense",
+                     "WalletTransferService.create_transfer"):
             args, kwargs = WRITE_CASES[name](env.ids)
             env.result("finance", name, *args, **kwargs)
         writer.rollback()
@@ -410,6 +468,8 @@ SUBMISSIONS = {
     "IncomeService.create_tuition_credit_only": (
         TuitionAdjustment, TuitionAdjustmentValidationError, {"credit_amount": Decimal("2999")}),
     "ExpenseService.create_expense": (Expense, ExpenseValidationError, {"note": "Another"}),
+    "WalletTransferService.create_transfer": (
+        WalletTransfer, WalletTransferValidationError, {"note": "Another"}),
     REFUND: (TuitionAdjustment, TuitionAdjustmentValidationError, {"reason": "Another"}),
     "TuitionAdjustmentService.credit_adjustment": (
         TuitionAdjustment, TuitionAdjustmentValidationError, {"reason": "Another"}),

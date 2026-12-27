@@ -32,6 +32,7 @@ from centermanager.models import (
     Permission,
     Role,
     User,
+    WalletTransfer,
 )
 from centermanager.repositories.provider import create_default_repository_provider
 from centermanager.services.finance_period_service import FinancePeriodService
@@ -115,6 +116,7 @@ def _resolved_periods(session_factory, as_of: date) -> list:
             for column in (
                 Income.payment_date,
                 Expense.payment_date,
+                WalletTransfer.transfer_date,
                 FinancialSettlement.finance_period_start,
             )
             for value in session.scalars(
@@ -142,9 +144,15 @@ def _ledger_by_wallet(session, date_from: date, date_to: date) -> dict[str, Any]
         ),
         source="Expense ledger",
     )
+    received, _ = WalletService.aggregate_transfer_rows(
+        provider.wallet_transfers(session).aggregate_active_amounts(
+            date_from=date_from, date_to=date_to
+        )
+    )
     return {
         **{f"income.{wallet.value}": amount for wallet, amount in income.items()},
         **{f"expense.{wallet.value}": amount for wallet, amount in expense.items()},
+        **{f"transfer_in.{wallet.value}": amount for wallet, amount in received.items()},
     }
 
 
@@ -189,7 +197,8 @@ def _wallet_period(session_factory, period) -> dict[str, Any]:
         f"{balance.wallet.value}.{field}": getattr(balance, field)
         for balance in (summary.cash, summary.bank)
         for field in (
-            "opening_balance", "realized_income", "realized_expense", "expected_closing",
+            "opening_balance", "realized_income", "realized_expense",
+            "transfer_in", "transfer_out", "expected_closing",
         )
     }
 

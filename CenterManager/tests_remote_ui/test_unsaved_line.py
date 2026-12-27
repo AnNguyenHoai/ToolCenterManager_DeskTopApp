@@ -42,6 +42,9 @@ from centermanager.ui.finance_workspace.finance_period_config_dialog import (
     FinancePeriodConfigDialog,
 )
 from centermanager.ui.finance_workspace.income_form_dialog import IncomeFormDialog
+from centermanager.ui.finance_workspace.wallet_transfer_form_dialog import (
+    WalletTransferFormDialog,
+)
 from centermanager.ui.parents.parent_dialog import ParentDialog
 from centermanager.ui.save_errors import OUTCOME_UNKNOWN_TEXT
 from centermanager.ui.session.session_detail_dialog import SessionDetailDialog
@@ -70,6 +73,8 @@ class Form:
     # What the line begins with when the user did not press a save button.
     action: str = "Chưa lưu"
     asked: tuple[str, ...] = ()
+    # What the form reads before it saves; without a connection it stops there.
+    reads_first: str = ""
 
 
 def _press_save(dialog) -> None:
@@ -264,6 +269,12 @@ FORMS = {
         _period_form, lambda f: f.table.setCurrentCell(0, 0),
         lambda f: f.deactivate_btn.click(), "FinancePeriodService.deactivate",
         "Chưa kết thúc cấu hình", ("Kết thúc Finance Period configuration",),
+    ),
+    "wallet transfer": Form(
+        lambda d: WalletTransferFormDialog(d.window._wallet_transfer_service, parent=d.window),
+        lambda f: f.amount_edit.setText("250000.50"), _press_save,
+        "WalletTransferService.create_transfer",
+        reads_first="WalletTransferService.get_expected_balance",
     ),
     "settlement draft": Form(
         lambda d: d.open_finance("settlement", d.ids.lesson_day), _fill_settlement,
@@ -567,7 +578,7 @@ def test_form_says_it_is_not_saved_and_saves_later(broken, name) -> None:
         )
     assert [title for title, _text in broken.messages] == list(form.asked)
     assert broken.bands == [] and broken.unknown == []
-    assert broken.calls == [form.method], "one press is one attempt"
+    assert broken.calls == [form.reads_first or form.method], "one press is one attempt"
     assert _content(dialog) == entered
     assert broken.window.connection_banner.isVisible()
 
@@ -837,6 +848,7 @@ def test_every_dialog_of_the_open_form_rule_is_tested() -> None:
         "session_note_widget", "student_highlight_widget",
         "income_form_dialog", "expense_form_dialog", "expense_reimburse_dialog",
         "finance_period_config_dialog", "financial_settlement_page",
+        "wallet_transfer_form_dialog",
         "teacher_form_dialog", "teacher_assignment_dialog", "saving_dialog",
         "employee_list_page", "user_form_dialog", "role_form_dialog", "settings_page",
     }

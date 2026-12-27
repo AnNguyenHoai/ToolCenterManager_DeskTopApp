@@ -18,6 +18,9 @@ SPECIAL = {
     ("tuition_adjustments", "linked_income_id"): (FIRST, None),
     ("tuition_adjustments", "origin_income_id"): (SECOND, None),
     ("tuition_adjustments", "wallet"): ("CASH", None),
+    ("wallet_transfers", "from_wallet"): ("CASH", "BANK"),
+    ("wallet_transfers", "to_wallet"): ("BANK", "CASH"),
+    ("wallet_transfers", "status"): ("ACTIVE", "VOIDED"),
     ("enrollment_transfers", "target_enrollment_id"): (SECOND, FIRST),
 }
 

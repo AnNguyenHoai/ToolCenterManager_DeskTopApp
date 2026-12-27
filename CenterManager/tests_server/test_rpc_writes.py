@@ -73,6 +73,10 @@ from centermanager.services.session_note_service import (
 )
 from centermanager.services.session_service import SessionValidationError
 from centermanager.services.tuition_adjustment_service import RefundExceedsAvailableError
+from centermanager.services.wallet_transfer_service import (
+    WalletTransferNotFoundError,
+    WalletTransferValidationError,
+)
 from centermanager.wire import decode, decode_exception, encode
 from centermanager_server.app import create_app
 from centermanager_server.db import create_session_factory
@@ -164,6 +168,8 @@ ALLOWED_ROLES = {
     "ExpenseService.update_expense": FINANCE_STAFF,
     "ExpenseService.reimburse_expense": FINANCE_STAFF,
     "ExpenseService.delete_expense": FINANCE_STAFF,
+    "WalletTransferService.create_transfer": FINANCE_STAFF,
+    "WalletTransferService.void_transfer": FINANCE_STAFF,
     "FinanceAttachmentService.remove_attachment": FINANCE_STAFF,
     "FinancialSettlementService.save_draft": FINANCE_STAFF,
     # Closing the books and changing their periods stay with the administrator.
@@ -308,6 +314,11 @@ WRITE_CASES = {
     ),
     "ExpenseService.reimburse_expense": lambda i: ((i.advance, "CASH", TODAY), {}),
     "ExpenseService.delete_expense": lambda i: ((i.expense,), {}),
+    "WalletTransferService.create_transfer": lambda i: (
+        (TODAY, "CASH", "BANK", Decimal("1500000.50")),
+        {"note": "Slip 13", "idempotency_key": "wallet-transfer-1"},
+    ),
+    "WalletTransferService.void_transfer": lambda i: ((i.wallet_transfer, "Entered twice"), {}),
     "FinanceAttachmentService.remove_attachment": lambda i: ((i.voucher,), {}),
     "FinancialSettlementService.save_draft": lambda i: (
         (), {"target_date": i.lesson_day, "opening_cash": Decimal("1000")}
@@ -988,6 +999,16 @@ DOMAIN_ERRORS = [
      lambda i: (("Office Rent", "Rent", Decimal("1000"), "CASH", CLOSED_MONTH), {}),
      422, ExpenseValidationError),
     ("ExpenseService.delete_expense", lambda i: ((MISSING_ID,), {}), 404, ExpenseNotFoundError),
+    ("WalletTransferService.create_transfer",
+     lambda i: ((CLOSED_MONTH, "CASH", "BANK", Decimal("1000")), {}),
+     422, WalletTransferValidationError),
+    ("WalletTransferService.create_transfer",
+     lambda i: ((TODAY + timedelta(days=1), "CASH", "BANK", Decimal("1000")), {}),
+     422, WalletTransferValidationError),
+    ("WalletTransferService.void_transfer", lambda i: ((i.wallet_transfer, " "), {}),
+     422, WalletTransferValidationError),
+    ("WalletTransferService.void_transfer", lambda i: ((MISSING_ID, "Wrong"), {}),
+     404, WalletTransferNotFoundError),
     ("FinancialSettlementService.save_draft", lambda i: ((), {"target_date": CLOSED_MONTH}),
      422, ValueError),
     ("FinancialSettlementService.reopen",

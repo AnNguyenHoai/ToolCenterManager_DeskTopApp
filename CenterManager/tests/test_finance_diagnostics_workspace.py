@@ -199,6 +199,7 @@ def test_finance_navigation_gates_diagnostics_route(db, qtbot, monkeypatch):
                 class_service=object(), expense_service=_FinanceShellExpenseService(EventBus()),
                 dashboard_service=_Dashboard(), outstanding_service=object(),
                 finance_period_service=None,
+                wallet_transfer_service=object(),
                 settlement_service=object(),
                 diagnostics_service=FinanceDiagnosticsService(factory),
                 attachment_service=object(),

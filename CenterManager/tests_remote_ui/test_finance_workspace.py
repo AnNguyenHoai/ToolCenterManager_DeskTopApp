@@ -21,7 +21,9 @@ from centermanager.ui.edit_access import (
     NOT_PERMITTED_TEXT, use_server_permissions,
 )
 from centermanager.ui.finance_workspace import FinanceWorkspaceShell
-from centermanager.ui.finance_workspace import expense_list_page, income_list_page
+from centermanager.ui.finance_workspace import (
+    expense_list_page, income_list_page, wallet_transfer_list_page,
+)
 from centermanager.ui.finance_workspace.action_state import PERIOD_CLOSED_TEXT
 from conftest import Desktop
 from test_buttons_by_role import _menu
@@ -31,7 +33,9 @@ from test_rpc_reads import CLOSED_MONTH, TODAY
 from test_rpc_writes import ALLOWED_ROLES, ROLES
 
 FINANCE_ROLES = ("admin", "manager", "finance")
-PAGES = ("dashboard", "income", "expense", "outstanding", "settlement", "diagnostics")
+PAGES = (
+    "dashboard", "income", "expense", "wallet_transfer", "outstanding", "settlement", "diagnostics",
+)
 
 
 def _add_income(desktop) -> int:
@@ -57,6 +61,11 @@ def _buttons(desktop, monkeypatch) -> dict:
     row = next(n for n, item in enumerate(expense._expenses) if item.id == desktop.ids.advance)
     expense.data_table.table.selectRow(row)
     advance = _menu(monkeypatch, expense_list_page, lambda: expense._on_context_menu(QPoint(), row))
+    transfers = desktop.open_finance("wallet_transfer")
+    transfers.data_table.table.selectRow(0)
+    transfer = _menu(
+        monkeypatch, wallet_transfer_list_page, lambda: transfers._on_context_menu(QPoint(), 0)
+    )
     settlement = desktop.open_finance("settlement")
     return {
         "income add": (income.add_btn, "IncomeService.create_income"),
@@ -68,6 +77,9 @@ def _buttons(desktop, monkeypatch) -> dict:
         "expense delete": (advance["Xóa"], "ExpenseService.delete_expense"),
         "expense reimburse": (expense.reimburse_btn, "ExpenseService.reimburse_expense"),
         "menu reimburse": (advance["Hoàn trả…"], "ExpenseService.reimburse_expense"),
+        "transfer add": (transfers.add_btn, "WalletTransferService.create_transfer"),
+        "transfer void": (transfers.void_btn, "WalletTransferService.void_transfer"),
+        "menu void transfer": (transfer["Hủy…"], "WalletTransferService.void_transfer"),
         "save draft": (settlement.save_btn, "FinancialSettlementService.save_draft"),
         "confirm": (settlement.confirm_btn, "FinancialSettlementService.confirm"),
         "period settings": (desktop.finance.period_config_btn, "FinancePeriodService.configure"),
@@ -92,13 +104,15 @@ def test_a_closed_period_locks_its_entries_and_says_why(desktop, monkeypatch) ->
     opened = desktop("admin")
     income = opened.open_finance("income", CLOSED_MONTH)
     expense = opened.open_finance("expense")
+    transfers = opened.open_finance("wallet_transfer")
     settlement = opened.open_finance("settlement")
-    for control in (income.add_btn, expense.add_btn, settlement.save_btn, settlement.confirm_btn):
+    for control in (income.add_btn, expense.add_btn, transfers.add_btn, settlement.save_btn, settlement.confirm_btn):
         assert not control.isEnabled() and control.toolTip() == PERIOD_CLOSED_TEXT
     # Open again in another period, with their own tooltip.
     opened.open_finance("income", opened.ids.lesson_day)
     opened.open_finance("expense")
-    for control in (income.add_btn, expense.add_btn):
+    opened.open_finance("wallet_transfer")
+    for control in (income.add_btn, expense.add_btn, transfers.add_btn):
         assert control.isEnabled() and control.toolTip() != PERIOD_CLOSED_TEXT
 
 
@@ -140,7 +154,9 @@ class _Clicker:
     """Presses whatever a role is offered, also in the dialogs that this opens."""
 
     def __init__(
-        self, desktop, monkeypatch, folder, menus=(income_list_page, expense_list_page)
+        self, desktop, monkeypatch, folder, menus=(
+            income_list_page, expense_list_page, wallet_transfer_list_page,
+        )
     ) -> None:
         self.pressed: set[str] = set()
         self.dialogs: set[str] = set()
@@ -228,11 +244,11 @@ def test_no_offered_button_fails(desktop, monkeypatch, tmp_path, role) -> None:
                 clicker.press_all(page)
         clicker.press_all(opened.finance.period_config_btn.parentWidget())
         assert {"IncomeFormDialog", "ExpenseFormDialog", "IncomeDetailDialog",
-                "ExpenseDetailDialog", "TuitionDetailDialog",
+                "ExpenseDetailDialog", "TuitionDetailDialog", "WalletTransferFormDialog",
                 "TuitionPeriodMovementDialog"} <= clicker.dialogs
         assert ("FinancePeriodConfigDialog" in clicker.dialogs) is (role == "admin")
-        assert {"Xuất CSV", "Export CSV", "Save Draft", "Void", "Sửa"} <= clicker.pressed
-        assert len(list(tmp_path.glob("*.csv"))) >= 4
+        assert {"Xuất CSV", "Export CSV", "Save Draft", "Void", "Sửa", "Hủy…"} <= clicker.pressed
+        assert len(list(tmp_path.glob("*.csv"))) >= 5
 
     assert clicker.errors == []
     assert [item for item in clicker.answers if item[1] in (401, 403) or item[1] >= 500] == []
@@ -267,6 +283,7 @@ def _local_finance(books, username="admin"):  # noqa: F811
         dashboard_service=services["FinanceDashboardService"],
         outstanding_service=services["OutstandingService"],
         finance_period_service=services["FinancePeriodService"],
+        wallet_transfer_service=services["WalletTransferService"],
         settlement_service=services["FinancialSettlementService"],
         diagnostics_service=services["FinanceDiagnosticsService"],
         attachment_service=None,
@@ -352,7 +369,7 @@ def test_every_page_shows_and_exports_what_the_local_app_does(
         local = _read_all(shell, tmp_path / "local", monkeypatch)
 
     assert messages == []
-    assert server.keys() == local.keys() and len(server) == 2 * len(PAGES) + 2 * 4 + 1
+    assert server.keys() == local.keys() and len(server) == 2 * len(PAGES) + 2 * 5 + 1
     for key in local:
         if isinstance(local[key], dict):
             for part in local[key]:
@@ -362,6 +379,8 @@ def test_every_page_shows_and_exports_what_the_local_app_does(
     # Real figures, not two empty screens.
     shown = str(server["dashboard", 12]) + str(server["settlement", 11])
     assert "3,912,235 VND" in shown and "CONFIRMED" in shown
+    assert "700,000.50" in str(server["wallet_transfer", 12])
+    assert "Slip 12".encode() in server["file", "wallet_transfer", 12]
     assert b"Student SHORT" in server["file", "outstanding", 12]
 
 

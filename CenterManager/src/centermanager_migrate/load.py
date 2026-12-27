@@ -27,7 +27,7 @@ from centermanager_migrate.preflight import (
     inspect_source_database,
     validate_report_directory,
 )
-import centermanager.models  # noqa: F401 — register all 48 desktop tables
+import centermanager.models  # noqa: F401 — register all 49 desktop tables
 
 
 SKIPPED_TABLES = frozenset({"recovery_change_outbox"})

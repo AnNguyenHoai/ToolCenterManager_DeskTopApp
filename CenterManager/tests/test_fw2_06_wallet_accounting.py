@@ -39,16 +39,30 @@ class _ExpenseAggregate:
         return self.rows
 
 
+class _TransferAggregate:
+    def __init__(self, rows=()):
+        self.rows = rows
+        self.calls = []
+
+    def aggregate_active_amounts(self, **kwargs):
+        self.calls.append(kwargs)
+        return self.rows
+
+
 class _Provider:
-    def __init__(self, incomes, expenses):
+    def __init__(self, incomes, expenses, transfers=()):
         self.income_repo = incomes
         self.expense_repo = expenses
+        self.transfer_repo = _TransferAggregate(transfers)
 
     def incomes(self, _session):
         return self.income_repo
 
     def expenses(self, _session):
         return self.expense_repo
+
+    def wallet_transfers(self, _session):
+        return self.transfer_repo
 
 
 class _Session:

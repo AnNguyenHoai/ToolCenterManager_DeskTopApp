@@ -73,7 +73,8 @@ This inventory is the committed architecture classification for application serv
 | `tuition_adjustment_service.py` | PASS | repository-owned adjustment/Income orchestration | — |
 | `tuition_detail_service.py` | PASS | repository-owned read model | — |
 | `tuition_period_movement_service.py` | PASS | read-only Enrollment/Income repository-backed projection via OutstandingService composition | — |
-| `wallet_service.py` | PASS | repository-owned aggregation through `RepositoryProvider.incomes/expenses` | — |
+| `wallet_service.py` | PASS | repository-owned aggregation through `RepositoryProvider.incomes/expenses/wallet_transfers` | — |
+| `wallet_transfer_service.py` | PASS | `RepositoryProvider.wallet_transfers/finance_periods` | — |
 
 ## PR J Legacy Enrollment Reconciliation
 
@@ -95,7 +96,11 @@ This inventory is the committed architecture classification for application serv
 
 ## FW2-06 Wallet Accounting
 
-`wallet_service.py` — **WalletService** is provider-backed and classified as `PASS`. It composes repository-owned grouped Income/Expense aggregates into the canonical `CASH`/`BANK` read model. Wallet alias resolution, balance equations and DTO projection are service-owned; SQL queries and persistence remain repository-owned.
+`wallet_service.py` — **WalletService** is provider-backed and classified as `PASS`. It composes repository-owned grouped Income/Expense/wallet transfer aggregates into the canonical `CASH`/`BANK` read model. Wallet alias resolution, balance equations and DTO projection are service-owned; SQL queries and persistence remain repository-owned.
+
+## FEAT-014 Wallet transfers
+
+`wallet_transfer_service.py` — **WalletTransferService** is provider-backed and classified as `PASS`. It validates, records, voids, lists and exports the transfers between the `CASH` and `BANK` wallets. SQL, row locks and the submission lock stay in `WalletTransferRepository` and `FinancePeriodRepository`; balances come from `WalletService`.
 
 ## Inventory maintenance
 

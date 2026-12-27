@@ -216,6 +216,10 @@ def _rpc_error_status(exc: Exception) -> int | None:
         TuitionAdjustmentValidationError,
     )
     from centermanager.services.tuition_detail_service import TuitionDetailNotFoundError
+    from centermanager.services.wallet_transfer_service import (
+        WalletTransferNotFoundError,
+        WalletTransferValidationError,
+    )
 
     if isinstance(
         exc,
@@ -250,6 +254,7 @@ def _rpc_error_status(exc: Exception) -> int | None:
             EmployeeNotFoundError,
             IncomeNotFoundError,
             ExpenseNotFoundError,
+            WalletTransferNotFoundError,
             TuitionDetailNotFoundError,
             UserNotFoundError,
         ),
@@ -276,6 +281,7 @@ def _rpc_error_status(exc: Exception) -> int | None:
             EmployeeWorkingTimeValidationError,
             IncomeValidationError,
             ExpenseValidationError,
+            WalletTransferValidationError,
             FinanceAttachmentValidationError,
             ValueError,
             TypeError,

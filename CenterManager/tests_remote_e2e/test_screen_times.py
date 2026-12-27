@@ -81,6 +81,7 @@ def _screens(app: DesktopApp, ids):
         ("Tài chính: tổng quan", lambda: window._on_workspace_selected("finance")),
         ("Tài chính: khoản thu", lambda: finance.navigate_to("income")),
         ("Tài chính: khoản chi", lambda: finance.navigate_to("expense")),
+        ("Tài chính: chuyển ví", lambda: finance.navigate_to("wallet_transfer")),
         ("Tài chính: công nợ", lambda: finance.navigate_to("outstanding")),
         ("Tài chính: chốt sổ", lambda: finance.navigate_to("settlement")),
         ("Tài chính: kiểm tra dữ liệu", lambda: finance.navigate_to("diagnostics")),

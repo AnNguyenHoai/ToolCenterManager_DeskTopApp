@@ -87,6 +87,10 @@ class FinanceDashboardPage(QWidget):
         self.opening_label.setWordWrap(True)
         self.opening_label.setVisible(False)
         container_layout.addWidget(self.opening_label)
+        self.wallet_label = QLabel("")
+        self.wallet_label.setWordWrap(True)
+        self.wallet_label.setVisible(False)
+        container_layout.addWidget(self.wallet_label)
 
         drilldown_row = QHBoxLayout()
         drilldown_row.setSpacing(SPACING['sm'])
@@ -194,6 +198,7 @@ class FinanceDashboardPage(QWidget):
             self._update_kpis(data)
             self.scope_help.setText(self._dashboard_scope_text(data))
             self._show_opening(data.get("opening_balance"))
+            self._show_wallets(data.get("wallet_position"))
             self._update_income_table(data.get("recent_income", []))
             self._update_expense_table(data.get("recent_expense", []))
 
@@ -233,6 +238,24 @@ class FinanceDashboardPage(QWidget):
                 f"Cash {format_money(opening['Cash'])} · Bank {format_money(opening['Bank'])}. "
             )
         self.opening_label.setText((text + opening["note"]).strip())
+
+    def _show_wallets(self, wallets: Optional[dict]) -> None:
+        """Transfers between the wallets and the expected balances, where known."""
+        parts = []
+        if wallets is not None:
+            to_bank, to_cash = wallets["Bank"]["transfer_in"], wallets["Cash"]["transfer_in"]
+            if to_bank or to_cash:
+                parts.append(
+                    f"Chuyển ví trong kỳ: Cash → Bank {format_money(to_bank)} · "
+                    f"Bank → Cash {format_money(to_cash)} (không tính vào thu hay chi)."
+                )
+            cash, bank = wallets["Cash"]["expected"], wallets["Bank"]["expected"]
+            if cash is not None and bank is not None:
+                parts.append(
+                    f"Số dư dự kiến: Cash {format_money(cash)} · Bank {format_money(bank)}."
+                )
+        self.wallet_label.setText(" ".join(parts))
+        self.wallet_label.setVisible(bool(parts))
 
     @staticmethod
     def _dashboard_scope_text(data: dict) -> str:
@@ -328,6 +351,7 @@ class FinanceDashboardPage(QWidget):
         self._income_ids = []
         self._expense_ids = []
         self._show_opening(None)
+        self._show_wallets(None)
         self.stats_grid.set_metrics([
             {"icon": "warning", "label": "Income Selected Period", "value": "Error", "tone": "danger"},
             {"icon": "warning", "label": "Expense Selected Period", "value": "Error", "tone": "danger"},

@@ -36,7 +36,7 @@ AREA_OF_TABLE = {
     ),
     **dict.fromkeys(
         ("incomes", "expenses", "expense_timeline_events", "tuition_adjustments",
-         "finance_periods", "financial_settlements", "finance_attachments"),
+         "wallet_transfers", "finance_periods", "financial_settlements", "finance_attachments"),
         DataArea.FINANCE,
     ),
     **dict.fromkeys(

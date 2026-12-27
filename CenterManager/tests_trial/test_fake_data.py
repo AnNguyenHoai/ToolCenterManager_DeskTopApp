@@ -35,12 +35,14 @@ from centermanager.models.employee_work_registration_period import (  # noqa: E4
 from centermanager.models.employee_working_time import EmployeeWorkingTimeEntry  # noqa: E402
 from centermanager.models.expense import Expense  # noqa: E402
 from centermanager.models.finance_attachment import FinanceAttachment  # noqa: E402
+from centermanager.models.financial_settlement import FinancialSettlement  # noqa: E402
 from centermanager.models.income import Income  # noqa: E402
 from centermanager.models.role import Role  # noqa: E402
 from centermanager.models.student import Student  # noqa: E402
 from centermanager.models.teacher import Teacher  # noqa: E402
 from centermanager.models.teacher_document import TeacherDocument  # noqa: E402
 from centermanager.models.user import User  # noqa: E402
+from centermanager.models.wallet_transfer import WalletTransfer  # noqa: E402
 
 TODAY = date(2026, 12, 2)
 STAFF = (
@@ -152,6 +154,29 @@ def test_a_trial_without_staff_gets_them_once(db, files) -> None:
     assert _count(db, Teacher) == 2
     assert "giữ nguyên" in fake_data.fill(db, "a password", TODAY, files)
     assert _state(db) == complete
+
+
+def test_an_older_trial_gets_wallet_transfers_once_and_not_in_a_closed_month(db, files) -> None:
+    fake_data.fill(db, "a password", TODAY, files)
+    db.commit()
+    transfers = db.scalars(select(WalletTransfer)).all()
+    assert len(transfers) == 2 * fake_data.MONTHS_OF_BOOKS
+    assert all(item.transfer_date <= TODAY for item in transfers)
+    assert {item.from_wallet for item in transfers} == {"CASH", "BANK"}
+
+    db.query(WalletTransfer).delete()
+    db.add(FinancialSettlement(
+        finance_period_start=date(2026, 10, 1), finance_period_end=date(2026, 10, 31),
+        status="CONFIRMED",
+    ))
+    db.commit()
+    before = _state(db)
+    message = fake_data.fill(db, "a password", TODAY, files)
+    db.commit()
+    assert "hai ví" in message and "nhân viên" not in message and _state(db) == before
+    months = {item.transfer_date.month for item in db.scalars(select(WalletTransfer))}
+    assert months == {9, 11, 12}
+    assert "giữ nguyên" in fake_data.fill(db, "a password", TODAY, files)
 
 
 STORED = {

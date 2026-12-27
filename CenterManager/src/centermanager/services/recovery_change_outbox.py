@@ -27,7 +27,7 @@ _SAFE_SUMMARY_KEYS = frozenset({
     "highlight_id", "employee_id", "user_id", "role_id",
     "schedule_week_id", "registration_period_id", "registration_id",
     "transfer_id", "source_enrollment_id", "attachment_id",
-    "settlement_id", "record_count", "changed_count",
+    "settlement_id", "wallet_transfer_id", "record_count", "changed_count",
 })
 
 

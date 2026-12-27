@@ -132,6 +132,7 @@ class MainWindow(QMainWindow):
         parent: Optional[QWidget] = None,
         *,
         tuition_detail_service,
+        wallet_transfer_service,
         employee_admin_management_service,
         monthly_attendance_exception_service,
         session_report_service,
@@ -175,6 +176,7 @@ class MainWindow(QMainWindow):
         self._permission_service = permission_service
         self._income_service = income_service
         self._expense_service = expense_service
+        self._wallet_transfer_service = wallet_transfer_service
         self._finance_dashboard_service = finance_dashboard_service
         self._outstanding_service = outstanding_service
         self._attendance_service = attendance_service
@@ -708,6 +710,7 @@ class MainWindow(QMainWindow):
             dashboard_service=self._finance_dashboard_service,
             outstanding_service=self._outstanding_service,
             tuition_detail_service=self._tuition_detail_service,
+            wallet_transfer_service=self._wallet_transfer_service,
             finance_period_service=self._finance_period_service,
             settlement_service=self._settlement_service,
             diagnostics_service=self._diagnostics_service,

@@ -75,6 +75,10 @@ def make_service(session, repository):
         "income_bank": Decimal("500"),
         "expense_cash": Decimal("200"),
         "expense_bank": Decimal("100"),
+        "transfer_in_cash": Decimal("0"),
+        "transfer_out_cash": Decimal("0"),
+        "transfer_in_bank": Decimal("0"),
+        "transfer_out_bank": Decimal("0"),
     }
     return service
 

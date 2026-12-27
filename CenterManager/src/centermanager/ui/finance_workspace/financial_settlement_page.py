@@ -49,6 +49,12 @@ from centermanager.ui.remote_errors import shown_by_main_window
 from centermanager.ui.unsaved_line import UnsavedLine
 
 
+# A server from before FEAT-014 sends none of these, and has no transfer to report.
+_TRANSFER_FIELDS = (
+    "transfer_in_cash", "transfer_in_bank", "transfer_out_cash", "transfer_out_bank",
+)
+
+
 def _format_vnd(value) -> str:
     """Format persisted Decimal-compatible money without changing its precision."""
     if value is None:
@@ -276,37 +282,50 @@ class FinancialSettlementPage(QWidget):
         grid.addWidget(self.expense_cash, 3, 1)
         grid.addWidget(self.expense_bank, 3, 2)
 
-        grid.addWidget(self._row_label("Expected closing", strong=True), 4, 0)
+        # Neither income nor expense: what one wallet receives has left the other.
+        grid.addWidget(self._row_label("Chuyển vào"), 4, 0)
+        self.transfer_in_cash = self._money_label()
+        self.transfer_in_bank = self._money_label()
+        grid.addWidget(self.transfer_in_cash, 4, 1)
+        grid.addWidget(self.transfer_in_bank, 4, 2)
+
+        grid.addWidget(self._row_label("Chuyển ra"), 5, 0)
+        self.transfer_out_cash = self._money_label()
+        self.transfer_out_bank = self._money_label()
+        grid.addWidget(self.transfer_out_cash, 5, 1)
+        grid.addWidget(self.transfer_out_bank, 5, 2)
+
+        grid.addWidget(self._row_label("Expected closing", strong=True), 6, 0)
         self.expected_cash = self._money_label(strong=True)
         self.expected_bank = self._money_label(strong=True)
-        grid.addWidget(self.expected_cash, 4, 1)
-        grid.addWidget(self.expected_bank, 4, 2)
+        grid.addWidget(self.expected_cash, 6, 1)
+        grid.addWidget(self.expected_bank, 6, 2)
 
         separator = QFrame(group)
         separator.setFrameShape(QFrame.Shape.HLine)
         separator.setStyleSheet(f"color:{COLORS['border_default']};")
-        grid.addWidget(separator, 5, 0, 1, 3)
+        grid.addWidget(separator, 7, 0, 1, 3)
 
-        grid.addWidget(self._row_label("Actual closing", strong=True), 6, 0)
+        grid.addWidget(self._row_label("Actual closing", strong=True), 8, 0)
         self.actual_cash = self._money_input(optional=True)
         self.actual_bank = self._money_input(optional=True)
-        grid.addWidget(self.actual_cash, 6, 1)
-        grid.addWidget(self.actual_bank, 6, 2)
+        grid.addWidget(self.actual_cash, 8, 1)
+        grid.addWidget(self.actual_bank, 8, 2)
         for editor in (self.actual_cash, self.actual_bank):
             editor.textChanged.connect(self._update_live_projection)
 
-        grid.addWidget(self._row_label("Difference", strong=True), 7, 0)
+        grid.addWidget(self._row_label("Difference", strong=True), 9, 0)
         self.difference_cash = self._money_label(strong=True)
         self.difference_bank = self._money_label(strong=True)
-        grid.addWidget(self.difference_cash, 7, 1)
-        grid.addWidget(self.difference_bank, 7, 2)
+        grid.addWidget(self.difference_cash, 9, 1)
+        grid.addWidget(self.difference_bank, 9, 2)
         # Where the opening balance comes from, and why the period cannot be
         # closed or reopened now.
         self.opening_note = QLabel("", group)
         self.obstacle_note = QLabel("", group)
         for row, (note, color) in enumerate((
             (self.opening_note, "text_secondary"), (self.obstacle_note, "state_warning"),
-        ), start=8):
+        ), start=10):
             note.setWordWrap(True)
             note.setVisible(False)
             note.setStyleSheet(
@@ -519,6 +538,10 @@ class FinancialSettlementPage(QWidget):
             self.income_bank,
             self.expense_cash,
             self.expense_bank,
+            self.transfer_in_cash,
+            self.transfer_in_bank,
+            self.transfer_out_cash,
+            self.transfer_out_bank,
             self.expected_cash,
             self.expected_bank,
             self.difference_cash,
@@ -611,6 +634,9 @@ class FinancialSettlementPage(QWidget):
         self.income_bank.setText(self._format_money(data["income_bank"]))
         self.expense_cash.setText(self._format_money(data["expense_cash"]))
         self.expense_bank.setText(self._format_money(data["expense_bank"]))
+        transfers = {key: data.get(key, 0) for key in _TRANSFER_FIELDS}
+        for key, amount in transfers.items():
+            getattr(self, key).setText(self._format_money(amount))
         self.expected_cash.setText(self._format_money(data["expected_closing_cash"]))
         self.expected_bank.setText(self._format_money(data["expected_closing_bank"]))
         self._set_optional_money(self.actual_cash, data["actual_closing_cash"])
@@ -621,7 +647,7 @@ class FinancialSettlementPage(QWidget):
         self._projection_totals = {
             key: Decimal(str(data[key]))
             for key in ("income_cash", "income_bank", "expense_cash", "expense_bank")
-        }
+        } | {key: Decimal(str(amount)) for key, amount in transfers.items()}
         self._loaded_payload = self._request_payload()
         if not self._restore_unsaved():
             self._version = self._version_of(data)

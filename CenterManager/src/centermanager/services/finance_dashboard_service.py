@@ -255,6 +255,24 @@ class FinanceDashboardService:
             return None
         return {"Cash": opening.cash, "Bank": opening.bank, "note": opening.note}
 
+    def _wallet_position(self, period_start: date, period_end: date) -> Dict[str, Dict[str, Any]]:
+        """Transfers and expected balance of each wallet, as the period closing shows them.
+
+        Transfers are in no total of income, expense or net. The balance is None while
+        it is unknown or if the user may not see it.
+        """
+        position = self._wallet_service.get_period_position(
+            period_start=period_start, period_end=period_end
+        )
+        return {
+            name: {
+                "transfer_in": balance.transfer_in,
+                "transfer_out": balance.transfer_out,
+                "expected": balance.expected_closing,
+            }
+            for name, balance in (("Cash", position.cash), ("Bank", position.bank))
+        }
+
     def _expense_ledger_scope(self, period_start: date, query_end: date):
         """Read-only totals; keep recorded/pending distinct from cash paid."""
         aggregate = getattr(self._expense_service, "sum_expenses", None)
@@ -380,6 +398,9 @@ class FinanceDashboardService:
             "expense_month": expense_period,
             "net_cash_flow": revenue_period - expense_period,
             "opening_balance": self._opening_balance(resolved_period_start),
+            "wallet_position": self._wallet_position(
+                resolved_period_start, resolved_period_end
+            ),
             "recent_income": recent_income,
             "recent_expense": recent_expense,
             "revenue_by_method_period": revenue_by_method,

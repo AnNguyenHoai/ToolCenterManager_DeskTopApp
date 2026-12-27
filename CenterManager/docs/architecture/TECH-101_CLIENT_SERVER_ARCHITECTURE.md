@@ -232,7 +232,7 @@ docker compose (project "centermanager")        /srv/centermanager trên máy
 - Khóa SQLCipher hiện được bảo vệ bằng **Windows DPAPI** gắn với máy/user → tool migrate phải chạy trên **máy Windows đang mở được DB thật**, đọc SQLCipher cục bộ và ghi vào PostgreSQL qua kết nối an toàn (SSH tunnel), hoặc xuất ra file trung gian **đã mã hóa**. Không copy khóa thô.
 - Thứ tự: kiểm tra trước (pre-flight) → nạp theo thứ tự phụ thuộc khóa ngoại → đặt lại sequence → đối soát.
 - Pre-flight phải báo cáo (không tự sửa): bản ghi mồ côi khóa ngoại (PostgreSQL luôn kiểm tra), vi phạm unique, giá trị tiền không chuyển chính xác sang Numeric(14,4).
-- Báo cáo đối soát bắt buộc: số dòng từng bảng; tổng tiền Income/Expense theo kỳ và theo CASH/BANK; số dư Wallet từng kỳ; outstanding từng enrollment; số settlement CONFIRMED. Chênh lệch ≠ 0 → dừng, không cutover.
+- Báo cáo đối soát bắt buộc: số dòng từng bảng; tổng tiền Income/Expense theo kỳ và theo CASH/BANK; tổng tiền chuyển ví theo kỳ (FEAT-014); số dư Wallet từng kỳ; outstanding từng enrollment; số settlement CONFIRMED. Chênh lệch ≠ 0 → dừng, không cutover.
 - Tool chạy lặp lại được (idempotent trên DB đích rỗng); mỗi lần chạy ghi report có timestamp.
 
 File đính kèm cũ chuyển bằng lệnh riêng, làm ở TECH-110d (#88); các bước cho PO ở `docs/MIGRATE_FILES_VI.md`:

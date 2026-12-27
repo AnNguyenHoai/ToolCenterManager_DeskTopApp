@@ -29,6 +29,7 @@ from centermanager.ui.finance_workspace.income_list_page import IncomeListPage
 from centermanager.ui.finance_workspace.expense_list_page import ExpenseListPage
 from centermanager.ui.finance_workspace.outstanding_list_page import OutstandingListPage
 from centermanager.ui.finance_workspace.financial_settlement_page import FinancialSettlementPage
+from centermanager.ui.finance_workspace.wallet_transfer_list_page import WalletTransferListPage
 from centermanager.ui.finance_workspace.finance_period_config_dialog import FinancePeriodConfigDialog
 from centermanager.ui.remote_errors import shown_by_main_window
 
@@ -59,12 +60,14 @@ class FinanceWorkspaceShell(QWidget):
         parent: Optional[QWidget] = None,
         *,
         tuition_detail_service,
+        wallet_transfer_service,
     ) -> None:
         super().__init__(parent)
         self._income_service = income_service
         self._student_service = student_service
         self._class_service = class_service
         self._expense_service = expense_service
+        self._wallet_transfer_service = wallet_transfer_service
         self._dashboard_service = dashboard_service
         self._outstanding_service = outstanding_service
         self._tuition_detail_service = tuition_detail_service
@@ -163,6 +166,7 @@ class FinanceWorkspaceShell(QWidget):
             {"id": "dashboard", "icon": "📊", "label": "Dashboard"},
             {"id": "income", "icon": "📈", "label": "Income"},
             {"id": "expense", "icon": "📉", "label": "Expense"},
+            {"id": "wallet_transfer", "icon": "🔁", "label": "Chuyển ví"},
             {"id": "outstanding", "icon": "📋", "label": "Outstanding"},
             {"id": "settlement", "icon": "🧾", "label": "Settlement"},
             {"id": "diagnostics", "icon": "🔎", "label": "Diagnostics"},
@@ -191,6 +195,12 @@ class FinanceWorkspaceShell(QWidget):
             attachment_service=self._attachment_service,
         )
         self.content_stack.addWidget(self.expense_page)
+        self.wallet_transfer_page = WalletTransferListPage(
+            self._wallet_transfer_service,
+            self._collaboration_manager,
+            self._notification_service,
+        )
+        self.content_stack.addWidget(self.wallet_transfer_page)
         self.outstanding_page = OutstandingListPage(
             self._outstanding_service,
             self._collaboration_manager,
@@ -340,6 +350,7 @@ class FinanceWorkspaceShell(QWidget):
             self.dashboard_page,
             self.income_page,
             self.expense_page,
+            self.wallet_transfer_page,
             self.outstanding_page,
             self.settlement_page,
         ])
@@ -408,6 +419,7 @@ class FinanceWorkspaceShell(QWidget):
             "dashboard": (self.dashboard_page, "Dashboard"),
             "income": (self.income_page, "Income"),
             "expense": (self.expense_page, "Expense"),
+            "wallet_transfer": (self.wallet_transfer_page, "Chuyển tiền giữa hai ví"),
             "outstanding": (self.outstanding_page, "Outstanding"),
             "settlement": (self.settlement_page, "Settlement"),
             "diagnostics": (self.diagnostics_page, "Finance Diagnostics"),
@@ -445,6 +457,7 @@ class FinanceWorkspaceShell(QWidget):
         self._write_enabled = bool(enabled)
         self.income_page.set_write_enabled(enabled)
         self.expense_page.set_write_enabled(enabled)
+        self.wallet_transfer_page.set_write_enabled(enabled)
         self.settlement_page.set_write_enabled(enabled)
         self.period_config_btn.setEnabled(
             self._write_enabled and self._can_manage_periods()
