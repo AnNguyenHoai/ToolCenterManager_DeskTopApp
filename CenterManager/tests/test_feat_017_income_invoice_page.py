@@ -4,7 +4,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 import pytest
-from PySide6.QtWidgets import QMessageBox
+from PySide6.QtWidgets import QLabel, QMessageBox
 
 from centermanager.models.financial_settlement import FinancialSettlement
 from centermanager.services.financial_settlement_service import INVOICE_SPLIT_FIELDS
@@ -223,7 +223,17 @@ def test_the_added_controls_fit_a_small_screen(settlement, center, qtbot) -> Non
     _fill(center)
     settlement.refresh(target_date=FEB)
     assert settlement.minimumSizeHint().height() < 560
-    page = IncomeListPage(
-        center.incomes, center.incomes._student_service, center.incomes._class_service, None)
-    qtbot.addWidget(page)
-    assert page.minimumSizeHint().width() < 1100
+
+    def width(*, with_filter: bool) -> int:
+        page = IncomeListPage(
+            center.incomes, center.incomes._student_service, center.incomes._class_service, None)
+        qtbot.addWidget(page)
+        if not with_filter:
+            page.invoice_combo.hide()
+            for label in page.findChildren(QLabel):
+                if label.text() == "Hóa đơn:":
+                    label.hide()
+        return page.minimumSizeHint().width()
+
+    # Compared and not in pixels, because the fonts of each computer differ.
+    assert width(with_filter=True) == width(with_filter=False)
