@@ -15,9 +15,12 @@ from centermanager.models.user import User
 from centermanager.services.permission_service import PermissionService, UserNotFoundError, UserLifecycleError
 from centermanager.ui.design_system import SearchBar, PrimaryButton, SecondaryButton
 from centermanager.ui.design_system.tokens import COLORS, SPACING
+from centermanager.ui.record_navigation import RecordNavigator
 from centermanager.ui.shared import DataTable, LoadingWidget
+from centermanager.ui.shared.row_actions import RowAction, add_row_actions
 from centermanager.ui.shared.sorting import sorted_records
 from centermanager.ui.admin_workspace.temporary_password_dialog import TemporaryPasswordDialog
+from centermanager.ui.admin_workspace.user_detail import show_user_detail
 from centermanager.ui.admin_workspace.user_form_dialog import UserFormDialog
 from centermanager.platform.collaboration import CollaborationManager
 from centermanager.platform.notification import NotificationService
@@ -161,14 +164,6 @@ class UserListPage(QWidget):
         if not shown_by_main_window(error):
             QMessageBox.critical(self, "Error", str(error))
 
-    def _read_user(self, user_id: int) -> Optional[User]:
-        try:
-            return self._service.get_user(user_id)
-        except Exception as exc:
-            if not shown_by_main_window(exc):
-                raise
-            return None
-
     def _who(self, user_id: int) -> str:
         """Name the account in a question, as the list shows it."""
         user = next(user for user in self._users if user.id == user_id)
@@ -177,8 +172,6 @@ class UserListPage(QWidget):
     def _on_search(self, text: str) -> None: self._apply_filters()
 
     def _on_row_double_clicked(self, row: int) -> None:
-        if not self._write_enabled:
-            return
         data_index = self.data_table.data_index_for_visible_row(row)
         if 0 <= data_index < len(self._filtered): self._show_user_detail(self._filtered[data_index].id)
 
@@ -186,7 +179,10 @@ class UserListPage(QWidget):
         data_index = self.data_table.data_index_for_visible_row(row)
         if data_index < 0 or data_index >= len(self._filtered): return
         user = self._filtered[data_index]; menu = QMenu(self)
-        detail_action = QAction("View Details", self); detail_action.triggered.connect(lambda: self._show_user_detail(user.id)); menu.addAction(detail_action)
+        add_row_actions(menu, [
+            RowAction("View Details", lambda: self._show_user_detail(user.id), main=True),
+            *self._employee_actions(user),
+        ])
         can_update = self._service.has_permission(PermissionDefinitions.USER_UPDATE)
         can_reset = self._service.has_permission(PermissionDefinitions.USER_RESET_PASSWORD)
         can_delete = self._service.has_permission(PermissionDefinitions.USER_DELETE)
@@ -206,16 +202,14 @@ class UserListPage(QWidget):
         menu.addAction(delete_action)
         menu.exec(pos)
 
+    def _employee_actions(self, user: User) -> List[RowAction]:
+        records = RecordNavigator.of(self)
+        if records is None or user.employee is None:
+            return []
+        return records.employee_action(user.employee.id)
+
     def _show_user_detail(self, user_id: int) -> None:
-        user = self._read_user(user_id)
-        if user is None: return
-        role = user.role.display_name if user.role else "No role"; permissions = sorted(user.permissions)
-        details = (f"Username: {user.username}\nName: {user.full_name}\nEmail: {user.email or '-'}\nPhone: {user.phone or '-'}\n\n"
-                   f"Role: {role}\nStatus: {'Locked' if user.is_locked else ('Active' if user.is_active else 'Inactive')}\n"
-                   f"Last login: {user.last_login.strftime('%d/%m/%Y %H:%M') if user.last_login else '-'}\n"
-                   f"Login attempts: {user.login_attempts}\nPassword change required: {'Yes' if user.force_password_change else 'No'}\n\n"
-                   f"Permissions ({len(permissions)}):\n" + "\n".join(permissions or ['No permissions']))
-        QMessageBox.information(self, "User Profile", details)
+        show_user_detail(self._service, user_id, self)
 
     def _show_add_dialog(self) -> None:
         if not self._service.has_permission(PermissionDefinitions.USER_CREATE): notify(self._notification_service, "Permission denied: user.create is required.", "warning"); return

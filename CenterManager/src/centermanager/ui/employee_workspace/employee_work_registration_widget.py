@@ -36,6 +36,7 @@ from centermanager.ui.employee_workspace.table_layout import (
     set_employee_row,
 )
 
+from centermanager.ui.shared.row_actions import RowAction, offer_row_actions
 from centermanager.ui.remote_errors import NOT_LOADED_TITLE, shown_by_main_window
 
 logger = logging.getLogger(__name__)
@@ -219,6 +220,7 @@ class EmployeeWorkRegistrationWidget(QWidget):
         self.delete.clicked.connect(self._delete)
         self.submit.clicked.connect(self._submit_week)
         self.table.itemSelectionChanged.connect(self._update_actions)
+        offer_row_actions(self.table, self._row_actions)
         self.set_editable(self.editable)
 
     def _range(self):
@@ -233,14 +235,33 @@ class EmployeeWorkRegistrationWidget(QWidget):
         return self.registration is None or self.registration.status == EmployeeWorkRegistration.STATUS_DRAFT
 
     def _selected(self):
-        row = self.table.currentRow()
+        return self._block_at(self.table.currentRow())
+
+    def _block_at(self, row):
         if row < 0 or not self.registration:
             return None
         block_id = self.table.item(row, 0).data(Qt.ItemDataRole.UserRole)
         return next((block for block in self.registration.blocks if block.id == block_id), None)
 
+    def _can_edit(self):
+        return self.editable and self._loaded and self._is_draft()
+
+    def _row_actions(self, row):
+        block = self._block_at(row)
+        if block is None:
+            return []
+        if not self._can_edit():
+            return [RowAction(
+                "Xem chi tiết",
+                lambda: WorkRegistrationDialog(self, block).show_only("Availability"), main=True,
+            )]
+        return [
+            RowAction("Sửa", lambda: self._edit_block(block), main=True),
+            RowAction("Xóa", lambda: self._delete_block(block)),
+        ]
+
     def _update_actions(self):
-        can_edit = self.editable and self._loaded and self._is_draft()
+        can_edit = self._can_edit()
         selected = self._selected() is not None
         self.add.setEnabled(can_edit)
         self.edit.setEnabled(can_edit and selected)
@@ -355,8 +376,10 @@ class EmployeeWorkRegistrationWidget(QWidget):
 
     def _edit(self):
         block = self._selected()
-        if not block:
-            return
+        if block:
+            self._edit_block(block)
+
+    def _edit_block(self, block):
         start, end = self._range()
         dialog = WorkRegistrationDialog(self, block, min_date=start, max_date=end)
 
@@ -378,7 +401,11 @@ class EmployeeWorkRegistrationWidget(QWidget):
 
     def _delete(self):
         block = self._selected()
-        if block and QMessageBox.question(
+        if block:
+            self._delete_block(block)
+
+    def _delete_block(self, block):
+        if QMessageBox.question(
             self,
             "Delete availability",
             "Delete selected availability block?",

@@ -99,7 +99,18 @@ class StudentDashboardService:
                 new_this_month=new_this_month
             )
 
+    def list_recent_class_activities(self, limit: int = 10) -> List[dict]:
+        """The newest events of the classes, each with the class it belongs to (FEAT-018)."""
+        with self._session_factory() as session:
+            repo = self._repository_provider.class_timeline(session)
+            events = sorted(repo.list_all(), key=lambda ev: ev.created_at, reverse=True)[:limit]
+            return [{
+                "id": ev.id, "class_id": ev.class_id, "class_name": ev.class_.name,
+                "title": ev.title, "time": ev.created_at,
+            } for ev in events]
+
     def get_recent_activities(self, limit: int = 10) -> List[RecentActivity]:
+        """Like ``list_recent_class_activities``, for desktops from before it."""
         with self._session_factory() as session:
             repo = self._repository_provider.class_timeline(session)
             events = sorted(repo.list_all(), key=lambda ev: ev.created_at, reverse=True)[:limit]

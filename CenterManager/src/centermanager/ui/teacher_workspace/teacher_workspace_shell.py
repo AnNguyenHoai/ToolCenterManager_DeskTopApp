@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
 from centermanager.ui.edit_access import server_mode
 from centermanager.ui.workspace_navigation import WorkspaceNavigation
 from centermanager.ui.workspace_header import WorkspaceHeader
+from centermanager.ui.record_navigation import go_back, note_origin
 from centermanager.ui.teacher_workspace.teacher_list_page import TeacherListPage
 from centermanager.ui.teacher_workspace.teacher_detail_page import TeacherDetailPage
 from centermanager.ui.teacher_workspace.teacher_dashboard_page import TeacherDashboardPage
@@ -124,6 +125,7 @@ class TeacherWorkspaceShell(QWidget):
             self.list_page.refresh()
 
     def _on_teacher_selected(self, teacher_id: int) -> None:
+        note_origin(self, teacher_id)
         self._current_teacher_id = teacher_id
         self.detail_page.load_teacher(teacher_id)
         self.content_stack.setCurrentWidget(self.detail_page)
@@ -132,7 +134,8 @@ class TeacherWorkspaceShell(QWidget):
 
     def _on_back_from_detail(self) -> None:
         """``navigate_to`` reads ``list_page`` again, so its rows are current."""
-        self.navigate_to("teachers")
+        if not go_back(self):
+            self.navigate_to("teachers")
 
     def current_record(self) -> Optional[tuple]:
         """What ``show_record`` needs to show the teacher in front again, if one is."""

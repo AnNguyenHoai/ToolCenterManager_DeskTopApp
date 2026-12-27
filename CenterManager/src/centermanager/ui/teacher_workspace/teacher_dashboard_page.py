@@ -3,19 +3,23 @@
 TeacherDashboardPage - Dashboard for Teacher Workspace.
 """
 import logging
+from functools import partial
 from typing import Optional
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QScrollArea, QFrame,
-    QLabel, QSizePolicy, QListWidget, QListWidgetItem
+    QLabel, QSizePolicy
 )
 
 from centermanager.core.data_areas import DataArea
 from centermanager.services.teacher_service import TeacherService
 from centermanager.services.teacher_assignment_service import TeacherAssignmentService
 from centermanager.services.teacher_timeline_service import TeacherTimelineService
+from centermanager.ui.record_navigation import RecordNavigator
 from centermanager.ui.shared import StatisticGrid, SectionHeader, EmptyState, ActivityCard
+from centermanager.ui.shared.record_list import RecordList
+from centermanager.ui.shared.row_actions import RowAction
 from centermanager.ui.edit_access import server_mode
 from centermanager.ui.design_system.tokens import COLORS, SPACING
 
@@ -66,18 +70,7 @@ class TeacherDashboardPage(QWidget):
         recent_header = SectionHeader("Recent Activities")
         recent_layout.addWidget(recent_header)
 
-        self.recent_list = QListWidget()
-        self.recent_list.setVerticalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
-        self.recent_list.setFrameShape(QFrame.Shape.NoFrame)
-        self.recent_list.setStyleSheet("""
-            QListWidget {
-                border: none;
-                background: transparent;
-            }
-            QListWidget::item {
-                padding: 0px;
-            }
-        """)
+        self.recent_list = RecordList()
         self.recent_list.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.recent_list.setMaximumHeight(340)
         recent_layout.addWidget(self.recent_list)
@@ -146,21 +139,20 @@ class TeacherDashboardPage(QWidget):
                         subtitle=subtitle,
                         time=ev.created_at
                     )
-                    list_item = QListWidgetItem()
-                    list_item.setSizeHint(card.sizeHint())
-                    self.recent_list.addItem(list_item)
-                    self.recent_list.setItemWidget(list_item, card)
+                    self.recent_list.add_row(
+                        card, ev.id, partial(self._teacher_actions, ev.teacher_id)
+                    )
             else:
                 empty = EmptyState(
                     icon="📭",
                     title="No recent activities",
                     description="Activities will appear here when teachers are updated."
                 )
-                list_item = QListWidgetItem()
-                list_item.setSizeHint(empty.sizeHint())
-                self.recent_list.addItem(list_item)
-                self.recent_list.setItemWidget(list_item, empty)
+                self.recent_list.add_row(empty)
         except Exception as e:
             logger.exception("Failed to load recent activities")
-            error_item = QListWidgetItem("⚠️ Unable to load activities")
-            self.recent_list.addItem(error_item)
+            self.recent_list.add_text("⚠️ Unable to load activities")
+
+    def _teacher_actions(self, teacher_id: int) -> list[RowAction]:
+        records = RecordNavigator.of(self)
+        return records.teacher_action(teacher_id, main=True) if records is not None else []

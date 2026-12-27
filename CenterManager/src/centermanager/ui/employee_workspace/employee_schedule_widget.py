@@ -41,6 +41,7 @@ from centermanager.ui.employee_workspace.table_layout import (
     set_employee_row,
 )
 
+from centermanager.ui.shared.row_actions import RowAction, offer_row_actions
 from centermanager.ui.remote_errors import NOT_LOADED_TITLE, shown_by_main_window
 from centermanager.ui.unsaved_line import found
 
@@ -184,6 +185,9 @@ class ScheduleExceptionDialog(SavingDialog):
                 self.start.setTime(QTime(exception.start_time.hour, exception.start_time.minute))
             if exception.end_time:
                 self.end.setTime(QTime(exception.end_time.hour, exception.end_time.minute))
+            # A day off has no hours; the suggested ones would look like stored ones.
+            form.setRowVisible(self.start, exception.start_time is not None)
+            form.setRowVisible(self.end, exception.end_time is not None)
         self._toggle(self.typ.currentText())
 
     def _toggle(self, value):
@@ -201,7 +205,7 @@ class ScheduleExceptionDialog(SavingDialog):
 
 
 class WeeklyAssignmentDialog(SavingDialog):
-    def __init__(self, week_start: date, parent=None):
+    def __init__(self, week_start: date, parent=None, assignment=None):
         super().__init__(parent)
         self.week_start = week_start
         self.week_end = week_start + timedelta(days=6)
@@ -234,6 +238,12 @@ class WeeklyAssignmentDialog(SavingDialog):
         buttons.rejected.connect(self.reject)
         self.add_unsaved_line(form)
         form.addRow(buttons)
+        if assignment:
+            day, start, end = assignment.work_date, assignment.start_time, assignment.end_time
+            self.day.setDate(QDate(day.year, day.month, day.day))
+            self.start.setTime(QTime(start.hour, start.minute))
+            self.end.setTime(QTime(end.hour, end.minute))
+            self.note.setText(assignment.note or "")
 
     def _accept_if_valid(self):
         if self.start.time() >= self.end.time():
@@ -262,6 +272,8 @@ class EmployeeScheduleWidget(QWidget):
         self._week_status = None
         self._week_version = None
         self._week_loaded = False
+        # The rows as last read, by id, to look at.
+        self._assignments, self._rules, self._exceptions = {}, {}, {}
         self._build()
         self.refresh()
 
@@ -292,7 +304,54 @@ class EmployeeScheduleWidget(QWidget):
         self.del_rule.clicked.connect(self._delete_rule)
         self.add_ex.clicked.connect(self._add_exception)
         self.del_ex.clicked.connect(self._delete_exception)
+        offer_row_actions(self.weekly, self._assignment_actions)
+        offer_row_actions(self.rules, self._rule_actions)
+        offer_row_actions(self.exceptions, self._exception_actions)
         self.set_editable(self.editable)
+
+    @staticmethod
+    def _id_at(table, row):
+        return table.item(row, 0).data(Qt.ItemDataRole.UserRole)
+
+    def _assignment_actions(self, row):
+        item = self._assignments[self._id_at(self.weekly, row)]
+        week_start = self._week_start
+        actions = [RowAction(
+            "Xem chi tiết",
+            lambda: WeeklyAssignmentDialog(week_start, self, item).show_only(
+                "Weekly Schedule Assignment"
+            ),
+            main=True,
+        )]
+        if self._can_plan():
+            actions.append(RowAction("Xóa", lambda: self._delete_assignment_of(item.id)))
+        return actions
+
+    def _rule_actions(self, row):
+        rule = self._rules[self._id_at(self.rules, row)]
+        if not self.editable:
+            return [RowAction(
+                "Xem chi tiết",
+                lambda: ScheduleRuleDialog(self, rule).show_only("Schedule Template Rule"),
+                main=True,
+            )]
+        return [
+            RowAction("Sửa", lambda: self._edit_rule_of(rule.id), main=True),
+            RowAction("Xóa", lambda: self._delete_rule_of(rule.id)),
+        ]
+
+    def _exception_actions(self, row):
+        exception = self._exceptions[self._id_at(self.exceptions, row)]
+        actions = [RowAction(
+            "Xem chi tiết",
+            lambda: ScheduleExceptionDialog(self, exception).show_only(
+                "Schedule Template Exception"
+            ),
+            main=True,
+        )]
+        if self.editable:
+            actions.append(RowAction("Xóa", lambda: self._delete_exception_of(exception.id)))
+        return actions
 
     def _build_week_tab(self):
         page = QWidget(self)
@@ -440,9 +499,12 @@ class EmployeeScheduleWidget(QWidget):
             button.setEnabled(self.editable)
         self._update_assignment_actions()
 
-    def _update_assignment_actions(self):
+    def _can_plan(self):
         draft = self._week_status in (None, EmployeeScheduleWeek.STATUS_DRAFT)
-        can_plan = self.editable and self._week_loaded and draft
+        return self.editable and self._week_loaded and draft
+
+    def _update_assignment_actions(self):
+        can_plan = self._can_plan()
         self.seed_registration.setEnabled(can_plan)
         self.seed_template.setEnabled(can_plan)
         self.add_assignment.setEnabled(can_plan)
@@ -518,6 +580,7 @@ class EmployeeScheduleWidget(QWidget):
                 status_text = "NOT PUBLISHED"
             self.lifecycle_summary.setText(f"{status_text}  •  {version_text}")
 
+            self._assignments = {item.id: item for item in assignments}
             self.weekly.setRowCount(0)
             for item in assignments:
                 row = self.weekly.rowCount()
@@ -555,6 +618,7 @@ class EmployeeScheduleWidget(QWidget):
     def refresh_template(self):
         def action():
             rules = self.service.list_rules(self.employee.id)
+            self._rules = {rule.id: rule for rule in rules}
             self.rules.setRowCount(0)
             for rule in rules:
                 row = self.rules.rowCount()
@@ -575,6 +639,7 @@ class EmployeeScheduleWidget(QWidget):
                 )
 
             exceptions = self.service.list_exceptions(self.employee.id)
+            self._exceptions = {exception.id: exception for exception in exceptions}
             self.exceptions.setRowCount(0)
             for exception in exceptions:
                 row = self.exceptions.rowCount()
@@ -690,7 +755,9 @@ class EmployeeScheduleWidget(QWidget):
         row = self.weekly.currentRow()
         if not self.editable or row < 0:
             return
-        assignment_id = self.weekly.item(row, 0).data(Qt.ItemDataRole.UserRole)
+        self._delete_assignment_of(self._id_at(self.weekly, row))
+
+    def _delete_assignment_of(self, assignment_id):
         if QMessageBox.question(
             self,
             "Weekly Schedule",
@@ -806,8 +873,9 @@ class EmployeeScheduleWidget(QWidget):
         row = self.rules.currentRow()
         if row < 0:
             return
-        rule_id = self.rules.item(row, 0).data(Qt.ItemDataRole.UserRole)
+        self._edit_rule_of(self._id_at(self.rules, row))
 
+    def _edit_rule_of(self, rule_id):
         def read():
             rules = self.service.list_rules(self.employee.id)
             return next((item for item in rules if item.id == rule_id), None)
@@ -847,7 +915,9 @@ class EmployeeScheduleWidget(QWidget):
         row = self.rules.currentRow()
         if row < 0:
             return
-        rule_id = self.rules.item(row, 0).data(Qt.ItemDataRole.UserRole)
+        self._delete_rule_of(self._id_at(self.rules, row))
+
+    def _delete_rule_of(self, rule_id):
         if QMessageBox.question(
             self,
             "Schedule Template",
@@ -887,7 +957,9 @@ class EmployeeScheduleWidget(QWidget):
         row = self.exceptions.currentRow()
         if row < 0:
             return
-        exception_id = self.exceptions.item(row, 0).data(Qt.ItemDataRole.UserRole)
+        self._delete_exception_of(self._id_at(self.exceptions, row))
+
+    def _delete_exception_of(self, exception_id):
         if QMessageBox.question(
             self,
             "Schedule Template",

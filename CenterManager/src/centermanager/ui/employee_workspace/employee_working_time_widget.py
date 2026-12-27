@@ -26,6 +26,7 @@ from centermanager.ui.employee_workspace.table_layout import (
     set_employee_row,
 )
 
+from centermanager.ui.shared.row_actions import RowAction, offer_row_actions
 from centermanager.ui.optional_date import OptionalTimeEdit
 from centermanager.ui.remote_errors import NOT_LOADED_TITLE, shown_by_main_window
 from centermanager.ui.unsaved_line import found
@@ -107,6 +108,7 @@ class EmployeeWorkingTimeWidget(QWidget):
         self.employee = employee
         self.editable = bool(editable)
         self.management = bool(management)
+        self._entries = {}
         self._build()
         self.refresh()
 
@@ -152,6 +154,7 @@ class EmployeeWorkingTimeWidget(QWidget):
             minimum_height=280,
         )
         root.addWidget(self.table, 1)
+        offer_row_actions(self.table, self._row_actions)
 
         self.checkin.clicked.connect(self._check_in)
         self.checkout.clicked.connect(self._check_out)
@@ -168,6 +171,22 @@ class EmployeeWorkingTimeWidget(QWidget):
         if self.management:
             for button in (self.add, self.edit, self.delete):
                 button.setEnabled(self.editable)
+
+    def _entry_id_at(self, row):
+        return self.table.item(row, 0).data(Qt.ItemDataRole.UserRole)
+
+    def _row_actions(self, row):
+        entry_id = self._entry_id_at(row)
+        if not (self.management and self.editable):
+            entry = self._entries[entry_id]
+            return [RowAction(
+                "Xem chi tiết",
+                lambda: WorkingTimeBookingDialog(self, entry).show_only("Working Time"), main=True,
+            )]
+        return [
+            RowAction("Sửa", lambda: self._edit_entry(entry_id), main=True),
+            RowAction("Xóa", lambda: self._delete_entry(entry_id)),
+        ]
 
     def _range(self):
         q = self.month.date()
@@ -187,6 +206,7 @@ class EmployeeWorkingTimeWidget(QWidget):
         def action():
             start, end = self._range()
             rows = self.service.list_entries(self.employee.id, start, end)
+            self._entries = {entry.id: entry for entry in rows}
             self.table.setRowCount(0)
             for entry in rows:
                 row = self.table.rowCount()
@@ -249,8 +269,9 @@ class EmployeeWorkingTimeWidget(QWidget):
         row = self.table.currentRow()
         if row < 0:
             return
-        entry_id = self.table.item(row, 0).data(Qt.ItemDataRole.UserRole)
+        self._edit_entry(self._entry_id_at(row))
 
+    def _edit_entry(self, entry_id):
         def read():
             entries = self.service.list_entries(self.employee.id)
             return next((e for e in entries if e.id == entry_id), None)
@@ -287,7 +308,9 @@ class EmployeeWorkingTimeWidget(QWidget):
         row = self.table.currentRow()
         if row < 0:
             return
-        entry_id = self.table.item(row, 0).data(Qt.ItemDataRole.UserRole)
+        self._delete_entry(self._entry_id_at(row))
+
+    def _delete_entry(self, entry_id):
         if QMessageBox.question(
             self,
             "Delete working time",

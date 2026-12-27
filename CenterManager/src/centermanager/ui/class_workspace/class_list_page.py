@@ -18,6 +18,7 @@ from centermanager.services.class_service import ClassService
 from centermanager.services.class_timeline_service import ClassTimelineService
 from centermanager.services.teacher_assignment_service import TeacherAssignmentService
 from centermanager.ui.design_system.foundation import ButtonVariant, Toolbar
+from centermanager.ui.shared.row_actions import RowAction, add_row_actions
 from centermanager.ui.shared import (
     BulkActionBar, DataTable, LoadingWidget, SearchToolbar, TableDensity
 )
@@ -324,9 +325,9 @@ class ClassListPage(QWidget):
             return
         class_obj = self._filtered[data_index]
         menu = QMenu(self)
-        view_action = QAction("View Class", self)
-        view_action.triggered.connect(lambda: self.class_selected.emit(class_obj.id))
-        menu.addAction(view_action)
+        add_row_actions(menu, [
+            RowAction("View Class", lambda: self.class_selected.emit(class_obj.id), main=True),
+        ])
 
         if class_obj.deleted_at is None:
             edit_action = QAction("Edit Class", self)

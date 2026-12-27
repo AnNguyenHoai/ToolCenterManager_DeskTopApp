@@ -19,6 +19,7 @@ from centermanager.services.teacher_assignment_service import TeacherAssignmentS
 from centermanager.services.teacher_document_service import TeacherDocumentService
 from centermanager.services.teacher_timeline_service import TeacherTimelineService
 from centermanager.ui.design_system.foundation import ButtonVariant, Toolbar
+from centermanager.ui.shared.row_actions import RowAction, add_row_actions
 from centermanager.ui.shared import (
     BulkActionBar, DataTable, LoadingWidget, SearchToolbar, TableDensity
 )
@@ -302,9 +303,9 @@ class TeacherListPage(QWidget):
             return
         teacher = self._filtered[data_index]
         menu = QMenu(self)
-        view_action = QAction("View Teacher", self)
-        view_action.triggered.connect(lambda: self.teacher_selected.emit(teacher.id))
-        menu.addAction(view_action)
+        add_row_actions(menu, [
+            RowAction("View Teacher", lambda: self.teacher_selected.emit(teacher.id), main=True),
+        ])
 
         if teacher.deleted_at is not None:
             restore_action = QAction("Restore Teacher", self)

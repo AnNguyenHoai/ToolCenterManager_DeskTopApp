@@ -217,6 +217,7 @@ RPC_METHODS: Mapping[str, Mapping[str, Requires | ServiceEnforced]] = MappingPro
         Capability.STUDENT_VIEW,
         "get_stats",
         "get_recent_activities",
+        "list_recent_class_activities",
         "get_students_requiring_attention",
         "get_upcoming_events",
         "get_quick_insights",
@@ -401,6 +402,7 @@ RPC_METHODS: Mapping[str, Mapping[str, Requires | ServiceEnforced]] = MappingPro
         Capability.ATTENDANCE_VIEW,
         "list_rows",
         "list_sessions",
+        "list_student_sessions",
     )),
     "OutstandingService": MappingProxyType(_reads(
         Capability.FINANCE_VIEW,

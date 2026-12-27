@@ -14,7 +14,9 @@ from PySide6.QtWidgets import (
 from centermanager.core.capabilities import Capability
 from centermanager.core.data_areas import DataArea
 from centermanager.models.employee import Employee
-from centermanager.services.employee_service import EmployeeAccessDeniedError, EmployeeServiceError
+from centermanager.services.employee_service import (
+    EmployeeAccessDeniedError, EmployeeNotFoundError, EmployeeServiceError,
+)
 from centermanager.services.employee_admin_management_service import (
     EmployeeAdminManagementAccessDeniedError,
     EmployeeAdminManagementValidationError,
@@ -30,11 +32,15 @@ from centermanager.ui.optional_date import OptionalDateEdit
 from centermanager.ui.remote_errors import (
     NOT_LOADED_TITLE, show_not_loaded, shown_by_main_window,
 )
+from centermanager.ui.record_navigation import RecordNavigator
 from centermanager.ui.shared import DataTable, EntityHeader, SearchToolbar, TableDensity
+from centermanager.ui.shared.row_actions import RowAction, offer_row_actions
 from centermanager.ui.shared.sorting import sorted_records
 from centermanager.ui.unsaved_line import UnsavedLine
 
 logger = logging.getLogger(__name__)
+
+EMPLOYEE_GONE_TEXT = "Hồ sơ nhân viên này không còn trong dữ liệu. Có thể người khác vừa xóa."
 
 
 class EmployeeProfileDialog(QDialog):
@@ -604,7 +610,7 @@ class EmployeeListPage(QWidget):
             empty_message="Employee records matching the current view will appear here.",
         )
         self.table.sort_requested.connect(self._on_sort)
-        self.table.row_double_clicked.connect(self.edit_selected)
+        offer_row_actions(self.table, self._row_actions)
         self.table.selection_changed.connect(self._on_selection_changed)
         layout.addWidget(self.table, 1)
 
@@ -712,9 +718,21 @@ class EmployeeListPage(QWidget):
 
     def edit_selected(self, row):
         data_index = self.table.data_index_for_visible_row(row)
-        if not 0 <= data_index < len(self.filtered): return
+        if 0 <= data_index < len(self.filtered):
+            self._open_profile(self.filtered[data_index]["_id"])
+
+    def _row_actions(self, row):
+        employee_id = self.table.row_data(row)["_id"]
+        actions = [RowAction("Xem hồ sơ", lambda: self._open_profile(employee_id), main=True)]
+        records = RecordNavigator.of(self)
+        if records is not None:
+            employee = next(e for e in self.rows if e.id == employee_id)
+            actions += records.account_action(employee.user_id, self)
+        return actions
+
+    def _open_profile(self, employee_id):
         try:
-            employee = self.s.get_employee(self.filtered[data_index]["_id"])
+            employee = self.s.get_employee(employee_id)
             if self._profile_opener is not None:
                 self._profile_opener(employee)
                 return
@@ -723,6 +741,9 @@ class EmployeeListPage(QWidget):
                 editable=self.write_enabled
             )
             if dialog.exec(): self.refresh()
+        except EmployeeNotFoundError:
+            QMessageBox.warning(self, "Không mở được hồ sơ", EMPLOYEE_GONE_TEXT)
+            self.refresh()
         except Exception as exc:
             logger.exception("Failed to open employee profile")
             if shown_by_main_window(exc):

@@ -1,6 +1,6 @@
 """FEAT-018: what a double click, Enter and the context menu of a row do, and the way back.
 
-Part one: the finance tables and those of the students.
+Here: the finance tables and those of the students; test_row_actions_staff.py has the others.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from decimal import Decimal
 import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QDialog, QMenu, QPushButton, QTabWidget
+from PySide6.QtWidgets import QApplication, QDialog, QListWidget, QMenu, QPushButton, QTabWidget
 
 import centermanager.ui.auto_refresh as auto_refresh
 from centermanager.core.data_areas import DataArea
@@ -26,6 +26,8 @@ from centermanager.models.income import Income
 from centermanager.models.session import Session
 from centermanager.models.student import Student
 from centermanager.models.wallet_transfer import WalletTransfer
+from centermanager.ui.admin_workspace import role_list_page, user_list_page
+from centermanager.ui.class_workspace import class_list_page
 from centermanager.ui.finance_workspace import (
     expense_list_page, income_list_page, wallet_transfer_list_page,
 )
@@ -34,6 +36,7 @@ from centermanager.ui.finance_workspace.tuition_detail_dialog import TuitionDeta
 from centermanager.ui.shared import row_actions
 from centermanager.ui.shared.data_table import DataTable
 from centermanager.ui.student_workspace import student_list_page
+from centermanager.ui.teacher_workspace import teacher_list_page
 from test_rpc_reads import LESSON_MONTH, TODAY
 from test_rpc_writes import ROLES
 
@@ -110,12 +113,13 @@ class _Watch:
 
         monkeypatch.setattr(QDialog, "exec", show)
         for module in (row_actions, income_list_page, expense_list_page,
-                       wallet_transfer_list_page, student_list_page):
+                       wallet_transfer_list_page, student_list_page, class_list_page,
+                       teacher_list_page, user_list_page, role_list_page):
             monkeypatch.setattr(module, "QMenu", KeptMenu)
 
     def record_in_front(self):
         shell = self.window.central_stack.currentWidget()
-        for name in ("student", "class"):
+        for name in ("student", "class", "teacher", "employee"):
             if shell is getattr(self.window, f"{name}_workspace"):
                 record = shell.current_record()
                 return record and (name, record[0])
@@ -134,8 +138,8 @@ class _Watch:
     def menu_of(self, table, row: int) -> QMenu | None:
         grid = _grid(table)
         self.menu = None
-        grid.scrollToItem(grid.item(row, 0))
-        rect = grid.visualItemRect(grid.item(row, 0))
+        grid.scrollToItem(_item(grid, row))
+        rect = grid.visualItemRect(_item(grid, row))
         grid.customContextMenuRequested.emit(rect.center())
         return self.menu
 
@@ -144,20 +148,27 @@ def _grid(table):
     return table.table if isinstance(table, DataTable) else table
 
 
+def _item(grid, row: int):
+    return grid.item(row) if isinstance(grid, QListWidget) else grid.item(row, 0)
+
+
 def _key(table, row: int):
-    return _grid(table).item(row, 0).data(Qt.ItemDataRole.UserRole)
+    return _item(_grid(table), row).data(Qt.ItemDataRole.UserRole)
+
+
+def _choose(grid, row: int) -> None:
+    grid.setCurrentRow(row) if isinstance(grid, QListWidget) else grid.setCurrentCell(row, 0)
 
 
 def _double_click(table, row: int) -> None:
     grid = _grid(table)
-    grid.selectRow(row)
+    _choose(grid, row)
     grid.doubleClicked.emit(grid.model().index(row, 0))
 
 
 def _enter(table, row: int) -> None:
     grid = _grid(table)
-    grid.selectRow(row)
-    grid.setCurrentCell(row, 0)
+    _choose(grid, row)
     QTest.keyClick(grid, Qt.Key.Key_Return)
 
 

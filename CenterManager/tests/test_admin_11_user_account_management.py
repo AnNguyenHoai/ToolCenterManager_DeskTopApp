@@ -35,5 +35,11 @@ def test_password_reset_forces_change_and_clears_lock():
     assert "user.login_attempts = 0" in source
     assert "user.locked_until = None" in source
 
-def test_ui_double_click_respects_read_only_mode():
-    assert "if not self._write_enabled:" in read("ui/admin_workspace/user_list_page.py")
+def test_ui_double_click_only_shows_the_account():
+    """FEAT-018: looking at an account needs no WRITE mode, and the view changes nothing."""
+    source = read("ui/admin_workspace/user_list_page.py")
+    handler = source.split("def _on_row_double_clicked")[1].split("    def ")[0]
+    assert "self._show_user_detail(" in handler and "_show_edit_dialog" not in handler
+    detail = read("ui/admin_workspace/user_detail.py")
+    assert "service.get_user(user_id)" in detail
+    assert detail.count(" service.") == 1

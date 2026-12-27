@@ -5,6 +5,8 @@ from centermanager.ui.design_system import SearchBar, SecondaryButton
 from centermanager.ui.edit_access import server_mode
 from centermanager.ui.remote_errors import show_not_loaded, shown_by_main_window
 from centermanager.ui.shared import DataTable
+from centermanager.ui.shared.row_actions import RowAction, offer_row_actions
+from centermanager.ui.admin_workspace.audit_log_detail_dialog import AuditLogDetailDialog
 
 class AuditLogPage(QWidget):
     """The audit trail: the latest 500 records locally, every record page by page on a server."""
@@ -27,7 +29,16 @@ class AuditLogPage(QWidget):
         self.refresh_btn=SecondaryButton('🔄 Refresh'); self.refresh_btn.clicked.connect(self.refresh)
         for w in (self.search_bar,self.module_filter,self.result_filter,self.refresh_btn): bar.addWidget(w)
         l.addLayout(bar)
-        self.data_table=DataTable([{'key':'time','label':'Time','sortable':True},{'key':'actor','label':'Actor','sortable':True},{'key':'action','label':'Action','sortable':True},{'key':'module','label':'Module','sortable':True},{'key':'target','label':'Target','sortable':True},{'key':'result','label':'Result','sortable':True},{'key':'details','label':'Details','sortable':False}],page_size=50); l.addWidget(self.data_table)
+        # A server sends one page at a time, newest first; ordering that page alone would mislead.
+        sortable=not server_mode()
+        self.data_table=DataTable([
+            *({'key':key,'label':label,'sortable':sortable} for key,label in (('time','Time'),('actor','Actor'),('action','Action'),('module','Module'),('target','Target'),('result','Result'))),
+            {'key':'details','label':'Details','sortable':False},
+        ],page_size=50,sort_local_data=True)
+        offer_row_actions(self.data_table,self._row_actions); l.addWidget(self.data_table)
+    def _row_actions(self,row):
+        log=self.data_table.row_data(row)['_log']
+        return [RowAction('Xem chi tiết',lambda: AuditLogDetailDialog(log,self).exec(),main=True)]
     def refresh(self):
         if server_mode(): self._load_page()
         else: self._logs=self._service.list_logs(limit=500); self._apply()
@@ -55,7 +66,7 @@ class AuditLogPage(QWidget):
         self.data_table.set_server_data([self._row(x) for x in logs], total, page, size)
     @staticmethod
     def _row(x):
-        return {'time':x.created_at.strftime('%Y-%m-%d %H:%M:%S'),'actor':x.actor_name or 'System','action':x.action,'module':x.module,'target':x.target_name or x.target_id or '-','result':x.result,'details':x.details or '-'}
+        return {'_id':x.id,'_log':x,'_sort':{'time':x.created_at,'target':x.target_name or x.target_id},'time':x.created_at.strftime('%Y-%m-%d %H:%M:%S'),'actor':x.actor_name or 'System','action':x.action,'module':x.module,'target':x.target_name or x.target_id or '-','result':x.result,'details':x.details or '-'}
     def _apply(self):
         q=self.search_bar.text().strip().lower(); mod=self.module_filter.currentText(); res=self.result_filter.currentText(); rows=[]
         for x in self._logs:
