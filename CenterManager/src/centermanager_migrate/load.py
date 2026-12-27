@@ -73,8 +73,8 @@ def _server_head() -> str:
     return ScriptDirectory(str(migration_dir)).get_current_head()
 
 
-def _source_engine(path: Path, *, plain: bool):
-    key = None if plain else DatabaseKeyStore().load()
+def _source_engine(path: Path, *, plain: bool, encryption_key: bytes | None = None):
+    key = None if plain else encryption_key or DatabaseKeyStore().load()
     return create_engine_for_path(
         path,
         allow_create=False,
@@ -228,10 +228,12 @@ def load_source_database(
     *,
     target_url_env: str = "CM_MIGRATE_TARGET_URL",
     plain: bool = False,
+    encryption_key: bytes | None = None,
 ) -> dict[str, Any]:
+    """Without ``encryption_key`` the source has the key of this installation."""
     source_path = _assert_frozen_source(source)
     source_hash_before = _sha256(source_path)
-    preflight = inspect_source_database(source_path, plain=plain)
+    preflight = inspect_source_database(source_path, plain=plain, encryption_key=encryption_key)
     if preflight["status"] != "CLEAN":
         raise MigrationLoadError("Source preflight is blocked; no rows were loaded. Run `python -m centermanager_migrate preflight --source <frozen-db> --report <report-dir>` to inspect the blocking details.")
     if _sha256(source_path) != source_hash_before:
@@ -239,7 +241,7 @@ def load_source_database(
 
     target_url = _target_url(target_url_env)
     expected_head = _server_head()
-    source_engine = _source_engine(source_path, plain=plain)
+    source_engine = _source_engine(source_path, plain=plain, encryption_key=encryption_key)
     target_engine = _target_engine(target_url)
     counts: dict[str, int] = {}
     skipped_rows = 0

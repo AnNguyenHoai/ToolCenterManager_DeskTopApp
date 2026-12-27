@@ -23,7 +23,7 @@ _PROBLEMS = {
     "NO_NETWORK": "máy chủ không kết nối được tới nơi lưu bản sao",
     "STORE_FULL": "nơi lưu bản sao đã đầy",
     "LOCAL_FULL": "ổ đĩa của máy chủ sắp đầy",
-    "UNFINISHED": "lần nâng cấp hoặc khôi phục trên máy chủ chưa xong",
+    "UNFINISHED": "lần nâng cấp, khôi phục hoặc nhập dữ liệu trên máy chủ chưa xong",
     "INTERRUPTED": "lần sao lưu bị ngắt giữa chừng",
 }
 _OTHER_PROBLEM = "có lỗi trên máy chủ"

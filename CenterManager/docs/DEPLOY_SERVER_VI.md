@@ -93,6 +93,7 @@ Mọi lệnh chạy trong `~/centermanager/CenterManager`.
 | `sudo deploy/cm.sh start` | Chạy lại, hoặc áp dụng `.env` vừa sửa |
 | `sudo deploy/cm.sh tunnel ...` | Đường ra Internet, xem [GO_LIVE_SERVER_VI.md](GO_LIVE_SERVER_VI.md) |
 | `sudo deploy/cm.sh backup ...`, `restore ...` | Sao lưu ra ngoài máy và khôi phục, xem [BACKUP_RESTORE_VI.md](BACKUP_RESTORE_VI.md) |
+| `sudo deploy/cm.sh import --test <file>`, `import <file>` | Nhập thử, nhập thật dữ liệu của app cũ, xem [MOVE_DATA_VI.md](MOVE_DATA_VI.md) |
 | `sudo deploy/cm.sh logs` | 200 dòng log cuối. Thêm `-f` để xem tiếp, bấm Ctrl+C để thoát |
 
 Log server có thể chứa địa chỉ IP của người dùng. Đừng dán nguyên log lên GitHub.

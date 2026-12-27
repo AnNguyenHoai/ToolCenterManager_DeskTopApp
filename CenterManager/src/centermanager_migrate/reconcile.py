@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 from collections import Counter
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from decimal import Decimal
 import json
@@ -37,6 +38,7 @@ from centermanager.models import (
 )
 from centermanager.repositories.provider import create_default_repository_provider
 from centermanager.services.finance_period_service import FinancePeriodService
+from centermanager.services.opening_balance import resolve_opening
 from centermanager.services.outstanding_service import OutstandingService
 from centermanager.services.wallet_service import WalletService
 from centermanager_migrate.files import PRESENT, check_files
@@ -207,6 +209,26 @@ def _wallet_period(session_factory, period) -> dict[str, Any]:
     }
 
 
+def _wallet_shown(session_factory, period) -> dict[str, Any]:
+    """The closing balances that the Wallet page shows; None while they are not known."""
+    with session_factory() as session:
+        opening = resolve_opening(
+            session, create_default_repository_provider(), period.period_start
+        )
+    if opening.cash is None or opening.bank is None:
+        return {"CASH": None, "BANK": None}
+    summary = WalletService(session_factory).get_period_summary(
+        period_start=period.period_start,
+        period_end=period.period_end,
+        opening_cash=opening.cash,
+        opening_bank=opening.bank,
+    )
+    return {
+        balance.wallet.value: balance.expected_closing
+        for balance in (summary.cash, summary.bank)
+    }
+
+
 def _settlement_figures(session_factory) -> Figures:
     with session_factory() as session:
         rows = session.execute(select(
@@ -238,6 +260,14 @@ def _outstanding_figures(session_factory, view: str, as_of: date) -> Figures:
     if not len(figures) == len(rows) == total:
         raise MigrationReconcileError("Outstanding list is incomplete; reconciliation stopped.")
     return figures
+
+
+def _enrollment_status_figures(session_factory) -> Figures:
+    with session_factory() as session:
+        rows = session.execute(
+            select(Enrollment.status, func.count()).group_by(Enrollment.status)
+        ).all()
+    return {status: {"count": count} for status, count in rows}
 
 
 def _coverage_figures(session_factory, course: Figures, receivable: Figures) -> Figures:
@@ -299,6 +329,17 @@ def collect_figures(connection, as_of: date) -> dict[str, Figures]:
             period_error = None
         except ValueError as exc:
             periods, period_error = [], {"error": type(exc).__name__}
+
+        def by_period(compute: Callable[..., dict[str, Any]]) -> Figures:
+            if period_error:
+                return {WHOLE_CHECK: period_error}
+            return {
+                _period_id(period): _figures(
+                    lambda period=period: compute(session_factory, period)
+                )
+                for period in periods
+            }
+
         course = whole(lambda: _outstanding_figures(
             session_factory, OutstandingService.VIEW_COURSE_BALANCES, as_of
         ))
@@ -311,17 +352,17 @@ def collect_figures(connection, as_of: date) -> dict[str, Figures]:
                 for name, count in _table_counts(connection, _compared_tables()).items()
             },
             "ledger_total": _ledger_figures(session_factory, periods),
-            "wallet_period": (
-                {WHOLE_CHECK: period_error} if period_error else {
-                    _period_id(period): _figures(
-                        lambda period=period: _wallet_period(session_factory, period)
-                    )
-                    for period in periods
-                }
-            ),
+            "wallet_period": by_period(_wallet_period),
+            "wallet_shown": by_period(_wallet_shown),
             "settlement_count": _settlement_figures(session_factory),
             "outstanding_course_balances": course,
             "outstanding_open_receivables": receivable,
+            "outstanding_total": whole(lambda: {"ALL": {
+                "debt": OutstandingService(session_factory).get_receivable_stats(
+                    on_date=as_of
+                )["total_outstanding"],
+            }}),
+            "enrollment_status": _enrollment_status_figures(session_factory),
             "enrollment_coverage": _coverage_figures(session_factory, course, receivable),
         }
 
@@ -469,15 +510,28 @@ def _target_snapshot(engine) -> Iterator[Any]:
             transaction.rollback()
 
 
-def reconcile_databases(
+@dataclass(frozen=True)
+class Reconciliation:
+    report: dict[str, Any]
+    source_figures: dict[str, Figures]
+    target_figures: dict[str, Figures]
+
+
+def reconcile_databases(source: Path, **options: Any) -> dict[str, Any]:
+    """The report of ``compare_databases``, which has the options."""
+    return compare_databases(source, **options).report
+
+
+def compare_databases(
     source: Path,
     *,
     target_url_env: str = "CM_MIGRATE_TARGET_URL",
     plain: bool = False,
+    encryption_key: bytes | None = None,
     as_of: date | None = None,
     expected_source_sha256: str | None = None,
     files_dir: Path | None = None,
-) -> dict[str, Any]:
+) -> Reconciliation:
     """Compare both databases and, with ``files_dir``, the files the target names."""
     if files_dir is not None and not Path(files_dir).is_dir():
         raise MigrationReconcileError("The files folder does not exist.")
@@ -487,14 +541,14 @@ def reconcile_databases(
     source_hash = _sha256(source_path)
     if expected_source_sha256 not in (None, source_hash):
         raise MigrationReconcileError("Frozen source is not the file that was loaded.")
-    preflight = inspect_source_database(source_path, plain=plain)
+    preflight = inspect_source_database(source_path, plain=plain, encryption_key=encryption_key)
     if preflight["status"] != "CLEAN":
         raise MigrationReconcileError("Source preflight is blocked; reconciliation did not run.")
     target_url = _target_url(target_url_env)
     expected_head = _server_head()
     skipped = [Base.metadata.tables[name] for name in sorted(SKIPPED_TABLES)]
 
-    source_engine = _source_engine(source_path, plain=plain)
+    source_engine = _source_engine(source_path, plain=plain, encryption_key=encryption_key)
     target_engine = _target_engine(target_url)
     try:
         with (
@@ -536,7 +590,7 @@ def reconcile_databases(
         }
         for item in files or () if item.state != PRESENT
     )
-    return {
+    return Reconciliation(source_figures=source_figures, target_figures=target_figures, report={
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "schema": "centermanager-migration-reconcile/v1",
         "status": "MISMATCHED" if mismatches else "MATCHED",
@@ -561,7 +615,7 @@ def reconcile_databases(
         },
         "mismatch_count": len(mismatches),
         "mismatches": mismatches,
-    }
+    })
 
 
 def write_reconcile_report(report: dict[str, Any], report_dir: Path) -> tuple[Path, Path]:

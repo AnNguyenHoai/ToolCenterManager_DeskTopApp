@@ -7,7 +7,7 @@ Dành cho PO. Lệnh `files` chép chứng từ, tài liệu học sinh, giáo v
 Làm sau khi:
 
 - server đã cài xong trên laptop (TECH-111);
-- dữ liệu đã chuyển bằng lệnh `load` và đối soát khớp (`load` kết thúc với mã 0).
+- dữ liệu đã nhập bằng `cm.sh import` ([MOVE_DATA_VI.md](MOVE_DATA_VI.md)), vì lệnh `files` đi theo các bản ghi đã có trên server.
 
 Đóng app trên các máy Windows trước khi chép, và không thêm file ở app cũ nữa.
 
@@ -45,12 +45,13 @@ sudo chown 10001 ~/chuyen-file/bao-cao
 
 ## Bước 3. Kiểm tra trước, chưa chép
 
-Nếu lúc cài server đã chọn thư mục khác `/srv/centermanager`, thay nó vào lệnh. Mỗi máy cũ là một dòng `--source`, đường dẫn bắt đầu bằng `/nguon`:
+Lệnh tự tìm thư mục dữ liệu của server, kể cả khi lúc cài đã chọn thư mục khác `/srv/centermanager`. Mỗi máy cũ là một dòng `--source`, đường dẫn bắt đầu bằng `/nguon`:
 
 ```
 sudo docker run --rm --user 10001:10001 \
-  --network centermanager_data --env-file /srv/centermanager/.env \
-  -v /srv/centermanager/files:/srv/files -v ~/chuyen-file:/nguon:ro -v ~/chuyen-file/bao-cao:/bao-cao \
+  --network centermanager_data --env-file $(sed -n 's/^DATA=//p' /etc/centermanager.conf)/.env \
+  -v $(sed -n 's/^DATA=//p' /etc/centermanager.conf)/files:/srv/files \
+  -v ~/chuyen-file:/nguon:ro -v ~/chuyen-file/bao-cao:/bao-cao \
   $(sudo docker inspect -f '{{.Config.Image}}' centermanager-server-1) \
   sh -c 'CM_MIGRATE_TARGET_URL=postgresql+psycopg://centermanager:$CM_DATABASE_PASSWORD@postgres/centermanager exec python -m centermanager_migrate files "$@"' files \
   --files-dir /srv/files --report /bao-cao \

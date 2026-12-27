@@ -3,7 +3,8 @@ name: Windows packaged app in server mode
 # Builds the package as windows-prototype-release.yml does and signs in with it. Then
 # builds the package and the installer for client computers, and installs, updates and
 # uninstalls it beside the first one. Last comes the program that takes the data out of
-# the old app (TECH-114), used on invented installations. It publishes nothing:
+# the old app (TECH-114), used on invented installations; the files it makes are then
+# imported into a real server on Linux. It publishes nothing:
 # windows-client-release.yml calls it and publishes the files that were checked here.
 
 on:
@@ -12,6 +13,7 @@ on:
       - main
     paths:
       - "CenterManager/build_release.py"
+      - "CenterManager/deploy/import.sh"
       - "CenterManager/export_old_data.py"
       - "CenterManager/run.py"
       - "CenterManager/VERSION"
@@ -37,6 +39,7 @@ on:
       - "CenterManager/src/centermanager/ui/remote_*.py"
       - "CenterManager/src/centermanager_migrate/**"
       - "CenterManager/tests/old_app.py"
+      - "CenterManager/tests_deploy/test_import.py"
       - ".github/workflows/windows-remote-exe.yml"
   # Called for a release; github.workflow is then the caller, so the run does not
   # cancel the one of the last push.
@@ -150,7 +153,8 @@ jobs:
           $version = (Get-Content VERSION -Raw).Trim()
           python scripts/ci/check_export_tool.py `
             "release/CenterManagerExport-v$version.exe" `
-            (Join-Path $env:RUNNER_TEMP "pictures")
+            (Join-Path $env:RUNNER_TEMP "pictures") `
+            (Join-Path $env:RUNNER_TEMP "transfer-files")
           if ($LASTEXITCODE -ne 0) { throw "The export tool does not work" }
 
       - name: Upload pictures of the windows
@@ -172,3 +176,42 @@ jobs:
             CenterManager/release/CenterManagerExport-*.exe
             CenterManager/release/CenterManagerExport-*.sha256
           if-no-files-found: error
+
+      - name: Upload the files with the invented data
+        uses: actions/upload-artifact@v4
+        with:
+          name: transfer-files
+          path: ${{ runner.temp }}/transfer-files
+          if-no-files-found: error
+          retention-days: 1
+
+  import-on-server:
+    name: Import what the Windows tool made
+    needs: remote-exe
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: CenterManager
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Download the files
+        uses: actions/download-artifact@v4
+        with:
+          name: transfer-files
+          path: ${{ runner.temp }}/transfer-files
+
+      - name: Import them into a server installed by cm.sh
+        env:
+          CM_TEST_TRANSFER_FILES: ${{ runner.temp }}/transfer-files
+        run: |
+          python -m pip install pytest pytest-timeout
+          pytest tests_deploy/test_import.py -k windows_tool -c /dev/null --rootdir . -p no:cacheprovider --timeout=600 -rs -v

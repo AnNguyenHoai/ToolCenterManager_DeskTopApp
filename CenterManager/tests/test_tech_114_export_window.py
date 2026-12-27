@@ -77,7 +77,7 @@ def test_from_the_folder_to_the_password(window, qtbot, app, tmp_path):
     (file,) = tmp_path.glob("*.cmdata")
     assert str(file) in window.path_label.text()
     header = transfer_file.unpack(file, tmp_path / "moved.db")
-    export._open(tmp_path / "moved.db", transfer_file.derive_key(password, header.salt)).close()
+    export.open_encrypted(tmp_path / "moved.db", transfer_file.derive_key(password, header.salt)).close()
     assert old_app.snapshot(app) == before
     assert [path for path in (tmp_path / "work").rglob("*") if path.is_file()] == []
 
@@ -107,7 +107,7 @@ def test_the_wrong_data_makes_no_file(window, qtbot, app, tmp_path):
 def test_problems_are_shown_without_personal_data(window, qtbot, app):
     window.check_button.click()
     assert window.error_label.text() == "Hãy chọn thư mục của app cũ."
-    connection = export._open(app / "runtime" / "Database" / "center.db", old_app.KEY)
+    connection = export.open_encrypted(app / "runtime" / "Database" / "center.db", old_app.KEY)
     connection.execute("UPDATE incomes SET amount = 'Nguyen Van Mau' WHERE id = 1")
     connection.close()
     read(window, qtbot, app)
