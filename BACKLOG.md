@@ -133,9 +133,10 @@
 | TECH-111d | Cài lên laptop Ubuntu, tên miền và đường ra Internet, diễn tập khôi phục | Maintenance | P1 | WAITING_PO — PR #128 đã merge 2026-12-27 (`0ff8493`) · #119; nghiệm thu khi cài thật: 2026-12-27 đã nối ra Internet, `/health` trả `ok` từ ngoài và từ 4G; đã bật Always Use HTTPS, Bot Fight Mode đang tắt; PO báo diễn tập bước 8 đều đạt | #111, #113 |
 | QA-104 | Một số test tự động đỏ nếu lượt chạy đi qua nửa đêm giờ Việt Nam (`TODAY` đọc một lần lúc nạp file). App không sai. Developer báo ở PR #128, #130 | QA | P3 | NEW | — |
 | QA-105 | CI Windows shard 1 sát giới hạn 35 phút, có lần bị dừng khi chưa xong dù không test nào đỏ. Chia lại test giữa các shard hoặc nâng giới hạn. Developer báo ở PR #132 | QA | P3 | NEW | — |
-| QA-101 | Chạy song song, đối soát, UAT và cutover | QA | P1 | NEW | TECH-104, TECH-108, TECH-110d, TECH-111, BUG-024…030, BUG-036, BUG-038, BUG-039, FEAT-010, FEAT-013, FEAT-014, FEAT-017 |
+| QA-101 | Chạy song song, đối soát, UAT và cutover | QA | P1 | NEW | TECH-104, TECH-108, TECH-110d, TECH-111, BUG-024…030, BUG-036, BUG-038, BUG-039, FEAT-010, FEAT-013, FEAT-014, FEAT-017, TECH-114 |
 | TECH-112 | Gỡ Git sync, WRITE lease, recovery journal, Protected Data Service, SQLCipher client | Refactor | P2 | NEW | QA-101 |
 | TECH-113 | Bổ sung hướng dẫn cài server theo lần cài thật đầu tiên (2026-12-27): cài gói `cryptsetup`; mở khóa phân vùng ngay lúc bật máy bằng `/etc/crypttab`; đặt cả dữ liệu Docker và containerd ở phân vùng dữ liệu khi ổ hệ thống ít chỗ; cách xử lý màn hình hỏi mật khẩu bị treo; bước 2 của `BACKUP_RESTORE_VI.md`: Google khóa nút Publish tới khi mục Branding có trang chủ, link chính sách bảo mật và Authorized domain | Maintenance | P3 | NEW | TECH-111d |
+| TECH-114 | Chuyển dữ liệu thật lên server theo từng bước cho PO: `load` phải chạy trên máy Windows đang mở được database cũ, còn PostgreSQL trên laptop không mở cổng nào, và database đích phải trống. Cần đường nối an toàn tạm thời, cách làm trống database, chạy thử nhiều lần được, đối soát, quay lui và hướng dẫn | Maintenance | P1 | NEW — chờ PO duyệt viết Issue | TECH-104, TECH-111 |
 | TECH-006 | Tách các hàm quá dài | Refactor | P3 | NEW | — |
 | TECH-007 | Thống nhất phiên bản Python (CI 3.10, ghi chú dev 3.14) | Maintenance | P3 | NEW | — |
 
