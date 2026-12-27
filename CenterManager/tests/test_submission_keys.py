@@ -69,7 +69,8 @@ def test_only_an_unknown_outcome_keeps_the_key(qtbot, monkeypatch, action):
     class Dialogs:
         getDouble = staticmethod(lambda *a, **k: (100.0, True))
         getText = staticmethod(lambda *a, **k: ("100", True))
-        getItem = staticmethod(lambda *a, **k: ("CASH", True))
+        # The last item: BANK for the wallet, a real answer for the invoice.
+        getItem = staticmethod(lambda _parent, _title, _label, items, *_: (items[-1], True))
         getMultiLineText = staticmethod(lambda *a, **k: ("Overpaid", True))
 
     class Feedback:
