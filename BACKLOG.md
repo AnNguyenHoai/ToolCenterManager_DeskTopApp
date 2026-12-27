@@ -74,7 +74,7 @@
 | FEAT-014 | Chuyển tiền giữa ví tiền mặt và ngân hàng, không tính là thu chi (QA-103 mục T2) | Feature | P1 | DONE — PO accepted 2026-12-27 · (#104, PR #131, merge `b9e6daf`) | #103 |
 | FEAT-015 | Sổ thủ quỹ tiền mặt tách khỏi sổ kế toán: ghi tiền thật ra vào két, danh sách chờ kế toán ghi sổ | Feature | P2 | CANCELLED — PO 2026-12-26 (D-026) | FEAT-014 |
 | FEAT-016 | Đếm két cuối ngày, bảng đối chiếu sổ thủ quỹ với sổ kế toán, xuất Excel | Feature | P2 | CANCELLED — PO 2026-12-26 (D-026) | FEAT-015 |
-| FEAT-017 | Khi ghi thu chọn có hoặc không xuất hóa đơn; Settlement tách dòng theo hai phần (D-026) | Feature | P1 | WAITING_PO — PR #132 đã merge 2026-12-27 (`46246c2`) · #105 | #104 |
+| FEAT-017 | Khi ghi thu chọn có hoặc không xuất hóa đơn; Settlement tách dòng theo hai phần (D-026) | Feature | P1 | DONE — PO accepted 2026-12-27 · (#105, PR #132, merge `46246c2`) | #104 |
 | FEAT-018 | Bấm đúp và menu chuột phải thống nhất cho mọi bảng; Quay lại đúng nơi xuất phát | Feature | P2 | READY (#107) | #105 |
 | FEAT-019 | Vai trò được thu học phí thì được giảm giá: form thu tiền đã có sẵn, không cần làm (D-027) | Feature | P1 | CANCELLED 2026-12-26 — đã có sẵn | — |
 | TECH-101 | ADR + thiết kế chi tiết client–server (D-011) | Refactor | P1 | DONE — PO accepted 2026-12-21 · (#2) — thiết kế APPROVED 2026-12-20 | — |
@@ -127,7 +127,7 @@
 | TECH-110c | Xuất Excel/CSV/ZIP, báo cáo PDF, nhập học sinh từ Excel | Feature | P2 | DONE — PO accepted 2026-12-25 · (#87, PR #91, merge `aec75c3`) | TECH-110a |
 | TECH-110d | Chuyển file đính kèm cũ từ các máy lên server, có đối soát | Feature | P1 | DONE — PO accepted 2026-12-26 · (#88, PR #92, merge `8aafc90`) | TECH-110a |
 | TECH-111 | Cài server trên laptop Ubuntu của PO (D-020), sao lưu PostgreSQL + file đính kèm ra ngoài máy, diễn tập khôi phục | Maintenance | P1 | NEW — PO chọn làm cuối cùng, trước QA-101 | TECH-102, TECH-110a |
-| TECH-111a | Bộ cài server thật: Docker Compose, bí mật riêng, tự chạy khi bật máy, nâng cấp và quay lui, giới hạn đăng nhập theo địa chỉ thật | Maintenance | P1 | WAITING_PO — PR #116 đã merge 2026-12-26 (`be67213`) · #111; đã cài trên máy thật 2026-12-27, chạy lại tốt sau khi khởi động lại máy | — |
+| TECH-111a | Bộ cài server thật: Docker Compose, bí mật riêng, tự chạy khi bật máy, nâng cấp và quay lui, giới hạn đăng nhập theo địa chỉ thật | Maintenance | P1 | DONE — PO accepted 2026-12-27 · (#111, PR #116, merge `be67213`); đã cài trên máy thật 2026-12-27, chạy lại tốt sau khi khởi động lại máy | — |
 | TECH-111b | Sao lưu mã hóa hằng ngày database + file ra ngoài máy, cảnh báo khi hỏng, lệnh khôi phục | Maintenance | P1 | WAITING_PO — PR #125 đã merge 2026-12-26 (`a5b3753`) · #113 | #111 |
 | TECH-111c | Gói cài máy client: hỏi địa chỉ server ở lần mở đầu, bỏ phần Git khỏi hướng dẫn, hướng dẫn cài và cập nhật | Feature | P1 | WAITING_PO — PR #115 đã merge 2026-12-26 (`6dfb69d`) · #112 | — |
 | TECH-111d | Cài lên laptop Ubuntu, tên miền và đường ra Internet, diễn tập khôi phục | Maintenance | P1 | WAITING_PO — PR #128 đã merge 2026-12-27 (`0ff8493`) · #119; nghiệm thu khi cài thật, chờ PO mua tên miền và chọn phân vùng | #111, #113 |
