@@ -9,6 +9,7 @@ import json
 import logging
 import random
 import threading
+import time
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
@@ -19,7 +20,11 @@ import pytest
 
 from centermanager.core.stored_files import StorageFullError, StoredFileNotFoundError
 from centermanager.models.finance_attachment import FinanceAttachment
-from centermanager.services.finance_csv_vouchers import VoucherChangedError, VoucherMissingError
+from centermanager.services.finance_csv_vouchers import (
+    VoucherChangedError,
+    VoucherExportError,
+    VoucherMissingError,
+)
 from centermanager.services.permission_service import PermissionDeniedError
 from centermanager.wire import encode
 from centermanager_server.files import exports as file_exports
@@ -192,6 +197,51 @@ def test_a_disk_that_fills_up_meanwhile_stops_the_zip(zip_env, monkeypatch) -> N
     monkeypatch.undo()
     monkeypatch.setattr(file_storage, "write_vouchers", full)
     _is_refused(_export(zip_env, "finance", "income_vouchers"), 507, StorageFullError)
+
+
+def test_a_zip_that_takes_too_long_is_given_up_with_a_reason(zip_env, monkeypatch) -> None:
+    """Cloudflare ends a request without a first byte, and the user would not learn why."""
+    _add_vouchers(zip_env, "income_vouchers", 5)
+    files, now = zip_env.files(), [1000.0]
+    clock = SimpleNamespace(monotonic=lambda: now[0], time=time.time)
+    monkeypatch.setattr(file_storage, "time", clock)
+    monkeypatch.setattr(file_exports, "time", clock)
+    seconds, write = 0, file_storage.write_vouchers
+
+    def slow(file, export, root, *, before_each) -> None:
+        def after_a_while() -> None:
+            now[0] += seconds
+            before_each()
+        write(file, export, root, before_each=after_a_while)
+
+    monkeypatch.setattr(file_storage, "write_vouchers", slow)
+    seconds = 20  # the last of the five begins after 100 seconds
+    answer = _export(zip_env, "finance", "income_vouchers")
+    _is_refused(answer, 409, VoucherExportError)
+    assert "ngắn hơn" in str(_error(answer)) and zip_env.files() == files
+    seconds = 17
+    assert _export(zip_env, "finance", "income_vouchers").status_code == 200
+
+
+def test_the_wait_for_other_zips_counts_as_well(zip_env, monkeypatch) -> None:
+    _add_vouchers(zip_env, "income_vouchers", 1)
+    monkeypatch.setattr(file_exports, "_SECONDS_TO_FIRST_BYTE", 3)
+    begun, write, order = threading.Semaphore(0), file_storage.write_vouchers, []
+
+    def slow(*args, **kwargs) -> None:
+        order.append(1)
+        begun.release()
+        if len(order) <= file_exports._AT_ONCE:
+            time.sleep(4)
+        write(*args, **kwargs)
+
+    monkeypatch.setattr(file_storage, "write_vouchers", slow)
+    with ThreadPoolExecutor(3) as pool:
+        first = [pool.submit(_export, zip_env, "finance", "income_vouchers") for _ in range(2)]
+        for _ in first:
+            assert begun.acquire(timeout=20)
+        waiting = pool.submit(_export, zip_env, "finance", "income_vouchers")
+        _is_refused(waiting.result(30), 409, VoucherExportError)
 
 
 def test_other_requests_are_answered_while_zips_are_built(zip_env, monkeypatch) -> None:

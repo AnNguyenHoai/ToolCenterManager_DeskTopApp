@@ -172,7 +172,7 @@ Xuất file, báo cáo và nhập Excel làm ở TECH-110c (#87):
 - **Báo cáo học sinh** là dataclass (`dto/student_report_dto.py`), chỉ gồm giá trị được in. `tuition` là `None` khi người gọi không có `finance.view`, và PDF bỏ hẳn mục học phí.
 - **ReportLab** giữ font trong biến toàn cục, nên mọi PDF dựng lần lượt sau `PDF_BUILD_LOCK`.
 - **`GET /api/v1/exports/{income_vouchers|expense_vouchers}`** trả ZIP. Bộ lọc đi trong header `X-Export-Filters` (JSON của codec), vì URL bị proxy ghi log mà từ khóa tìm có thể là tên học sinh. Server ghi ZIP vào file tạm không tên trong volume file, nên file biến mất khi gửi xong hoặc khi tiến trình dừng. Tối đa hai ZIP cùng lúc, trong luồng riêng, để request khác vẫn được trả lời. Thiếu chứng từ hoặc sai SHA-256 trả 409; ổ đĩa sẽ còn dưới 1 GB trả 507.
-- **Client** ghi ZIP thẳng ra đĩa khi đang nhận và chờ byte đầu tối đa 300 giây. Cloudflare (D-020) ngắt sau khoảng 100 giây nếu chưa có byte đầu; đo trên VPS ở TECH-111.
+- **Client** ghi ZIP thẳng ra đĩa khi đang nhận và chờ byte đầu tối đa 300 giây. Cloudflare (D-020) trả lỗi 524 nếu sau 125 giây chưa có byte đầu, và chỉ gói Enterprise đổi được ([Connection limits](https://developers.cloudflare.com/fundamentals/reference/connection-limits/), xem 2026-12-26). Mã trạng thái chỉ biết khi ZIP đã đủ, nên không gửi sớm được; thay vào đó server bỏ dở sau 90 giây kể từ lúc nhận request, tính cả thời gian chờ hai ZIP khác, và trả 409 kèm lời khuyên lọc ngắn hơn (#119).
 - **Nhập Excel:** client đọc file và gửi `StudentImportRow`; `import_rows` kiểm lại, giữ khóa mã học sinh và ghi tất cả trong một transaction. `WriteOutcomeUnknown` của lần nhập do hộp thoại nhập tự giải thích, không báo cho cửa sổ chính.
 - **`FileTransfer.export`** hỏi nơi lưu, dựng file nháp trong thư mục tạm rồi mới thay file đích, nên lỗi giữa chừng không để lại file dở.
 
@@ -192,7 +192,7 @@ Xuất file, báo cáo và nhập Excel làm ở TECH-110c (#87):
 
 ### AD-11 — Triển khai trên laptop Ubuntu
 
-> D-020 (2026-12-25) thay VPS thuê bằng laptop Ubuntu của PO. Bộ cài làm ở TECH-111a (#111), nằm trong `CenterManager/deploy/`; các bước cho PO ở `docs/DEPLOY_SERVER_VI.md`. Sao lưu ra ngoài máy làm ở TECH-111b (#113), các bước ở `docs/BACKUP_RESTORE_VI.md`; tên miền và đường ra Internet là TECH-111d.
+> D-020 (2026-12-25) thay VPS thuê bằng laptop Ubuntu của PO. Bộ cài làm ở TECH-111a (#111), nằm trong `CenterManager/deploy/`; các bước cho PO ở `docs/DEPLOY_SERVER_VI.md`. Sao lưu ra ngoài máy làm ở TECH-111b (#113), các bước ở `docs/BACKUP_RESTORE_VI.md`. Đường ra Internet và `cm.sh check` làm ở TECH-111d (#119); thứ tự đưa vào dùng ở `docs/GO_LIVE_SERVER_VI.md`.
 
 ```text
 docker compose (project "centermanager")        /srv/centermanager trên máy
@@ -224,6 +224,20 @@ docker compose (project "centermanager")        /srv/centermanager trên máy
   - `restore` tải bản sao với `--verify`, nạp vào `centermanager_restore`, so số dòng từng bảng với dump, chạy migration và `centermanager_migrate files --check`; tới đây dữ liệu đang chạy chưa đổi. Sau đó mới đi qua ba giai đoạn ở bảng trên, thư mục `files` đổi tên cùng lúc với database. `restore --test` dừng trước bước đổi.
   - Máy nối vào một kho đã có thì chưa tự sao lưu cho tới khi khôi phục một bản, để database trống không thành bản mới nhất.
   - Server chỉ đọc `backup-status/status` (mount chỉ đọc). `BackupStatusService.get_status` cần `backup.view` và chỉ trả thời điểm, có quá 24 giờ không, loại lỗi; không có đường dẫn, kho hay khóa.
+- **Đường ra Internet** (`deploy/tunnel.sh`, `tunnel.yml`, `gateway.conf`), hai dịch vụ trong `compose.d/tunnel.yml`:
+
+  ```text
+  Cloudflare ◄── cloudflared ──► gateway (nginx) ──► server
+                      mạng "outside"      mạng "inside" (nội bộ)
+  ```
+
+  - `cloudflared` chỉ gọi ra ngoài và không có đường nào tới `server`. Vì vậy dù trên Cloudflare khai báo gì, chỉ những gì `gateway` cho qua mới tới server: `/api/`, so trên đường dẫn đúng như lúc gửi; còn lại 404. Mọi câu trả lời mang `Cache-Control: no-store`.
+  - `gateway` có địa chỉ cố định trong "inside". Cùng một biến `CM_SERVER_TRUSTED_PROXIES` đặt địa chỉ đó và cho server biết tin ai, nên hai bên không lệch nhau. Dải mạng do Docker chọn lúc cài, để không trùng mạng của máy.
+  - Mã tunnel là một file mount vào container, không phải biến môi trường. `tunnel setup` thử mã bằng một container riêng trước khi đổi bất cứ thứ gì.
+  - Kiểm từ ngoài: `GET /api/v1/caller` (không cần đăng nhập) trả địa chỉ của chính người gọi như server thấy; `cm.sh` so nó với địa chỉ mà Cloudflare báo ở `/cdn-cgi/trace`.
+  - `tunnel status` không lấy khóa một lệnh, nên xem được khi đang sao lưu; `setup` chỉ giữ khóa lúc đổi cấu hình, không giữ khi chờ người dùng.
+  - Khi đổi phiên bản, container chạy thử không nằm trong mạng "inside", nên không ai vào được nó qua tunnel.
+  - Phiên bản của hai image ghim trong `tunnel.yml`. `install`, `start` và `update` chép lại hai file từ bản clone khi khác.
 - Client cấu hình `server_url` (HTTPS bắt buộc, kiểm tra chứng chỉ). Header `X-Client-Version`; server từ chối client cũ hơn `MIN_CLIENT_VERSION` với lỗi hướng dẫn cập nhật.
 - Máy client dùng gói riêng "CenterManager Online" (TECH-111c, #112): `build_release.py --server` tạo ZIP và bộ cài; `"edition": "server"` trong `RELEASE_MANIFEST.json` làm mặc định `backend.mode=remote`. Lần đầu app hỏi `server_url` và chỉ lưu khi `/api/v1/health` trả lời đúng. Phát hành bằng `windows-client-release.yml`; cài đặt theo `docs/INSTALL_CLIENT_VI.md`.
 
@@ -249,7 +263,7 @@ File đính kèm cũ chuyển bằng lệnh riêng, làm ở TECH-110d (#88); c�
 
 - TLS bắt buộc; PostgreSQL không ra Internet; SSH key-only.
 - Mọi request ghi audit như hiện tại (actor từ token); log server không chứa mật khẩu, token, dữ liệu liên hệ học sinh/phụ huynh.
-- Rate limit đăng nhập theo IP + theo user (bổ sung cho khóa tài khoản hiện có). Địa chỉ người gọi chỉ đọc ở `centermanager_server/client_address.py`: mặc định là kết nối trực tiếp; header `CM_SERVER_CLIENT_IP_HEADER` chỉ được tin khi kết nối đến từ `CM_SERVER_TRUSTED_PROXIES`, và phải là đúng một địa chỉ IP. uvicorn chạy với `--no-proxy-headers` để không có cách thứ hai.
+- Rate limit đăng nhập theo IP + theo user (bổ sung cho khóa tài khoản hiện có). Địa chỉ người gọi chỉ đọc ở `centermanager_server/client_address.py`: mặc định là kết nối trực tiếp; header `CM_SERVER_CLIENT_IP_HEADER` chỉ được tin khi kết nối đến từ `CM_SERVER_TRUSTED_PROXIES`, và phải là đúng một địa chỉ IP. uvicorn chạy với `--no-proxy-headers` để không có cách thứ hai. Proxy duy nhất được tin là `gateway` của tunnel (AD-11).
 - `/docs`, `/redoc`, `/openapi.json` tắt; chỉ bật khi phát triển bằng `CM_SERVER_API_DOCS=true`.
 - CORS tắt (client không phải trình duyệt).
 - Backup mã hóa trước khi rời máy (restic); khóa và token Google Drive quyền 600, không ở trong Git, log hay chính bản sao lưu; quyền Drive chỉ là `drive.file`. Diễn tập khôi phục là tiêu chí của QA-101.

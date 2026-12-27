@@ -1,0 +1,66 @@
+# The way out to the Internet through Cloudflare Tunnel. `cm.sh tunnel setup` copies this
+# file into compose.d/; change it here, never there. Nothing here publishes a port.
+#
+#   Cloudflare <- cloudflared -> gateway -> server
+#               "outside"          "inside"
+#
+# cloudflared cannot reach the server itself, so whatever is entered at Cloudflare, only
+# what gateway.conf lets through arrives there.
+
+x-tunnel: &tunnel
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  mem_limit: 256m
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "3"
+
+services:
+  cloudflared:
+    <<: *tunnel
+    image: cloudflare/cloudflared:2026.12.2
+    # The token is a file and no variable, so `docker inspect` does not show it. Without
+    # the Internet cloudflared ends after some tries, and Docker starts it again.
+    command: [tunnel, --metrics, "127.0.0.1:2000", run, --token-file, /run/tunnel-token]
+    networks: [outside]
+    volumes:
+      - type: bind
+        source: ${CM_HOME:?run cm.sh}/tunnel/token
+        target: /run/tunnel-token
+        read_only: true
+        bind:
+          create_host_path: false
+
+  gateway:
+    <<: *tunnel
+    image: nginx:1.30.9-alpine
+    user: "101:101"
+    entrypoint: [nginx, -c, /etc/nginx/gateway.conf, -g, "daemon off;"]
+    tmpfs: [/tmp]
+    networks:
+      outside:
+      inside:
+        # One value for both: where the gateway is, and whom the server believes.
+        ipv4_address: ${CM_SERVER_TRUSTED_PROXIES:?run cm.sh}
+    volumes:
+      - type: bind
+        source: ${CM_HOME:?run cm.sh}/tunnel/gateway.conf
+        target: /etc/nginx/gateway.conf
+        read_only: true
+        bind:
+          create_host_path: false
+
+  server:
+    networks: [inside]
+
+networks:
+  outside:
+  inside:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${CM_TUNNEL_SUBNET:?run cm.sh}

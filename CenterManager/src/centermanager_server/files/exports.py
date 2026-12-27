@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from collections.abc import Callable, Mapping
 from types import MappingProxyType
 from typing import Annotated, BinaryIO
@@ -34,6 +35,10 @@ VOUCHER_EXPORTS: Mapping[str, tuple[str, Requires]] = MappingProxyType({
 # Each reads up to gigabytes from the disk. The others wait, in no thread of the pool
 # that answers all other requests.
 _AT_ONCE = 2
+# From the request to the first byte, the wait for the others included. The status is
+# known only when the ZIP is complete, so nothing can be sent before, and Cloudflare
+# gives up after 125 seconds (AD-09).
+_SECONDS_TO_FIRST_BYTE = 90
 
 
 def add_export_routes(
@@ -47,7 +52,9 @@ def add_export_routes(
 ) -> None:
     builders: list[CapacityLimiter] = []
 
-    def build(kind: str, user: User, filters_json: str) -> tuple[BinaryIO, int]:
+    def build(
+        kind: str, user: User, filters_json: str, deadline: float
+    ) -> tuple[BinaryIO, int]:
         with CurrentUserContext(user):
             if kind not in VOUCHER_EXPORTS:
                 raise StoredFileNotFoundError()
@@ -57,7 +64,7 @@ def add_export_routes(
             read = services[service_name].read_voucher_export
             filters = _decode_filters(filters_json)
             check_arguments(bind_arguments(read, [], filters))
-            stream = storage.build_vouchers(read(**filters))
+            stream = storage.build_vouchers(read(**filters), deadline)
         return stream, os.fstat(stream.fileno()).st_size
 
     @app.get("/api/v1/exports/{kind}")
@@ -70,11 +77,12 @@ def add_export_routes(
     ) -> Response:
         if not builders:  # it belongs to the running event loop
             builders.append(CapacityLimiter(_AT_ONCE))
+        deadline = time.monotonic() + _SECONDS_TO_FIRST_BYTE
         call = FileCall("export", kind, user, error_status, VOUCHER_EXPORTS)
         with call.logged():
             try:
                 stream, size = await to_thread.run_sync(
-                    build, kind, user, x_export_filters, limiter=builders[0]
+                    build, kind, user, x_export_filters, deadline, limiter=builders[0]
                 )
             except Exception as exc:
                 return call.refused(exc)

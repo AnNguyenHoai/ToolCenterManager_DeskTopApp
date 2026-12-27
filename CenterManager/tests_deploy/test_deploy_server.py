@@ -93,8 +93,13 @@ class Kit:
             cwd=folder, check=True, capture_output=True, text=True,
         ).stdout.strip()
 
-    def publish(self, name: str, version: str, migration: str = "", broken: bool = False) -> None:
-        """A tagged version in the origin that differs from the installed one."""
+    def publish(
+        self, name: str, version: str, migration: str = "", broken: bool = False, ending: str = ""
+    ) -> None:
+        """A tagged version in the origin that differs from the installed one.
+
+        ``ending`` goes to the end of the module of the server.
+        """
         self._git(self.origin, "checkout", "--quiet", self.start)
         code = self.origin / "CenterManager"
         (code / "VERSION").write_text(version + "\n")
@@ -104,8 +109,10 @@ class Kit:
                 MIGRATION.format(name=name, head=SCHEMA_HEAD, body=migration)
             )
         if broken:
+            ending = 'raise RuntimeError("this version cannot start")\n'
+        if ending:
             with open(package / "app.py", "a") as file:
-                file.write('\nraise RuntimeError("this version cannot start")\n')
+                file.write(f"\n{ending}")
         self._git(self.origin, "add", "--all")
         self._git(self.origin, "commit", "--quiet", "-m", name)
         self._git(self.origin, "tag", name)

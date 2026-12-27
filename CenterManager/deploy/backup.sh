@@ -318,8 +318,8 @@ make_backup() { # returns 0 only if a new backup is in the store
 # A copy that only root can change, which stays when the clone is moved or updated.
 install_schedule() {
   install -d "$TOOLS/deploy" \
-    && install -m 755 "$DEPLOY/cm.sh" "$TOOLS/deploy/cm.sh" \
-    && install -m 644 "$DEPLOY/backup.sh" "$DEPLOY/backup.Dockerfile" "$TOOLS/deploy/" || return 1
+    && install -m 644 "$DEPLOY"/{backup,tunnel,check}.sh "$DEPLOY/backup.Dockerfile" "$TOOLS/deploy/" \
+    && install -m 755 "$DEPLOY/cm.sh" "$TOOLS/deploy/cm.sh" || return 1
   if [ ! -d /run/systemd/system ]; then
     say "Máy này không có systemd, nên không tự sao lưu theo lịch."
     return 0

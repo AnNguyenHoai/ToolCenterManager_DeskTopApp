@@ -302,7 +302,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 3. Include **Transaction ID**, transaction fields, **Voucher Count**, **Voucher Filenames**, **Voucher SHA256**; no absolute machine paths or binary bytes.
 4. Represent 0, 1 and many vouchers; sanitize spreadsheet-formula-leading filenames. Read-only export never acquires WRITE.
 
-5. In client-server mode the server sends the content and the desktop writes the file; it equals the local file byte for byte. The ZIP below is built on the server and sent when it is complete (FIN-018).
+5. In client-server mode the server sends the content and the desktop writes the file; it equals the local file byte for byte. The ZIP below is built on the server and sent when it is complete (FIN-018); if that takes longer than 90 seconds, the user is asked to filter a shorter time (COL-025).
 
 **Portable ZIP with actual attachments:**
 1. Click “Xuất ZIP + chứng từ” in Income/Expense page, same filtering.
@@ -413,7 +413,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 
 ### WF-28 — Backup, diagnostic, deploy and release acceptance
 
-**Actors:** Admin, authorized maintainer/release owner. **Requirements:** SYS-001/005..009, COL-003/009..012, COL-022..024.
+**Actors:** Admin, authorized maintainer/release owner. **Requirements:** SYS-001/005..009, COL-003/009..012, COL-022..025.
 
 1. For backup/export, capture and verify the proper data, WAL/SHM, attachment files, metadata/key provenance and Git OID evidence as required; do not assume a CSV/ZIP financial export is a restorable full backup.
 2. On suspected recovery/publish failure, diagnose before discarding local changes; compare to Git MAIN and manually reconcile missing domain operations.
@@ -424,6 +424,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 7. Record test evidence and PO acceptance before merging/releasing critical change.
 8. The app for client computers (COL-022): raise `VERSION`, then run `windows-client-release.yml` from `main` or push the tag `v<VERSION>`. It runs all tests on that commit, installs, updates and uninstalls the built installer on Windows beside the older app, and publishes exactly these files on GitHub Releases. Raise `CM_SERVER_MIN_CLIENT_VERSION` on the server only after the release is there.
 9. Backup of the server (COL-024): set it up with `deploy/cm.sh backup setup`, put the key away outside the computer, and accept it only after `restore --test` has succeeded; no real data on the server before that. Repeat the test monthly. If the computer is lost: install on another one, connect it to the same store with the key, `restore latest`, and never let the old computer go on with the same store. Guide: `docs/BACKUP_RESTORE_VI.md`.
+10. Going live with the server (COL-025): follow `docs/GO_LIVE_SERVER_VI.md` in its order. `cm.sh check` has nothing left to repair, `cm.sh tunnel setup` has checked the address from outside, `backup setup` and `restore --test` have succeeded, and the server has come back after a restart of the computer and after a loss of the Internet, **before** real data goes on it.
 
 **Exceptions:** mismatched source/data branch, earlier broken-source regression, wrong Alembic chain, Windows path-length error, missing attachment, disk full, interrupted publish, old EXE with Git credentials. No silent reset of database to “fix” app startup. **Code:** `build_release.py`, `.github/workflows/`, `platform/sync/`, `platform/write_recovery.py`.
 

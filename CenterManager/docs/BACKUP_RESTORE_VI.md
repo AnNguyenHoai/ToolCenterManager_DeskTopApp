@@ -101,15 +101,17 @@ Cần: một máy Ubuntu khác, khóa mã hóa, và Client ID cùng Client secre
 2. Chạy `sudo deploy/cm.sh backup setup`, chọn đúng nơi lưu cũ, dùng **đúng Client ID cũ**. Lệnh nhận ra kho đã có và hỏi khóa.
 3. Lệnh báo máy này **chưa** tự sao lưu, để database trống không thành bản mới nhất. Đúng như vậy.
 4. Chạy `sudo deploy/cm.sh restore latest`, gõ `KHOI PHUC`. Xong bước này máy mới tự sao lưu 4 lần mỗi ngày.
-5. Nếu trước đây bạn có sửa `.env`, mở bản đã cất và chép lại các mục đó, **trừ** `CM_DATABASE_PASSWORD` và `CM_JWT_SECRET`. Rồi chạy `sudo deploy/cm.sh start`.
-6. Kiểm tra trong app: số học sinh, vài khoản thu mới nhất, mở thử một chứng từ. Mọi người đăng nhập lại bằng mật khẩu cũ.
-7. Nếu laptop cũ còn chạy được, **đừng bật server ở đó nữa**: hai máy cùng ghi vào một kho sẽ lẫn hai dòng dữ liệu. Trên máy cũ chạy `sudo systemctl disable --now centermanager-backup.timer` và `sudo deploy/cm.sh stop`.
+5. Nếu trước đây bạn có sửa `.env`, mở bản đã cất và chép lại các mục đó, **trừ** `CM_DATABASE_PASSWORD`, `CM_JWT_SECRET`, `CM_SERVER_TRUSTED_PROXIES`, `CM_SERVER_CLIENT_IP_HEADER` và `CM_TUNNEL_SUBNET`. Rồi chạy `sudo deploy/cm.sh start`.
+6. Nối lại ra Internet: trên trang tunnel của Cloudflare bấm **Rotate token** (ngắt luôn máy cũ), rồi chạy `sudo deploy/cm.sh tunnel setup` với mã mới và địa chỉ cũ. App của nhân viên không phải đổi gì. Xem bước 6 của [GO_LIVE_SERVER_VI.md](GO_LIVE_SERVER_VI.md).
+7. Kiểm tra trong app: số học sinh, vài khoản thu mới nhất, mở thử một chứng từ. Mọi người đăng nhập lại bằng mật khẩu cũ.
+8. Nếu laptop cũ còn chạy được, **đừng bật server ở đó nữa**: hai máy cùng ghi vào một kho sẽ lẫn hai dòng dữ liệu. Trên máy cũ chạy `sudo systemctl disable --now centermanager-backup.timer` và `sudo deploy/cm.sh stop`.
 
 Nếu lệnh báo bản sao thuộc phiên bản mới hơn server, chạy `sudo deploy/cm.sh update <mã commit mà lệnh nêu>` rồi khôi phục lại.
 
 **Laptop bị mất cắp:** làm thêm các việc sau, vì trên máy có cả khóa lẫn quyền vào Drive.
 
 - Vào <https://myaccount.google.com/connections>, gỡ quyền của ứng dụng sao lưu, rồi nối lại từ máy mới.
+- Trên trang tunnel của Cloudflare, bấm **Rotate token** và ngắt các máy đang nối.
 - Đổi mật khẩu các tài khoản quản trị trong app.
 
 **Mất Client ID nhưng còn đăng nhập được Drive:** trên trình duyệt, tải cả thư mục `CenterManager-Backup` về, giải nén vào một thư mục trên máy mới, rồi ở bước 2 chọn `2` và gõ thư mục đó (thư mục có file tên `config` ở trong).

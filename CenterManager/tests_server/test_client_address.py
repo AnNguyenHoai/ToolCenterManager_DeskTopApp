@@ -181,6 +181,19 @@ def test_the_session_keeps_the_same_address(server, direct, header, stored) -> N
         assert db.scalars(select(AuthSession.ip_address)).all() == [stored]
 
 
+@pytest.mark.parametrize(("direct", "header", "seen"), [
+    (PROXY, "203.0.113.7", "203.0.113.7"),
+    (PROXY, None, PROXY),
+    ("198.51.100.4", "203.0.113.7", "198.51.100.4"),
+])
+def test_the_installation_can_ask_whom_the_server_sees(server, direct, header, seen) -> None:
+    connect, _ = server
+    answer = connect(direct).get(
+        "/api/v1/caller", headers={} if header is None else {HEADER: header}
+    )
+    assert (answer.status_code, answer.json()) == (200, {"address": seen})
+
+
 @pytest.mark.parametrize("path", ["/docs", "/redoc", "/openapi.json", "/docs/oauth2-redirect"])
 def test_the_api_description_is_off_unless_it_is_switched_on(path, monkeypatch) -> None:
     def status() -> int:
