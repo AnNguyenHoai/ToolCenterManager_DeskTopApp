@@ -40,6 +40,47 @@ class MonthlyAttendanceExceptionService:
             raise ValueError("Invalid reporting month")
         return date(year, month, 1), date(year, month, calendar.monthrange(year, month)[1])
 
+    def _due_lessons(self, db, first: date, last: date, cutoff: date, class_id: Optional[int]):
+        """Each session due by ``cutoff`` with its students and their recorded statuses."""
+        sessions = self._repository_provider.sessions(db).list_monthly_for_attendance(
+            first, last, class_id=class_id
+        )
+        class_ids = {item.class_id for item in sessions}
+        if not class_ids:
+            return
+        by_class = defaultdict(list)
+        for item in self._repository_provider.enrollments(db).list_monthly_roster_candidates(class_ids):
+            by_class[item.class_id].append(item)
+        recorded = defaultdict(dict)
+        for entry in self._repository_provider.attendance(db).list_for_session_ids(
+            [item.id for item in sessions]
+        ):
+            recorded[entry.session_id][entry.student_id] = entry.status
+        for lesson in sessions:
+            if self._is_due(lesson, cutoff):
+                roster = AttendanceService._roster_students_for_session(
+                    by_class[lesson.class_id], lesson
+                )
+                yield lesson, roster, recorded[lesson.id]
+
+    def list_student_sessions(
+        self, *, year: int, month: int, class_id: int, student_id: int,
+        as_of_date: Optional[date] = None,
+    ) -> list[dict]:
+        """The sessions one row of ``list_rows`` counts; ``status`` is None without a record."""
+        first, last = self._month(year, month)
+        cutoff = min(last, as_of_date or get_clock().today())
+        if cutoff < first:
+            return []
+        with self._session_factory() as db:
+            return sorted(({
+                "session_id": lesson.id, "date": session_effective_date(lesson),
+                "session_number": lesson.session_number, "title": lesson.title,
+                "status": recorded.get(student_id),
+            } for lesson, roster, recorded in self._due_lessons(db, first, last, cutoff, class_id)
+                if any(student.id == student_id for student in roster)
+            ), key=lambda row: (row["date"], row["session_number"]))
+
     def list_rows(
         self, *, year: int, month: int, class_id: Optional[int] = None,
         minimum_rate: float = 80.0, as_of_date: Optional[date] = None,
@@ -55,29 +96,8 @@ class MonthlyAttendanceExceptionService:
             return []
 
         with self._session_factory() as db:
-            sessions = self._repository_provider.sessions(db).list_monthly_for_attendance(
-                first, last, class_id=class_id
-            )
-            class_ids = {item.class_id for item in sessions}
-            if not class_ids:
-                return []
-            enrollments = self._repository_provider.enrollments(db).list_monthly_roster_candidates(class_ids)
-            by_class = defaultdict(list)
-            for item in enrollments:
-                by_class[item.class_id].append(item)
-            session_ids = [item.id for item in sessions]
-            attendances = self._repository_provider.attendance(db).list_for_session_ids(session_ids)
-            recorded = defaultdict(dict)
-            for entry in attendances:
-                recorded[entry.session_id][entry.student_id] = entry.status
-
             aggregates = {}
-            for lesson in sessions:
-                if not self._is_due(lesson, cutoff):
-                    continue
-                roster = AttendanceService._roster_students_for_session(
-                    by_class[lesson.class_id], lesson
-                )
+            for lesson, roster, recorded in self._due_lessons(db, first, last, cutoff, class_id):
                 for student in roster:
                     key = (lesson.class_id, student.id)
                     row = aggregates.setdefault(key, {
@@ -89,7 +109,7 @@ class MonthlyAttendanceExceptionService:
                         "late": 0, "absent": 0, "excused": 0,
                     })
                     row["required"] += 1
-                    status = recorded[lesson.id].get(student.id)
+                    status = recorded.get(student.id)
                     if status is None:
                         continue
                     row["recorded"] += 1

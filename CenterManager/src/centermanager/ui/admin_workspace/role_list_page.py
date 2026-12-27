@@ -11,6 +11,7 @@ from centermanager.models.role import Role
 from centermanager.services.permission_service import PermissionService, RoleLifecycleError
 from centermanager.ui.design_system import SearchBar, PrimaryButton, SecondaryButton
 from centermanager.ui.shared import DataTable
+from centermanager.ui.shared.row_actions import RowAction, add_row_actions
 from centermanager.ui.shared.sorting import sorted_records
 from centermanager.ui.admin_workspace.access import can_write, notify
 from centermanager.ui.edit_access import server_mode
@@ -95,13 +96,13 @@ class RoleListPage(QWidget):
 
     def _edit_row(self, row):
         data_index = self.data_table.data_index_for_visible_row(row)
-        if 0 <= data_index < len(self._filtered) and self._write_enabled: self._show_edit(self._filtered[data_index].id)
+        if 0 <= data_index < len(self._filtered): self._show_edit(self._filtered[data_index].id)
 
     def _context_menu(self, pos, row):
         data_index = self.data_table.data_index_for_visible_row(row)
         if not 0 <= data_index < len(self._filtered): return
         role = self._filtered[data_index]; menu = QMenu(self)
-        edit = QAction("View / Edit", self); edit.setEnabled(self._write_enabled); edit.triggered.connect(lambda: self._show_edit(role.id)); menu.addAction(edit)
+        add_row_actions(menu, [RowAction("View / Edit", lambda: self._show_edit(role.id), main=True)])
         if not role.is_system:
             delete = QAction("Delete", self); delete.setEnabled(self._write_enabled); delete.triggered.connect(lambda: self._delete(role)); menu.addAction(delete)
         menu.exec(pos)
@@ -112,7 +113,8 @@ class RoleListPage(QWidget):
         if dialog.exec(): self.refresh()
 
     def _show_edit(self, role_id):
-        dialog = RoleFormDialog(self._service, role_id, self)
+        """Open the role to look at; its "Edit" button lets a user with the right change it."""
+        dialog = RoleFormDialog(self._service, role_id, self, viewing=True, may_edit=self._write_enabled)
         if dialog.exec(): self.refresh()
 
     def _delete(self, role):

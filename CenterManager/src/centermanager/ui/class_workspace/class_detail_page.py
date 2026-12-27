@@ -4,6 +4,7 @@ ClassDetailPage - full class profile.
 Now with collaboration support.
 """
 import logging
+from functools import partial
 from typing import Optional, List
 
 from PySide6.QtCore import Qt, Signal
@@ -38,6 +39,9 @@ from centermanager.ui.timeline import TimelineWidget
 from centermanager.ui.enrollment_transfer_dialog import EnrollmentTransferDialog
 from centermanager.platform.collaboration import CollaborationManager
 from centermanager.platform.notification import NotificationService
+from centermanager.ui.record_navigation import RecordNavigator
+from centermanager.ui.shared.record_list import RecordList
+from centermanager.ui.shared.row_actions import RowAction
 from centermanager.ui.edit_access import can, restrict, server_mode
 from centermanager.ui.remote_errors import shown_by_main_window
 
@@ -155,6 +159,8 @@ class ClassDetailPage(QWidget):
         self.teacher_layout = QVBoxLayout(self.teacher_container)
         self.teacher_layout.setSpacing(SPACING['sm'])
         self.teacher_layout.setContentsMargins(0, 0, 0, 0)
+        self.teacher_list = RecordList()
+        self.teacher_layout.addWidget(self.teacher_list)
         self.teacher_section.layout().addWidget(self.teacher_container)
         container_layout.addWidget(self.teacher_section)
 
@@ -164,6 +170,8 @@ class ClassDetailPage(QWidget):
         self.student_layout = QVBoxLayout(self.student_container)
         self.student_layout.setSpacing(SPACING['sm'])
         self.student_layout.setContentsMargins(0, 0, 0, 0)
+        self.student_list = RecordList()
+        self.student_layout.addWidget(self.student_list)
         self.student_section.layout().addWidget(self.student_container)
         container_layout.addWidget(self.student_section)
 
@@ -327,7 +335,7 @@ class ClassDetailPage(QWidget):
             restrict(button, *button.property("rpcMethods"), needs=button.property("needs") or "")
 
     def _update_teachers(self, teachers: List[Teacher]) -> None:
-        self._clear_layout(self.teacher_layout)
+        self._clear_rows(self.teacher_list, self.teacher_layout)
 
         if not teachers:
             btn = QPushButton("Assign Teacher")
@@ -349,7 +357,8 @@ class ClassDetailPage(QWidget):
             remove_btn.setStyleSheet("color: #d32f2f; background: transparent; border: none;")
             remove_btn.clicked.connect(lambda checked, tid=teacher.id: self._on_remove_teacher(tid))
             layout.addWidget(remove_btn)
-            self.teacher_layout.addWidget(w)
+            self.teacher_list.add_row(w, teacher.id, partial(self._teacher_actions, teacher.id))
+        self.teacher_list.show_all_rows()
 
         add_btn = QPushButton("Assign Another Teacher")
         add_btn.setStyleSheet(f"color: {COLORS['action_primary']}; background: transparent; border: none; font-size: 14px;")
@@ -358,7 +367,7 @@ class ClassDetailPage(QWidget):
         self._apply_dynamic_write_state()
 
     def _update_students(self) -> None:
-        self._clear_layout(self.student_layout)
+        self._clear_rows(self.student_list, self.student_layout)
         if self._current_class_id is None:
             return
 
@@ -411,7 +420,8 @@ class ClassDetailPage(QWidget):
             )
             withdraw_btn.setProperty("rpcMethods", ["ClassService.withdraw_student"])
             layout.addWidget(withdraw_btn)
-            self.student_layout.addWidget(w)
+            self.student_list.add_row(w, student.id, partial(self._student_actions, student.id))
+        self.student_list.show_all_rows()
 
         add_btn = QPushButton("+ Enroll Another Student")
         add_btn.setStyleSheet(f"color: {COLORS['action_primary']}; background: transparent; border: none; font-size: 14px;")
@@ -420,9 +430,26 @@ class ClassDetailPage(QWidget):
         self.student_layout.addWidget(add_btn)
         self._apply_dynamic_write_state()
 
-    def _clear_layout(self, layout) -> None:
-        while layout.count():
-            child = layout.takeAt(0)
+    def _teacher_actions(self, teacher_id: int) -> list[RowAction]:
+        records = RecordNavigator.of(self)
+        return records.teacher_action(teacher_id, main=True) if records is not None else []
+
+    def _student_actions(self, student_id: int) -> list[RowAction]:
+        records = RecordNavigator.of(self)
+        if records is None:
+            return []
+        return [
+            *records.student_action(student_id, main=True),
+            *records.student_finance_action(student_id),
+        ]
+
+    @staticmethod
+    def _clear_rows(rows: RecordList, layout) -> None:
+        """Empty the list and take away the button below it."""
+        rows.clear()
+        rows.show_all_rows()
+        while layout.count() > 1:
+            child = layout.takeAt(1)
             if child.widget():
                 child.widget().deleteLater()
 

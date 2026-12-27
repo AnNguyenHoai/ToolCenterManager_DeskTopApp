@@ -12,12 +12,13 @@ from PySide6.QtWidgets import (
 
 from centermanager.core.current_user import get_current_user
 from centermanager.core.data_areas import DataArea
-from centermanager.services.employee_service import EmployeeServiceError
+from centermanager.services.employee_service import EmployeeNotFoundError, EmployeeServiceError
 from centermanager.ui.edit_access import server_mode
+from centermanager.ui.record_navigation import go_back, note_origin
 from centermanager.ui.remote_errors import NOT_LOADED_TITLE, shown_by_main_window
 from centermanager.ui.workspace_header import WorkspaceHeader
 from centermanager.ui.workspace_navigation import WorkspaceNavigation
-from .employee_list_page import EmployeeListPage, EmployeeProfileDialog
+from .employee_list_page import EMPLOYEE_GONE_TEXT, EmployeeListPage, EmployeeProfileDialog
 from .employee_workspace_capabilities import EmployeeWorkspaceCapabilities
 
 logger = logging.getLogger(__name__)
@@ -433,7 +434,7 @@ class EmployeeWorkspaceShell(QWidget):
             admin_management_service=self._admin_management_service,
             parent=self
         )
-        self.list_page.set_profile_opener(self.open_employee_profile)
+        self.list_page.set_profile_opener(self._show_profile)
         self.list_page.set_write_enabled(self._write_enabled)
         placeholder = self._management_placeholders["employees"]
         index = self.stack.indexOf(placeholder)
@@ -547,12 +548,41 @@ class EmployeeWorkspaceShell(QWidget):
 
     def _close_employee_profile(self):
         if self.profile_page is not None:
-            self.stack.setCurrentWidget(self.list_page)
+            self.stack.removeWidget(self.profile_page)
             self.profile_page.deleteLater()
             self.profile_page = None
-        self.header.set_context("Employee Workspace", "Employees")
+        if not go_back(self):
+            self.navigate_to("employees")
+
+    def _show_profile(self, employee):
+        note_origin(self, employee.id)
+        self.open_employee_profile(employee)
+
+    def show_employee(self, employee_id: int) -> bool:
+        """Open a profile from another part of the app; False if it cannot be read."""
+        try:
+            employee = self._es.get_employee(employee_id)
+        except EmployeeNotFoundError:
+            QMessageBox.warning(self, "Không mở được hồ sơ", EMPLOYEE_GONE_TEXT)
+            return False
+        except Exception as exc:
+            logger.exception("Could not open employee %s", employee_id)
+            if not shown_by_main_window(exc):
+                QMessageBox.critical(
+                    self, "Employee Profile", f"Could not open profile.\n\nReason: {exc}"
+                )
+            return False
+        self._show_profile(employee)
         self.nav.set_active_page("employees")
-        self.list_page.refresh()
+        return True
+
+    show_record = show_employee
+
+    def current_record(self):
+        """What ``show_record`` needs to show the profile in front again, if one is."""
+        if self.profile_page is None or self.stack.currentWidget() is not self.profile_page:
+            return None
+        return (self.profile_page.employee.id,)
 
     def open_registration_detail(self, registration):
         """Open a selected monthly registration in the dedicated manager detail page."""

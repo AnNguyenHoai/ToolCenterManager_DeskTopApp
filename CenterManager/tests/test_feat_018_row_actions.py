@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import unicodedata
-from datetime import date
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from types import SimpleNamespace
 
@@ -10,13 +10,16 @@ import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import (
-    QDialog, QDialogButtonBox, QMenu, QTableWidget, QTableWidgetItem, QVBoxLayout,
+    QDialog, QDialogButtonBox, QLabel, QMenu, QTableWidget, QTableWidgetItem, QVBoxLayout,
 )
 
+from centermanager.models.audit_log import AuditLog
 from centermanager.services.student_overview_service import StudentOverviewService
+from centermanager.ui.admin_workspace.audit_log_page import AuditLogPage
 from centermanager.ui.record_navigation import RecordNavigator
 from centermanager.ui.shared import row_actions
 from centermanager.ui.shared.data_table import DataTable
+from centermanager.ui.shared.record_list import RecordList
 from centermanager.ui.shared.row_actions import RowAction, add_row_actions, offer_row_actions
 from centermanager.ui.shared.sorting import sorted_records
 
@@ -179,3 +182,85 @@ def test_the_overview_names_the_classes_of_the_menu() -> None:
     assert row["class_links"] == [{"id": 12, "name": "Art"}, {"id": 31, "name": "Python"}]
     [row] = StudentOverviewService.compose([student], [], [])
     assert row["class_links"] == []
+
+
+def test_a_list_of_widgets_offers_its_rows_like_a_table(qtbot, monkeypatch) -> None:
+    done, menus = [], []
+
+    class KeptMenu(QMenu):
+        def exec(self, *_args):
+            menus.append(self)
+
+    monkeypatch.setattr(row_actions, "QMenu", KeptMenu)
+    rows = RecordList()
+    qtbot.addWidget(rows)
+
+    def fill(keys) -> list[QLabel]:
+        rows.clear()
+        labels = [QLabel(f"Student {key}") for key in keys]
+        for key, label in zip(keys, labels):
+            rows.add_row(label, key, lambda key=key: [
+                RowAction("Show", lambda: done.append(key), main=True)])
+        rows.add_text("Nothing else")
+        rows.show_all_rows()
+        return labels
+
+    fill((1, 2, 3))
+    labels = fill((7, 8, 9))  # Read again: the rows before are forgotten.
+    rows.resize(300, 200)
+    rows.show()
+    QTest.mouseClick(labels[1], Qt.MouseButton.LeftButton)
+    QTest.mouseDClick(labels[1], Qt.MouseButton.LeftButton)
+    QTest.keyClick(rows, Qt.Key.Key_Return)
+    rows.customContextMenuRequested.emit(rows.visualItemRect(rows.item(1)).center())
+    menus[0].actions()[0].trigger()
+    assert done == [8, 8, 8]
+    rows.setCurrentRow(3)
+    QTest.keyClick(rows, Qt.Key.Key_Return)
+    rows.customContextMenuRequested.emit(rows.visualItemRect(rows.item(3)).center())
+    assert len(done) == 3 and len(menus) == 1
+
+
+def _audit_page(qtbot) -> AuditLogPage:
+    logs = [AuditLog(
+        id=n, created_at=datetime(2026, 1, 31) - timedelta(days=n * 7 % 60), action=f"A{n % 3}",
+        actor_name=("Đạt", "Em", None, "Dũng")[n % 4], module="admin", result="success",
+        target_id=str(n) if n % 2 else None, summary="Short", details=f"Whole {n}",
+    ) for n in range(60)]
+    page = AuditLogPage(SimpleNamespace(list_logs=lambda limit: logs))
+    qtbot.addWidget(page)
+    page.refresh()
+    return page
+
+
+def test_the_local_audit_log_sorts_all_its_rows(qtbot) -> None:
+    table = _audit_page(qtbot).data_table
+    header = table.table.horizontalHeader()
+
+    def shown(column: int) -> list[str]:
+        rows = []
+        for number in (1, 2):
+            table.show_local_page(number)
+            rows += [table.table.item(row, column).text() for row in range(table.table.rowCount())]
+        return rows
+
+    for column, spec in enumerate(table._columns):
+        if not spec["sortable"]:
+            assert spec["key"] == "details"
+            continue
+        header.sectionClicked.emit(column)
+        up = shown(column)
+        assert len(up) == 60 and up != shown(6)
+        if spec["key"] == "time":
+            assert up == sorted(up)
+        if spec["key"] == "actor":
+            assert list(dict.fromkeys(up)) == ["Dũng", "Đạt", "Em", "System"]
+        if spec["key"] == "target":
+            assert set(up[30:]) == {"-"}  # Rows without a target stand last.
+
+
+def test_the_audit_log_of_a_server_has_no_arrows_without_effect(qtbot, monkeypatch) -> None:
+    monkeypatch.setattr("centermanager.ui.admin_workspace.audit_log_page.server_mode", lambda: True)
+    page = AuditLogPage(SimpleNamespace())
+    qtbot.addWidget(page)
+    assert not any(column["sortable"] for column in page.data_table._columns)

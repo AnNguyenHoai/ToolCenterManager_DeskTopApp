@@ -119,6 +119,9 @@ class RemoteMonthlyAttendanceExceptionService:
     def list_sessions(self, **filters) -> list[dict]:
         return self._remote.list_sessions(**filters)
 
+    def list_student_sessions(self, **filters) -> list[dict]:
+        return self._remote.list_student_sessions(**filters)
+
     def write_csv(self, target: Path, **filters) -> None:
         content = MonthlyAttendanceExceptionService.to_csv(
             self.list_rows(**filters),

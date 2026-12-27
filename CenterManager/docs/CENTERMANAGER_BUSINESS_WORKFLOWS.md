@@ -140,6 +140,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 2. Validate nonnegative fee, positive planned sessions/cadence, applicable class lifecycle constraints.
 3. Persist via ClassService; record fee/history where applicable, audit and refresh Class Dashboard/list.
 4. Editing an existing class must not silently reprice historical Enrollment snapshots or posted tuition; effective dates/history are preserved.
+5. In the class detail a student or teacher opens by double click, “Back” returns to the class, and the menu of a student also has “Xem học phí”. A session opens as with its “View” button, for editing only where that button allows it (SYS-010).
 
 **Exceptions:** archived/deleted class, invalid planned sessions, missing course settings, concurrency/permission denial. **Code:** `services/class_service.py`, `ui/class_workspace/`, `models/class_.py`.
 
@@ -197,6 +198,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 4. On completed Session, TuitionAccrualService delegates chargeability to versioned BillableSessionPolicy: attendance semantics and missing status fallback depend on Enrollment policy version.
 5. Correct historical attendance only through valid write state/capabilities, refresh summaries, tuition and reports consistently.
 6. The monthly attendance page has a second tab, “Buổi thiếu điểm danh”: date, class, session, teacher and number of unmarked students, also in its CSV. Opening a row opens that session for catch-up marking; once everyone is marked the session leaves the list, and the audit entry stays (FEAT-006).
+7. A row of the first tab, by student, opens the sessions of that student in that class and month that the row counts, each with its attendance; from there a session opens only to be looked at (SYS-010).
 
 **Exceptions:** student not eligible on session date/number, class archived, session not writable, duplicate/partial batch updates. **Code:** `services/attendance_service.py`, `tuition_policy.py`, `tuition_accrual_service.py`, assessment/teaching note services.
 
@@ -355,6 +357,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 3. Assign/remove teachers to Class via ClassService/assignment boundary.
 4. Teacher self-use reads permitted classes/sessions and records teaching activity under attendance/lesson permissions, not global center Finance administration.
 5. In client-server mode the buttons follow the server’s permissions (HR-005); teacher documents are sent and opened as in COL-020, and an archived teacher gets no new ones.
+6. A recent activity on the Teacher dashboard opens its teacher, on the Class and Student dashboards its class (SYS-010).
 
 **Code:** `ui/teacher_workspace/`, teacher/assignment services, `class_service.py`.
 
@@ -369,6 +372,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 5. Lazy-loaded tabs must respect permission, refresh and correct employee identity when navigating.
 6. In client-server mode the server sets the acting user and the check-in/check-out time, and limits an employee to their own rows (HR-005). A form stays open with its content until the server has saved it (COL-016). Employee documents are sent and opened as in COL-020: a manager adds them to every profile, an employee to their own.
 7. When the manager saves the status TERMINATED, the form asks first, then the status and the lock of the linked account are saved together (HR-006). Somebody who comes back is unlocked by an administrator.
+8. A row of the working time or schedule tables opens its form: for editing where the buttons beside the table allow it, else only to be looked at. A weekly assignment and a date exception cannot be edited, so they are always only looked at (SYS-010).
 
 **[VERIFY]** Payroll rate and overtime calculations require their separate current approved specification; do not invent rates from UI. **Code:** `ui/employee_workspace/`, `services/employee_service.py` and related schedule/working-time services.
 
@@ -381,6 +385,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 3. Approved registration may inform schedule/working time as the owning service defines; do not implicitly create payroll or cash Expense from an unapproved registration.
 4. Corrections/reversals retain audit/history.
 5. In client-server mode the reviewer is shown by name only, without contact data (HR-005).
+6. A row of the own registration opens for editing while the week is a draft, afterwards only to be looked at (SYS-010).
 
 **[VERIFY]** Exact state machine/approval permissions depend on current `work_registration` implementation and may be stricter than this conceptual flow. **Code:** `ui/employee_workspace/`; relevant registration service/repository.
 
@@ -408,6 +413,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 4. Restrict credential/key exposure and preserve source of truth when changing configuration.
 5. In client-server mode accounts, roles, the audit log and the center’s settings go through the server (ADM-005/006); tools for one computer or the whole database do not, and their pages are absent. A temporary password is shown once, with a copy button.
 6. The question before resetting a password or activating/deactivating an account names it by username and full name (BUG-019).
+7. An account, a role and a line of the Audit Log open to be looked at without WRITE; a role is changed only after “Edit” in its form. “Mở hồ sơ nhân viên” leads from an account to its employee, and “Mở tài khoản” in the employee list shows the linked account (SYS-010).
 
 **Exceptions:** role conflict, locked user, missing capability, credential/key mismatch, denied WRITE. **Code:** `ui/admin_workspace/`, `services/permission_service.py`, audit/security services.
 

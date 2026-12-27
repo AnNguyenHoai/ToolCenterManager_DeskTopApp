@@ -232,6 +232,10 @@ class AdminWorkspaceShell(QWidget):
             self.header.set_context("Admin Workspace", "Diagnostics")
             self.diagnostics_page.refresh()
 
+    def current_record(self):
+        """No page here shows one record; "Back" returns to the page of the menu."""
+        return None
+
     def visible_page(self):
         """The page in front, for the automatic refresh."""
         return self.content_stack.currentWidget()

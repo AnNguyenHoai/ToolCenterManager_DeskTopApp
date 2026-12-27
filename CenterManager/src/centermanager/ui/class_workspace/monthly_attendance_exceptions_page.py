@@ -11,7 +11,10 @@ from centermanager.core.clock import get_clock
 from centermanager.core.data_areas import DataArea
 from centermanager.services.monthly_attendance_exception_service import MonthlyAttendanceExceptionService
 from centermanager.ui.design_system.foundation import Tabs
+from centermanager.ui.record_navigation import RecordNavigator
 from centermanager.ui.shared import DataTable, TableDensity
+from centermanager.ui.shared.row_actions import RowAction, offer_row_actions, run_main
+from centermanager.ui.class_workspace.student_month_sessions_dialog import StudentMonthSessionsDialog
 from centermanager.ui.edit_access import can, restrict, server_mode
 from centermanager.ui.file_transfer import FileTransfer
 from centermanager.ui.remote_errors import shown_by_main_window
@@ -32,6 +35,7 @@ class MonthlyAttendanceExceptionsPage(QWidget):
         self._rows = []
         self._sessions = []
         today = get_clock().today()
+        self._shown_month = (today.year, today.month)
         layout = QVBoxLayout(self)
         toolbar = QHBoxLayout()
         self.year = QSpinBox()
@@ -89,6 +93,7 @@ class MonthlyAttendanceExceptionsPage(QWidget):
         ]
         # Nine attendance columns cannot safely fit into a narrow window.
         self.table = self._scrolling_table(columns, (110, 190, 175, 125, 90, 85, 105, 115, 135))
+        offer_row_actions(self.table, self._student_actions)
         self.tabs.addTab(self.table, "Theo học sinh")
         self.tabs.addTab(self._session_tab(), "")
         self._show_session_count()
@@ -132,7 +137,7 @@ class MonthlyAttendanceExceptionsPage(QWidget):
             (100, 210, 250, 180, 120),
         )
         self.session_table.selection_changed.connect(self._update_open_button)
-        self.session_table.row_double_clicked.connect(self._open_session_at)
+        offer_row_actions(self.session_table, self._session_actions)
         layout.addWidget(self.session_table)
         self._update_open_button()
         return tab
@@ -147,12 +152,44 @@ class MonthlyAttendanceExceptionsPage(QWidget):
     def _open_selected_session(self) -> None:
         rows = self.session_table.selected_data_indices()
         if len(rows) == 1:
-            self._open_session_at(rows[0])
+            run_main(self._session_actions(rows[0]))
 
-    def _open_session_at(self, row: int) -> None:
-        if can("SessionService.get_session") and 0 <= row < len(self._sessions):
-            session = self._sessions[row]
-            self.session_requested.emit(session["class_id"], session["session_id"])
+    def _session_actions(self, row: int) -> list[RowAction]:
+        session = self._sessions[row]
+        actions = []
+        if can("SessionService.get_session"):
+            actions.append(RowAction("Mở buổi học", lambda: self.session_requested.emit(
+                session["class_id"], session["session_id"]
+            ), main=True))
+        records = RecordNavigator.of(self)
+        return actions + (records.class_action(session["class_id"]) if records is not None else [])
+
+    def _student_actions(self, row: int) -> list[RowAction]:
+        student = self._rows[row]
+        actions = [
+            RowAction("Xem các buổi trong tháng", lambda: self._show_sessions_of(student), main=True)
+        ]
+        records = RecordNavigator.of(self)
+        if records is not None:
+            actions += records.student_action(student["student_id"])
+            actions += records.class_action(student["class_id"])
+        return actions
+
+    def _show_sessions_of(self, student: dict) -> None:
+        year, month = self._shown_month
+        try:
+            sessions = self._service.list_student_sessions(
+                year=year, month=month,
+                class_id=student["class_id"], student_id=student["student_id"],
+            )
+        except Exception as exc:
+            if not shown_by_main_window(exc):
+                QMessageBox.critical(self, "Monthly Attendance", str(exc))
+            return
+        StudentMonthSessionsDialog(
+            f"{student['student_name']} · {student['class_name']} · tháng {month:02d}/{year}",
+            sessions, self,
+        ).exec()
 
     def refresh(self):
         try:
@@ -171,6 +208,8 @@ class MonthlyAttendanceExceptionsPage(QWidget):
                 class_id=self.class_filter.currentData(),
                 minimum_rate=self.threshold.value(), issue=self.issue.currentData(),
             )
+            # The month box may be changed before the rows are read again.
+            self._shown_month = (self.year.value(), self.month.value())
             self._sessions = self._service.list_sessions(**self._session_filters())
             rendered = []
             for row in self._rows:

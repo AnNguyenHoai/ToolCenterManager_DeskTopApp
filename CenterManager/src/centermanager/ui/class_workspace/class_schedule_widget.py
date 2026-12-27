@@ -28,6 +28,7 @@ from centermanager.platform.collaboration import CollaborationManager
 from centermanager.platform.notification import NotificationService
 from centermanager.ui.edit_access import can, restrict, server_mode
 from centermanager.ui.file_transfer import FileTransfer
+from centermanager.ui.shared.row_actions import RowAction, offer_row_actions
 from centermanager.ui.remote_errors import shown_by_main_window
 
 logger = logging.getLogger(__name__)
@@ -99,6 +100,7 @@ class ClassScheduleWidget(QWidget):
         self.table.verticalHeader().setVisible(False)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.setAlternatingRowColors(True)
+        offer_row_actions(self.table, self._row_actions)
         self.transfer = FileTransfer(self, title="Export PDF")
         layout.addWidget(self.transfer)
         layout.addWidget(self.table)
@@ -299,6 +301,12 @@ class ClassScheduleWidget(QWidget):
                     f"Could not open the folder automatically:\n{output_path.parent}",
                 )
 
+    def _row_actions(self, row: int) -> list[RowAction]:
+        session_id = self.table.item(row, 0).data(Qt.ItemDataRole.UserRole)
+        if session_id is None:  # The row says why there are no sessions.
+            return []
+        return [RowAction("Xem buổi học", lambda: self._open_session_detail(session_id), main=True)]
+
     def open_session(self, session_id: int) -> None:
         self._open_session_detail(session_id)
 
@@ -315,6 +323,8 @@ class ClassScheduleWidget(QWidget):
                 session_id,
                 parent=self
             )
+            if not dialog.is_loaded():  # The dialog has said why.
+                return
             if self._historical_read_only:
                 dialog.set_historical_read_only(True)
             # Attendance mutations use the same live collaboration authority as

@@ -11,7 +11,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from PySide6.QtCore import QEvent, QObject, Qt
-from PySide6.QtWidgets import QAbstractItemView, QMenu, QTableWidget
+from PySide6.QtWidgets import QAbstractItemView, QListWidget, QMenu, QTableWidget
 
 
 @dataclass(frozen=True)
@@ -24,7 +24,7 @@ class RowAction:
 class _EnterKey(QObject):
     """Reports Enter on a row; a dialog around the table must not take it for its button."""
 
-    def __init__(self, table: QTableWidget, activated: Callable[[int], object]) -> None:
+    def __init__(self, table: QTableWidget | QListWidget, activated: Callable[[int], object]) -> None:
         super().__init__(table)
         self._table = table
         self._activated = activated
@@ -42,7 +42,9 @@ class _EnterKey(QObject):
         return super().eventFilter(watched, event)
 
 
-def on_enter(table: QTableWidget, activated: Callable[[int], object]) -> None:
+def on_enter(
+    table: QTableWidget | QListWidget, activated: Callable[[int], object]
+) -> None:
     """Call ``activated`` with the current row when the user presses Enter in ``table``."""
     _EnterKey(table, activated)
 
@@ -66,11 +68,11 @@ def add_row_actions(menu: QMenu, actions: Sequence[RowAction]) -> None:
 
 
 def offer_row_actions(table, actions_of: Callable[[int], Sequence[RowAction]]) -> None:
-    """Serve a DataTable or a plain QTableWidget that has no menu of its own.
+    """Serve a DataTable, a plain QTableWidget or a QListWidget that has no menu of its own.
 
     ``actions_of`` gets the row as shown. The actions must hold the record, not the row.
     """
-    grid = table if isinstance(table, QTableWidget) else table.table
+    grid = table if isinstance(table, (QTableWidget, QListWidget)) else table.table
 
     def show_menu(position, row: int) -> None:
         actions = actions_of(row)

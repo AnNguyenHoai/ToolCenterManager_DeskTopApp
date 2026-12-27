@@ -301,6 +301,19 @@ def test_paused_and_uncovered_students_are_not_missing(center):  # noqa: F811
         lesson[2]: 1, lesson[3]: 2}
     assert [item["missing_attendance"] for item in _logged(center)] == [1, 2]
     assert [row["missing"] for row in _reported(center)] == [1, 2]
+    # FEAT-018: the sessions behind a row of the report by student, which counts pauses too.
+    report = MonthlyAttendanceExceptionService(center.factory)
+    month = {"year": center.today.year, "month": center.today.month}
+    counted = {row["student_id"]: row["required"] for row in report.list_rows(**month)}
+    for student, numbers in (
+        (center.ids.student, [1, 2, 3, 4]), (center.ids.other, [2, 3, 4]),
+    ):
+        rows = report.list_student_sessions(
+            **month, class_id=center.ids.one, student_id=student)
+        assert [row["session_number"] for row in rows] == numbers
+        assert counted[student] == len(numbers) and {row["status"] for row in rows} == {None}
+    assert report.list_student_sessions(
+        year=2020, month=1, class_id=center.ids.one, student_id=center.ids.other) == []
 
 
 def test_the_list_names_the_teacher_and_follows_the_filters(center):  # noqa: F811

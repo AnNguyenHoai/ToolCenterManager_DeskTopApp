@@ -21,7 +21,7 @@ from centermanager.services.teacher_assignment_service import TeacherAssignmentS
 from centermanager.services.teacher_document_service import TeacherDocumentService
 from centermanager.services.teacher_timeline_service import TeacherTimelineService
 from centermanager.ui.design_system import SectionHeader, PrimaryButton, SecondaryButton
-from centermanager.ui.design_system.foundation import ButtonVariant, Toolbar
+from centermanager.ui.design_system.foundation import ButtonVariant, EmptyState, Toolbar
 from centermanager.ui.shared import EntityHeader
 from centermanager.ui.design_system.tokens import COLORS, SPACING
 from centermanager.ui.teacher_workspace.teacher_form_dialog import TeacherFormDialog
@@ -87,6 +87,10 @@ class TeacherDetailPage(QWidget):
             align="start",
         )
         main_layout.addWidget(toolbar)
+
+        self.not_loaded_state = EmptyState(icon=None, title="", description="", parent=self)
+        self.not_loaded_state.setVisible(False)
+        main_layout.addWidget(self.not_loaded_state)
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
@@ -216,7 +220,15 @@ class TeacherDetailPage(QWidget):
         self.documents_widget.setVisible(False)
         self.timeline_widget.setVisible(False)
 
+    def _show_not_loaded(self, title: str, text: str) -> None:
+        self._show_empty()
+        self.not_loaded_state.title_label.setText(title)
+        self.not_loaded_state.message_label.setText(text)
+        self.not_loaded_state.message_label.setVisible(True)
+        self.not_loaded_state.setVisible(True)
+
     def _show_detail(self) -> None:
+        self.not_loaded_state.setVisible(False)
         self.profile_widget.setVisible(True)
         self.professional_widget.setVisible(True)
         self.classes_widget.setVisible(True)
@@ -235,9 +247,17 @@ class TeacherDetailPage(QWidget):
             self._current_teacher = teacher
             self._populate(teacher)
             self._show_detail()
-        except Exception as e:
-            logger.exception(f"Error loading teacher {teacher_id}")
-            self._show_empty()
+        except TeacherNotFoundError:
+            logger.warning("Teacher %s not found", teacher_id)
+            self._show_not_loaded(
+                "Giáo viên này không còn trong dữ liệu",
+                "Có thể người khác vừa xóa. Bấm Back để quay lại.",
+            )
+        except Exception:
+            logger.exception("Error loading teacher %s", teacher_id)
+            self._show_not_loaded(
+                "Chưa tải được giáo viên", "Bấm Back để quay lại rồi mở lại."
+            )
 
     def _populate(self, teacher: Teacher) -> None:
         status_text = "ARCHIVED" if teacher.deleted_at is not None else (teacher.status or "")

@@ -154,6 +154,7 @@ EXPECTED_CAPABILITY = {
         "TimelineService.get_student_timeline",
         "StudentDashboardService.get_stats",
         "StudentDashboardService.get_recent_activities",
+        "StudentDashboardService.list_recent_class_activities",
         "StudentDashboardService.get_students_requiring_attention",
         "StudentDashboardService.get_upcoming_events",
         "StudentDashboardService.get_quick_insights",
@@ -213,6 +214,7 @@ EXPECTED_CAPABILITY = {
         "AttendanceService.get_missing_attendance_counts",
         "MonthlyAttendanceExceptionService.list_sessions",
         "MonthlyAttendanceExceptionService.list_rows",
+        "MonthlyAttendanceExceptionService.list_student_sessions",
     },
     Capability.FINANCE_VIEW: {
         "OutstandingService.get_student_summary",
@@ -304,6 +306,7 @@ PARITY_CASES = {
     "TimelineService.get_student_timeline": lambda i: ((i.student,), {}),
     "StudentDashboardService.get_stats": lambda i: ((), {}),
     "StudentDashboardService.get_recent_activities": lambda i: ((), {}),
+    "StudentDashboardService.list_recent_class_activities": lambda i: ((), {}),
     "StudentDashboardService.get_students_requiring_attention": lambda i: ((), {}),
     "StudentDashboardService.get_upcoming_events": lambda i: ((), {}),
     "StudentDashboardService.get_quick_insights": lambda i: ((), {}),
@@ -384,6 +387,11 @@ PARITY_CASES = {
     "MonthlyAttendanceExceptionService.list_rows": lambda i: (
         (),
         {"year": i.lesson_day.year, "month": i.lesson_day.month, "include_all": True},
+    ),
+    "MonthlyAttendanceExceptionService.list_student_sessions": lambda i: (
+        (),
+        {"year": i.lesson_day.year, "month": i.lesson_day.month,
+         "class_id": i.class_, "student_id": i.student},
     ),
     "OutstandingService.get_student_summary": lambda i: ((i.student,), {}),
     "OutstandingService.get_outstanding_page": lambda i: (
@@ -1124,6 +1132,9 @@ LIMIT_CHECKS = {
     "ClassTimelineService.get_timelines_for_classes": _check_batch_timeline,
     "StudentDashboardService.get_recent_activities": _check_top_n(
         "StudentDashboardService.get_recent_activities", 10
+    ),
+    "StudentDashboardService.list_recent_class_activities": _check_top_n(
+        "StudentDashboardService.list_recent_class_activities", 10
     ),
     "StudentDashboardService.get_students_requiring_attention": _check_top_n(
         "StudentDashboardService.get_students_requiring_attention", 10

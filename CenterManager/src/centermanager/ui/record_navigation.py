@@ -69,6 +69,20 @@ class RecordNavigator:
         )
 
     @staticmethod
+    def can_open_teacher() -> bool:
+        return holds(Capability.TEACHER_VIEW) and can(
+            "TeacherService.list_teachers", "TeacherService.get_teacher_with_details"
+        )
+
+    @staticmethod
+    def can_open_employee() -> bool:
+        return holds(Capability.EMPLOYEE_VIEW_ALL) and can("EmployeeService.get_employee")
+
+    @staticmethod
+    def can_view_account() -> bool:
+        return holds(Capability.USER_MANAGE) and can("PermissionService.get_user")
+
+    @staticmethod
     def can_view_session() -> bool:
         return (
             holds(Capability.LESSON_VIEW) and holds(Capability.ATTENDANCE_VIEW)
@@ -96,6 +110,16 @@ class RecordNavigator:
         if self.can_open_class():
             self._window.class_workspace.show_class(class_id)
             self._bring_to_front(self._window.class_workspace, "class", "Class Workspace")
+
+    def open_teacher(self, teacher_id: int) -> None:
+        if self.can_open_teacher():
+            self._window.teacher_workspace.show_record(teacher_id)
+            self._bring_to_front(self._window.teacher_workspace, "teacher", "Teacher Workspace")
+
+    def open_employee(self, employee_id: int) -> None:
+        # A profile that cannot be read is told, and the page in front stays.
+        if self.can_open_employee() and self._window.employee_workspace.show_employee(employee_id):
+            self._bring_to_front(self._window.employee_workspace, "employee", "Employee Workspace")
 
     def _bring_to_front(self, workspace: QWidget, item: str, message: str) -> None:
         window = self._window
@@ -223,6 +247,12 @@ class RecordNavigator:
             title="Chứng từ khoản thu", can_modify=False, parent=parent,
         ).exec()
 
+    def view_account(self, user_id: int, parent: QWidget) -> None:
+        """The account to look at; it is changed on the Users page."""
+        from centermanager.ui.admin_workspace.user_detail import show_user_detail
+
+        show_user_detail(self._window._permission_service, user_id, parent)
+
     def view_payments(self, student_id: int, student_name: str, parent: QWidget) -> None:
         from centermanager.ui.finance_workspace.student_payments_dialog import (
             StudentPaymentsDialog,
@@ -244,10 +274,27 @@ class RecordNavigator:
             return []
         return [RowAction("Xem học phí", lambda: self.open_student_finance(student_id))]
 
-    def class_action(self, class_id: Optional[int], text: str = "Mở lớp") -> list[RowAction]:
+    def class_action(
+        self, class_id: Optional[int], text: str = "Mở lớp", *, main: bool = False
+    ) -> list[RowAction]:
         if class_id is None or not self.can_open_class():
             return []
-        return [RowAction(text, lambda: self.open_class(class_id))]
+        return [RowAction(text, lambda: self.open_class(class_id), main)]
+
+    def teacher_action(self, teacher_id: int, *, main: bool = False) -> list[RowAction]:
+        if not self.can_open_teacher():
+            return []
+        return [RowAction("Mở giáo viên", lambda: self.open_teacher(teacher_id), main)]
+
+    def employee_action(self, employee_id: int) -> list[RowAction]:
+        if not self.can_open_employee():
+            return []
+        return [RowAction("Mở hồ sơ nhân viên", lambda: self.open_employee(employee_id))]
+
+    def account_action(self, user_id: Optional[int], parent: QWidget) -> list[RowAction]:
+        if user_id is None or not self.can_view_account():
+            return []
+        return [RowAction("Mở tài khoản", lambda: self.view_account(user_id, parent))]
 
     def income_actions(self, income_id: int, parent: QWidget) -> list[RowAction]:
         """For a table of payments: the entry itself and its vouchers."""

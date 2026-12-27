@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """StudentDashboardPage - Dashboard focuses on 'What requires my attention today?'"""
 import logging
+from functools import partial
 from typing import Optional, List
 
 from PySide6.QtCore import Qt, Signal
@@ -11,10 +12,13 @@ from PySide6.QtWidgets import (
 
 from centermanager.core.data_areas import DataArea
 from centermanager.services.student_dashboard_service import StudentDashboardService
+from centermanager.ui.record_navigation import RecordNavigator
 from centermanager.ui.shared import (
     MetricCard, StatisticGrid, ActivityCard, WarningBanner,
     EmptyState, SectionHeader
 )
+from centermanager.ui.shared.record_list import RecordList
+from centermanager.ui.shared.row_actions import RowAction
 from centermanager.ui.design_system.tokens import COLORS, SPACING
 from centermanager.ui.design_system.components import PrimaryButton, SecondaryButton
 from centermanager.ui.edit_access import restrict
@@ -135,18 +139,7 @@ class StudentDashboardPage(QWidget):
         recent_header = SectionHeader("Recent Activities")
         recent_layout.addWidget(recent_header)
 
-        self.recent_list = QListWidget()
-        self.recent_list.setVerticalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
-        self.recent_list.setFrameShape(QFrame.Shape.NoFrame)
-        self.recent_list.setStyleSheet("""
-            QListWidget {
-                border: none;
-                background: transparent;
-            }
-            QListWidget::item {
-                padding: 0px;
-            }
-        """)
+        self.recent_list = RecordList()
         self.recent_list.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.recent_list.setMaximumHeight(340)
         recent_layout.addWidget(self.recent_list)
@@ -308,31 +301,31 @@ class StudentDashboardPage(QWidget):
     def _refresh_recent_activities(self) -> None:
         self.recent_list.clear()
         try:
-            activities = self._service.get_recent_activities(limit=10)
+            activities = self._service.list_recent_class_activities(limit=10)
             if activities:
                 for act in activities:
                     card = ActivityCard(
                         icon="reports",
-                        title=act.title,
-                        subtitle=f"{act.student_name} ({act.student_code})",
-                        time=act.time
+                        title=act["title"],
+                        subtitle=f"Class: {act['class_name']}",
+                        time=act["time"]
                     )
-                    list_item = QListWidgetItem()
-                    list_item.setSizeHint(card.sizeHint())
-                    self.recent_list.addItem(list_item)
-                    self.recent_list.setItemWidget(list_item, card)
+                    self.recent_list.add_row(
+                        card, act["id"], partial(self._class_actions, act["class_id"])
+                    )
             else:
                 empty = EmptyState(
                     icon="📭",
                     title="No recent activities",
                     description="Activities will appear here when students are updated."
                 )
-                list_item = QListWidgetItem()
-                list_item.setSizeHint(empty.sizeHint())
-                self.recent_list.addItem(list_item)
-                self.recent_list.setItemWidget(list_item, empty)
+                self.recent_list.add_row(empty)
         except Exception as e:
             logger.exception("Failed to load recent activities")
+
+    def _class_actions(self, class_id: int) -> list[RowAction]:
+        records = RecordNavigator.of(self)
+        return records.class_action(class_id, main=True) if records is not None else []
 
     def _clear_layout(self, layout) -> None:
         while layout.count():

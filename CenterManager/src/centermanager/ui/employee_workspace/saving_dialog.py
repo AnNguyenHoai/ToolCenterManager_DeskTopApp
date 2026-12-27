@@ -10,7 +10,16 @@ from __future__ import annotations
 import logging
 from typing import Callable, Optional
 
-from PySide6.QtWidgets import QDialog, QFormLayout, QMessageBox
+from PySide6.QtWidgets import (
+    QAbstractButton,
+    QAbstractSpinBox,
+    QComboBox,
+    QDialog,
+    QDialogButtonBox,
+    QFormLayout,
+    QLineEdit,
+    QMessageBox,
+)
 
 from centermanager.ui.edit_access import server_mode
 from centermanager.ui.unsaved_line import UnsavedLine, found
@@ -33,6 +42,18 @@ class SavingDialog(QDialog):
     def show_entry(self, entry) -> None:
         """Fill the dialog with a saved row, for a dialog that can edit one."""
         raise NotImplementedError
+
+    def show_only(self, title: str) -> None:
+        """Show the saved row to a user who may not change it."""
+        self.setWindowTitle(f"{title} (chỉ xem)")
+        for kind in (QAbstractSpinBox, QComboBox, QAbstractButton):
+            for field in self.findChildren(kind):
+                field.setEnabled(False)
+        for field in self.findChildren(QLineEdit):
+            field.setReadOnly(True)
+            field.setPlaceholderText("")
+        self.findChild(QDialogButtonBox).setStandardButtons(QDialogButtonBox.StandardButton.Close)
+        self.exec()
 
     def save_before_closing(
         self, save: Callable[[], object], read: Optional[Callable[[], object]] = None

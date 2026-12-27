@@ -15,13 +15,17 @@ from centermanager.ui.unsaved_line import UnsavedLine, found
 
 
 class RoleFormDialog(QDialog):
-    def __init__(self, permission_service: PermissionService, role_id: Optional[int] = None, parent=None):
+    def __init__(self, permission_service: PermissionService, role_id: Optional[int] = None, parent=None,
+                 *, viewing: bool = False, may_edit: bool = True):
+        """``viewing``: opened to look at; "Edit", for a user who ``may_edit``, unlocks it."""
         super().__init__(parent)
         self._service = permission_service
         self._role_id = role_id
         self._is_edit = role_id is not None
         self._permission_checks: dict[str, QCheckBox] = {}
         self._role = None
+        self._viewing = viewing
+        self._may_edit = may_edit
         self.setWindowTitle("Edit Role" if self._is_edit else "Add Role")
         self.setMinimumWidth(620)
         self.resize(720, 650)
@@ -29,6 +33,7 @@ class RoleFormDialog(QDialog):
         try:
             if self._is_edit:
                 self._load_role()
+                self._set_viewing(viewing)
             else:
                 self._load_permissions(set())
         except Exception as exc:
@@ -61,6 +66,8 @@ class RoleFormDialog(QDialog):
         self.unsaved_line = UnsavedLine(self, reload=self._reload)
         layout.addWidget(self.unsaved_line)
         buttons = QHBoxLayout(); buttons.addStretch()
+        self.edit_btn = QPushButton("Edit"); self.edit_btn.setVisible(False)
+        self.edit_btn.clicked.connect(lambda: self._set_viewing(False)); buttons.addWidget(self.edit_btn)
         self.save_btn = QPushButton("Save"); self.cancel_btn = QPushButton("Cancel")
         buttons.addWidget(self.save_btn); buttons.addWidget(self.cancel_btn); layout.addLayout(buttons)
         self.save_btn.clicked.connect(self._save); self.cancel_btn.clicked.connect(self.reject)
@@ -74,7 +81,18 @@ class RoleFormDialog(QDialog):
         if self._role.is_system:
             self.system_notice.setText("This is a protected system role. Its role key and permissions cannot be changed.")
             self.system_notice.setVisible(True)
-            for check in self._permission_checks.values(): check.setEnabled(False)
+
+    def _set_viewing(self, viewing: bool):
+        self._viewing = viewing
+        self.setWindowTitle("Role" if viewing else "Edit Role")
+        self.display_name_edit.setReadOnly(viewing)
+        self.description_edit.setReadOnly(viewing)
+        fixed = viewing or self._role is None or self._role.is_system
+        for check in self._permission_checks.values(): check.setEnabled(not fixed)
+        self.edit_btn.setVisible(viewing and self._may_edit)
+        self.save_btn.setVisible(not viewing)
+        self.save_btn.setEnabled(not viewing)
+        self.cancel_btn.setText("Close" if viewing else "Cancel")
 
     def _reload(self):
         self._show_role(found(self._service.get_role(self._role_id)))

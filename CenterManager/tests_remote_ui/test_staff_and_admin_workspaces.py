@@ -405,6 +405,11 @@ def test_role_with_permissions_is_saved(desktop, monkeypatch) -> None:
         assert {n for n, box in dialog._permission_checks.items() if box.isChecked()} == {
             "student.view", "class.view"
         }
+        # Opened to look at (FEAT-018); "Edit" unlocks it.
+        assert dialog.save_btn.isHidden() and dialog.display_name_edit.isReadOnly()
+        assert not any(box.isEnabled() for box in dialog._permission_checks.values())
+        dialog.edit_btn.click()
+        assert not dialog.display_name_edit.isReadOnly()
         dialog._permission_checks["class.view"].setChecked(False)
         dialog.save_btn.click()
         return dialog.result()

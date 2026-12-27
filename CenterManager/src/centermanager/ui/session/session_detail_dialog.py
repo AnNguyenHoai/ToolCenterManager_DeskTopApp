@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
 
 from centermanager.core.data_areas import DataArea
 from centermanager.models.session import Session, SessionStatus, session_effective_date
-from centermanager.services.session_service import SessionService
+from centermanager.services.session_service import SessionNotFoundError, SessionService
 from centermanager.services.session_note_service import SessionNoteService
 from centermanager.services.student_highlight_service import StudentHighlightService
 from centermanager.services.student_service import StudentService
@@ -29,6 +29,7 @@ from centermanager.ui.design_system.tokens import COLORS
 from centermanager.ui.design_system.components import SecondaryButton
 from centermanager.ui.edit_access import can, restrict
 from centermanager.ui.new_data_line import NewDataLine
+from centermanager.ui.record_navigation import SESSION_GONE_TEXT
 from centermanager.ui.save_errors import save_error_text
 from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
 from centermanager.ui.unsaved_line import UnsavedLine, found
@@ -388,6 +389,10 @@ class SessionDetailDialog(QDialog):
             self.refresh_completion_controls()
             self.new_data_line.hide()
 
+        except SessionNotFoundError:
+            self._session = None
+            QMessageBox.warning(self, "Không mở được buổi học", SESSION_GONE_TEXT)
+            close_unloaded(self)
         except Exception as e:
             logger.exception("Error loading session detail")
             if shown_by_main_window(e):
@@ -395,6 +400,9 @@ class SessionDetailDialog(QDialog):
                 return
             QMessageBox.critical(self, "Error", "Could not load session data.")
             self.reject()
+
+    def is_loaded(self) -> bool:
+        return self._session is not None
 
     def has_unsaved_input(self) -> bool:
         return (
