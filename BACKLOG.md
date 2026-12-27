@@ -74,7 +74,7 @@
 | FEAT-014 | Chuyển tiền giữa ví tiền mặt và ngân hàng, không tính là thu chi (QA-103 mục T2) | Feature | P1 | DONE — PO accepted 2026-12-27 · (#104, PR #131, merge `b9e6daf`) | #103 |
 | FEAT-015 | Sổ thủ quỹ tiền mặt tách khỏi sổ kế toán: ghi tiền thật ra vào két, danh sách chờ kế toán ghi sổ | Feature | P2 | CANCELLED — PO 2026-12-26 (D-026) | FEAT-014 |
 | FEAT-016 | Đếm két cuối ngày, bảng đối chiếu sổ thủ quỹ với sổ kế toán, xuất Excel | Feature | P2 | CANCELLED — PO 2026-12-26 (D-026) | FEAT-015 |
-| FEAT-017 | Khi ghi thu chọn có hoặc không xuất hóa đơn; Settlement tách dòng theo hai phần (D-026) | Feature | P1 | READY (#105) | #104 |
+| FEAT-017 | Khi ghi thu chọn có hoặc không xuất hóa đơn; Settlement tách dòng theo hai phần (D-026) | Feature | P1 | IN_REVIEW (#105, PR #132) | #104 |
 | FEAT-018 | Bấm đúp và menu chuột phải thống nhất cho mọi bảng; Quay lại đúng nơi xuất phát | Feature | P2 | READY — TẠM GIỮ (#107) | #105 |
 | FEAT-019 | Vai trò được thu học phí thì được giảm giá: form thu tiền đã có sẵn, không cần làm (D-027) | Feature | P1 | CANCELLED 2026-12-26 — đã có sẵn | — |
 | TECH-101 | ADR + thiết kế chi tiết client–server (D-011) | Refactor | P1 | DONE — PO accepted 2026-12-21 · (#2) — thiết kế APPROVED 2026-12-20 | — |
@@ -132,6 +132,7 @@
 | TECH-111c | Gói cài máy client: hỏi địa chỉ server ở lần mở đầu, bỏ phần Git khỏi hướng dẫn, hướng dẫn cài và cập nhật | Feature | P1 | WAITING_PO — PR #115 đã merge 2026-12-26 (`6dfb69d`) · #112 | — |
 | TECH-111d | Cài lên laptop Ubuntu, tên miền và đường ra Internet, diễn tập khôi phục | Maintenance | P1 | WAITING_PO — PR #128 đã merge 2026-12-27 (`0ff8493`) · #119; nghiệm thu khi cài thật, chờ PO mua tên miền và chọn phân vùng | #111, #113 |
 | QA-104 | Một số test tự động đỏ nếu lượt chạy đi qua nửa đêm giờ Việt Nam (`TODAY` đọc một lần lúc nạp file). App không sai. Developer báo ở PR #128, #130 | QA | P3 | NEW | — |
+| QA-105 | CI Windows shard 1 sát giới hạn 35 phút, có lần bị dừng khi chưa xong dù không test nào đỏ. Chia lại test giữa các shard hoặc nâng giới hạn. Developer báo ở PR #132 | QA | P3 | NEW | — |
 | QA-101 | Chạy song song, đối soát, UAT và cutover | QA | P1 | NEW | TECH-104, TECH-108, TECH-110d, TECH-111, BUG-024…030, BUG-036, BUG-038, BUG-039, FEAT-010, FEAT-013, FEAT-014, FEAT-017 |
 | TECH-112 | Gỡ Git sync, WRITE lease, recovery journal, Protected Data Service, SQLCipher client | Refactor | P2 | NEW | QA-101 |
 | TECH-113 | Bổ sung hướng dẫn cài server theo lần cài thật đầu tiên (2026-12-27): cài gói `cryptsetup`; mở khóa phân vùng ngay lúc bật máy bằng `/etc/crypttab`; đặt cả dữ liệu Docker và containerd ở phân vùng dữ liệu khi ổ hệ thống ít chỗ; cách xử lý màn hình hỏi mật khẩu bị treo | Maintenance | P3 | NEW | TECH-111d |
