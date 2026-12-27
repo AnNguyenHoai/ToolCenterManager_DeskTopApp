@@ -279,7 +279,8 @@ def test_the_file_is_never_put_into_the_old_app(app, prepare, inside):
 
 
 def assert_nothing_readable(folder: Path, *more: str) -> int:
-    paths = files_in(folder)
+    # Windows lets nobody read the lock file of a running tool, which is always empty.
+    paths = [path for path in files_in(folder) if path.stat().st_size]
     for path in paths:
         content = path.read_bytes()
         assert b"SQLite format 3" not in content, path
