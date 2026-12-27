@@ -31,6 +31,7 @@ from centermanager.ui.enrollment_transfer_dialog import EnrollmentTransferDialog
 from centermanager.ui.finance_workspace.finance_period_config_dialog import (
     FinancePeriodConfigDialog,
 )
+from centermanager.ui.shared.record_list import RecordList
 from centermanager.ui.session.session_detail_dialog import SessionDetailDialog
 from centermanager.ui.student_workspace.notes_widget import NoteDialog, NoteEditDialog
 from centermanager.ui.students.student_form_dialog import StudentFormDialog
@@ -77,7 +78,13 @@ def _texts(widget) -> str:
 
 def _current_texts(layout) -> str:
     """Only cards that are in the layout now; replaced ones may await deletion."""
-    widgets = [layout.itemAt(index).widget() for index in range(layout.count())]
+    widgets = []
+    for index in range(layout.count()):
+        widget = layout.itemAt(index).widget()
+        if isinstance(widget, RecordList):
+            widgets += [widget.itemWidget(widget.item(row)) for row in range(widget.count())]
+        else:
+            widgets.append(widget)
     return "\n".join(_texts(widget) for widget in widgets if widget is not None)
 
 
