@@ -34,7 +34,7 @@
 | BUG-029 | Khôi phục ghi danh tính tiền cả các buổi đã nghỉ; phải miễn (D-021) | Bug | P1 | DONE — PO accepted 2026-12-26 · (#96, PR #110, merge `4ca9132`) | BUG-028 |
 | BUG-030 | Báo cáo PDF học sinh bù trừ công nợ giữa các lớp và bỏ sót nợ của lớp đã nghỉ | Bug | P1 | DONE — PO accepted 2026-12-26 · (#97, PR #121, merge `c4fd872`) | #109 |
 | BUG-031 | Xóa trắng ô rồi lưu thì giá trị cũ vẫn còn: chủ đề và ghi chú của buổi học, nhận xét đánh giá, email và điện thoại của tài khoản. Developer báo ở PR #94, Reviewer xác nhận bằng đọc code | Bug | P2 | DONE — PO accepted 2026-12-26 · (#118, PR #122, merge `c8644d3`) | — |
-| BUG-032 | Mũi tên sắp xếp không có tác dụng ở Audit Log, điểm danh và tài chính trong hồ sơ học sinh; danh sách tài khoản, vai trò, nhân viên xếp chữ có dấu (Đ, Á) sau chữ không dấu. Từ PR #94 | Bug | P3 | READY — TẠM GIỮ (#107, làm cùng FEAT-018) | — |
+| BUG-032 | Mũi tên sắp xếp không có tác dụng ở Audit Log, điểm danh và tài chính trong hồ sơ học sinh; danh sách tài khoản, vai trò, nhân viên xếp chữ có dấu (Đ, Á) sau chữ không dấu. Từ PR #94 | Bug | P3 | READY (#107, làm cùng FEAT-018) | — |
 | BUG-033 | Nhân viên chuyển sang "Đã nghỉ việc" vẫn đăng nhập được, không cần ngày nghỉ (QA-103 mục N5) | Bug | P2 | DONE — PO accepted 2026-12-26 · (#118, PR #122, merge `c8644d3`) | — |
 | BUG-034 | Xếp ca và công bố được vào ngày nghỉ phép; không xếp được người chưa đăng ký ca (QA-103 mục N6) | Bug | P3 | NEW | — |
 | BUG-035 | Đóng chi tiết ở Outstanding thì bị nhảy sang hồ sơ học sinh; mở khoản thu/chi từ Dashboard tài chính thì bị chuyển trang | Bug | P2 | DONE — PO accepted 2026-12-26 · (#106, PR #108, merge `408ad54`) | — |
@@ -74,8 +74,8 @@
 | FEAT-014 | Chuyển tiền giữa ví tiền mặt và ngân hàng, không tính là thu chi (QA-103 mục T2) | Feature | P1 | DONE — PO accepted 2026-12-27 · (#104, PR #131, merge `b9e6daf`) | #103 |
 | FEAT-015 | Sổ thủ quỹ tiền mặt tách khỏi sổ kế toán: ghi tiền thật ra vào két, danh sách chờ kế toán ghi sổ | Feature | P2 | CANCELLED — PO 2026-12-26 (D-026) | FEAT-014 |
 | FEAT-016 | Đếm két cuối ngày, bảng đối chiếu sổ thủ quỹ với sổ kế toán, xuất Excel | Feature | P2 | CANCELLED — PO 2026-12-26 (D-026) | FEAT-015 |
-| FEAT-017 | Khi ghi thu chọn có hoặc không xuất hóa đơn; Settlement tách dòng theo hai phần (D-026) | Feature | P1 | IN_REVIEW (#105, PR #132) | #104 |
-| FEAT-018 | Bấm đúp và menu chuột phải thống nhất cho mọi bảng; Quay lại đúng nơi xuất phát | Feature | P2 | READY — TẠM GIỮ (#107) | #105 |
+| FEAT-017 | Khi ghi thu chọn có hoặc không xuất hóa đơn; Settlement tách dòng theo hai phần (D-026) | Feature | P1 | WAITING_PO — PR #132 đã merge 2026-12-27 (`46246c2`) · #105 | #104 |
+| FEAT-018 | Bấm đúp và menu chuột phải thống nhất cho mọi bảng; Quay lại đúng nơi xuất phát | Feature | P2 | READY (#107) | #105 |
 | FEAT-019 | Vai trò được thu học phí thì được giảm giá: form thu tiền đã có sẵn, không cần làm (D-027) | Feature | P1 | CANCELLED 2026-12-26 — đã có sẵn | — |
 | TECH-101 | ADR + thiết kế chi tiết client–server (D-011) | Refactor | P1 | DONE — PO accepted 2026-12-21 · (#2) — thiết kế APPROVED 2026-12-20 | — |
 | TECH-102 | Nền server: CI, event bus không Qt, test PostgreSQL, server skeleton, Alembic baseline (tách 102a–e, xem thiết kế §6); chọn VPS | Refactor | P1 | DONE — PO accepted 2026-12-21 · 102a–e đã merge; còn chọn VPS (chuyển sang TECH-111) | TECH-101 |

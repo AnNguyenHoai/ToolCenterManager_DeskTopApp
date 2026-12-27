@@ -5,6 +5,7 @@
 ## [Unreleased]
 
 ### Changed
+- 2026-12-27 — FEAT-017: ghi thu và hoàn học phí phải chọn có hoặc không hóa đơn; chốt sổ tách phần thu theo hai loại, khoản cũ là "Chưa phân loại"; danh sách, CSV và ZIP có cột Hóa đơn. Có migration ở cả hai chuỗi. Server và máy client phải cập nhật cùng lúc. (Issue #105, PR #132)
 - 2026-12-27 — TECH-111d (phần code): `cm.sh tunnel` đưa server ra Internet qua Cloudflare, `cm.sh check` kiểm tra máy, hướng dẫn `CenterManager/docs/GO_LIVE_SERVER_VI.md`. Chưa kiểm với Cloudflare thật và laptop thật. (Issue #119, PR #128)
 - 2026-12-27 — FEAT-014: ghi và hủy khoản chuyển giữa ví tiền mặt và ngân hàng, không tính vào thu chi; có dòng riêng ở chốt sổ và dashboard. Có migration ở cả hai chuỗi. (Issue #104, PR #131)
 - 2026-12-27 — BUG-040: ghi danh mới cho em từng nghỉ lớp đó cần `enrollment.manage`, kiểm ở service. (Issue #127, PR #130)
