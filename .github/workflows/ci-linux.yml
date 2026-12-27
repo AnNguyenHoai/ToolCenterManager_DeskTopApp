@@ -159,6 +159,17 @@ jobs:
           fi
           pytest -q tests/test_tech_104c_migration_reconcile.py --timeout=120 -o addopts="--tb=short"
 
+      - name: Run TECH-114 import acceptance tests (no redirect plugin)
+        env:
+          CM_TEST_PG_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/postgres
+          CM_REQUIRE_PG_MIGRATION_TESTS: "1"
+        run: |
+          if [ -z "${CM_TEST_PG_ADMIN_URL:-}" ]; then
+            echo "CM_TEST_PG_ADMIN_URL is required for TECH-114 acceptance tests" >&2
+            exit 1
+          fi
+          pytest -q tests/test_tech_114_import.py --timeout=120 -o addopts="--tb=short"
+
       - name: Run TECH-106d remote desktop tests (Qt window on the real server)
         env:
           CM_SERVER_TEST_DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/postgres
