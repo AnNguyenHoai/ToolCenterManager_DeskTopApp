@@ -143,7 +143,7 @@ def test_a_restore_waives_the_sessions_that_were_missed(env) -> None:  # noqa: F
     enrollment = _enroll(env, student, class_id)
     env.result("admin", "IncomeService.create_income", PLANNED * FEE, "Tuition",
                student_id=student, class_id=class_id, enrollment_id=enrollment,
-               payment_method="CASH", payment_date=TODAY)
+               payment_method="CASH", payment_date=TODAY, invoice_status="INVOICED")
     _teach(env, lessons, 1, days_ago=20)
     env.result("admin", "EnrollmentService.withdraw", enrollment, TODAY - timedelta(days=15))
     _teach(env, lessons, 2, 3, 4, days_ago=10)

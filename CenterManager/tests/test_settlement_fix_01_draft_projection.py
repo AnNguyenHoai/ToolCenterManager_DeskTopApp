@@ -73,6 +73,12 @@ def make_service(session, repository):
     service._aggregate_activity = lambda session, start, end: {
         "income_cash": Decimal("300"),
         "income_bank": Decimal("500"),
+        "income_invoiced_cash": Decimal("300"),
+        "income_invoiced_bank": Decimal("0"),
+        "income_not_invoiced_cash": Decimal("0"),
+        "income_not_invoiced_bank": Decimal("500"),
+        "income_unclassified_cash": Decimal("0"),
+        "income_unclassified_bank": Decimal("0"),
         "expense_cash": Decimal("200"),
         "expense_bank": Decimal("100"),
         "transfer_in_cash": Decimal("0"),

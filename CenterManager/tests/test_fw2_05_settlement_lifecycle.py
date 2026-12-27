@@ -8,7 +8,10 @@ import pytest
 from centermanager.core.clock import Clock, reset_clock, set_clock
 from centermanager.models.finance_period import FinancePeriod
 from centermanager.models.financial_settlement import FinancialSettlement
-from centermanager.services.financial_settlement_service import FinancialSettlementService
+from centermanager.services.financial_settlement_service import (
+    INVOICE_SPLIT_FIELDS,
+    FinancialSettlementService,
+)
 
 
 class _Session:
@@ -88,7 +91,7 @@ class _IncomeAggregate:
         self.rows = rows
         self.calls = []
 
-    def aggregate_active_amounts_by_payment_method(self, **kwargs):
+    def aggregate_active_amounts_by_invoice(self, **kwargs):
         self.calls.append(kwargs)
         return self.rows
 
@@ -107,6 +110,7 @@ _NO_TRANSFERS = {
     f"transfer_{direction}_{wallet}": Decimal("0.00")
     for direction in ("in", "out") for wallet in ("cash", "bank")
 }
+_NO_INVOICE_SPLIT = dict.fromkeys(INVOICE_SPLIT_FIELDS, Decimal("0.00"))
 
 
 class _TransferAggregate:
@@ -199,7 +203,7 @@ def test_period_resolution_uses_unique_clamped_canonical_bounds():
 
 def test_complete_ledger_aggregation_uses_repository_sums_without_row_limits():
     incomes = _IncomeAggregate(
-        [("Cash", Decimal("120.00")), ("Bank Transfer", Decimal("80.00"))]
+        [("Cash", "INVOICED", Decimal("120.00")), ("Bank Transfer", None, Decimal("80.00"))]
     )
     expenses = _ExpenseAggregate(
         [("TÀI KHOẢN CÁ NHÂN", Decimal("20.00")), ("Bank", Decimal("10.00"))]
@@ -216,6 +220,12 @@ def test_complete_ledger_aggregation_uses_repository_sums_without_row_limits():
     assert totals == {
         "income_cash": Decimal("120.00"),
         "income_bank": Decimal("80.00"),
+        "income_invoiced_cash": Decimal("120.00"),
+        "income_invoiced_bank": Decimal("0.00"),
+        "income_not_invoiced_cash": Decimal("0.00"),
+        "income_not_invoiced_bank": Decimal("0.00"),
+        "income_unclassified_cash": Decimal("0.00"),
+        "income_unclassified_bank": Decimal("80.00"),
         "expense_cash": Decimal("20.00"),
         "expense_bank": Decimal("10.00"),
         "transfer_in_cash": Decimal("0.00"),
@@ -254,6 +264,7 @@ def test_confirm_recalculates_snapshot_and_commits_audit_atomically():
         "expense_cash": Decimal("20.00"),
         "expense_bank": Decimal("10.00"),
         **_NO_TRANSFERS,
+        **_NO_INVOICE_SPLIT,
     }
     fixed_now = datetime(2026, 10, 15, 9, 30, 0)
     set_clock(Clock(now_fn=lambda: fixed_now, today_fn=lambda: fixed_now.date()))
@@ -293,6 +304,7 @@ def test_confirm_requires_actual_balances_and_comment_for_nonzero_difference():
         "expense_cash": Decimal("0.00"),
         "expense_bank": Decimal("0.00"),
         **_NO_TRANSFERS,
+        **_NO_INVOICE_SPLIT,
     }
 
     with pytest.raises(ValueError, match="Actual closing cash and bank"):
@@ -326,6 +338,7 @@ def test_confirm_audit_failure_prevents_commit_and_therefore_period_closure():
         "expense_cash": Decimal("0.00"),
         "expense_bank": Decimal("0.00"),
         **_NO_TRANSFERS,
+        **_NO_INVOICE_SPLIT,
     }
 
     with pytest.raises(RuntimeError, match="audit unavailable"):

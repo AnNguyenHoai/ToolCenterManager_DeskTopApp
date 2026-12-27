@@ -19,6 +19,10 @@ class WalletBalanceDTO:
     # Money moved from or to the other wallet: neither income nor expense.
     transfer_in: Decimal = Decimal("0.00")
     transfer_out: Decimal = Decimal("0.00")
+    # realized_income by invoice (FEAT-017); the three always add up to it.
+    income_invoiced: Decimal = Decimal("0.00")
+    income_not_invoiced: Decimal = Decimal("0.00")
+    income_unclassified: Decimal = Decimal("0.00")
 
     @property
     def movement(self) -> Decimal:

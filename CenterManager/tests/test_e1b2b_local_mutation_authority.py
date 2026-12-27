@@ -326,11 +326,11 @@ def test_finance_service_runs_under_same_gate(reporting):
     with w.factory() as db:
         db.add(FinancePeriod(duration_months=1, effective_from=date.today().replace(day=1)))
         db.commit()
-    item = service.create_income(amount=100, income_type='Other', payment_method='Cash', payment_date=date.today())
+    item = service.create_income(amount=100, income_type='Other', payment_method='Cash', payment_date=date.today(), invoice_status='NOT_INVOICED')
     assert item.id
     assert w.tx.finish_editing()
     with pytest.raises(MutationAuthorityError):
-        service.create_income(amount=50, income_type='Other', payment_method='Cash', payment_date=date.today())
+        service.create_income(amount=50, income_type='Other', payment_method='Cash', payment_date=date.today(), invoice_status='NOT_INVOICED')
 
 
 @pytest.mark.parametrize('sql', ['ATTACH DATABASE ":memory:" AS bypass', 'PRAGMA writable_schema=ON',
@@ -485,7 +485,7 @@ def test_delete_only_finance_permission_preserves_logical_void_workflow(reportin
         db.add(FinancePeriod(duration_months=1, effective_from=date.today().replace(day=1)))
         db.commit()
     service = IncomeService(w.factory, None, None, None, None)
-    item = service.create_income(amount=100, income_type='Other', payment_method='Cash', payment_date=date.today())
+    item = service.create_income(amount=100, income_type='Other', payment_method='Cash', payment_date=date.today(), invoice_status='NOT_INVOICED')
     actor = SimpleNamespace(id=1, username='synthetic', full_name='Synthetic',
                             role=SimpleNamespace(name='finance'), is_active=True,
                             permissions={'finance.income.delete'})

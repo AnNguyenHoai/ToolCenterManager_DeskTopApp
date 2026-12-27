@@ -141,10 +141,12 @@ def _keep_the_books(env: _Env) -> None:
     def tuition(code: str, amount: str, wallet: str, day: date) -> int:
         return do("IncomeService.create_income", D(amount), "Tuition", wallet, day,
                   student_id=ids.students[code], class_id=ids.course,
-                  enrollment_id=ids.enrollments[code]).id
+                  enrollment_id=ids.enrollments[code],
+                  invoice_status="INVOICED").id
 
     def other(amount: str, wallet: str, day: date) -> int:
-        return do("IncomeService.create_income", D(amount), "Other", wallet, day).id
+        return do("IncomeService.create_income", D(amount), "Other", wallet, day,
+                  invoice_status="NOT_INVOICED").id
 
     def spend(category: str, amount: str, wallet: str, day: date) -> int:
         return do("ExpenseService.create_expense", category, f"{category} {day}", D(amount),

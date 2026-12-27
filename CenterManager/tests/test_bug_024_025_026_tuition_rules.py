@@ -259,7 +259,7 @@ def test_an_older_agreed_fee_stays_and_the_new_class_uses_its_list_price(center)
 def _refund(center, enrollment_id: int, amount, key: str = "k", day=None, **extra):
     return center.adjustments.refund(
         enrollment_id, amount, "CASH", day or center.today, reason="Stops",
-        idempotency_key=key, **extra
+        idempotency_key=key, **{"invoice_status": "NOT_INVOICED", **extra}
     )
 
 
@@ -300,8 +300,8 @@ def test_the_payment_limit_applies_as_well(center):
     _pay(center, enrollment_id, 1_900_000)
     _teach(center, center.ids.old, 9, 8, 7)
     with pytest.raises(RefundExceedsAvailableError, match="origin"):
-        _refund(center, enrollment_id, 500_001, origin_income_id=first)
-    _refund(center, enrollment_id, 500_000, origin_income_id=first)
+        _refund(center, enrollment_id, 500_001, origin_income_id=first, invoice_status=None)
+    _refund(center, enrollment_id, 500_000, origin_income_id=first, invoice_status=None)
     assert _refundable(center, enrollment_id) == D("1600000")
 
 
@@ -354,7 +354,8 @@ def test_the_older_refund_api_has_the_same_limit(center):
     service = TuitionRefundService(center.factory)
     assert service.preview(enrollment_id)["refundable_amount"] == D("2100000")
     with pytest.raises(TuitionRefundValidationError):
-        service.refund(enrollment_id, 2_100_001, "CASH", center.today, reason="Stops")
+        service.refund(enrollment_id, 2_100_001, "CASH", center.today, reason="Stops",
+                       invoice_status="INVOICED")
 
 
 def test_two_refunds_at_once_stay_within_the_limit(center):

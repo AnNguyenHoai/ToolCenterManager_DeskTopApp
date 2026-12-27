@@ -13,7 +13,7 @@ from datetime import date, datetime
 from typing import Optional, TYPE_CHECKING
 from decimal import Decimal
 
-from sqlalchemy import String, Numeric, Date, Text, ForeignKey, DateTime, Integer
+from sqlalchemy import CheckConstraint, String, Numeric, Date, Text, ForeignKey, DateTime, Integer
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from centermanager.database.base import Base
@@ -27,6 +27,11 @@ if TYPE_CHECKING:
 
 class Income(Base, TimestampMixin):
     __tablename__ = "incomes"
+    __table_args__ = (
+        CheckConstraint(
+            "invoice_status IN ('INVOICED', 'NOT_INVOICED')", name="ck_income_invoice_status"
+        ),
+    )
 
     STATUS_ACTIVE = "ACTIVE"
     STATUS_VOIDED = "VOIDED"
@@ -58,6 +63,8 @@ class Income(Base, TimestampMixin):
     amount: Mapped[Decimal] = mapped_column(Numeric(14, 4), nullable=False)
     income_type: Mapped[str] = mapped_column(String(50), nullable=False)
     payment_method: Mapped[str] = mapped_column(String(50), nullable=False)
+    # INVOICED or NOT_INVOICED (core/invoice.py). NULL: from before FEAT-017, unclassified.
+    invoice_status: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
     payment_date: Mapped[date] = mapped_column(Date, nullable=False)
     payment_period: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
     finance_period_id: Mapped[Optional[int]] = mapped_column(

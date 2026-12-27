@@ -285,7 +285,7 @@ WRITE_CASES = {
     "IncomeService.create_income": lambda i: (
         (Decimal("250000.50"), "Tuition", "CASH", TODAY),
         {"student_id": i.student, "class_id": i.class_, "enrollment_id": i.enrollment,
-         "note": "First part", "idempotency_key": "income-1"},
+         "note": "First part", "idempotency_key": "income-1", "invoice_status": "INVOICED"},
     ),
     "IncomeService.create_tuition_credit_only": lambda i: (
         (),
@@ -298,10 +298,11 @@ WRITE_CASES = {
         {"student_id": i.student, "class_id": i.class_, "enrollment_id": i.enrollment,
          "amount": Decimal("200000"), "payment_method": "BANK", "payment_date": TODAY,
          "credit_amount": Decimal("4000"), "credit_reason": "Discount",
-         "idempotency_key": "income-2"},
+         "idempotency_key": "income-2", "invoice_status": "NOT_INVOICED"},
     ),
     "IncomeService.update_income": lambda i: (
-        (i.income,), {"amount": Decimal("654321.25"), "payment_date": TODAY}
+        (i.income,),
+        {"amount": Decimal("654321.25"), "payment_date": TODAY, "invoice_status": "INVOICED"},
     ),
     "IncomeService.void_income": lambda i: ((i.income, "Entered twice"), {}),
     "IncomeService.delete_income": lambda i: ((i.income,), {}),
@@ -988,10 +989,11 @@ DOMAIN_ERRORS = [
      lambda i: ((i.second_session, {i.student: {"status": "Present"}}), {}), 422, ValueError),
     ("TuitionAdjustmentService.refund",
      lambda i: ((i.enrollment, Decimal("999999999"), "CASH", TODAY),
-                {"reason": "Too much", "idempotency_key": "refund-2"}),
+                {"reason": "Too much", "idempotency_key": "refund-2",
+                 "invoice_status": "INVOICED"}),
      422, RefundExceedsAvailableError),
     ("IncomeService.create_income",
-     lambda i: ((Decimal("1000"), "Other", "CASH", CLOSED_MONTH), {}),
+     lambda i: ((Decimal("1000"), "Other", "CASH", CLOSED_MONTH), {"invoice_status": "INVOICED"}),
      422, IncomeValidationError),
     ("IncomeService.update_income", lambda i: ((MISSING_ID,), {"note": "x"}),
      404, IncomeNotFoundError),
@@ -1058,7 +1060,7 @@ INVALID_ARGUMENTS = [
     ("StudentService.search_students_page", (), {"per_page": 501}),
     ("IncomeService.list_incomes", (), {"per_page": 501}),
     ("TuitionAdjustmentService.refund", (1, "abc", "CASH", TODAY),
-     {"reason": "x", "idempotency_key": "k"}),
+     {"reason": "x", "idempotency_key": "k", "invoice_status": "INVOICED"}),
 ]
 
 

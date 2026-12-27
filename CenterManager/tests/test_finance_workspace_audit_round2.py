@@ -43,6 +43,7 @@ class _IncomeEditService:
             payment_date=date(2026, 9, 23),
             payment_period="Tháng 9/2026",
             received_by="Admin",
+            invoice_status="INVOICED",
             note="Old note",
         )
 

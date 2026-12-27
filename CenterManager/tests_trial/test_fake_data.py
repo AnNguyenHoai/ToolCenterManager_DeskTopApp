@@ -86,6 +86,8 @@ def test_a_new_trial_has_an_accountant_and_books_of_several_periods(db, files) -
     for items in (incomes, expenses):
         assert {item.payment_date.replace(day=1) for item in items} >= {
             date(2026, month, 1) for month in (9, 10, 11, 12)}
+    # Income with an invoice, without one, and from before the question was asked.
+    assert {item.invoice_status for item in incomes} == {"INVOICED", "NOT_INVOICED", None}
 
     before = _state(db)
     assert "giữ nguyên" in fake_data.fill(db, "a password", TODAY, files)

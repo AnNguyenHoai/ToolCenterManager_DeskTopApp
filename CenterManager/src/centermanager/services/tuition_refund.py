@@ -74,6 +74,7 @@ class TuitionRefundService:
         origin_income_id: Optional[int] = None,
         prepaid_only: bool = False,
         idempotency_key: Optional[str] = None,
+        invoice_status: Optional[str] = None,
     ) -> Income:
         resolved_reason = self._reason(reason)
         key = idempotency_key or f"legacy-refund-{uuid4()}"
@@ -87,6 +88,7 @@ class TuitionRefundService:
                 idempotency_key=key,
                 origin_income_id=origin_income_id,
                 prepaid_only=prepaid_only,
+                invoice_status=invoice_status,
             )
         except TuitionAdjustmentValidationError as exc:
             raise TuitionRefundValidationError(str(exc)) from exc

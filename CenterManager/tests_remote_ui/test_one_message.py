@@ -202,6 +202,7 @@ def _fill_income(dialog) -> None:
     dialog.source_combo.setCurrentIndex(1)
     dialog.other_source_edit.setText("Book fair")
     dialog.amount_spin.setValue(50_000)
+    dialog.invoice_combo.setCurrentIndex(1)
     dialog._save()
 
 

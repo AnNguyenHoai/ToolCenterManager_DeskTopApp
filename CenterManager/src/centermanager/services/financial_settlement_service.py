@@ -9,6 +9,7 @@ from sqlalchemy.orm import sessionmaker
 from centermanager.core.capabilities import Capability
 from centermanager.core.clock import get_clock
 from centermanager.core.current_user import get_current_user
+from centermanager.core.invoice import UNCLASSIFIED
 from centermanager.core.wallet import resolve_wallet
 from centermanager.models.finance_period import FinancePeriodDefinition
 from centermanager.models.financial_settlement import FinancialSettlement
@@ -23,6 +24,13 @@ from centermanager.services.wallet_service import WalletService
 
 
 _MONEY_QUANTUM = Decimal("0.01")
+
+# The income of each wallet by invoice (FEAT-017).
+INVOICE_SPLIT_FIELDS = tuple(
+    f"income_{part}_{wallet}"
+    for part in ("invoiced", "not_invoiced", "unclassified")
+    for wallet in ("cash", "bank")
+)
 
 
 class FinancialSettlementService:
@@ -202,7 +210,20 @@ class FinancialSettlementService:
             "transfer_in_bank": summary.bank.transfer_in,
             "transfer_out_cash": summary.cash.transfer_out,
             "transfer_out_bank": summary.bank.transfer_out,
+            "income_invoiced_cash": summary.cash.income_invoiced,
+            "income_invoiced_bank": summary.bank.income_invoiced,
+            "income_not_invoiced_cash": summary.cash.income_not_invoiced,
+            "income_not_invoiced_bank": summary.bank.income_not_invoiced,
+            "income_unclassified_cash": summary.cash.income_unclassified,
+            "income_unclassified_bank": summary.bank.income_unclassified,
         }
+
+    def _count_unclassified(self, session, period_start: date, period_end: date) -> int:
+        """Incomes of the period without an invoice label, also if they add up to 0."""
+        return self._repository_provider.incomes(session).count_records(
+            finance_period_start=period_start, date_from=period_start, date_to=period_end,
+            invoice_status=UNCLASSIFIED,
+        )
 
     @staticmethod
     def calculate(
@@ -256,6 +277,7 @@ class FinancialSettlementService:
             "transfer_in_bank": row.transfer_in_bank,
             "transfer_out_cash": row.transfer_out_cash,
             "transfer_out_bank": row.transfer_out_bank,
+            **{field: getattr(row, field) for field in INVOICE_SPLIT_FIELDS},
             "expected_closing_cash": row.expected_closing_cash,
             "expected_closing_bank": row.expected_closing_bank,
             "actual_closing_cash": row.actual_closing_cash,
@@ -313,6 +335,7 @@ class FinancialSettlementService:
                     carry_note="",
                     confirm_obstacle="",
                     reopen_obstacle=self._reopen_obstacle(settlement_repo, period_start),
+                    unclassified_count=0,
                 )
                 return payload
 
@@ -343,6 +366,7 @@ class FinancialSettlementService:
                     settlement_repo, opening, period_start, period_end
                 ),
                 "reopen_obstacle": "",
+                "unclassified_count": self._count_unclassified(session, period_start, period_end),
             }
 
     def _save(
@@ -435,6 +459,8 @@ class FinancialSettlementService:
             row.transfer_in_bank = totals["transfer_in_bank"]
             row.transfer_out_cash = totals["transfer_out_cash"]
             row.transfer_out_bank = totals["transfer_out_bank"]
+            for field in INVOICE_SPLIT_FIELDS:
+                setattr(row, field, totals[field])
             row.expected_closing_cash = calculated["expected_closing_cash"]
             row.expected_closing_bank = calculated["expected_closing_bank"]
             row.actual_closing_cash = actual_cash_value
@@ -472,6 +498,7 @@ class FinancialSettlementService:
                         "transfer_in_bank": str(row.transfer_in_bank),
                         "transfer_out_cash": str(row.transfer_out_cash),
                         "transfer_out_bank": str(row.transfer_out_bank),
+                        **{field: str(getattr(row, field)) for field in INVOICE_SPLIT_FIELDS},
                         "expected_closing_cash": str(row.expected_closing_cash),
                         "expected_closing_bank": str(row.expected_closing_bank),
                         "actual_closing_cash": str(row.actual_closing_cash),

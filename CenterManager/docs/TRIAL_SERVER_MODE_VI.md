@@ -80,7 +80,7 @@ Trang Audit không tự cập nhật; bấm Refresh khi cần.
 
 Đăng nhập `ketoan`, mở Tài chính. Không cần bấm Start Editing.
 
-1. **Thu học phí:** ở trang Income bấm "Thêm thu nhập", tìm `HS003`, nhập số tiền rồi Lưu. Mở Outstanding: công nợ của học sinh này giảm đúng số vừa thu.
+1. **Thu học phí:** ở trang Income bấm "Thêm thu nhập", tìm `HS003`, nhập số tiền, chọn "Hóa đơn" rồi Lưu. Nếu chưa chọn "Hóa đơn", app báo và không lưu. Mở Outstanding: công nợ của học sinh này giảm đúng số vừa thu.
 2. **Chi:** ở trang Expense thêm một khoản chi. Dashboard và Settlement đổi theo ngay. Chọn khoản "Giáo viên mua dây cáp" rồi bấm "Hoàn trả khoản đã chọn".
 3. **Lưu nháp chốt sổ:** ở trên cùng chọn kỳ tháng trước, vào Settlement, nhập số dư đầu kỳ (chỉ kỳ đầu tiên phải nhập tay), số dư thực tế và bấm "Save Draft". Nút "Confirm Settlement" bị khóa với kế toán là đúng.
 4. **Chốt sổ:** đăng nhập `admin`, chọn cùng kỳ đó rồi bấm "Confirm Settlement". Nút thêm thu, chi của kỳ này bị khóa, rê chuột vào nút sẽ thấy lý do. Bấm "Reopen Settlement" để mở lại kỳ.
@@ -92,7 +92,12 @@ Trang Audit không tự cập nhật; bấm Refresh khi cần.
    - **Hủy:** chọn khoản vừa thêm, bấm "Hủy khoản đã chọn" và nhập lý do. Các số trở về như cũ; lọc trạng thái "Đã hủy" vẫn thấy khoản đó.
    - **Kỳ đã chốt:** chọn một kỳ đã chốt, nút thêm và nút hủy bị khóa.
    - **Số dư âm:** chuyển một số tiền lớn hơn số dư dự kiến. App hỏi lại chứ không cấm, vì sổ có thể ghi chậm hơn thực tế.
-7. **Mất mạng khi thu tiền:** dừng server khi form thu đang mở, bấm Lưu, chạy lại server rồi bấm Lưu lần nữa. Danh sách chỉ có **một** khoản thu.
+7. **Có hóa đơn, không hóa đơn:** ở Settlement, dưới dòng tổng thu có hai dòng "Thu có hóa đơn" và "Thu không hóa đơn", cộng lại đúng bằng tổng thu của từng ví.
+   - **Khoản thu cũ:** trong dữ liệu giả có vài khoản học phí chưa phân loại. Ở trang Income chọn kỳ có các khoản đó, lọc "Hóa đơn: Chưa phân loại", mở một khoản để sửa và chọn hóa đơn. Dòng "Chưa phân loại" ở Settlement giảm đi, tổng thu không đổi.
+   - **Chốt khi còn sót:** kỳ còn khoản chưa phân loại vẫn chốt được, app chỉ nhắc còn mấy khoản. Kỳ đã chốt thì không sửa được mục "Hóa đơn" nữa.
+   - **Hoàn học phí:** app hỏi thêm khoản thu được hoàn đã xuất hóa đơn chưa. Số tiền hoàn được trừ vào đúng dòng đã chọn.
+   - **Xuất file:** file CSV của trang Income có thêm cột "Hóa đơn".
+8. **Mất mạng khi thu tiền:** dừng server khi form thu đang mở, bấm Lưu, chạy lại server rồi bấm Lưu lần nữa. Danh sách chỉ có **một** khoản thu.
 
 ### Giáo viên, Nhân sự và Quản trị
 

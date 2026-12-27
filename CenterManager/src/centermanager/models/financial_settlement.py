@@ -28,6 +28,15 @@ class FinancialSettlement(Base, TimestampMixin):
     expense_cash: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False, default=Decimal("0.00"), server_default="0")
     expense_bank: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False, default=Decimal("0.00"), server_default="0")
 
+    # income_cash and income_bank by invoice (FEAT-017). NULL in a period closed before:
+    # not recorded then, which is not the same as 0.
+    income_invoiced_cash: Mapped[Optional[Decimal]] = mapped_column(Numeric(14, 2), nullable=True)
+    income_invoiced_bank: Mapped[Optional[Decimal]] = mapped_column(Numeric(14, 2), nullable=True)
+    income_not_invoiced_cash: Mapped[Optional[Decimal]] = mapped_column(Numeric(14, 2), nullable=True)
+    income_not_invoiced_bank: Mapped[Optional[Decimal]] = mapped_column(Numeric(14, 2), nullable=True)
+    income_unclassified_cash: Mapped[Optional[Decimal]] = mapped_column(Numeric(14, 2), nullable=True)
+    income_unclassified_bank: Mapped[Optional[Decimal]] = mapped_column(Numeric(14, 2), nullable=True)
+
     # Money moved between the two wallets; 0 in a period closed before FEAT-014.
     transfer_in_cash: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False, default=Decimal("0.00"), server_default="0")
     transfer_out_cash: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False, default=Decimal("0.00"), server_default="0")

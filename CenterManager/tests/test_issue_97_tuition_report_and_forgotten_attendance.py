@@ -137,7 +137,8 @@ def test_money_discount_and_refund_are_shown_apart_and_add_up(center, report):  
             enrollment_id, D(FEE), center.today, reason="Discount", idempotency_key="c")
         _teach(center, 1, 2)
         center.adjustments.refund(
-            enrollment_id, D(75_000), "CASH", center.today, reason="Part", idempotency_key="r")
+            enrollment_id, D(75_000), "CASH", center.today, reason="Part", idempotency_key="r",
+            invoice_status="INVOICED")
     tuition, _ = report()
     (line,) = tuition.lines
     # The refund took 25,000 of the discount back (D-028).

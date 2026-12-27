@@ -66,7 +66,8 @@ def test_pressing_again_after_an_unknown_outcome_saves_once(
                         staticmethod(lambda *a, **k: (entered["amount"], True)))
     monkeypatch.setattr(QInputDialog, "getText",
                         staticmethod(lambda *a, **k: (str(entered["amount"]), True)))
-    monkeypatch.setattr(QInputDialog, "getItem", staticmethod(lambda *a, **k: ("CASH", True)))
+    monkeypatch.setattr(QInputDialog, "getItem", staticmethod(
+        lambda _parent, _title, _label, items, *_: (items[-1], True)))
     monkeypatch.setattr(QInputDialog, "getMultiLineText",
                         staticmethod(lambda *a, **k: (entered["reason"], True)))
     if action == "_refund":

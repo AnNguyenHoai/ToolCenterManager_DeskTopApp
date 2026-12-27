@@ -430,7 +430,7 @@ def test_a_saved_write_whose_result_cannot_be_sent_is_unknown(server, unencodabl
 
     unencodable.add("Income")
     with pytest.raises(WriteOutcomeUnknown):
-        incomes.create_income(*entered, idempotency_key="lost-1")
+        incomes.create_income(*entered, idempotency_key="lost-1", invoice_status="NOT_INVOICED")
     (income_id,) = saved()
 
     # A read saved nothing, so it stays a plain server error.
@@ -439,7 +439,7 @@ def test_a_saved_write_whose_result_cannot_be_sent_is_unknown(server, unencodabl
     assert (failure.value.status_code, str(failure.value)) == (500, "INTERNAL_ERROR")
 
     unencodable.clear()
-    assert incomes.create_income(*entered, idempotency_key="lost-1").id == income_id
+    assert incomes.create_income(*entered, idempotency_key="lost-1", invoice_status="NOT_INVOICED").id == income_id
     assert saved() == [income_id]
 
 
@@ -454,7 +454,7 @@ def test_a_write_that_failed_in_the_service_is_not_unknown(server, monkeypatch) 
     backend.login(server.add_user("finance").username, PASSWORD)
     with pytest.raises(RemoteHTTPError) as failure:
         backend.service("IncomeService").create_income(
-            Decimal("1"), "Other", "CASH", date(2026, 2, 3)
+            Decimal("1"), "Other", "CASH", date(2026, 2, 3), invoice_status="NOT_INVOICED"
         )
     assert failure.value.status_code == 500
 

@@ -219,7 +219,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 **Actors:** receptionist/finance user. **Requirements:** TUI-005..008, FIN-001..004/009/016..018.
 
 1. Select accounting FinancePeriod and Income action. If student tuition, search and select **exact Enrollment** (including old debt if appropriate), not just a Student name.
-2. Verify Enrollment balance/identity, payment date, wallet/method, amount, receiver and attachment rights.
+2. Verify Enrollment balance/identity, payment date, wallet/method, amount, receiver and attachment rights. Choose “Hóa đơn”: Có hóa đơn or Không hóa đơn (FIN-021).
 3. IncomeService checks WRITE, capability, allowed FinancePeriod/date, exact Enrollment attribution, audit/financial status and stores payment.
 4. Wallet is increased for realized ACTIVE Income in its FinancePeriod. Separately Enrollment qualifying-paid total increases for tuition calculation.
 5. Refresh Student tuition detail, Outstanding, Income list, Finance Dashboard and reports.
@@ -234,7 +234,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 1. OutstandingService obtains exact Enrollment lifetime accrued-to-date and qualifying Income/adjustment paid-to-date.
 2. Compute and label signed balance: owed (positive), prepaid (negative) or settled (zero), with unresolved exception if contract cannot be priced.
 3. Select Open Receivables, Course Balances or Period Activity deliberately; period accounting movements must never be renamed as the entire course obligation.
-4. For refund/credit/fee adjustment, preserve original reference and adjustment type, authorize and audit; classify Wallet effect separately from academic credit effect. A refund is limited to the real money for lessons not yet learned; the limit is calculated again in the transaction that saves the refund, and the limit of a chosen origin payment applies as well (D-021). The discount of those lessons is taken back with the refund, and the dialog names the money received, the discount, the tuition learned, the refundable amount and the discount taken back (D-028). Voiding the refund gives that discount back. Earlier refunds above the money received are only listed, in Finance Diagnostics D13.
+4. For refund/credit/fee adjustment, preserve original reference and adjustment type, authorize and audit; classify Wallet effect separately from academic credit effect. A refund is limited to the real money for lessons not yet learned; the limit is calculated again in the transaction that saves the refund, and the limit of a chosen origin payment applies as well (D-021). The discount of those lessons is taken back with the refund, and the dialog names the money received, the discount, the tuition learned, the refundable amount and the discount taken back (D-028). Voiding the refund gives that discount back. Earlier refunds above the money received are only listed, in Finance Diagnostics D13. The user also says whether the refunded income had an invoice, so that the refund is taken from that part (FIN-021).
 5. Archived Student, archived Class, withdrawn/completed and re-enrolled histories remain traceable; do not lose old debt when operational default is Active.
 6. If the outcome of a refund or credit is unknown (“Chưa chắc đã lưu”), entering the same content again repeats the same command and never pays twice; the app then says that the earlier attempt had been saved.
 7. A double click on an Outstanding row opens the tuition detail; closing it returns to the same page, filter, sort order and row. Only its “Mở học sinh” button, shown with `student.view`, goes on to the Student record (BUG-035).
@@ -269,10 +269,10 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 
 ### WF-18 — Create/update/void Income and voucher attachment
 
-**Actors:** finance user. **Requirements:** FIN-002..004/009/014/016/017, WF-14.
+**Actors:** finance user. **Requirements:** FIN-002..004/009/014/016/017/021, WF-14.
 
 1. Select Income period/filter; create Tuition payment for exact Enrollment or other Income with explicit source and fields.
-2. Validate date, amount, method/wallet, identity, permissions and period openness; persist with transaction audit.
+2. Validate date, amount, method/wallet, the answer to “Hóa đơn”, identity, permissions and period openness; persist with transaction audit. To classify older income, filter “Hóa đơn: Chưa phân loại” in an open period and edit each entry; for a refund only this answer can be edited.
 3. Upload PDF/JPG/PNG supporting document through FinanceAttachmentService; file stored content-addressed, metadata linked to `entity_type=INCOME`, exact Income ID.
 4. On update/void/delete, check closed FinancePeriod/tuition credit impact; preserve historical reference/audit and never silently drop existing evidence.
 5. List, detail and CSV/ZIP exports reflect voucher metadata and actual files.
@@ -315,12 +315,12 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 
 ### WF-21 — Wallet balance, Settlement draft/confirm/reopen
 
-**Actors:** finance role; confirmation/reopen needs the stronger configured capability/admin rule. **Requirements:** FIN-001..007/016/018..020.
+**Actors:** finance role; confirmation/reopen needs the stronger configured capability/admin rule. **Requirements:** FIN-001..007/016/018..021.
 
-1. Select exact FinancePeriod. Compute complete starting balances and realized CASH/BANK Income/Expense from repositories, plus the transfers between the wallets in their own rows “Chuyển vào” and “Chuyển ra”. The opening balance is the actual closing balance of the period before and cannot be edited; only the first closed period takes one by hand. If the period before is not closed, the page shows “Chưa có, cần chốt kỳ …” instead (D-025, FEAT-013).
+1. Select exact FinancePeriod. Compute complete starting balances and realized CASH/BANK Income/Expense from repositories, plus the transfers between the wallets in their own rows “Chuyển vào” and “Chuyển ra”. Below the income, “Thu có hóa đơn”, “Thu không hóa đơn” and, if there is any, “Chưa phân loại” show its parts (FIN-021). The opening balance is the actual closing balance of the period before and cannot be edited; only the first closed period takes one by hand. If the period before is not closed, the page shows “Chưa có, cần chốt kỳ …” instead (D-025, FEAT-013).
 2. Show expected closing balances and enter actual physical Cash/Bank closing amounts; compute differences and require reason where difference nonzero.
 3. Save draft without closing ledger, also while the period before is still open. If the draft held another opening balance, the page shows the carried one and names the replaced figure.
-4. Confirm Settlement after the last day of the period, once the period before is closed and while no later one is, with domain permission, audit and atomic snapshot; period then closes normal realized Income/Expense changes and wallet transfers. On the server, confirming waits for entries being saved in the period; an entry that arrives later is refused, so the snapshot equals the ledger.
+4. If income of the period is still unclassified, the question before confirming says how many entries; the user may go on or classify them first. Confirm Settlement after the last day of the period, once the period before is closed and while no later one is, with domain permission, audit and atomic snapshot; period then closes normal realized Income/Expense changes and wallet transfers. On the server, confirming waits for entries being saved in the period; an entry that arrives later is refused, so the snapshot equals the ledger.
 5. Read/export confirmed history; administrative reopen requires explicit reason, audit and authorized guard; re-evaluate period state. Only the latest closed period can be reopened: to correct an older one, reopen one after the other from the latest back, then close them again in order.
 6. After a draft, confirmation, reopening or period configuration the open page reads itself again. If a save fails because the connection is lost, the counted amounts and the comment stay on the page until they are saved (client-server mode, COL-016). If somebody else changes the finance data meanwhile, the page offers “Tải lại” and does not replace them by itself (COL-019).
 
@@ -475,6 +475,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 | Student absent/excused | Apply stored BillableSessionPolicy version, not fixed UI assumption | WF-12, 13 |
 | FinancePeriod confirmed | Normal realized ledger mutation denied; permitted read/export unchanged | WF-18..22 |
 | Cash paid into the bank | One wallet transfer; never an Expense plus an Income | WF-21 |
+| Income without an invoice | Same ledger and totals, shown in its own row of the Settlement | WF-14, 18, 21 |
 | Expense paid personally, later reimbursed | No double company-wallet subtraction | WF-19, 21 |
 | Income/Expense has two invoices | CSV records both metadata; ZIP contains both actual files | WF-18..20 |
 | Voucher missing/modified on disk | ZIP fails rather than claiming successful complete archive | WF-20 |

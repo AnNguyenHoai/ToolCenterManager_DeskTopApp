@@ -22,9 +22,13 @@ def dialog(center, qtbot, monkeypatch):  # noqa: F811
             return value(), True
         return staticmethod(ask)
 
-    state = SimpleNamespace(amount="750,000", asked=asked, told=told)
+    def choose(_parent, _title, label, items, *_args):
+        asked.append(label)
+        return ("CASH" if "CASH" in items else state.invoices.pop(0)), True
+
+    state = SimpleNamespace(amount="750,000", asked=asked, told=told, invoices=["Không hóa đơn"])
     monkeypatch.setattr(enrollment_widget, "QInputDialog", type("Dialogs", (), {
-        "getText": answer(lambda: state.amount), "getItem": answer(lambda: "CASH"),
+        "getText": answer(lambda: state.amount), "getItem": staticmethod(choose),
         "getMultiLineText": answer(lambda: "Stops"),
     }))
 
@@ -51,12 +55,13 @@ def test_the_dialog_names_every_figure_and_the_discount_taken_back(center, dialo
     _credit(center, enrollment_id, 400_000)
     _teach(center, center.ids.old, *_lessons(6))
     dialog.refund(enrollment_id)
-    amount, wallet, _reason = dialog.asked
+    amount, wallet, invoice, _reason = dialog.asked
     for line in ("Tiền thật đã thu (đã trừ các lần hoàn): 2,000,000", "Phần giảm giá: 400,000",
                  "Học phí đã học: 600,000", "Được hoàn tối đa: 1,500,000.00",
                  "Phần giảm giá bị thu hồi nếu hoàn tối đa: 300,000"):
         assert line in amount
     assert "Hoàn 750,000.00 và thu hồi 150,000 giảm giá." in wallet
+    assert "hóa đơn" in invoice
     assert [kind for kind, _ in dialog.told] == ["success"]
     assert _reversals(center) == [150_000]
 
@@ -68,6 +73,17 @@ def test_without_a_discount_nothing_is_said_to_be_taken_back(center, dialog):  #
     assert "thu hồi" not in "".join(dialog.asked)
     with center.factory() as db:
         assert db.query(Income).filter(Income.amount == -750_000).count() == 1
+
+
+def test_the_refund_asks_until_an_invoice_answer_is_chosen(center, dialog):  # noqa: F811
+    enrollment_id = _enroll(center)
+    _pay(center, enrollment_id, 2_400_000)
+    dialog.invoices = ["— Chọn —", "Có hóa đơn"]
+    dialog.refund(enrollment_id)
+    assert dialog.asked[3].startswith("Chưa chọn")
+    with center.factory() as db:
+        (refund,) = db.query(Income).filter(Income.amount < 0)
+        assert refund.invoice_status == "INVOICED"
 
 
 def test_a_waiver_is_explained_instead_of_offered(center, dialog):  # noqa: F811

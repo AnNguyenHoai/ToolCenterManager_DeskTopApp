@@ -24,7 +24,7 @@ class _IncomeAggregate:
         self.rows = rows
         self.calls = []
 
-    def aggregate_active_amounts_by_payment_method(self, **kwargs):
+    def aggregate_active_amounts_by_invoice(self, **kwargs):
         self.calls.append(kwargs)
         return self.rows
 
@@ -152,9 +152,9 @@ def test_repository_filters_keep_legacy_aliases_readable_after_canonical_writes(
 def test_wallet_service_aggregates_aliases_into_two_canonical_wallets():
     incomes = _IncomeAggregate(
         [
-            ("CASH", Decimal("100.00")),
-            ("TÀI KHOẢN CÁ NHÂN", Decimal("20.00")),
-            ("Bank Transfer", Decimal("50.00")),
+            ("CASH", None, Decimal("100.00")),
+            ("TÀI KHOẢN CÁ NHÂN", None, Decimal("20.00")),
+            ("Bank Transfer", None, Decimal("50.00")),
         ]
     )
     expenses = _ExpenseAggregate(
@@ -208,7 +208,7 @@ def test_wallet_service_fails_on_unknown_historical_alias_instead_of_dropping_mo
     service = WalletService(
         _SessionFactory(),
         repository_provider=_Provider(
-            _IncomeAggregate([("Mystery Wallet", Decimal("100.00"))]),
+            _IncomeAggregate([("Mystery Wallet", None, Decimal("100.00"))]),
             _ExpenseAggregate([]),
         ),
     )

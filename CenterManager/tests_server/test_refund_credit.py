@@ -38,10 +38,11 @@ def _contract(env, paid, credit, learned: int = 0) -> tuple[int, int, int]:  # n
     if paid and credit:
         env.result("finance", "IncomeService.create_tuition_payment_with_credit", **contract,
                    amount=Decimal(paid), payment_method="CASH", payment_date=TODAY,
-                   credit_amount=Decimal(credit), credit_reason="Discount")
+                   credit_amount=Decimal(credit), credit_reason="Discount",
+                   invoice_status="INVOICED")
     elif paid:
         env.result("finance", "IncomeService.create_income", Decimal(paid), "Tuition", "CASH",
-                   TODAY, **contract)
+                   TODAY, invoice_status="INVOICED", **contract)
     else:
         env.result("finance", "TuitionAdjustmentService.credit_adjustment", enrollment,
                    Decimal(credit), TODAY, reason="Waived", idempotency_key=f"w{enrollment}")
@@ -51,7 +52,7 @@ def _contract(env, paid, credit, learned: int = 0) -> tuple[int, int, int]:  # n
 
 def _refund(env, enrollment: int, amount, key: str = "refund"):  # noqa: F811
     return env.rpc("finance", REFUND, enrollment, Decimal(amount), "CASH", TODAY,
-                   reason="Stops", idempotency_key=f"{key}-{enrollment}")
+                   reason="Stops", idempotency_key=f"{key}-{enrollment}", invoice_status="INVOICED")
 
 
 def _reversed(env, enrollment: int) -> list[Decimal]:  # noqa: F811
@@ -157,7 +158,7 @@ def test_refunds_payments_and_a_transfer_together_never_pay_out_a_discount(env) 
             "finance", "IncomeService.create_tuition_payment_with_credit", student_id=student,
             class_id=class_id, enrollment_id=enrollment, amount=Decimal("90000"),
             payment_method="CASH", payment_date=TODAY, credit_amount=Decimal("30000"),
-            credit_reason="Discount")),
+            credit_reason="Discount", invoice_status="INVOICED")),
     )
     assert {answer.status_code for answer in answers} <= {200, 422}, answers
     with env.factory() as db:

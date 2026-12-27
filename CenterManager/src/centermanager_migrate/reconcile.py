@@ -23,6 +23,7 @@ from sqlalchemy.sql.sqltypes import Numeric
 
 from centermanager.core.clock import get_clock
 from centermanager.core.current_user import CurrentUserContext
+from centermanager.core.invoice import UNCLASSIFIED
 from centermanager.database.base import Base
 from centermanager.models import (
     Enrollment,
@@ -132,11 +133,10 @@ def _resolved_periods(session_factory, as_of: date) -> list:
 
 def _ledger_by_wallet(session, date_from: date, date_to: date) -> dict[str, Any]:
     provider = create_default_repository_provider()
-    income = WalletService.aggregate_wallet_rows(
-        provider.incomes(session).aggregate_active_amounts_by_payment_method(
+    income = WalletService.split_income_by_invoice(
+        provider.incomes(session).aggregate_active_amounts_by_invoice(
             date_from=date_from, date_to=date_to
-        ),
-        source="Income ledger",
+        )
     )
     expense = WalletService.aggregate_wallet_rows(
         provider.expenses(session).aggregate_realized_amounts_by_payment_method(
@@ -150,7 +150,11 @@ def _ledger_by_wallet(session, date_from: date, date_to: date) -> dict[str, Any]
         )
     )
     return {
-        **{f"income.{wallet.value}": amount for wallet, amount in income.items()},
+        **{f"income.{wallet.value}": sum(parts.values()) for wallet, parts in income.items()},
+        **{
+            f"income.{wallet.value}.{status or UNCLASSIFIED}": amount
+            for wallet, parts in income.items() for status, amount in parts.items()
+        },
         **{f"expense.{wallet.value}": amount for wallet, amount in expense.items()},
         **{f"transfer_in.{wallet.value}": amount for wallet, amount in received.items()},
     }

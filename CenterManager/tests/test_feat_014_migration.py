@@ -4,11 +4,9 @@ from __future__ import annotations
 import pytest
 from alembic import command
 from sqlalchemy import inspect, text
-from sqlalchemy.orm import sessionmaker
 
 from centermanager.database.engine import create_engine_for_path
 from centermanager.database.migration import get_alembic_config
-from centermanager.models.financial_settlement import FinancialSettlement
 
 OLD, NEW = "1e10a049", "1e10a050"
 
@@ -25,11 +23,10 @@ def test_settlements_closed_before_hold_zero_transfers(migration_db_path) -> Non
                 " VALUES ('2026-01-01', '2026-01-31', 5, 7, 12, 11, 'CONFIRMED')"))
             old = db.execute(text("SELECT * FROM financial_settlements")).mappings().one()
         command.upgrade(config, NEW)
-        with sessionmaker(bind=engine)() as db:
-            row = db.query(FinancialSettlement).one()
-            assert (row.transfer_in_cash, row.transfer_out_cash,
-                    row.transfer_in_bank, row.transfer_out_bank) == (0, 0, 0, 0)
+        with engine.connect() as db:
             new = db.execute(text("SELECT * FROM financial_settlements")).mappings().one()
+            assert (new["transfer_in_cash"], new["transfer_out_cash"],
+                    new["transfer_in_bank"], new["transfer_out_bank"]) == (0, 0, 0, 0)
             assert {name: new[name] for name in old} == dict(old)
         command.downgrade(config, OLD)
         assert not inspect(engine).has_table("wallet_transfers")

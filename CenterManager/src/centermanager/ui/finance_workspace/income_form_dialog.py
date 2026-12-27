@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
 from centermanager.core.based_on import based_on
 from centermanager.core.clock import get_clock
 from centermanager.core.current_user import get_current_user
+from centermanager.core.invoice import INVOICE_CHOICES, INVOICE_CHOICE_MISSING, UNCLASSIFIED_LABEL
 from centermanager.core.wallet import WalletMappingError, resolve_wallet
 from centermanager.models.income import Income
 from centermanager.services.class_service import ClassService
@@ -69,6 +70,7 @@ class IncomeFormDialog(QDialog):
         self._submission_key = f"income:{uuid4()}"
         self._saved_income_id = None  # primary posting may precede voucher retry
         self._choices_missing = False
+        self._is_refund = False
 
         self.setWindowTitle("Sửa khoản thu" if self._is_edit else "Thêm khoản thu")
         self.setMinimumWidth(620)
@@ -157,6 +159,12 @@ class IncomeFormDialog(QDialog):
         self.method_combo.addItem("Cash", "CASH")
         self.method_combo.addItem("Bank", "BANK")
         form.addRow("Wallet *", self.method_combo)
+
+        self.invoice_combo = QComboBox()
+        self.invoice_combo.addItem("— Chọn —", None)
+        for value, label in INVOICE_CHOICES:
+            self.invoice_combo.addItem(label, value)
+        form.addRow("Hóa đơn *", self.invoice_combo)
 
         self.date_edit = QDateEdit()
         self.date_edit.setCalendarPopup(True)
@@ -512,6 +520,15 @@ class IncomeFormDialog(QDialog):
         self.type_combo.setCurrentIndex(type_index)
         self._reload_enrollments()
 
+        self._is_refund = income.amount < 0
+        if self._is_refund:
+            # The money of a refund is corrected by voiding it; only its label is edited.
+            self.amount_spin.setMinimum(-self.amount_spin.maximum())
+            for field in (
+                self.amount_spin, self.method_combo, self.date_edit, self.period_combo,
+                self.received_by_edit, self.note_edit,
+            ):
+                field.setEnabled(False)
         self.amount_spin.setValue(float(income.amount))  # Qt spin box is a presentation boundary
         try:
             wallet = resolve_wallet(income.payment_method).value
@@ -523,6 +540,16 @@ class IncomeFormDialog(QDialog):
             method_index = self.method_combo.findText(legacy)
         if method_index >= 0:
             self.method_combo.setCurrentIndex(method_index)
+
+        if self.invoice_combo.itemData(0) is None:
+            if income.invoice_status is None:
+                self.invoice_combo.setItemText(0, UNCLASSIFIED_LABEL)
+            else:
+                # A label can be corrected, not taken away.
+                self.invoice_combo.removeItem(0)
+        self.invoice_combo.setCurrentIndex(
+            max(0, self.invoice_combo.findData(income.invoice_status))
+        )
 
         self.date_edit.setDate(
             QDate(income.payment_date.year, income.payment_date.month, income.payment_date.day)
@@ -572,6 +599,7 @@ class IncomeFormDialog(QDialog):
         self._initial_edit_values = {
             "amount": self.amount_spin.value(),
             "payment_method": self.method_combo.currentData(),
+            "invoice_status": self.invoice_combo.currentData(),
             "payment_date": self.date_edit.date().toPython(),
             "payment_period": self.period_combo.currentData(),
             "received_by": self.received_by_edit.text().strip(),
@@ -654,7 +682,7 @@ class IncomeFormDialog(QDialog):
             credit_checked=self.credit_enabled.isChecked(),
             credit_visible=self.credit_enabled.isVisible(),
         )
-        if amount <= 0 and not is_credit_only:
+        if amount <= 0 and not is_credit_only and not self._is_refund:
             QMessageBox.warning(
                 self, "Lỗi",
                 "Số tiền thực nhận phải lớn hơn 0. Với miễn học phí 100%, "
@@ -669,6 +697,10 @@ class IncomeFormDialog(QDialog):
                 self, "Wallet required", "Select CASH or BANK before saving this transaction."
             )
             return
+        invoice_status = self.invoice_combo.currentData()
+        if invoice_status is None and not self._is_edit and not is_credit_only:
+            QMessageBox.warning(self, "Lỗi", INVOICE_CHOICE_MISSING)
+            return
         payment_date = self.date_edit.date().toPython()
         payment_period = self.period_combo.currentData()
         received_by = self.received_by_edit.text().strip()
@@ -679,6 +711,7 @@ class IncomeFormDialog(QDialog):
                 current = {
                     "amount": amount,
                     "payment_method": payment_method,
+                    "invoice_status": invoice_status,
                     "payment_date": payment_date,
                     "payment_period": payment_period,
                     "received_by": received_by,
@@ -733,6 +766,7 @@ class IncomeFormDialog(QDialog):
                         enrollment_id=int(enrollment_id),
                         amount=amount,
                         payment_method=payment_method,
+                        invoice_status=invoice_status,
                         payment_date=payment_date,
                         credit_amount=credit_amount,
                         credit_reason=credit_reason,
@@ -749,6 +783,7 @@ class IncomeFormDialog(QDialog):
                         amount=amount,
                         income_type=income_type,
                         payment_method=payment_method,
+                        invoice_status=invoice_status,
                         payment_date=payment_date,
                         payment_period=payment_period or None,
                         received_by=received_by or None,

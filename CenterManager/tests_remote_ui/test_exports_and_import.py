@@ -394,6 +394,7 @@ def test_the_voucher_zip_holds_the_local_list_and_the_files(
             Decimal("250000"), "Tuition", "CASH", opened.ids.lesson_day,
             student_id=opened.ids.student, class_id=opened.ids.class_,
             enrollment_id=opened.ids.enrollment, note="=SUM(A1)",
+            invoice_status="INVOICED",
         )
         page.refresh()
         with opened.factory() as db:
