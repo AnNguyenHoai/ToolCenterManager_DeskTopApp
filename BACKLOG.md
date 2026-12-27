@@ -34,7 +34,7 @@
 | BUG-029 | Khôi phục ghi danh tính tiền cả các buổi đã nghỉ; phải miễn (D-021) | Bug | P1 | DONE — PO accepted 2026-12-26 · (#96, PR #110, merge `4ca9132`) | BUG-028 |
 | BUG-030 | Báo cáo PDF học sinh bù trừ công nợ giữa các lớp và bỏ sót nợ của lớp đã nghỉ | Bug | P1 | DONE — PO accepted 2026-12-26 · (#97, PR #121, merge `c4fd872`) | #109 |
 | BUG-031 | Xóa trắng ô rồi lưu thì giá trị cũ vẫn còn: chủ đề và ghi chú của buổi học, nhận xét đánh giá, email và điện thoại của tài khoản. Developer báo ở PR #94, Reviewer xác nhận bằng đọc code | Bug | P2 | DONE — PO accepted 2026-12-26 · (#118, PR #122, merge `c8644d3`) | — |
-| BUG-032 | Mũi tên sắp xếp không có tác dụng ở Audit Log, điểm danh và tài chính trong hồ sơ học sinh; danh sách tài khoản, vai trò, nhân viên xếp chữ có dấu (Đ, Á) sau chữ không dấu. Từ PR #94 | Bug | P3 | IN_PROGRESS — PR #133 đã merge 2026-12-27 (`9ee600c`), còn Audit Log ở phần (b) · #107 | — |
+| BUG-032 | Mũi tên sắp xếp không có tác dụng ở Audit Log, điểm danh và tài chính trong hồ sơ học sinh; danh sách tài khoản, vai trò, nhân viên xếp chữ có dấu (Đ, Á) sau chữ không dấu. Từ PR #94 | Bug | P3 | IN_REVIEW — PR #133 đã merge (`9ee600c`); phần (b) PR #136 review đạt (`ac769c5`) · #107 | — |
 | BUG-033 | Nhân viên chuyển sang "Đã nghỉ việc" vẫn đăng nhập được, không cần ngày nghỉ (QA-103 mục N5) | Bug | P2 | DONE — PO accepted 2026-12-26 · (#118, PR #122, merge `c8644d3`) | — |
 | BUG-034 | Xếp ca và công bố được vào ngày nghỉ phép; không xếp được người chưa đăng ký ca (QA-103 mục N6) | Bug | P3 | NEW | — |
 | BUG-035 | Đóng chi tiết ở Outstanding thì bị nhảy sang hồ sơ học sinh; mở khoản thu/chi từ Dashboard tài chính thì bị chuyển trang | Bug | P2 | DONE — PO accepted 2026-12-26 · (#106, PR #108, merge `408ad54`) | — |
@@ -43,6 +43,7 @@
 | BUG-038 | Nâng cấp database SQLite từ `1e10a046` bị dừng nếu đã có hoàn học phí; chặn việc chuyển dữ liệu thật | Bug | P1 | DONE — PO accepted 2026-12-26 · (#117, PR #120, merge `0bb6375`) | — |
 | BUG-039 | Form buổi học tự ghi sai ngày dạy thực tế: buổi tương lai hoàn thành và tính tiền được trước ngày dạy; sửa chủ đề làm ngày thành 01/01/2000 | Bug | P1 | DONE — PO accepted 2026-12-27 · (#123, PR #126, merge `7df3e38`) | — |
 | BUG-040 | Nút "Enroll in class" trong hồ sơ học sinh không hỏi về lần nghỉ trước: người không có quyền khôi phục vẫn tạo được ghi danh mới cho em từng nghỉ lớp đó, khác với hộp ghi danh ở trang lớp (D-024). Developer báo ở PR #124, Reviewer đã tái hiện | Bug | P2 | DONE — PO accepted 2026-12-27 · (#127, PR #130, merge `b4a7d21`) | FEAT-010 |
+| BUG-041 | Báo cáo điểm danh tháng theo học sinh vẫn đếm các buổi trong thời gian bảo lưu là phải điểm danh và ghi "thiếu", còn thẻ theo buổi thì không (lỗi có từ trước, thấy khi làm PR #136) | Bug | P3 | NEW — cần PO xác nhận: buổi bảo lưu không tính | — |
 | QA-102 | Test `check_out` trong `tests_server` đỏ khi lượt CI chạy qua 0 giờ Việt Nam (dữ liệu mẫu "vào làm" thuộc ngày trước); phải không phụ thuộc giờ chạy. Thấy ở CI `14c8819` | QA | P3 | DONE — PO accepted 2026-12-26 · (#118, PR #122, merge `c8644d3`) | — |
 | QA-103 | Rà soát luồng nghiệp vụ Học sinh, Tài chính, Nhân sự; báo cáo chỗ chưa hợp lý để nâng cấp (22 mục, 7 mục sai số học phí/công nợ; 5 gói đề xuất). Báo cáo cho PO nằm ngoài repo; task con tạo sau khi PO chọn gói | QA | P2 | DONE — PO accepted 2026-12-26 | — |
 | TECH-002 | Đưa dữ liệu runtime giả ra khỏi Git | Maintenance | P2 | DONE — PO accepted 2026-12-26 · (#558, PR #559) | — |
@@ -75,7 +76,7 @@
 | FEAT-015 | Sổ thủ quỹ tiền mặt tách khỏi sổ kế toán: ghi tiền thật ra vào két, danh sách chờ kế toán ghi sổ | Feature | P2 | CANCELLED — PO 2026-12-26 (D-026) | FEAT-014 |
 | FEAT-016 | Đếm két cuối ngày, bảng đối chiếu sổ thủ quỹ với sổ kế toán, xuất Excel | Feature | P2 | CANCELLED — PO 2026-12-26 (D-026) | FEAT-015 |
 | FEAT-017 | Khi ghi thu chọn có hoặc không xuất hóa đơn; Settlement tách dòng theo hai phần (D-026) | Feature | P1 | DONE — PO accepted 2026-12-27 · (#105, PR #132, merge `46246c2`) | #104 |
-| FEAT-018 | Bấm đúp và menu chuột phải thống nhất cho mọi bảng; Quay lại đúng nơi xuất phát | Feature | P2 | IN_PROGRESS — phần (a) PR #133 đã merge 2026-12-27 (`9ee600c`), còn phần (b) · #107 | #105 |
+| FEAT-018 | Bấm đúp và menu chuột phải thống nhất cho mọi bảng; Quay lại đúng nơi xuất phát | Feature | P2 | IN_REVIEW — phần (a) PR #133 đã merge (`9ee600c`); phần (b) PR #136 review đạt (`ac769c5`) · #107 | #105 |
 | FEAT-019 | Vai trò được thu học phí thì được giảm giá: form thu tiền đã có sẵn, không cần làm (D-027) | Feature | P1 | CANCELLED 2026-12-26 — đã có sẵn | — |
 | TECH-101 | ADR + thiết kế chi tiết client–server (D-011) | Refactor | P1 | DONE — PO accepted 2026-12-21 · (#2) — thiết kế APPROVED 2026-12-20 | — |
 | TECH-102 | Nền server: CI, event bus không Qt, test PostgreSQL, server skeleton, Alembic baseline (tách 102a–e, xem thiết kế §6); chọn VPS | Refactor | P1 | DONE — PO accepted 2026-12-21 · 102a–e đã merge; còn chọn VPS (chuyển sang TECH-111) | TECH-101 |
@@ -136,7 +137,7 @@
 | QA-101 | Chạy song song, đối soát, UAT và cutover | QA | P1 | NEW | TECH-104, TECH-108, TECH-110d, TECH-111, BUG-024…030, BUG-036, BUG-038, BUG-039, FEAT-010, FEAT-013, FEAT-014, FEAT-017, TECH-114 |
 | TECH-112 | Gỡ Git sync, WRITE lease, recovery journal, Protected Data Service, SQLCipher client | Refactor | P2 | NEW | QA-101 |
 | TECH-113 | Bổ sung hướng dẫn cài server theo lần cài thật đầu tiên (2026-12-27): cài gói `cryptsetup`; mở khóa phân vùng ngay lúc bật máy bằng `/etc/crypttab`; đặt cả dữ liệu Docker và containerd ở phân vùng dữ liệu khi ổ hệ thống ít chỗ; cách xử lý màn hình hỏi mật khẩu bị treo; bước 2 của `BACKUP_RESTORE_VI.md`: Google khóa nút Publish tới khi mục Branding có trang chủ, link chính sách bảo mật và Authorized domain | Maintenance | P3 | NEW | TECH-111d |
-| TECH-114 | Chuyển dữ liệu thật lên server theo từng bước cho PO: `load` phải chạy trên máy Windows đang mở được database cũ, còn PostgreSQL trên laptop không mở cổng nào, và database đích phải trống. Cần đường nối an toàn tạm thời, cách làm trống database, chạy thử nhiều lần được, đối soát, quay lui và hướng dẫn | Maintenance | P1 | READY — PO duyệt 2026-12-27, làm trước phần (b) của #107 · #134 | TECH-104, TECH-111 |
+| TECH-114 | Chuyển dữ liệu thật lên server theo từng bước cho PO: `load` phải chạy trên máy Windows đang mở được database cũ, còn PostgreSQL trên laptop không mở cổng nào, và database đích phải trống. Cần đường nối an toàn tạm thời, cách làm trống database, chạy thử nhiều lần được, đối soát, quay lui và hướng dẫn | Maintenance | P1 | IN_REVIEW — phần (a) xuất dữ liệu PR #135 review đạt (`6e3abfd`), còn phần (b) nhập vào server · #134 | TECH-104, TECH-111 |
 | TECH-006 | Tách các hàm quá dài | Refactor | P3 | NEW | — |
 | TECH-007 | Thống nhất phiên bản Python (CI 3.10, ghi chú dev 3.14) | Maintenance | P3 | NEW | — |
 
