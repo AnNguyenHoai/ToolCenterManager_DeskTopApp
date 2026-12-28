@@ -5,6 +5,7 @@
 ## [Unreleased]
 
 ### Changed
+- 2026-12-28 — TECH-114 phần 2: lệnh `cm.sh import --test` và `import` nhập dữ liệu app cũ vào server, đối chiếu từng dòng và mọi số tiền, sao lưu trước, lỗi thì giữ dữ liệu cũ. Hướng dẫn `MOVE_DATA_VI.md`. Chưa chạy trên dữ liệu thật. (Issue #134, PR #138)
 - 2026-12-27 — FEAT-018 phần 2, BUG-032: bấm đúp, Enter, menu chuột phải và Back cho các bảng lớp, điểm danh, giáo viên, nhân viên, tài khoản, vai trò, Audit Log và hoạt động gần đây. Audit Log trên server không còn mũi tên sắp xếp. Server và máy client phải cập nhật cùng lúc. (Issue #107, PR #136)
 - 2026-12-27 — TECH-114 phần 1: công cụ Windows `CenterManagerExport` lấy dữ liệu app cũ ra một file mã hóa, chỉ đọc thư mục app cũ. Chưa chạy trên dữ liệu thật, chưa có trong bản phát hành. (Issue #134, PR #135)
 - 2026-12-27 — Phát hành bản thử "CenterManager Online" `v1.0.0-rc1` từ commit `7e71b0b` (bộ cài, ZIP, SHA-256). PO đã cài trên máy Windows thật và kết nối được server.
