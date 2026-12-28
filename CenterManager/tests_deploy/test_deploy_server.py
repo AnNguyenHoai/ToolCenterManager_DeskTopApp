@@ -321,7 +321,7 @@ def test_nothing_is_reachable_from_outside(kit) -> None:
     assert "open" in inside.stdout.split()
 
 
-def test_the_files_command_of_the_guide_runs(kit) -> None:
+def run_files_command_of_the_guide() -> None:
     guide = (ROOT / "docs" / "MIGRATE_FILES_VI.md").read_text(encoding="utf-8")
     block, = re.findall(r"```\n(sudo docker run .*?)```", guide, re.S)
     command = block.replace("sudo ", "").replace("~/chuyen-file", "/tmp/chuyen-file")
@@ -333,6 +333,10 @@ def test_the_files_command_of_the_guide_runs(kit) -> None:
         assert "COMPLETE" in done.stdout and done.returncode == 0, done.stdout + done.stderr
     finally:
         _run("rm", "-rf", "/tmp/chuyen-file")
+
+
+def test_the_files_command_of_the_guide_runs(kit) -> None:
+    run_files_command_of_the_guide()
 
 
 @pytest.mark.parametrize("version", ["bad", "dead"])

@@ -110,6 +110,11 @@ def test_later_commands_remember_the_chosen_folder(kit, partition) -> None:
     assert _healthy() and not HOME.exists() and not Path("/srv/other").exists()
 
 
+def test_the_files_command_of_the_guide_finds_the_chosen_folder(kit, partition) -> None:
+    base.run_files_command_of_the_guide()
+    assert not HOME.exists()
+
+
 def test_little_space_stops_an_update_and_warns_in_status(kit, partition, tmp_path) -> None:
     before = base._container("server")
     said = _with_little_space(kit, tmp_path, str(FOLDER), "update", "code")

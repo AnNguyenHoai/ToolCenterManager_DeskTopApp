@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
 """Check on Windows the program that takes the data out of the old app (TECH-114).
 
-    python scripts/ci/check_export_tool.py EXPORT_TOOL PICTURES
+    python scripts/ci/check_export_tool.py EXPORT_TOOL PICTURES TRANSFER_FILES
 
 Uses the real executable on invented installations whose database is encrypted and whose
 key is protected by Windows for this user, as the old app leaves them: one at the newest
 revision and an older one. Their folders must not change by a byte, the file must hold
 the same data, and neither a file, a log nor a command line may show the password, the
-key or a person. The password in the pictures opens invented data, deleted at the end.
+key or a person. The password in the pictures opens invented data. Both files and their
+passwords go to TRANSFER_FILES, for the import into a real server (tests_deploy).
 """
 
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -122,14 +124,15 @@ def assert_unchanged(folder: Path, before: dict[str, tuple]) -> None:
     assert not changed, f"{folder.name} was changed: {sorted(changed)}"
 
 
-def main(executable: Path, pictures: Path) -> None:
+def main(executable: Path, pictures: Path, transfer_files: Path) -> None:
     pictures.mkdir(parents=True, exist_ok=True)
+    transfer_files.mkdir(parents=True)
     assert not kept_copies(), "not a clean computer"
     with tempfile.TemporaryDirectory(dir=Path.home(), prefix="Trung tâm ") as name:
-        _check(executable, pictures, Path(name))
+        _check(executable, pictures, transfer_files, Path(name))
 
 
-def _check(executable: Path, pictures: Path, root: Path) -> None:
+def _check(executable: Path, pictures: Path, transfer_files: Path, root: Path) -> None:
     from PySide6.QtCore import QLockFile
 
     newest = old_app.make(root / "App mới nhất", windows=True)
@@ -207,6 +210,9 @@ def _check(executable: Path, pictures: Path, root: Path) -> None:
         files = sorted(usb.iterdir())
         assert [path.suffix for path in files] == [transfer_file.SUFFIX] * 2, files
         head = get_head_revision(root / "x.db")
+        for number, (file, password) in enumerate(zip(files, passwords)):
+            shutil.copy(file, transfer_files / f"{number}{transfer_file.SUFFIX}")
+            (transfer_files / f"{number}.txt").write_text(password, encoding="utf-8")
         for file, password, folder in zip(files, passwords, (newest, older)):
             moved = root / f"{file.stem}.db"
             header = transfer_file.unpack(file, moved)
@@ -234,4 +240,4 @@ def _check(executable: Path, pictures: Path, root: Path) -> None:
 if __name__ == "__main__":
     # Its output is redirected, and the default encoding there has no Vietnamese letters.
     sys.stdout.reconfigure(encoding="utf-8")
-    main(*(Path(argument).resolve() for argument in sys.argv[1:3]))
+    main(*(Path(argument).resolve() for argument in sys.argv[1:4]))

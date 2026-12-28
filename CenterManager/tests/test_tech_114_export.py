@@ -68,7 +68,7 @@ def files_in(folder: Path) -> list[Path]:
 
 
 def change(app: Path, *statements) -> None:
-    connection = export._open(app / "runtime" / "Database" / "center.db", old_app.KEY)
+    connection = export.open_encrypted(app / "runtime" / "Database" / "center.db", old_app.KEY)
     connection.execute("PRAGMA foreign_keys = OFF")
     for statement in statements:
         connection.execute(statement)
@@ -148,7 +148,7 @@ def test_a_change_that_is_still_in_the_log_is_taken_along(app, tmp_path, prepare
     assert seen["pending_log"] is True
     assert old_app.snapshot(crashed) == before
     _, key = open_file(written.path, written.password, tmp_path / "moved.db")
-    connection = export._open(tmp_path / "moved.db", key)
+    connection = export.open_encrypted(tmp_path / "moved.db", key)
     assert connection.execute("SELECT name FROM classes").fetchall() == [("Tu nhat ky",)]
     connection.close()
 
@@ -353,9 +353,9 @@ def written(app, prepare, usb):
 def test_a_wrong_password_is_told_from_a_damaged_file(written, tmp_path):
     header, _ = open_file(written.path, written.password, tmp_path / "1.db")
     typed = written.password.lower().replace("-", " ")
-    export._open(tmp_path / "1.db", transfer_file.derive_key(typed, header.salt)).close()
+    export.open_encrypted(tmp_path / "1.db", transfer_file.derive_key(typed, header.salt)).close()
     with pytest.raises(Exception, match="not a database"):
-        export._open(tmp_path / "1.db", transfer_file.derive_key("AAAA", header.salt))
+        export.open_encrypted(tmp_path / "1.db", transfer_file.derive_key("AAAA", header.salt))
 
     content = written.path.read_bytes()
     middle = len(content) // 2

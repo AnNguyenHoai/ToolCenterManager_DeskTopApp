@@ -394,6 +394,7 @@ def test_a_database_upgraded_with_its_refunds_loads_and_reconciles(tmp_path, emp
                 ("outstanding_course_balances", None, 1, "outstanding"),
                 ("outstanding_open_receivables", None, 1, "paid"),
                 ("outstanding_open_receivables", None, 1, "outstanding"),
+                ("outstanding_total", None, "ALL", "debt"),
             },
             id="money",
         ),
@@ -414,6 +415,9 @@ def test_a_database_upgraded_with_its_refunds_loads_and_reconciles(tmp_path, emp
                 ("row_content", "financial_settlements", DRAFT_SETTLEMENT_ID, ("status",)),
                 ("settlement_count", None, "DRAFT period=2026-11-01 confirmed=-", "MISSING_IN_TARGET"),
                 ("settlement_count", None, "CONFIRMED period=2026-11-01 confirmed=-", "EXTRA_IN_TARGET"),
+                # Closed, it opens with its own balances; as a draft it waits for October.
+                ("wallet_shown", None, NOVEMBER, "CASH"),
+                ("wallet_shown", None, NOVEMBER, "BANK"),
             },
             id="settlement-status",
         ),

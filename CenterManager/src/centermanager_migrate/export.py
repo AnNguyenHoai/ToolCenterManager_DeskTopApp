@@ -67,7 +67,7 @@ class DataNotClean(ExportError):
     """The server would refuse some rows; ``report`` names them by table and id."""
 
     def __init__(self, preflight: dict[str, Any]) -> None:
-        self.report = _describe_problems(preflight)
+        self.report = describe_problems(preflight)
         super().__init__(
             f"Có {preflight['blocking_issue_count']} chỗ trong dữ liệu mà server không nhận được, "
             "nên chưa tạo file. App cũ không bị thay đổi. Hãy gửi báo cáo dưới đây cho Developer; "
@@ -85,7 +85,7 @@ _NO_SPACE = "Ổ đĩa không đủ chỗ. Hãy giải phóng thêm chỗ trốn
 # --- Reading the old app ----------------------------------------------------
 
 
-def _open(path: Path, key: bytes):
+def open_encrypted(path: Path, key: bytes):
     connection = load_sqlcipher_driver().connect(str(path), isolation_level=None)
     try:
         apply_sqlcipher_key(connection, key)
@@ -160,7 +160,7 @@ def _check_copy(copy: Path, key: bytes) -> Optional[str]:
             "Dữ liệu trong thư mục này không được mã hóa, nên không phải của app đang dùng thật."
         )
     try:
-        connection = _open(copy, key)
+        connection = open_encrypted(copy, key)
     except Exception:  # noqa: BLE001 - driver errors can quote a path
         raise ExportError(
             "Khóa của app không mở được dữ liệu, hoặc file dữ liệu bị hỏng. "
@@ -247,7 +247,7 @@ def _summary(connection) -> Summary:
     )
 
 
-def _describe_problems(preflight: dict[str, Any]) -> str:
+def describe_problems(preflight: dict[str, Any]) -> str:
     lines = [f"Phiên bản dữ liệu: {preflight['source_revision']}", ""]
     for kind, title in (
         ("foreign_key_violations", "Trỏ tới bản ghi không còn"),
@@ -273,7 +273,7 @@ def _describe_problems(preflight: dict[str, Any]) -> str:
 
 def _contents(path: Path, key: bytes) -> dict[str, str]:
     """A fingerprint of every table, to compare two databases without showing a value."""
-    connection = _open(path, key)
+    connection = open_encrypted(path, key)
     try:
         found = {}
         tables = connection.execute(
@@ -346,7 +346,7 @@ class PreparedExport:
         return WrittenExport(target, password)
 
     def _encrypt(self, target: Path, key: bytes) -> None:
-        connection = _open(self._copy, self._key)
+        connection = open_encrypted(self._copy, self._key)
         try:
             connection.execute("ATTACH DATABASE ? AS transfer KEY ?", (str(target), f"x'{key.hex()}'"))
             # Rows only: what was deleted in the old app stays behind.

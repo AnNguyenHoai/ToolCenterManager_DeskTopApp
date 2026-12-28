@@ -9,7 +9,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from alembic import command
-from sqlalchemy import inspect, update
+from sqlalchemy import inspect, select, update
 from sqlalchemy.orm import Session
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -18,13 +18,17 @@ import sample_rows  # noqa: E402
 
 from centermanager.database.encryption import DatabaseKeyStore  # noqa: E402
 from centermanager.database.engine import create_engine_for_path  # noqa: E402
-from centermanager.database.migration import get_alembic_config  # noqa: E402
-from centermanager.models import Class, Expense, Income, Student  # noqa: E402
+from centermanager.database.migration import get_alembic_config, get_head_revision  # noqa: E402
+from centermanager.models import Class, Expense, Income, Permission, Role, Student, User  # noqa: E402
+from centermanager.security.password import hash_password  # noqa: E402
+from centermanager_migrate.export import open_encrypted  # noqa: E402
+from centermanager_migrate.transfer_file import derive_key, new_salt, pack  # noqa: E402
 
 KEY = hashlib.sha256(b"key of the invented app").digest()
 # Values that must not be readable in any file, log or report.
 SECRETS = ("Nguyen Van Mau", "0900000123", "Lop bi mat")
 OLDER = "1e10a044"  # before money became Numeric, wallets, invoices and enrollment.manage
+ADMIN, PASSWORD = "quanly.cu", "Mat-Khau-Cu-114"  # who signs in to the old app
 NEWEST = datetime(2026, 12, 20, 3, 15)  # 10:15 at the center
 
 
@@ -54,12 +58,27 @@ def make(folder: Path, revision: str = "head", *, windows: bool = False) -> Path
         else:
             sample_rows.add_sample_rows(connection)
             connection.exec_driver_sql("UPDATE students SET full_name = ?", (SECRETS[0],))
+            connection.exec_driver_sql("UPDATE roles SET name = 'admin' WHERE id = ?", (sample_rows.FIRST,))
+            connection.exec_driver_sql(
+                "UPDATE users SET username = ?, password_hash = ?, locked_until = NULL, "
+                "login_attempts = 0 WHERE id = ?",
+                (ADMIN, hash_password(PASSWORD), sample_rows.FIRST),
+            )
     engine.dispose()
     return folder
 
 
 def _fill(session: Session) -> None:
+    manage = session.scalar(select(Permission).where(Permission.name == "user.manage"))
     session.add_all([
+        User(
+            username=ADMIN, password_hash=hash_password(PASSWORD), full_name=SECRETS[0],
+            force_password_change=False,
+            role=Role(
+                name="admin", display_name="Admin",
+                permissions=[manage or Permission(name="user.manage")],
+            ),
+        ),
         Student(student_code="S1", full_name=SECRETS[0], notes=SECRETS[1]),
         Student(student_code="S2", full_name=SECRETS[0], status="ARCHIVED"),
         Class(name=SECRETS[2]),
@@ -111,3 +130,30 @@ def contents(path: Path, key: bytes, *, upgraded_since: datetime) -> dict[str, l
             }
     finally:
         engine.dispose()
+
+
+def make_transfer_file(
+    folder: Path, target: Path, password: str, *, revision: str | None = None,
+    created_at: str = "2026-12-20T17:05:00+07:00",
+) -> Path:
+    """The file as the tool makes it, also of a revision that the tool would have upgraded."""
+    encrypted, salt = target.with_suffix(".db"), new_salt()
+    key = derive_key(password, salt)
+    connection = open_encrypted(folder / "runtime" / "Database" / "center.db", KEY)
+    connection.execute("ATTACH DATABASE ? AS transfer KEY ?", (str(encrypted), f"x'{key.hex()}'"))
+    connection.execute("SELECT sqlcipher_export('transfer')").fetchone()
+    connection.close()
+    pack(
+        encrypted, target, salt=salt, created_at=created_at,
+        revision=revision or get_head_revision(encrypted),
+    )
+    encrypted.unlink()
+    return target
+
+
+def change(folder: Path, *statements: str) -> None:
+    connection = open_encrypted(folder / "runtime" / "Database" / "center.db", KEY)
+    connection.execute("PRAGMA foreign_keys = OFF")
+    for statement in statements:
+        connection.execute(statement)
+    connection.close()

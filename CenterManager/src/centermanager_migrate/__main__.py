@@ -28,6 +28,9 @@ Code  preflight                   load                            reconcile
 3     like 0, but the report could not be written
 ====  =====================================================================
 
+``import`` does all of it with a transfer file, for ``cm.sh import``; its exit codes are in
+``import_data``.
+
 Invalid command-line arguments exit 1, not argparse's usual 2.
 """
 from __future__ import annotations
@@ -47,4 +50,7 @@ if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "files":
         from .files import files_main
         raise SystemExit(files_main(sys.argv[2:]))
+    if len(sys.argv) > 1 and sys.argv[1] == "import":
+        from .import_data import import_main
+        raise SystemExit(import_main(sys.argv[2:]))
     raise SystemExit(preflight_main())

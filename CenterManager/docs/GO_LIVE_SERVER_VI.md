@@ -196,9 +196,8 @@ Làm khi chưa ai dùng app. Sau mỗi việc, chạy `sudo deploy/cm.sh tunnel 
 
 ## 9. Dữ liệu thật và máy nhân viên
 
-1. Chuyển dữ liệu từ app cũ sang và đối chiếu: việc này làm cùng người phụ trách kỹ thuật. File đính kèm cũ: [MIGRATE_FILES_VI.md](MIGRATE_FILES_VI.md).
-2. Ngay sau đó chạy `sudo deploy/cm.sh backup now`, rồi `restore --test`.
-3. Cài app cho nhân viên theo [INSTALL_CLIENT_VI.md](INSTALL_CLIENT_VI.md), với địa chỉ máy chủ `https://<địa chỉ>` ở bước 6.
+1. Chuyển dữ liệu từ app cũ sang theo [MOVE_DATA_VI.md](MOVE_DATA_VI.md), từ đầu tới hết bước 7: tạo file trên Windows, `import --test`, `import`, chép file đính kèm, đối chiếu, sao lưu và khôi phục thử.
+2. Cài app cho nhân viên theo [INSTALL_CLIENT_VI.md](INSTALL_CLIENT_VI.md), với địa chỉ máy chủ `https://<địa chỉ>` ở bước 6.
 
 **Xong khi** một nhân viên đăng nhập được từ mạng ở nhà, và `sudo deploy/cm.sh status` không có dòng cảnh báo nào.
 

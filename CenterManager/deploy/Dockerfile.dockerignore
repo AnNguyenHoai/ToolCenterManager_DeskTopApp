@@ -2,7 +2,9 @@
 *
 !requirements-server.txt
 !VERSION
+!alembic.ini
 !alembic_server.ini
+!migrations
 !src/centermanager
 !src/centermanager_server
 !src/centermanager_migrate

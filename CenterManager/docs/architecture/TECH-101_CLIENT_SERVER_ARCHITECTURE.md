@@ -208,7 +208,7 @@ docker compose (project "centermanager")        /srv/centermanager trên máy
 - **Kiểm trước** khi `install` và `update`: còn 10 GB ở thư mục dữ liệu và ở nơi Docker giữ image. `install` còn từ chối hệ tệp không giữ được quyền và chủ sở hữu của Linux.
 - **Phiên bản** là một commit: `cm.sh` lấy mã đã commit vào `releases/<commit>` và tạo image cùng tên. Image của bản liền trước được giữ để quay lui không cần mạng.
 - **Migration** chỉ chạy trong `install` và `update`, không chạy khi container khởi động.
-- **Đổi phiên bản** (`update`, `rollback`) và **khôi phục bản sao lưu** (`restore`) ghi giai đoạn vào file `pending` trước khi làm:
+- **Đổi phiên bản** (`update`, `rollback`), **khôi phục bản sao lưu** (`restore`) và **nhập dữ liệu app cũ** (`import`) ghi giai đoạn vào file `pending` trước khi làm:
 
   | `STAGE` | Đang làm | Bị ngắt thì |
   |---|---|---|
@@ -256,6 +256,15 @@ Chuyển dữ liệu thật dùng file trung gian đã mã hóa, làm ở TECH-1
 - File `.cmdata` (`transfer_file.py`): một dòng nhận dạng, một dòng JSON (số byte, SHA-256, salt, revision, giờ tạo), rồi DB SQLCipher có khóa thô = scrypt(mật khẩu, salt). Nhờ băm nằm ngoài phần mã hóa, bên nhận phân biệt được file hỏng với sai mật khẩu. SHA-256 đó để phát hiện chép lỗi; chống sửa đổi là HMAC từng trang của SQLCipher.
 - Ghi xong thì đọc lại và so từng bảng với bản chép, đúng mới hiện mật khẩu.
 - Máy còn thay đổi chưa đồng bộ hay cũ hơn GitHub: đọc journal, receipt và `.git` của app cũ, hỏi GitHub bằng một lời gọi `info/refs`; không chạy Git vì Git có thể ghi vào thư mục đó.
+
+Phần chạy trên server (`deploy/import.sh`, phần của `cm.sh`, và `centermanager_migrate/import_data.py`); các bước cho PO ở `docs/MOVE_DATA_VI.md`:
+
+- Chạy trong một container của image server: chép file vào `import/` (quyền 700) → mở bằng mật khẩu → nâng revision SQLite nếu cũ → pre-flight → `load` → `reconcile`, tất cả vào database thứ hai `centermanager_restore`. Bản giải nén vẫn là SQLCipher có khóa từ mật khẩu. Vì vậy image có thêm `sqlcipher3` và chuỗi migration SQLite.
+- Mật khẩu đọc bằng `read -s`, chỉ khi có terminal, và tới container qua pipe của stdin; không ở tham số, biến môi trường hay file.
+- Database đang chạy chỉ được đọc, để đếm số dòng sẽ mất và mang `center_settings` sang (app cũ không có bảng này). Mốc của lần nhập trước nằm trong `COMMENT ON TABLE alembic_version`, nên đi theo dump và bản khôi phục. Dòng nhập hoặc sửa sau mốc được nhận ra bằng `created_at`, `updated_at`; bảng không có hai cột đó dùng id lớn nhất. Audit, timeline và lần đăng nhập không tính.
+- Quản trị viên đăng nhập được: tài khoản đang hoạt động, vai trò `admin` hoặc có `user.manage`, hash mật khẩu dùng được. Bị khóa tạm thời vẫn tính.
+- Sau câu xác nhận: `backup now`, rồi ba giai đoạn của AD-11 với `OPERATION=import`. Khác `restore` ở chỗ thư mục `files` không đổi.
+- Báo cáo cho PO lấy từ chính các con số mà `reconcile` so sánh, thêm số dư ví như màn hình Ví (`wallet_shown`), tổng công nợ (`outstanding_total`) và ghi danh theo trạng thái (`enrollment_status`).
 
 File đính kèm cũ chuyển bằng lệnh riêng, làm ở TECH-110d (#88); các bước cho PO ở `docs/MIGRATE_FILES_VI.md`:
 
