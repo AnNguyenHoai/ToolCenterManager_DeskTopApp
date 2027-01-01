@@ -67,7 +67,7 @@
 | FEAT-005 | Đồng bộ tài liệu học sinh/giáo viên giữa các máy, xem theo quyền | Feature | P2 | CANCELLED 2026-12-26 — TECH-110 đã làm qua server | FEAT-003 |
 | FEAT-006 | Buổi quên điểm danh vẫn tính tiền nhưng phải được ghi nhận và hiện là bất thường (D-021) | Feature | P1 | DONE — PO accepted 2026-12-26 · (#97, PR #121, merge `c4fd872`) | #109 |
 | FEAT-007 | Hoàn học phí và ghi tín dụng ngay trong mục Tài chính, để kế toán làm được mà không cần quyền vào mục Học sinh (D-022, QA-103 mục T6) | Feature | P2 | ANALYZED | #95 |
-| FEAT-008 | Part-time/full-time theo tháng áp dụng, quản lý trực tiếp của từng nhân viên, nối giáo viên với nhân viên (D-023, QA-103 mục N7) | Feature | P2 | READY — TẠM GIỮ (#100) | #107 |
+| FEAT-008 | Part-time/full-time theo tháng áp dụng, quản lý trực tiếp của từng nhân viên, nối giáo viên với nhân viên (D-023, QA-103 mục N7) | Feature | P2 | READY — TẠM GIỮ (#100) | #142 |
 | FEAT-009 | Tính lương giáo viên | Feature | P2 | CANCELLED — PO 2026-12-26: chỉ ghi giờ, không tính tiền (D-023) | — |
 | FEAT-010 | Chỉ manager và admin được bảo lưu, chuyển lớp, khôi phục ghi danh (D-024) | Feature | P1 | DONE — PO accepted 2026-12-26 · (#98, PR #124, merge `92d9d1c`) | #97 |
 | FEAT-011 | Nhân viên ghi việc đã làm theo tuần, quản lý trực tiếp duyệt; thay bấm vào/ra (D-023, QA-103 mục N1–N4) | Feature | P2 | READY — TẠM GIỮ (#101) | #100 |
@@ -81,7 +81,7 @@
 | FEAT-019 | Vai trò được thu học phí thì được giảm giá: form thu tiền đã có sẵn, không cần làm (D-027) | Feature | P1 | CANCELLED 2026-12-26 — đã có sẵn | — |
 | FEAT-020 | Màn hình chờ khi đăng nhập, nút đăng xuất, hiệu ứng chuyển cảnh; trang chỉ tải dữ liệu khi được mở (PO yêu cầu 2027-01-01) | Feature | P2 | READY (#140) | — |
 | FEAT-021 | Một cửa sổ buổi học, chỉ còn tiêu đề, ngày giờ và điểm danh; bỏ nhận xét, học sinh nổi bật, tổng kết, PDF từng buổi khỏi giao diện, giữ dữ liệu cũ (PO yêu cầu 2027-01-01) | Feature | P2 | READY — TẠM GIỮ (#141) | #139 |
-| FEAT-022 | Luồng nhân viên chỉ còn một lần duyệt mỗi tuần, do một quản lý (PO yêu cầu 2027-01-01). Hiện có ba chỗ duyệt: đăng ký ca, công bố lịch, từng dòng chấm công | Improvement | P2 | ANALYZED — chờ PO chọn phương án ở D-029 | D-029 |
+| FEAT-022 | Luồng nhân viên chỉ còn một lần duyệt mỗi tuần, do một quản lý (PO yêu cầu 2027-01-01). Hiện có ba chỗ duyệt: đăng ký ca, công bố lịch, từng dòng chấm công | Improvement | P2 | READY — TẠM GIỮ, làm trong #101 (D-029: bỏ đăng ký ca và xếp lịch) | #100 |
 | TECH-101 | ADR + thiết kế chi tiết client–server (D-011) | Refactor | P1 | DONE — PO accepted 2026-12-21 · (#2) — thiết kế APPROVED 2026-12-20 | — |
 | TECH-102 | Nền server: CI, event bus không Qt, test PostgreSQL, server skeleton, Alembic baseline (tách 102a–e, xem thiết kế §6); chọn VPS | Refactor | P1 | DONE — PO accepted 2026-12-21 · 102a–e đã merge; còn chọn VPS (chuyển sang TECH-111) | TECH-101 |
 | TECH-102a | CI GitHub Actions Linux + Windows | Maintenance | P1 | DONE — PO accepted 2026-12-21 · (#3, PR #8, merge `371dcb7`) | TECH-101 |

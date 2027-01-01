@@ -217,8 +217,9 @@
 - **Thực hiện:** BUG-036 (#109).
 
 ## D-029 — Nhân viên chỉ có một lần duyệt mỗi tuần
-- **Ngày:** 2027-01-01 · **Trạng thái:** PROPOSED — chờ PO chọn
+- **Ngày:** 2027-01-01 · **Trạng thái:** ACCEPTED (PO, 2027-01-01)
 - **Bối cảnh:** PO yêu cầu mỗi nhân viên chỉ có một approval. Hiện có ba chỗ: quản lý chấp nhận đăng ký ca, công bố lịch tuần, và duyệt từng dòng chấm công.
-- **Phương án A (Reviewer đề xuất):** bỏ đăng ký ca và xếp lịch tuần khỏi giao diện. Chỉ còn bảng công tuần của D-023: nhân viên ghi, quản lý trực tiếp duyệt một lần. Dữ liệu cũ giữ nguyên.
-- **Phương án B:** giữ đăng ký ca và xếp lịch để biết ai rảnh, nhưng không cần duyệt: đăng ký xong là dùng được. Chỉ bảng công tuần cần duyệt.
-- **Ảnh hưởng:** sửa #101, hiện đang ghi "đăng ký ca và xếp lịch tuần không đổi". #100 và #102 không đổi.
+- **Quyết định (phương án A):** bỏ đăng ký ca và xếp lịch tuần khỏi giao diện. Chỉ còn bảng công tuần của D-023: nhân viên ghi, quản lý trực tiếp duyệt một lần. Dữ liệu cũ giữ nguyên.
+- **Phương án không chọn (B):** giữ đăng ký ca và xếp lịch để biết ai rảnh, nhưng không cần duyệt: đăng ký xong là dùng được. Chỉ bảng công tuần cần duyệt.
+- **Cách thực hiện (Reviewer chọn):** bỏ luôn nút duyệt từng dòng và khóa tháng.
+- **Thực hiện:** FEAT-022, trong #101. #100 và #102 không đổi phạm vi.
