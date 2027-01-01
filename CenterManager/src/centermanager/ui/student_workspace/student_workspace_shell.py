@@ -44,8 +44,6 @@ class StudentWorkspaceShell(WorkspaceBase):
         assessment_service,
         summary_service,
         session_service,
-        note_service,
-        highlight_service,
         dashboard_service,
         student_note_service,
         document_service,
@@ -75,8 +73,6 @@ class StudentWorkspaceShell(WorkspaceBase):
         self._assessment_service = assessment_service
         self._summary_service = summary_service
         self._session_service = session_service
-        self._note_service = note_service
-        self._highlight_service = highlight_service
         self._dashboard_service = dashboard_service
         self._student_note_service = student_note_service
         self._document_service = document_service
@@ -214,8 +210,6 @@ class StudentWorkspaceShell(WorkspaceBase):
             assessment_service=self._assessment_service,
             summary_service=self._summary_service,
             session_service=self._session_service,
-            note_service=self._note_service,
-            highlight_service=self._highlight_service,
             student_note_service=self._student_note_service,
             document_service=self._document_service,
             income_service=self._income_service,

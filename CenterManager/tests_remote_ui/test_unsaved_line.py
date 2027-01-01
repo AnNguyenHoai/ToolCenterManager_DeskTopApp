@@ -47,8 +47,6 @@ from centermanager.ui.finance_workspace.wallet_transfer_form_dialog import (
 )
 from centermanager.ui.parents.parent_dialog import ParentDialog
 from centermanager.ui.save_errors import OUTCOME_UNKNOWN_TEXT
-from centermanager.ui.session.session_detail_dialog import SessionDetailDialog
-from centermanager.ui.session.session_dialog import SessionDialog
 from centermanager.ui.student_workspace.enrollment_pricing_dialog import EnrollmentPricingDialog
 from centermanager.ui.student_workspace.notes_widget import NoteDialog, NoteEditDialog
 from centermanager.ui.students.student_form_dialog import StudentFormDialog
@@ -88,19 +86,6 @@ def _press_ok(dialog) -> None:
 
 def _student_page(d):
     return d.open_student(d.ids.student)
-
-
-def _session(d, session_id: int) -> SessionDetailDialog:
-    w = d.window
-    dialog = SessionDetailDialog(
-        w._session_service, w._note_service, w._highlight_service, w._student_service,
-        w._class_service, w._attendance_service, session_id, parent=w,
-    )
-    dialog.attendance_widget.set_write_guard(
-        w._collaboration_manager.ensure_write, w._notification_service
-    )
-    dialog.refresh_completion_controls()
-    return dialog
 
 
 def _class_dialog(dialog_class, class_name: str):
@@ -146,22 +131,6 @@ def _fill_transfer(dialog) -> None:
 def _fill_attendance(dialog) -> None:
     dialog.attendance_widget._mark_all_present()
     dialog.attendance_widget._note_edits[0].setText("On time")
-
-
-def _fill_teaching_note(dialog) -> None:
-    # The user may have left the tab of the note before Save & Close.
-    dialog.tab_widget.setCurrentIndex(0)
-    dialog.note_widget.homework_edit.setPlainText("Page 14")
-
-
-def _fill_highlight(dialog) -> None:
-    dialog.tab_widget.setCurrentIndex(1)
-    dialog.highlight_widget.student_combo.setCurrentIndex(1)
-    dialog.highlight_widget.title_edit.setText("Helped a friend")
-
-
-def _show_overview(dialog) -> None:
-    dialog.tab_widget.setCurrentIndex(1)
 
 
 def _income_form(d, income_id=None) -> IncomeFormDialog:
@@ -358,39 +327,18 @@ FORMS = {
         "EnrollmentTransferService.transfer",
     ),
     "add session": Form(
-        lambda d: SessionDialog(d.window._session_service, d.ids.class_, parent=d.window),
+        lambda d: d.session_window(),
         lambda f: f.title_edit.setText("Lesson new"),
         _press_save, "SessionService.create_session",
     ),
     "edit session": Form(
-        lambda d: SessionDialog(
-            d.window._session_service, d.ids.class_, d.ids.second_session, parent=d.window),
+        lambda d: d.session_window(d.ids.second_session),
         lambda f: f.title_edit.setText("Lesson renamed"),
         _press_save, "SessionService.update_session",
     ),
     "attendance": Form(
-        lambda d: _session(d, d.ids.session), _fill_attendance,
-        lambda f: f.attendance_widget.save_btn.click(),
-        "AttendanceService.save_session_attendance",
-    ),
-    "teaching note": Form(
-        lambda d: _session(d, d.ids.session), _fill_teaching_note,
-        lambda f: f.close_btn.click(), "SessionNoteService.update_note",
-    ),
-    "delete teaching note": Form(
-        lambda d: _session(d, d.ids.session), _show_overview,
-        lambda f: f.note_widget.delete_btn.click(),
-        "SessionNoteService.delete_note", "Chưa xóa", ("Confirm Delete",),
-    ),
-    "add highlight": Form(
-        lambda d: _session(d, d.ids.session), _fill_highlight,
-        lambda f: f.highlight_widget.add_btn.click(),
-        "StudentHighlightService.create_highlight",
-    ),
-    "delete highlight": Form(
-        lambda d: _session(d, d.ids.session), _show_overview,
-        lambda f: f.highlight_widget._delete_highlight(f.highlight_widget._highlights[0].id),
-        "StudentHighlightService.delete_highlight", "Chưa xóa", ("Confirm Delete",),
+        lambda d: d.session_window(d.ids.session), _fill_attendance,
+        _press_save, "AttendanceService.save_session_attendance", "Chưa lưu điểm danh",
     ),
 }
 
@@ -553,10 +501,8 @@ def _open(broken, name: str):
 
 
 def _dispose(dialog) -> None:
-    if isinstance(dialog, SessionDetailDialog):
-        dialog.note_widget._dirty = False
     if isinstance(dialog, QDialog):  # the settlement form is a page of the window
-        dialog.reject()
+        dialog.done(QDialog.DialogCode.Rejected)  # without a question about the input
         dialog.deleteLater()
 
 
@@ -627,18 +573,18 @@ def test_other_problems_name_their_reason(broken, break_it, text) -> None:
 
 
 def test_complete_session(broken) -> None:
-    dialog = _session(broken, broken.ids.due_session)
+    dialog = broken.session_window(broken.ids.due_session)
     dialog.show()
     broken.messages.clear()
     broken.lose_connection()
-    dialog.complete_session_btn.click()
+    dialog.complete_btn.click()
     QApplication.processEvents()
     assert _lines(dialog) == [
-        "Chưa hoàn tất buổi học: mất kết nối tới máy chủ. Hãy kiểm tra mạng rồi thử lại."
+        "Chưa hoàn thành buổi: mất kết nối tới máy chủ. Hãy kiểm tra mạng rồi thử lại."
     ]
     assert broken.messages == []
     broken.restore_connection()
-    dialog.complete_session_btn.click()
+    dialog.complete_btn.click()
     QApplication.processEvents()
     assert broken.saved == ["SessionService.complete_scheduled_session"]
     assert _lines(dialog) == []
@@ -849,8 +795,7 @@ def test_every_dialog_of_the_open_form_rule_is_tested() -> None:
         "notes_widget", "class_form_dialog", "class_assignment_dialog",
         "contract_renewal_dialog",  # test_contract_renewal.py
         "class_enrollment_dialog", "enrollment_transfer_dialog", "enrollment_pricing_dialog",
-        "session_dialog", "session_detail_dialog", "session_attendance_widget",
-        "session_note_widget", "student_highlight_widget",
+        "session_detail_dialog",
         "income_form_dialog", "expense_form_dialog", "expense_reimburse_dialog",
         "finance_period_config_dialog", "financial_settlement_page",
         "wallet_transfer_form_dialog",

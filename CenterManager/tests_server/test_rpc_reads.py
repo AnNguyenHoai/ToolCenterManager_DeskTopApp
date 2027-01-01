@@ -208,6 +208,7 @@ EXPECTED_CAPABILITY = {
     Capability.ATTENDANCE_VIEW: {
         "AttendanceService.get_roster_for_session",
         "AttendanceService.get_students_outside_session",
+        "AttendanceService.get_session_sheet",
         "AttendanceService.can_edit_session_attendance",
         "AttendanceService.get_attendance_for_session",
         "AttendanceService.get_attendance_for_student",
@@ -380,6 +381,7 @@ PARITY_CASES = {
     "StudentHighlightService.get_highlights_for_student": lambda i: ((i.student,), {}),
     "AttendanceService.get_roster_for_session": lambda i: ((i.session,), {}),
     "AttendanceService.get_students_outside_session": lambda i: ((i.session,), {}),
+    "AttendanceService.get_session_sheet": lambda i: ((i.session,), {}),
     "AttendanceService.can_edit_session_attendance": lambda i: ((i.session,), {}),
     "AttendanceService.get_attendance_for_session": lambda i: ((i.session,), {}),
     "AttendanceService.get_attendance_for_student": lambda i: ((i.student,), {}),
@@ -839,6 +841,7 @@ def test_every_read_method_has_a_parity_case() -> None:
 # What the contract of the main student must look like for a read to answer anything.
 CONTRACT_OF = {
     "AttendanceService.get_students_outside_session": {"enrolled_from_session": 2},
+    "AttendanceService.get_session_sheet": {"enrolled_from_session": 2},
     "ClassService.get_contract_alerts": {"enrolled_until_session": 6},
 }
 

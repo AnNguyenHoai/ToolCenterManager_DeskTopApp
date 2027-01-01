@@ -17,7 +17,6 @@ from centermanager.ui.class_workspace.class_enrollment_dialog import ClassEnroll
 from centermanager.ui.class_workspace.class_form_dialog import ClassFormDialog
 from centermanager.ui.parents.parent_dialog import ParentDialog
 from centermanager.ui.session.session_detail_dialog import SessionDetailDialog
-from centermanager.ui.session.session_dialog import SessionDialog
 from centermanager.ui.student_workspace.enrollment_pricing_dialog import EnrollmentPricingDialog
 from centermanager.ui.students.student_form_dialog import StudentFormDialog
 from centermanager_server.auth.models import AuthSession
@@ -80,20 +79,17 @@ def _teach(dialog) -> None:
     attendance = dialog.attendance_widget
     assert attendance.table.rowCount() == 2
     attendance.mark_all_btn.click()
-    attendance.save_btn.click()
-    dialog.note_widget.create_btn.click()
-    dialog.note_widget.lesson_content_edit.setPlainText("Variables")
-    dialog.note_widget.homework_edit.setPlainText("Page 12")
+    dialog.title_edit.setText("Variables")
+    dialog.complete_btn.click()
     dialog.close_btn.click()
     assert not dialog.isVisible()
 
 
 def _read_the_lesson(dialog) -> None:
-    assert dialog.note_widget.lesson_content_edit.toPlainText() == "Variables"
-    assert dialog.note_widget.homework_edit.toPlainText() == "Page 12"
-    assert "Completed" in dialog.status_label.text()
+    assert dialog.title_edit.text() == "Variables"
+    assert "Đã hoàn thành" in dialog.status_label.text()
     combos = dialog.attendance_widget._status_combos
-    assert [combo.currentText() for combo in combos.values()] == ["Present", "Present"]
+    assert [combo.currentText() for combo in combos] == ["Có mặt", "Có mặt"]
     dialog.close_btn.click()
 
 
@@ -129,10 +125,10 @@ def test_a_working_day(app, server, database, username) -> None:
         app.settle()
         assert NEW_STUDENT in _texts(page.student_container)
 
-        app.answer(SessionDialog, _new_lesson)
+        app.answer(SessionDetailDialog, _new_lesson)
         page.add_session_btn.click()
         app.answer(SessionDetailDialog, _teach)
-        view = page.schedule_widget.table.cellWidget(0, 6).findChildren(QPushButton)[0]
+        view = page.schedule_widget.table.cellWidget(0, 5).findChildren(QPushButton)[0]
         view.click()
 
         # Leave the screens and read everything again from the server.
@@ -146,14 +142,12 @@ def test_a_working_day(app, server, database, username) -> None:
         assert page.attendance_widget.rate_label.text() == "Attendance rate: 100.0%"
         page = app.open_class(class_)
         app.answer(SessionDetailDialog, _read_the_lesson)
-        page.schedule_widget.table.cellWidget(0, 6).findChildren(QPushButton)[0].click()
+        page.schedule_widget.table.cellWidget(0, 5).findChildren(QPushButton)[0].click()
         created["token"] = app.window._backend.auth.access_token
 
     app.run(username, PASSWORD, work)
 
-    assert [title for title, _text in app.boxes] == [
-        "Success", "Xác nhận hoàn tất buổi học",
-    ], app.boxes
+    assert [title for title, _text in app.boxes] == ["Hoàn thành buổi học"], app.boxes
     with database.factory() as db:
         lesson = db.scalars(select(Session).where(Session.class_id == created["class"])).one()
         assert lesson.status == "Completed"

@@ -461,14 +461,14 @@ def test_a_lesson_and_a_transfer_are_only_shown(filled, monkeypatch) -> None:
     desktop, watch = filled("admin")
     seen = []
     monkeypatch.setitem(OF_DIALOG, "SessionDetailDialog", lambda dialog: seen.append(
-        [dialog.edit_btn.isEnabled(), dialog.attendance_widget.isEnabled()]))
+        [dialog.save_btn.isHidden(), dialog.title_edit.isEnabled(), dialog.attendance_widget.may_edit()]))
     monkeypatch.setitem(OF_DIALOG, "WalletTransferDetailDialog", lambda dialog: seen.append(
         [button.text() for button in dialog.findChildren(QPushButton)]))
     with desktop.factory() as db:
         active = db.query(WalletTransfer).filter_by(status="ACTIVE").count()
     _double_click(_attendance(desktop), 1)
     _double_click(_transfers(desktop), 1)
-    assert seen[0] == [False, False]
+    assert seen[0] == [True, False, False]
     assert len(seen[1]) == 1 and "Hủy" not in seen[1][0]
     with desktop.factory() as db:
         assert db.query(WalletTransfer).filter_by(status="ACTIVE").count() == active

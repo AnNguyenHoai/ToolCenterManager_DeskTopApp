@@ -66,7 +66,6 @@ def test_ep_prototype_13_operational_surfaces_remain_reachable_in_source():
     session_cls = _class_node(_read(SESSION_DETAIL), "SessionDetailDialog")
     session_setup = ast.unparse(_method_node(session_cls, "_setup_ui"))
     assert "SessionAttendanceWidget" in session_setup
-    assert "Teaching Overview" in session_setup
 
     finance_cls = _class_node(_read(FINANCE_SHELL), "FinanceWorkspaceShell")
     finance_setup = ast.unparse(_method_node(finance_cls, "_setup_ui"))

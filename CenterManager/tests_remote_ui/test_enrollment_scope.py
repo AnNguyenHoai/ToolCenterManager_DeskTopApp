@@ -18,7 +18,6 @@ from centermanager.models.session import Session
 from centermanager.models.student import Student
 from centermanager.ui.class_workspace.class_enrollment_dialog import ClassEnrollmentDialog
 from centermanager.ui.design_system.feedback import ConfirmationDialog
-from centermanager.ui.session.session_dialog import SessionDialog
 from test_rpc_reads import TODAY
 
 
@@ -127,12 +126,6 @@ def test_activating_says_that_enrollments_stay_ended(desktop, factory, monkeypat
     assert status == ("ACTIVE" if accepted else "ARCHIVED")
 
 
-def _session_dialog(window) -> SessionDialog:
-    return SessionDialog(
-        window.window._session_service, window.ids.class_, window.ids.due_session, window.window
-    )
-
-
 @pytest.mark.parametrize("accepted", [True, False])
 def test_cancelling_a_lesson_asks_first_and_is_final(desktop, factory, monkeypatch, accepted) -> None:
     window = desktop("teacher")
@@ -144,21 +137,20 @@ def test_cancelling_a_lesson_asks_first_and_is_final(desktop, factory, monkeypat
         return QMessageBox.StandardButton.Yes if accepted else QMessageBox.StandardButton.No
 
     monkeypatch.setattr(QMessageBox, "question", question)
-    dialog = _session_dialog(window)
+    dialog = window.session_window(window.ids.due_session)
     with factory() as db:
         until = db.get(Enrollment, window.ids.enrollment).enrolled_until_session
-    dialog.status_combo.setCurrentText("Cancelled")
-    dialog._save()
+    dialog.status_actions["Cancelled"].trigger()
     assert len(asked) == 1 and "không mở lại được" in asked[0]
     with factory() as db:
         assert db.get(Session, window.ids.due_session).status == (
             "Cancelled" if accepted else "Scheduled")
         assert db.get(Enrollment, window.ids.enrollment).enrolled_until_session == until + accepted
     if accepted:
-        reopened = _session_dialog(window)
-        assert not reopened.status_combo.isEnabled()
+        reopened = window.session_window(window.ids.due_session)
+        assert reopened.more_btn.isHidden() and reopened.complete_btn.isHidden()
         reopened.title_edit.setText("Holiday")
-        reopened._save()
+        reopened.save_btn.click()
         assert len(asked) == 1
         with factory() as db:
             assert db.get(Session, window.ids.due_session).title == "Holiday"

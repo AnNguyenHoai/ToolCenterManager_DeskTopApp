@@ -39,10 +39,16 @@ def ran_out(desktop):
 
 def _sheet(window, session_id: int) -> SessionAttendanceWidget:
     shell = window.window
-    sheet = SessionAttendanceWidget(shell._attendance_service, shell._class_service)
-    sheet.set_write_guard(lambda: True)
-    sheet.set_session(session_id, window.ids.class_)
+    sheet = SessionAttendanceWidget(
+        shell._attendance_service, shell._class_service, write_guard=lambda: True)
+    _show(window, sheet, session_id)
     return sheet
+
+
+def _show(window, sheet, session_id: int) -> None:
+    sheet.show_sheet(
+        session_id, window.ids.class_,
+        window.window._attendance_service.get_session_sheet(session_id))
 
 
 def test_the_sheet_names_who_is_missing_and_why(ran_out) -> None:
@@ -51,7 +57,7 @@ def test_the_sheet_names_who_is_missing_and_why(ran_out) -> None:
     text = sheet.outside_warning.text()
     assert not sheet.outside_warning.isHidden()
     assert f"Hết hợp đồng ở buổi {window.last - 1}: " in text and window.student_name in text
-    sheet.set_session(window.ids.session, window.ids.class_)
+    _show(window, sheet, window.ids.session)
     assert window.student_name not in sheet.outside_warning.text()
     assert window.messages == []
 

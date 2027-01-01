@@ -34,6 +34,7 @@ class MonthlyAttendanceExceptionsPage(QWidget):
         self._classes = class_service
         self._rows = []
         self._sessions = []
+        self._archived: set[int] = set()
         today = get_clock().today()
         self._shown_month = (today.year, today.month)
         layout = QVBoxLayout(self)
@@ -195,6 +196,7 @@ class MonthlyAttendanceExceptionsPage(QWidget):
         try:
             selected = self.class_filter.currentData()
             classes = self._classes.list_classes(include_archived=True)
+            self._archived = {cls.id for cls in classes if cls.deleted_at is not None}
             previous = self.class_filter.blockSignals(True)
             self.class_filter.clear()
             self.class_filter.addItem("Tất cả lớp", None)
@@ -240,6 +242,9 @@ class MonthlyAttendanceExceptionsPage(QWidget):
         except Exception as exc:
             if not shown_by_main_window(exc):
                 QMessageBox.critical(self, "Monthly Attendance", str(exc))
+
+    def is_archived(self, class_id: int) -> bool:
+        return class_id in self._archived
 
     def _session_filters(self) -> dict:
         """Threshold and kind of issue are about students only."""

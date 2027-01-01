@@ -266,7 +266,7 @@ def test_a_session_without_attendance_opens_in_its_class(staffed, monkeypatch) -
     desktop, watch = staffed("admin")
     sheets = []
     monkeypatch.setattr(SessionDetailDialog, "exec", lambda dialog: sheets.append(
-        (dialog._session_id, dialog.attendance_widget.isEnabled())) or 0)
+        (dialog._session_id, dialog.attendance_widget.may_edit())) or 0)
     for act in (
         lambda table: _double_click(table, 0),
         lambda table: _enter(table, 0),
@@ -294,7 +294,7 @@ def test_the_sessions_of_a_month_are_those_the_report_counts(staffed, monkeypatc
 
     def look(dialog) -> int:
         if isinstance(dialog, SessionDetailDialog):
-            opened.append((dialog._session_id, dialog.attendance_widget.isEnabled()))
+            opened.append((dialog._session_id, dialog.attendance_widget.may_edit()))
             return 0
         shown.extend(dialog.data_table._data)
         _double_click(dialog.data_table, 0)
@@ -566,7 +566,7 @@ def test_an_archived_class_opens_from_the_recent_activities(staffed) -> None:
     seen = []
     OF_SESSION = OF_DIALOG["SessionDetailDialog"]
     try:
-        OF_DIALOG["SessionDetailDialog"] = lambda d: seen.append(d.attendance_widget.isEnabled())
+        OF_DIALOG["SessionDetailDialog"] = lambda d: seen.append(d.attendance_widget.may_edit())
         _double_click(lessons, 0)
     finally:
         OF_DIALOG["SessionDetailDialog"] = OF_SESSION

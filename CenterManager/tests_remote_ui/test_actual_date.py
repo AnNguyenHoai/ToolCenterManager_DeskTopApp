@@ -17,7 +17,6 @@ from centermanager.models.student import Student
 from centermanager.models.teacher import Teacher
 from centermanager.models.teacher_timeline_event import TeacherTimelineEvent
 from centermanager.models.timeline_event import TimelineEvent
-from centermanager.ui.session.session_dialog import SessionDialog
 from centermanager.ui.students.student_form_dialog import StudentFormDialog
 from centermanager.ui.teacher_workspace.teacher_form_dialog import TeacherFormDialog
 
@@ -34,10 +33,6 @@ def _history(window) -> tuple:
             db.query(model).count() for model in (AuditLog, TimelineEvent, TeacherTimelineEvent))
 
 
-def _session_form(window, key=None) -> SessionDialog:
-    return SessionDialog(window.window._session_service, window.ids.class_, key, window.window)
-
-
 def _save(form) -> bool:
     form.save_btn.click()
     return form.result() == form.DialogCode.Accepted
@@ -46,31 +41,30 @@ def _save(form) -> bool:
 def test_a_session_created_for_a_later_day_cannot_be_completed_yet(desktop) -> None:
     window = desktop("admin")
     later = get_clock().today() + timedelta(days=14)
-    form = _session_form(window)
+    form = window.session_window()
     form.title_edit.setText("Later lesson")
     form.date_edit.setDate(QDate(later.year, later.month, later.day))
     assert _save(form)
     with window.factory() as db:
         row = db.query(Session).filter_by(title="Later lesson").one()
         assert (row.scheduled_date, row.actual_date) == (later, None)
-    form = _session_form(window, row.id)
-    form.status_combo.setCurrentText("Completed")
-    assert not _save(form)
-    assert any("chưa tới" in text for _title, text in window.messages)
+    form = window.session_window(row.id)
+    assert not form.complete_btn.isHidden() and not form.complete_btn.isEnabled()
+    assert "Chưa tới ngày học" in form.status_label.text()
     assert _row(window, Session, row.id)["status"] == "Scheduled"
 
 
-def test_editing_the_topic_makes_no_date_up(desktop) -> None:
+def test_editing_the_title_makes_no_date_up(desktop) -> None:
     window = desktop("admin")
     key = window.ids.due_session
     before = _row(window, Session, key)
     assert before["actual_date"] is before["start_time"] is None
-    form = _session_form(window, key)
-    form.topic_edit.setText("Loops")
-    assert _save(form)
+    form = window.session_window(key)
+    form.title_edit.setText("Loops")
+    form.save_btn.click()
     after = _row(window, Session, key)
     assert {name for name in before if before[name] != after[name]} == {
-        "lesson_topic", "updated_at"}
+        "title", "updated_at"}
 
 
 def test_a_coming_session_from_the_old_form_does_not_block_a_restore(desktop) -> None:
@@ -90,18 +84,18 @@ def test_a_coming_session_from_the_old_form_does_not_block_a_restore(desktop) ->
     assert service.restore(enrollment.id, reason="Back").status == "ACTIVE"
 
 
-def test_the_actual_date_is_entered_when_the_session_is_completed(desktop) -> None:
+def test_the_actual_date_is_corrected_after_the_session_is_completed(desktop) -> None:
     window = desktop("teacher")
     key = window.ids.due_session
-    form = _session_form(window, key)
+    form = window.session_window(key)
     scheduled = _row(window, Session, key)["scheduled_date"]
-    assert form._form.isRowVisible(form.actual_date_edit) is False
-    form.status_combo.setCurrentText("Completed")
-    assert form._form.isRowVisible(form.actual_date_edit) is True
-    assert form.actual_date_edit.date().toPython() == scheduled
+    assert form.actual_date_field.isHidden()
+    form.complete_btn.click()
+    assert not form.actual_date_field.isHidden()
+    assert form.actual_date_edit.value() == scheduled
     taught = scheduled - timedelta(days=1)
     form.actual_date_edit.setDate(QDate(taught.year, taught.month, taught.day))
-    assert _save(form)
+    form.save_btn.click()
     row = _row(window, Session, key)
     assert (row["status"], row["actual_date"]) == ("Completed", taught)
 
@@ -109,6 +103,11 @@ def test_the_actual_date_is_entered_when_the_session_is_completed(desktop) -> No
 def _employee_form(window, key):
     profile = window.open_employee(key)
     return profile, lambda: profile.save_btn.click()
+
+
+def _session(window, key):
+    form = window.session_window(key)
+    return form, lambda: form.save_btn.click()
 
 
 def _dialog(make):
@@ -125,12 +124,10 @@ def _dialog(make):
 # Per form: the row, how it opens, and its boxes with the columns they show.
 FORMS = {
     "session": (
-        Session, "due_session",
-        _dialog(lambda w, key: SessionDialog(w._session_service, 0, key, w)), {},
+        Session, "due_session", _session, {},
     ),
     "taught session": (
-        Session, "second_session",
-        _dialog(lambda w, key: SessionDialog(w._session_service, 0, key, w)), {},
+        Session, "second_session", _session, {},
     ),
     "employee": (
         Employee, "employee", _employee_form, {"dob": "date_of_birth", "hire": "hire_date"},
@@ -174,13 +171,15 @@ def test_the_form_uses_the_day_of_the_center(desktop) -> None:
     previous = get_clock()
     set_clock(zoned_clock(zone, lambda: instant.astimezone(timezone.utc)))
     try:
-        form = _session_form(window)
+        form = window.session_window()
         assert form.date_edit.date().toPython() == today
         form.title_edit.setText("Midnight lesson")
-        form.status_combo.setCurrentText("Completed")
         assert _save(form)
         with window.factory() as db:
-            row = db.query(Session).filter_by(title="Midnight lesson").one()
+            key = db.query(Session.id).filter_by(title="Midnight lesson").scalar()
+        window.session_window(key).complete_btn.click()
+        with window.factory() as db:
+            row = db.get(Session, key)
             assert (row.scheduled_date, row.actual_date) == (today, today)
     finally:
         set_clock(previous)

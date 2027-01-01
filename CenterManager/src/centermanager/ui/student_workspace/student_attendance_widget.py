@@ -7,6 +7,7 @@ from typing import Optional
 
 from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
+from centermanager.models.session import session_title
 from centermanager.services.attendance_service import AttendanceService
 from centermanager.ui.design_system.feedback import FeedbackController
 from centermanager.ui.design_system.foundation import Card
@@ -110,7 +111,7 @@ class StudentAttendanceWidget(QWidget):
                         "_id": attendance.id,
                         "date": session.scheduled_date.strftime("%d/%m/%Y"),
                         "class": class_name,
-                        "session": f"#{session.session_number} - {session.title}",
+                        "session": f"#{session.session_number} - {session_title(session)}",
                         "status": attendance.status,
                         "_sort": {
                             "date": session.scheduled_date,

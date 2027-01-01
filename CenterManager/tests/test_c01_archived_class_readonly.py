@@ -7,7 +7,6 @@ CLASSES = ROOT / "services" / "class_service.py"
 DETAIL = ROOT / "ui" / "class_workspace" / "class_detail_page.py"
 LIST = ROOT / "ui" / "class_workspace" / "class_list_page.py"
 SCHEDULE = ROOT / "ui" / "class_workspace" / "class_schedule_widget.py"
-SESSION = ROOT / "ui" / "session" / "session_detail_dialog.py"
 
 
 def source(path):
@@ -44,15 +43,6 @@ def test_detail_marks_history_and_disables_all_mutating_actions():
     assert "allowed = enabled and not self._archived_read_only" in src
     assert "can_mutate = self._write_enabled and not self._archived_read_only" in src
     assert "self.schedule_widget.set_write_enabled(allowed)" in src
-
-
-def test_archived_session_detail_blocks_attendance_notes_highlights_and_session_edit():
-    src = source(SCHEDULE)
-    detail = source(SESSION)
-    assert "dialog.set_historical_read_only(True)" in src
-    assert "def set_historical_read_only(self, enabled: bool = True)" in detail
-    for control in ("edit_btn", "attendance_widget", "note_widget", "highlight_widget"):
-        assert f"self.{control}.setEnabled(not enabled)" in detail
 
 
 def test_normal_class_detail_preserves_active_path():

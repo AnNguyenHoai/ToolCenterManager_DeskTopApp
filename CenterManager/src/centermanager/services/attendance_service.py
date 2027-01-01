@@ -616,36 +616,63 @@ class AttendanceService:
             session_obj = self._repository_provider.sessions(session).get_by_id(session_id)
             if not session_obj:
                 raise ValueError("Session not found.")
-            if session_obj.status == SessionStatus.CANCELLED.value:
-                return []
             enrollments = self._repository_provider.enrollments(session).get_by_class_with_student(
                 session_obj.class_id
             )
-            listed = {
-                student.id
-                for student in self._roster_students_for_session(enrollments, session_obj)
+            return self._students_outside(enrollments, session_obj)
+
+    @classmethod
+    def _students_outside(cls, enrollments: List[Any], session_obj: Any) -> List[Dict[str, Any]]:
+        if session_obj.status == SessionStatus.CANCELLED.value:
+            return []
+        listed = {
+            student.id for student in cls._roster_students_for_session(enrollments, session_obj)
+        }
+        contracts: Dict[int, List[Any]] = {}
+        for item in enrollments:
+            contracts.setdefault(item.student_id, []).append(item)
+        rows = []
+        for item in enrollments:
+            student = item.student
+            if (
+                item.status != "ACTIVE" or student is None or student.id in listed
+                or student.status == "ARCHIVED" or student.deleted_at is not None
+            ):
+                continue
+            listed.add(student.id)
+            reason, warning = cls._absence_from_roster(contracts[student.id], session_obj)
+            rows.append({
+                "student_id": student.id, "student_code": student.student_code or "",
+                "student_name": student.full_name, "enrollment_id": item.id,
+                "reason": reason, "warning": warning,
+                # The open contract ended before this session, so renewing it helps.
+                "ran_out": cls._coverage_gap(item, session_obj) == cls.GAP_AFTER_LAST,
+            })
+        return rows
+
+    @require_permission("attendance.view")
+    def get_session_sheet(self, session_id: int) -> Dict[str, Any]:
+        """All that the attendance sheet of a session shows, read in one transaction.
+
+        ``students`` is the roster, ``attendances`` the saved rows, ``outside`` as in
+        ``get_students_outside_session``, and ``editable`` whether the status of the
+        session permits changes of the attendance.
+        """
+        with self._session_factory() as session:
+            session_obj = self._repository_provider.sessions(session).get_by_id(session_id)
+            if not session_obj:
+                raise ValueError("Session not found.")
+            enrollments = self._repository_provider.enrollments(session).get_by_class_with_student(
+                session_obj.class_id
+            )
+            return {
+                "students": self._roster_students_for_session(enrollments, session_obj),
+                "attendances": self._repository_provider.attendance(session).get_by_session(
+                    session_id
+                ),
+                "outside": self._students_outside(enrollments, session_obj),
+                "editable": self._session_allows_attendance_write(session_obj),
             }
-            contracts: Dict[int, List[Any]] = {}
-            for item in enrollments:
-                contracts.setdefault(item.student_id, []).append(item)
-            rows = []
-            for item in enrollments:
-                student = item.student
-                if (
-                    item.status != "ACTIVE" or student is None or student.id in listed
-                    or student.status == "ARCHIVED" or student.deleted_at is not None
-                ):
-                    continue
-                listed.add(student.id)
-                reason, warning = self._absence_from_roster(contracts[student.id], session_obj)
-                rows.append({
-                    "student_id": student.id, "student_code": student.student_code or "",
-                    "student_name": student.full_name, "enrollment_id": item.id,
-                    "reason": reason, "warning": warning,
-                    # The open contract ended before this session, so renewing it helps.
-                    "ran_out": self._coverage_gap(item, session_obj) == self.GAP_AFTER_LAST,
-                })
-            return rows
 
     @require_permission("attendance.view")
     def can_edit_session_attendance(self, session_id: int) -> bool:

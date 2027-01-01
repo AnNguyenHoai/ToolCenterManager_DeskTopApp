@@ -389,6 +389,7 @@ RPC_METHODS: Mapping[str, Mapping[str, Requires | ServiceEnforced]] = MappingPro
             Capability.ATTENDANCE_VIEW,
             "get_roster_for_session",
             "get_students_outside_session",
+            "get_session_sheet",
             "can_edit_session_attendance",
             "get_attendance_for_session",
             "get_attendance_for_student",

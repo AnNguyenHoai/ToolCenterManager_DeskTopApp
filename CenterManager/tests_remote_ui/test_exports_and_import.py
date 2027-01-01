@@ -33,6 +33,7 @@ from PySide6.QtWidgets import (
 )
 from sqlalchemy import func, select
 
+from centermanager.client import RemoteSessionReportService
 from centermanager.core.current_user import set_current_user
 from centermanager.export.pdf.session_report_generator import SessionReportGenerator
 from centermanager.export.pdf.student_report_generator import StudentReportGenerator
@@ -199,8 +200,6 @@ def test_the_buttons_follow_the_permissions(open_as, role: str) -> None:
         page.report_list_widget.export_btn: REPORT_ROLES,
     }
     if role in REPORT_ROLES:
-        schedule = opened.open_class(opened.ids.class_).schedule_widget
-        buttons[_by_text(schedule, "Export PDF")] = REPORT_ROLES
         buttons[class_.monthly_attendance_page.export_btn] = REPORT_ROLES
     for button, roles in buttons.items():
         assert button.isEnabled() is (role in roles), button.text()
@@ -342,17 +341,15 @@ def test_the_report_holds_the_photo_and_survives_a_lost_one(open_as, tmp_path) -
 
 def test_the_lesson_report_equals_the_local_one(open_as, tmp_path) -> None:
     opened = open_as("teacher")
-    schedule = opened.open_class(opened.ids.class_).schedule_widget
-    opened.target = tmp_path / "lesson.pdf"
-    schedule._export_session_pdf(opened.ids.session)
-    _until(lambda: _saved(schedule.transfer))
+    """No screen offers it any more (FEAT-021), but installed clients still ask for it."""
+    target = tmp_path / "lesson.pdf"
+    RemoteSessionReportService(opened.backend).write_report(opened.ids.session, target)
     local = _local(opened.factory, tmp_path).session_report
     SessionReportGenerator().generate(
         tmp_path / "local.pdf", local.get_session_report_data(opened.ids.session)
     )
-    found = pdf_text(opened.target)
+    found = pdf_text(target)
     assert found == pdf_text(tmp_path / "local.pdf") and len(found) > 100
-    assert opened.asked[0].endswith(".pdf")
 
 
 def test_the_attendance_list_equals_the_local_one(open_as, tmp_path) -> None:

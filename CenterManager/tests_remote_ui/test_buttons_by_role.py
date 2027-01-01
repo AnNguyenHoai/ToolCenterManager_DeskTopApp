@@ -14,7 +14,6 @@ from centermanager.ui.class_workspace import class_list_page
 from centermanager.ui.class_workspace.class_assignment_dialog import ClassAssignmentDialog
 from centermanager.ui.class_workspace.class_enrollment_dialog import ClassEnrollmentDialog
 from centermanager.ui.edit_access import NOT_PERMITTED_TEXT
-from centermanager.ui.session.session_detail_dialog import SessionDetailDialog
 from centermanager.ui.student_workspace import student_list_page
 from test_rpc_writes import ALLOWED_ROLES, ROLES
 
@@ -122,33 +121,13 @@ def _class_buttons(desktop, monkeypatch) -> dict:
 
 
 def _session_buttons(desktop, _monkeypatch) -> dict:
-    window = desktop.window
-
-    def open_session(session_id: int) -> SessionDetailDialog:
-        dialog = SessionDetailDialog(
-            window._session_service, window._note_service, window._highlight_service,
-            window._student_service, window._class_service, window._attendance_service,
-            session_id, parent=window,
-        )
-        dialog.attendance_widget.set_write_guard(
-            window._collaboration_manager.ensure_write, window._notification_service
-        )
-        dialog.refresh_completion_controls()
-        return dialog
-
-    taught, due = open_session(desktop.ids.session), open_session(desktop.ids.due_session)
-    highlights = taught.highlight_widget
-    delete = highlights.list_widget.itemWidget(highlights.list_widget.item(0))
+    taught = desktop.session_window(desktop.ids.session)
+    due = desktop.session_window(desktop.ids.due_session)
     return {
-        "edit": (taught.edit_btn, "SessionService.update_session"),
-        "complete": (due.complete_session_btn, "SessionService.complete_scheduled_session"),
-        "save attendance": (taught.attendance_widget.save_btn,
-                            "AttendanceService.save_session_attendance"),
-        "note create": (due.note_widget.create_btn, "SessionNoteService.create_note"),
-        "note edit": (taught.note_widget.homework_edit, "SessionNoteService.update_note"),
-        "note delete": (taught.note_widget.delete_btn, "SessionNoteService.delete_note"),
-        "highlight add": (highlights.add_btn, "StudentHighlightService.create_highlight"),
-        "highlight delete": (_by_text(delete, "✕"), "StudentHighlightService.delete_highlight"),
+        "more": (taught.more_btn, "SessionService.update_session"),
+        "complete": (due.complete_btn, "SessionService.complete_scheduled_session"),
+        "mark all": (taught.attendance_widget.mark_all_btn,
+                     "AttendanceService.save_session_attendance"),
     }
 
 
@@ -167,15 +146,14 @@ def test_buttons_are_enabled_for_exactly_the_approved_roles(
         name: role in ALLOWED_ROLES[method] for name, (_control, method) in found.items()
     }
     for name, (control, _method) in found.items():
-        if name != "note edit":
-            assert (control.toolTip() == NOT_PERMITTED_TEXT) is (not enabled[name]), name
+        assert (control.toolTip() == NOT_PERMITTED_TEXT) is (not enabled[name]), name
 
 
 def test_reception_sees_the_class_but_no_sessions(desktop) -> None:
     window = desktop("reception")
     page = window.open_class(window.ids.class_)
     assert "không có quyền" in page.schedule_widget.table.item(0, 0).text()
-    assert page.schedule_widget.table.cellWidget(0, 6) is None
+    assert page.schedule_widget.table.cellWidget(0, 5) is None
     assert window.messages == []
 
 

@@ -50,7 +50,7 @@ from centermanager.ui.employee_workspace.employee_workspace_shell import LazyEmp
 from centermanager.ui.employee_workspace.employee_working_time_widget import (
     WorkingTimeBookingDialog,
 )
-from centermanager.ui.session.session_dialog import SessionDialog
+from centermanager.ui.session.session_detail_dialog import SessionDetailDialog
 from centermanager.ui.students.student_form_dialog import StudentFormDialog
 from centermanager.ui.teacher_workspace.teacher_form_dialog import TeacherFormDialog
 
@@ -62,7 +62,7 @@ ADMIN = SimpleNamespace(
     id=1, username="admin", full_name="Admin", role=SimpleNamespace(name="admin"),
     permissions={
         "finance.view", "student.update", "employee.update", "employee.view.all",
-        "enrollment.manage",
+        "enrollment.manage", "lesson.create", "lesson.update", "attendance.create",
     },
 )
 
@@ -79,6 +79,8 @@ def center(test_db_path, monkeypatch, qtbot):
     for kind in ("warning", "critical", "information"):
         monkeypatch.setattr(QMessageBox, kind, staticmethod(
             lambda _parent, _title, text, *_rest: shown.append(text)))
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(
+        lambda *_args: QMessageBox.StandardButton.Yes))
     journal: list[str] = []
     for module in (assessment_service, class_service, employee_service, session_service,
                    teacher_service):
@@ -123,8 +125,10 @@ def center(test_db_path, monkeypatch, qtbot):
             row = db.get(model, key)
             return {column.key: getattr(row, column.key) for column in model.__table__.columns}
 
-    def form(key=None) -> SessionDialog:
-        dialog = SessionDialog(sessions, ids.one, key)
+    def form(key=None) -> SessionDetailDialog:
+        dialog = SessionDetailDialog(
+            sessions, ClassService(factory), AttendanceService(factory, None, None), key,
+            class_id=ids.one if key is None else None, write_guard=lambda: True)
         qtbot.addWidget(dialog)
         return dialog
 
@@ -166,24 +170,21 @@ def test_a_session_created_for_a_later_day_has_no_actual_date_and_costs_nothing(
     with pytest.raises(SessionValidationError, match="09/01/2027 chưa tới"):
         center.sessions.complete_scheduled_session(row.id)
     form = center.form(row.id)
-    form.status_combo.setCurrentText("Completed")
-    form.save_btn.click()
-    assert not _accepted(form) and "chưa tới" in center.shown[-1]
+    assert not form.complete_btn.isEnabled() and "Chưa tới ngày học" in form.status_label.text()
     assert center.stored(Session, row.id)["status"] == "Scheduled"
     assert center.owed(enrollment) == 0
 
 
 @pytest.mark.parametrize("actual", [None, MADE_UP, TODAY])
-def test_editing_the_topic_changes_only_the_topic(center, actual) -> None:
+def test_editing_the_title_changes_only_the_title(center, actual) -> None:
     key = center.lesson(1, LATER, actual)
     before = center.stored(Session, key)
     form = center.form(key)
-    form.topic_edit.setText("Loops")
+    form.title_edit.setText("Loops")
     form.save_btn.click()
-    assert _accepted(form)
     after = center.stored(Session, key)
     changed = {name for name in before if before[name] != after[name]}
-    assert changed - {"updated_at"} == {"lesson_topic"}
+    assert changed - {"updated_at"} == {"title"}
 
 
 def test_a_coming_session_from_the_form_does_not_block_a_restore(center) -> None:
@@ -222,42 +223,28 @@ def test_saving_the_session_form_without_a_change_changes_nothing(center, name) 
     before = center.stored(Session, key)
     form = center.form(key)
     form.save_btn.click()
-    assert _accepted(form) and center.shown == []
+    assert center.shown == [] and form.result_label.text() == "Không có thay đổi để lưu."
     assert center.stored(Session, key) == before
     assert center.journal == []
 
 
 def test_the_actual_date_shows_only_for_a_completed_session(center) -> None:
-    key = center.lesson(1, ago(3))
+    key = center.lesson(1, ago(3), MADE_UP)
     form = center.form(key)
     box = form.actual_date_edit
     form.show()
     assert not box.isVisible()
-    form.status_combo.setCurrentText("Completed")
-    assert box.isVisible() and box.date().toPython() == ago(3)
-    # It goes with the schedule until the user enters another day.
-    form.date_edit.setDate(QDate(2026, 12, 20))
-    assert box.date().toPython() == date(2026, 12, 20)
-    box.setDate(QDate(2026, 12, 21))
+    form.complete_btn.click()  # what the row held before is replaced
+    assert box.isVisible() and box.value() == ago(3) == center.stored(Session, key)["actual_date"]
     form.date_edit.setDate(QDate(2026, 12, 19))
-    assert box.date().toPython() == date(2026, 12, 21)
     box.setDate(QDate(2027, 1, 1))
-    assert box.date().toPython() == TODAY
+    assert box.value() == TODAY
     box.setDate(QDate(2026, 12, 21))
     form.save_btn.click()
     row = center.stored(Session, key)
     assert (row["status"], row["scheduled_date"], row["actual_date"]) == (
         "Completed", date(2026, 12, 19), date(2026, 12, 21))
     assert center.shown == []
-
-
-def test_completing_in_the_form_stores_the_scheduled_date(center) -> None:
-    key = center.lesson(1, ago(3), MADE_UP)
-    form = center.form(key)
-    form.status_combo.setCurrentText("Completed")
-    form.save_btn.click()
-    assert _accepted(form)
-    assert center.stored(Session, key)["actual_date"] == ago(3)
 
 
 def test_a_wrong_date_of_a_taught_session_is_corrected_in_the_form(center) -> None:
@@ -276,7 +263,8 @@ def test_missing_times_stay_missing_and_need_both_ends(center) -> None:
     form = center.form(key)
     form.start_time_edit.setTime(time(18))
     form.save_btn.click()
-    assert not _accepted(form) and "end time" in center.shown[-1]
+    assert "cả giờ bắt đầu và giờ kết thúc" in center.shown[-1]
+    assert center.stored(Session, key)["start_time"] is None
     form.end_time_edit.setTime(time(19, 30))
     form.save_btn.click()
     row = center.stored(Session, key)
@@ -288,7 +276,7 @@ def test_new_forms_start_with_the_day_of_the_application_clock(center) -> None:
     set_clock(Clock(lambda: datetime.combine(other_day, time(0, 5)), lambda: other_day))
     form = center.form()
     assert form.date_edit.date().toPython() == other_day
-    assert form.actual_date_edit.maximumDate().toPython() == other_day
+    assert form.actual_date_field.isHidden()
     assessment = AssessmentDialog(AssessmentService(center.factory), center.ids.student)
     center.qtbot.addWidget(assessment)
     assert assessment.date_edit.date().toPython() == other_day

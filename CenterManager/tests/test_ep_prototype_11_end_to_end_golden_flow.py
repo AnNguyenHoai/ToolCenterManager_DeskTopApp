@@ -110,14 +110,13 @@ def test_ep_prototype_11_class_to_session_flow_is_composed_in_class_workspace():
     assert "timeline" in overview_source.lower()
 
 
-def test_ep_prototype_11_session_to_attendance_and_teaching_overview():
+def test_ep_prototype_11_session_to_attendance():
     source = _read(SESSION_DETAIL)
     cls = _class_node(source, "SessionDetailDialog")
     setup = _method_node(cls, "_setup_ui")
     setup_source = ast.unparse(setup)
 
     assert "Attendance" in setup_source
-    assert "Teaching Overview" in setup_source
     assert "SessionAttendanceWidget" in setup_source
 
 

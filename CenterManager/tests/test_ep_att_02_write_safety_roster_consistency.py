@@ -75,26 +75,13 @@ def test_att_02_legacy_injected_enrollment_provider_remains_compatible():
 def test_att_02_session_ui_uses_service_owned_historical_roster():
     service = _source(SERVICE_PATH)
     ui = _source(UI_PATH)
+    detail = _source(UI_PATH.with_name("session_detail_dialog.py"))
 
     assert "def get_roster_for_session" in service
     assert "get_by_class_with_student" in service
     assert "_enrollment_covers_session_date" in service
-    assert "get_roster_for_session(self._session_id)" in ui
+    assert "get_session_sheet(self._session_id)" in detail
     assert "get_class_with_details(self._class_id)" not in ui
-
-
-def test_att_02_attendance_mutation_fails_closed_without_write_authority():
-    ui = _source(UI_PATH)
-    schedule = _source(SCHEDULE_PATH)
-
-    assert "self._write_guard: Optional[Callable[[], bool]] = None" in ui
-    assert "def _can_write" in ui
-    assert "if self._write_guard is None:" in ui
-    assert "if not self._can_write():" in ui
-    assert "self.save_btn.setEnabled(enabled)" in ui
-    assert "self.mark_all_btn.setEnabled(enabled)" in ui
-    assert "dialog.attendance_widget.set_write_guard" in schedule
-    assert "self._collaboration_manager.ensure_write" in schedule
 
 
 def test_att_02_keeps_session_as_attendance_owner_and_no_parallel_workspace():

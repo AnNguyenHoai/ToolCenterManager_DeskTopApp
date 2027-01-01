@@ -42,8 +42,6 @@ from centermanager.services.timeline_service import TimelineService
 from centermanager.services.assessment_service import AssessmentService
 from centermanager.services.student_summary_service import StudentSummaryService
 from centermanager.services.session_service import SessionService
-from centermanager.services.session_note_service import SessionNoteService
-from centermanager.services.student_highlight_service import StudentHighlightService
 from centermanager.services.student_dashboard_service import StudentDashboardService
 from centermanager.services.student_filter_service import StudentFilterService
 from centermanager.services.student_export_service import StudentExportService
@@ -98,7 +96,6 @@ from centermanager.services.student_overview_service import StudentOverviewServi
 from centermanager.services.tuition_period_movement_service import TuitionPeriodMovementService
 from centermanager.services.tuition_detail_service import TuitionDetailService
 from centermanager.services.monthly_attendance_exception_service import MonthlyAttendanceExceptionService
-from centermanager.services.session_report_service import SessionReportService
 from centermanager.services.audit_service import AuditService
 from centermanager.services.admin_data_reset import AdminDataResetService
 from centermanager.services.system_operations_service import SystemOperationsService
@@ -410,7 +407,6 @@ def main() -> int:
 
         assessment_service = AssessmentService(session_factory, timeline_service, event_bus=event_bus)
         session_service = SessionService(session_factory, event_bus=event_bus)
-        note_service = SessionNoteService(session_factory, session_service)
         student_note_service = StudentNoteService(session_factory, timeline_service)
         document_service = StudentDocumentService(
             session_factory, timeline_service, attachments_root=paths.attachment_dir
@@ -423,7 +419,6 @@ def main() -> int:
             session_factory=session_factory,
         )
 
-        highlight_service = StudentHighlightService(session_factory, session_service, event_bus)
         timeline_handler = HighlightTimelineHandler(timeline_service, session_service)
         event_bus.register(StudentHighlightCreated, timeline_handler)
 
@@ -511,9 +506,6 @@ def main() -> int:
             event_bus=event_bus,
         )
         monthly_attendance_exception_service = MonthlyAttendanceExceptionService(session_factory)
-        session_report_service = SessionReportService(
-            session_service, note_service, attendance_service, class_service, highlight_service
-        )
 
         from centermanager.platform.business.guard import WriteGuard
         report_service = ReportService(
@@ -567,8 +559,6 @@ def main() -> int:
             assessment_service=assessment_service,
             summary_service=summary_service,
             session_service=session_service,
-            note_service=note_service,
-            highlight_service=highlight_service,
             dashboard_service=dashboard_service,
             home_service=home_service,
             student_note_service=student_note_service,
@@ -593,7 +583,6 @@ def main() -> int:
             backup_operations_service=backup_operations_service,
             configuration_service=configuration_service,
             monthly_attendance_exception_service=monthly_attendance_exception_service,
-            session_report_service=session_report_service,
             class_service=class_service,
             enrollment_service=enrollment_service,
             class_timeline_service=class_timeline_service,

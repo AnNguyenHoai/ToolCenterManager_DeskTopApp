@@ -103,6 +103,7 @@ def test_the_sheet_leads_to_the_renewal(server, finished, monkeypatch, allowed) 
     monkeypatch.setattr(
         QMessageBox, "question", lambda *_a, **_k: QMessageBox.StandardButton.Yes)
     monkeypatch.setattr(ContractRenewalDialog, "exec", lambda d: d.renew_btn.click() or 0)
+    sheet = window.session_window(window.last_id).attendance_widget  # it reads the sheet again
     sheet.renew_btn.click()
     assert sheet.outside_warning.isHidden() and sheet.renew_btn.isHidden()
     assert window.ids.student in {item.id for item in sheet._students}

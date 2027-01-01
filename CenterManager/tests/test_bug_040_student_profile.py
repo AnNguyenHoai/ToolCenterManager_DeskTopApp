@@ -6,7 +6,6 @@ from types import SimpleNamespace
 import pytest
 from PySide6.QtWidgets import QApplication, QDialogButtonBox, QInputDialog, QMessageBox, QPushButton
 
-from centermanager.events.event_bus import EventBus
 from centermanager.models.enrollment import Enrollment
 from centermanager.services.assessment_service import AssessmentService
 from centermanager.services.attendance_service import AttendanceService
@@ -15,9 +14,7 @@ from centermanager.services.income_service import IncomeService
 from centermanager.services.outstanding_service import OutstandingService
 from centermanager.services.parent_service import ParentService
 from centermanager.services.permission_service import PermissionService
-from centermanager.services.session_note_service import SessionNoteService
 from centermanager.services.session_service import SessionService
-from centermanager.services.student_highlight_service import StudentHighlightService
 from centermanager.services.student_note_service import StudentNoteService
 from centermanager.services.student_service import StudentService
 from centermanager.services.student_summary_service import StudentSummaryService
@@ -31,7 +28,7 @@ from tests.test_feat_010_enrollment_permission import _as, _rows, center  # noqa
 @pytest.fixture
 def profile(center, qapplication_session, monkeypatch, tmp_path):  # noqa: F811
     """Press "Enroll in class" as ``role`` and answer what is asked."""
-    factory, bus = center.factory, EventBus()
+    factory = center.factory
     timeline = TimelineService(factory)
     students = StudentService(factory, attachments_root=tmp_path)
     sessions, permissions = SessionService(factory), PermissionService(factory)
@@ -43,7 +40,6 @@ def profile(center, qapplication_session, monkeypatch, tmp_path):  # noqa: F811
         page = StudentDetailPage(
             students, parents, timeline, assessments,
             StudentSummaryService(students, parents, assessments, timeline, factory), sessions,
-            SessionNoteService(factory, sessions), StudentHighlightService(factory, sessions, bus),
             StudentNoteService(factory), SimpleNamespace(get_documents_for_student=lambda _id: []),
             IncomeService(session_factory=factory, student_service=students, class_service=center.classes,
                           timeline_service=timeline, permission_service=permissions),

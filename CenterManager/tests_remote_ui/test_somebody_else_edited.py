@@ -33,7 +33,8 @@ OTHER = "By somebody else"
 CONFLICT = "dữ liệu đã được người khác thay đổi."
 # The server offers these edits, but no screen of the application does.
 WITHOUT_FORM = {
-    "StudentHighlightService.update_highlight", "AttendanceService.batch_update_attendance",
+    "StudentHighlightService.update_highlight", "SessionNoteService.update_note",
+    "AttendanceService.batch_update_attendance",
     "PermissionService.update_user_role",
 }
 
@@ -161,7 +162,6 @@ EDITS = {
     "note": _known("edit note", _field("note", "content")),
     "class": _known("edit class", _field("target_class", "course")),
     "session": _known("edit session", _field("second_session", "title")),
-    "teaching note": _known("teaching note", _field("session", "homework")),
     "attendance": _known("attendance", _others_sheet),
     "income": _known("edit income", _field("income", "note")),
     "expense": _known("edit expense", _field("expense", "note")),
@@ -200,6 +200,7 @@ SAVED_AGAIN = {
     "employee profile": lambda f: f.phone.setText("0966666666"),
     "center settings": lambda f: f.center_name_edit.setText("AnTech Kids 2"),
     "settlement draft": lambda f: f.comment_edit.setPlainText("Counted again"),
+    "session": lambda f: f.title_edit.setText("Lesson renamed again"),
     "attendance": lambda f: f.attendance_widget._note_edits[0].setText("Left early"),
 }
 
@@ -332,19 +333,6 @@ def test_a_form_that_stays_open_is_saved_twice(broken, name) -> None:
             assert broken.calls[0] == edit.method
 
     edit.open(broken, use)
-
-
-def test_a_teaching_note_that_stays_open_is_saved_twice(broken) -> None:
-    broken.restore_connection()
-
-    def use(dialog) -> None:
-        for page in ("Page 1", "Page 2", "Page 3"):
-            broken.saved.clear()
-            dialog.note_widget.homework_edit.setPlainText(page)
-            assert dialog.note_widget.flush_pending()
-            assert broken.saved == ["SessionNoteService.update_note"] and _lines(dialog) == []
-
-    EDITS["teaching note"].open(broken, use)
 
 
 def test_a_period_is_closed_right_after_its_draft_was_saved(broken) -> None:

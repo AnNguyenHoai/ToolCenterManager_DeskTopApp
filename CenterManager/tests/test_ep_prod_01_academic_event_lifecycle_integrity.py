@@ -74,21 +74,6 @@ def test_student_updated_remains_post_commit_and_covers_existing_attendance_chan
     assert "generate_student_report(" not in ATTENDANCE
 
 
-def test_attendance_ui_projects_lifecycle_and_collaboration_write_authority():
-    assert "self._session_lifecycle_allows_write = False" in ATTENDANCE_UI
-    assert "self._attendance_service.can_edit_session_attendance(session_id)" in ATTENDANCE_UI
-
-    can_write_start = ATTENDANCE_UI.index("def _can_write")
-    can_write_end = ATTENDANCE_UI.index("\n    def _apply_write_state", can_write_start)
-    can_write_body = ATTENDANCE_UI[can_write_start:can_write_end]
-    assert "if not self._session_lifecycle_allows_write:" in can_write_body
-    assert "self._write_guard" in can_write_body
-
-    save_start = ATTENDANCE_UI.index("def _save_attendance")
-    save_end = ATTENDANCE_UI.index("\n    def refresh", save_start)
-    assert "if not self._can_write():" in ATTENDANCE_UI[save_start:save_end]
-
-
 def test_cancel_session_publishes_class_session_changed_after_commit():
     start = SESSION.index("def cancel_session")
     end = SESSION.index("\n    @require_permission(\"lesson.delete\")", start)

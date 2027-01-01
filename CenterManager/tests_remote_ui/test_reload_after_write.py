@@ -15,8 +15,6 @@ from centermanager.models.employee_work_registration import EmployeeWorkRegistra
 from centermanager.models.employee_working_time import EmployeeWorkingTimeEntry
 from centermanager.models.permission import Permission
 from centermanager.models.role import Role
-from centermanager.models.session_note import SessionNote
-from centermanager.models.student_highlight import StudentHighlight
 from centermanager.ui.class_workspace.class_enrollment_dialog import ClassEnrollmentDialog
 from centermanager.ui.employee_workspace.employee_schedule_widget import (
     ScheduleExceptionDialog, ScheduleRuleDialog, WeeklyAssignmentDialog,
@@ -32,7 +30,6 @@ from centermanager.ui.finance_workspace.finance_period_config_dialog import (
     FinancePeriodConfigDialog,
 )
 from centermanager.ui.shared.record_list import RecordList
-from centermanager.ui.session.session_detail_dialog import SessionDetailDialog
 from centermanager.ui.student_workspace.notes_widget import NoteDialog, NoteEditDialog
 from centermanager.ui.students.student_form_dialog import StudentFormDialog
 from staff_cases import SERVICE_ENFORCED_WRITES
@@ -42,6 +39,9 @@ from test_rpc_writes import SILENT_WRITES
 # No screen offers these, so there is nothing to reload.
 WITHOUT_SCREEN = {
     "StudentService.restore_student", "StudentHighlightService.update_highlight",
+    # Left for installed clients (FEAT-021).
+    "SessionNoteService.create_note", "SessionNoteService.update_note",
+    "SessionNoteService.delete_note", "StudentHighlightService.delete_highlight",
     "EmployeeAdminManagementService.delete_registration",
     # Finds or creates the own profile; every own page starts with it.
     "EmployeeService.get_current_employee",
@@ -50,8 +50,6 @@ TESTED = {
     "StudentService.create_student", "StudentNoteService.create_note",
     "StudentNoteService.update_note", "StudentNoteService.delete_note",
     "StudentDocumentService.delete_document",
-    "SessionNoteService.create_note", "SessionNoteService.update_note",
-    "SessionNoteService.delete_note", "StudentHighlightService.delete_highlight",
     "EnrollmentTransferService.transfer", "ClassService.mark_legacy_enrollment_legitimate",
     "FinancialSettlementService.save_draft", "FinancialSettlementService.confirm",
     "FinancialSettlementService.reopen", "FinancePeriodService.configure",
@@ -144,61 +142,6 @@ def test_student_notes(desktop, monkeypatch) -> None:
     page.notes_widget._delete_note(note.id)
     assert "Edited on the server" not in _current_texts(layout)
     assert [title for title, _text in window.messages] == ["Confirm Delete"]
-
-
-def _open_session(desktop, session_id: int, monkeypatch, use) -> None:
-    """Open the session from the class screen and work in it as a user would."""
-    page = desktop.open_class(desktop.ids.class_)
-
-    def run(dialog) -> int:
-        use(dialog)
-        dialog.accept()
-        return dialog.result()
-
-    monkeypatch.setattr(SessionDetailDialog, "exec", run)
-    page.schedule_widget._open_session_detail(session_id)
-
-
-def test_teaching_note(desktop, monkeypatch) -> None:
-    window = desktop("teacher")
-
-    def stored():
-        with window.factory() as db:
-            note = db.query(SessionNote).filter_by(session_id=window.ids.second_session).one_or_none()
-            return note and note.homework
-
-    def create(dialog) -> None:
-        dialog.note_widget.create_btn.click()
-        dialog.note_widget.homework_edit.setPlainText("Page 12")
-        assert dialog.note_widget._save()
-        assert "Page 12" in dialog.note_widget.homework_edit.toPlainText()
-
-    def update(dialog) -> None:
-        assert dialog.note_widget.homework_edit.toPlainText() == "Page 12"
-        dialog.note_widget.homework_edit.setPlainText("Page 13")
-
-    def delete(dialog) -> None:
-        assert dialog.note_widget.homework_edit.toPlainText() == "Page 13"
-        dialog.note_widget.delete_btn.click()
-        assert dialog.note_widget.stacked.currentIndex() == 0
-
-    for use, expected in ((create, "Page 12"), (update, "Page 13"), (delete, None)):
-        _open_session(window, window.ids.second_session, monkeypatch, use)
-        assert stored() == expected
-
-
-def test_highlight_removed(desktop, monkeypatch) -> None:
-    window = desktop("teacher")
-
-    def remove(dialog) -> None:
-        widget = dialog.highlight_widget
-        assert widget.list_widget.count() == 1
-        widget._delete_highlight(window.ids.highlight)
-        assert widget.list_widget.item(0).text() == "No highlights yet"
-
-    _open_session(window, window.ids.session, monkeypatch, remove)
-    with window.factory() as db:
-        assert db.query(StudentHighlight).count() == 0
 
 
 def _transfer(monkeypatch, window) -> None:
