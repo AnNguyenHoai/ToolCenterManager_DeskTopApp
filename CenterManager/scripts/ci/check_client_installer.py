@@ -32,7 +32,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / "src")]
 
 NAME = "CenterManager Online"
 NEWER = "99.0.0"
-LOGIN, ADDRESS, MAIN = "CenterManager - Login", "CenterManager - Máy chủ", "AnTechKids - Management App"
+LOGIN, ADDRESS, MAIN = "CenterManager - Đăng nhập", "CenterManager - Máy chủ", "AnTechKids - Management App"
 APP = Path(os.environ["LOCALAPPDATA"]) / "Programs" / NAME
 CONFIG = APP / "runtime" / "Config" / "config.json"
 UNINSTALL_KEY = (
@@ -194,7 +194,7 @@ def installed_version() -> str:
 
 
 def close_login(login, app: subprocess.Popen) -> None:
-    press(login, "Cancel")
+    press(login, "Hủy")
     wait_for_exit(app)
 
 
@@ -246,7 +246,7 @@ def main(installer: Path, package: Path, old: Path, pictures: Path) -> None:
         username, password = login.descendants(control_type="Edit")[:2]
         username.iface_value.SetValue(USERNAME)
         password.iface_value.SetValue(PASSWORD)
-        press(login, "Sign In")
+        press(login, "Đăng nhập")
         window = windows.wait(MAIN)
         windows.picture(window, "main-window")
 
@@ -288,7 +288,7 @@ def main(installer: Path, package: Path, old: Path, pictures: Path) -> None:
         changed = {name for name in before.keys() | after.keys() if before.get(name) != after.get(name)}
         assert not changed, f"the runtime folder of the older app changed: {changed}"
         print("OK: the older app is still open and its runtime folder is unchanged", flush=True)
-        press(old_login, "Cancel")
+        press(old_login, "Hủy")
         wait_for("the older app ends", lambda: old_app.poll() is not None)
     except BaseException:
         for shown in desktop.windows():

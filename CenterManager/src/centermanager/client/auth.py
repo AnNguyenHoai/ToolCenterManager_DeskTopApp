@@ -112,9 +112,24 @@ class AuthClient:
         self.session_expired.clear()
         return payload.get("user", {})
 
-    def logout(self) -> None:
-        try:
+    def take_over(self, other: AuthClient) -> None:
+        """Go on with the session that ``other`` has just signed in to."""
+        with self._session_lock:
+            stored = other.token_store.load()
+            if stored is None:
+                raise SessionExpired("Please sign in to continue.")
+            self._session_number += 1
+            self.token_store.save(*stored)
+            self._access_token = other.access_token
+            self.session_expired.clear()
+
+    def end_session(self) -> Callable[[], None]:
+        """Forget the session here; the returned call tells the server, in any thread."""
+        with self._session_lock:
             stored = self.token_store.load()
+            self._clear_session()
+
+        def tell_server() -> None:
             if stored is not None:
                 self._send(
                     "POST",
@@ -122,8 +137,11 @@ class AuthClient:
                     json={"refresh_token": stored[0]},
                     writes=False,
                 )
-        finally:
-            self._clear_session()
+
+        return tell_server
+
+    def logout(self) -> None:
+        self.end_session()()
 
     def discard_session(self) -> None:
         """Forget the local tokens without contacting the server."""

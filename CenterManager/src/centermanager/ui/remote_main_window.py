@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import logging
+import time
 from typing import TYPE_CHECKING, Optional
 
-from PySide6.QtCore import Signal
+from PySide6.QtCore import QTimer, Signal
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -15,6 +16,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from centermanager.client import sign_outs
 from centermanager.core.version import APPLICATION_VERSION
 from centermanager.models.permission import PermissionDefinitions
 from centermanager.services.employee_service import EmployeeService
@@ -27,11 +29,15 @@ from centermanager.ui.main_window import MainWindow
 from centermanager.ui.new_data_line import NewDataLine
 from centermanager.ui.remote_errors import SESSION_EXPIRED_TEXT
 from centermanager.ui.remote_login_dialog import RemoteLoginDialog
+from centermanager.ui.waiting_screen import WaitingScreen
 
 if TYPE_CHECKING:
     from centermanager.client import RemoteBackend
 
 logger = logging.getLogger(__name__)
+
+SIGNING_OUT_TEXT = "Đang đăng xuất…"
+_LOOK_AGAIN_MS = 30
 
 
 class LockedWorkspacePage(QWidget):
@@ -112,10 +118,15 @@ class RemoteMainWindow(MainWindow):
     the services of files, reports and this computer are not passed in at all.
     """
 
+    # The user has chosen to leave: from here on nothing is asked of them any more.
+    signing_out = Signal()
+
     def __init__(self, *, backend: RemoteBackend, server_name: str, **services) -> None:
         self._backend = backend
         self._server_name = server_name
         self._signing_in = False
+        self._leaving = False
+        self.signed_out = False
         super().__init__(
             platform_context=None,
             sync_service=None,
@@ -133,6 +144,7 @@ class RemoteMainWindow(MainWindow):
     def _setup_application_shell(self) -> None:
         super()._setup_application_shell()
         self.app_top_bar.use_server_mode(APPLICATION_VERSION, self._server_name)
+        self.app_top_bar.sign_out_requested.connect(self.sign_out)
         self.connection_banner = ConnectionBanner(self._shell_root)
         self.connection_banner.retry_requested.connect(self.reload_current_page)
         self.connection_banner.sign_in_requested.connect(self.ask_to_sign_in_again)
@@ -161,8 +173,10 @@ class RemoteMainWindow(MainWindow):
             self.class_workspace = self._add_locked("Lớp", NOT_PERMITTED_TEXT)
 
     def _refresh_student_list(self) -> None:
-        if self._can_view_students():
-            super()._refresh_student_list()
+        """The list reads its data when it is opened."""
+
+    def _refresh_home_cards(self) -> None:
+        """Home has read them when it was built, and reads them whenever it is opened."""
 
     def _setup_teacher_workspace(self) -> None:
         if can("TeacherService.list_teachers"):
@@ -249,6 +263,45 @@ class RemoteMainWindow(MainWindow):
         page.load_new_version()
         self._auto_refresh.page_was_loaded(page)
 
+    # ===== Leaving =====
+
+    _LOSS_TEXT = (
+        "file có thể chưa được gửi hoặc chưa được lưu, nội dung chưa lưu sẽ mất."
+    )
+
+    def _work_that_would_be_lost(self) -> list[str]:
+        if self._leaving:
+            return []  # asked already
+        return super()._work_that_would_be_lost() + [
+            page.UNSAVED_INPUT_TEXT for page in self.findChildren(QWidget)
+            if hasattr(page, "UNSAVED_INPUT_TEXT") and has_unsaved_input(page)
+        ]
+
+    def sign_out(self) -> None:
+        """Forget the user here, tell the server, then close with ``signed_out`` set."""
+        if self._leaving or not self._may_cut_off_unfinished_work("đăng xuất"):
+            return
+        self._leaving = True
+        self._auto_refresh.stop()
+        self.signing_out.emit()
+        self.waiting_screen = WaitingScreen()
+        self.waiting_screen.say(SIGNING_OUT_TEXT)
+        self.waiting_screen.cover(self)
+        self.waiting_screen.setFocus()  # away from the fields and buttons below
+        telling = sign_outs.start(self._backend.end_session())
+        deadline = time.monotonic() + sign_outs.LONGEST_WAIT
+        timer = QTimer(self)
+
+        def look() -> None:
+            ended = not telling.is_alive() and not self._backend.is_asking_for_changes()
+            if ended or time.monotonic() >= deadline:
+                timer.stop()
+                self.signed_out = True
+                self.close()
+
+        timer.timeout.connect(look)
+        timer.start(_LOOK_AGAIN_MS)
+
     def closeEvent(self, event) -> None:
         super().closeEvent(event)
         if event.isAccepted():  # The user may have chosen to stay.
@@ -276,7 +329,7 @@ class RemoteMainWindow(MainWindow):
 
     def ask_to_sign_in_again(self) -> None:
         """Sign the same user in again and keep the open screen."""
-        if self._signing_in or self._current_user is None:
+        if self._signing_in or self._leaving or self._current_user is None:
             return
         self._signing_in = True
         try:

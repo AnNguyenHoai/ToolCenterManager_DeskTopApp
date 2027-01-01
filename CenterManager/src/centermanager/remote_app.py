@@ -7,11 +7,13 @@ edit lease, poller or automatic reports, and no center.db is created or opened.
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping
-from typing import Optional
+from collections.abc import Iterable, Mapping
+from enum import Enum
+from typing import Optional, Union
 from zoneinfo import ZoneInfo
 
-from PySide6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtCore import QEvent
+from PySide6.QtWidgets import QApplication, QMessageBox, QWidget
 
 from centermanager.client import (
     AuthClient,
@@ -32,6 +34,7 @@ from centermanager.client import (
     RemoteTeacherDocumentService,
     RemoteWalletTransferService,
     forget_stored_session,
+    sign_outs,
 )
 from centermanager.client.server_address import parse_server_address, server_display_name
 from centermanager.core.based_on import RowVersion
@@ -240,8 +243,16 @@ def create_main_window(
         event_bus=event_bus,
     )
     errors.attach(window)
+    window.signing_out.connect(errors.detach)
     window.backup_warning_line.check()
     return window
+
+
+class _Next(Enum):
+    """Why the window or the sign-in dialog was left, if not to end the app."""
+
+    SIGN_IN = "sign in on the same server"
+    OTHER_SERVER = "choose another server"
 
 
 def run_remote_app(qapp: QApplication, config: Config) -> int:
@@ -250,14 +261,19 @@ def run_remote_app(qapp: QApplication, config: Config) -> int:
     server_url, problem = _configured_server(config)
     if server_url is None:
         server_url = _ask_for_server(config, problem=problem)
-    while server_url is not None:
-        exit_code = _run_on_server(qapp, server_url)
-        if exit_code is not None:
-            return exit_code
-        # The user chose "Đổi máy chủ"; cancelling that leads back to this server.
-        server_url = _ask_for_server(config, address=server_url) or server_url
-    logger.info("[STARTUP] No server was chosen")
-    return 0
+    try:
+        while server_url is not None:
+            outcome = _run_on_server(qapp, server_url)
+            if outcome is _Next.OTHER_SERVER:
+                # Cancelling the change leads back to this server.
+                server_url = _ask_for_server(config, address=server_url) or server_url
+            elif outcome is not _Next.SIGN_IN:
+                return outcome
+        logger.info("[STARTUP] No server was chosen")
+        return 0
+    finally:
+        # No window is open any more, so nobody sees this.
+        sign_outs.wait()
 
 
 def _configured_server(config: Config) -> tuple[Optional[str], Optional[str]]:
@@ -293,12 +309,13 @@ def _ask_for_server(
     return server_url
 
 
-def _run_on_server(qapp: QApplication, server_url: str) -> Optional[int]:
-    """One sign-in and its window; None if the user wants another server instead.
+def _run_on_server(qapp: QApplication, server_url: str) -> Union[int, _Next]:
+    """One sign-in and its window; the exit code, or what the user wants next.
 
-    Everything that belongs to a server is made here, so nothing of it, the session
-    included, is left for the next one.
+    Everything that belongs to a session is made here, so nothing of it is left for the
+    next one.
     """
+    others = set(QApplication.topLevelWidgets())
     transport = HTTPTransport(server_url, APPLICATION_VERSION)
     server_name = server_display_name(server_url)
     event_bus = EventBus()
@@ -309,37 +326,52 @@ def _run_on_server(qapp: QApplication, server_url: str) -> Optional[int]:
         event_dispatcher=event_bus,
         observer=errors,
     )
+    window: Optional[RemoteMainWindow] = None
+
+    def open_window() -> RemoteMainWindow:
+        nonlocal window
+        window = create_main_window(backend, event_bus, errors, server_name=server_name)
+        window.show()
+        return window
+
     try:
-        login = RemoteLoginDialog(backend.permission_service, server_name=server_name)
+        login = RemoteLoginDialog(
+            backend.permission_service, server_name=server_name, open_window=open_window
+        )
         result = login.exec()
+        if login.failure is not None:
+            raise login.failure
         if result == RemoteLoginDialog.CHANGE_SERVER:
-            return None
+            return _Next.OTHER_SERVER
         if result != RemoteLoginDialog.DialogCode.Accepted:
             logger.info("[STARTUP] Sign-in cancelled")
             return 0
-        window = create_main_window(backend, event_bus, errors, server_name=server_name)
-        window.show()
+        # The dialog was in front until now.
+        window.raise_()
+        window.activateWindow()
         # Every request would add several lines to the log, one request every 5 seconds.
         for name in ("httpx", "httpcore"):
             logging.getLogger(name).setLevel(logging.WARNING)
         backend.watch_changes()
         logger.info("[STARTUP] MainWindow shown in server mode")
-        return qapp.exec()
+        exit_code = qapp.exec()
+        return _Next.SIGN_IN if window.signed_out else exit_code
     finally:
+        if backend.user is not None:
+            sign_outs.start(backend.end_session())
+        if window is not None and window.signed_out:
+            _delete_windows(set(QApplication.topLevelWidgets()) - others)
         use_server_permissions(None)
         reset_clock()
         close_private_files()
-        _sign_out(backend)
 
 
-def _sign_out(backend: RemoteBackend) -> None:
-    if backend.user is None:
-        return
-    try:
-        backend.logout()
-    except Exception as exc:
-        # The session is forgotten here; on the server it expires by itself.
-        logger.warning("Sign-out did not reach the server: %s", type(exc).__name__)
+def _delete_windows(widgets: Iterable[QWidget]) -> None:
+    """Now and not later: the next user must not meet them, nor a timer of theirs."""
+    for widget in widgets:
+        widget.hide()
+        widget.deleteLater()
+    QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
 
 __all__ = [

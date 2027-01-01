@@ -7,6 +7,7 @@ from PySide6.QtWidgets import (
     QFrame, QSizePolicy
 )
 
+from centermanager.ui.edit_access import server_mode
 from centermanager.ui.workspace_navigation import WorkspaceNavigation
 from centermanager.ui.workspace_header import WorkspaceHeader
 from centermanager.ui.record_navigation import go_back, note_origin
@@ -69,7 +70,11 @@ class ClassWorkspaceShell(QWidget):
         self._setup_ui()
         self._connect_signals()
         self._register_domain_events()
-        self.navigate_to("dashboard")
+        if server_mode():
+            # Each read is a round trip, so a page reads its data when it is opened.
+            self.nav.set_active_page("dashboard")
+        else:
+            self.navigate_to("dashboard")
 
     def _setup_ui(self) -> None:
         layout = QVBoxLayout(self)

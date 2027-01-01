@@ -1866,6 +1866,10 @@ class MainWindow(QMainWindow):
         )
         can_manage = self._permission_helper.has_permission("user.manage")
         self.global_sidebar.set_item_visible("settings", can_manage)
+        self._refresh_home_cards()
+
+    def _refresh_home_cards(self) -> None:
+        """Show on Home what the permissions of the user allow."""
         self.home_page.refresh()
 
     def _on_attendance_updated(self) -> None:
@@ -1873,9 +1877,14 @@ class MainWindow(QMainWindow):
 
     # ===== Close Event =====
 
-    def _may_cut_off_unfinished_work(self) -> bool:
+    _LOSS_TEXT = "file có thể chưa được gửi hoặc chưa được lưu."
+
+    def _work_that_would_be_lost(self) -> list[str]:
+        return unfinished_work()
+
+    def _may_cut_off_unfinished_work(self, leaving: str = "đóng") -> bool:
         """Ask before closing ends a transfer or an export; True if there is none."""
-        work = unfinished_work()
+        work = self._work_that_would_be_lost()
         if not work:
             return True
         question = QMessageBox(self)
@@ -1885,11 +1894,11 @@ class MainWindow(QMainWindow):
         question.setText(
             "Vẫn còn việc chưa xong:\n"
             + "\n".join(f"- {text}" for text in work)
-            + "\n\nNếu đóng bây giờ, việc này bị dừng giữa chừng: "
-            "file có thể chưa được gửi hoặc chưa được lưu."
+            + f"\n\nNếu {leaving} bây giờ, việc này bị dừng giữa chừng: "
+            + self._LOSS_TEXT
         )
         stay = question.addButton("Ở lại", QMessageBox.ButtonRole.RejectRole)
-        close = question.addButton("Vẫn đóng", QMessageBox.ButtonRole.DestructiveRole)
+        close = question.addButton(f"Vẫn {leaving}", QMessageBox.ButtonRole.DestructiveRole)
         question.setDefaultButton(stay)
         question.setEscapeButton(stay)
         question.exec()

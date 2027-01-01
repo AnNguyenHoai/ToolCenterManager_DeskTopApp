@@ -8,9 +8,11 @@ from __future__ import annotations
 
 import logging
 import sys
+import time
 from collections import deque
 from collections.abc import Callable
 from pathlib import Path
+from typing import Optional
 from unittest.mock import patch
 
 from PySide6.QtCore import QTimer, QUrl
@@ -18,6 +20,7 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QApplication, QDialog, QFileDialog, QInputDialog, QMessageBox, QPushButton,
 )
+from shiboken6 import isValid
 from sqlalchemy.orm.exc import DetachedInstanceError
 
 import centermanager.remote_app as remote_app
@@ -75,6 +78,21 @@ def button(parent, text: str) -> QPushButton:
     return found[0]
 
 
+def until(condition: Callable[[], bool], seconds: float = 30) -> None:
+    """Let the application work until ``condition`` holds."""
+    deadline = time.monotonic() + seconds
+    while not condition():
+        assert time.monotonic() < deadline, "it did not happen"
+        QApplication.processEvents()
+        time.sleep(0.002)
+
+
+def submit(dialog: RemoteLoginDialog) -> None:
+    """Press the sign-in button and wait until the dialog has closed or says why not."""
+    dialog.login_btn.click()
+    until(lambda: not dialog.isVisible() or dialog.error_label.isVisible())
+
+
 class DesktopApp:
     """One run of the application on ``server_url``, from sign-in to sign-out.
 
@@ -82,7 +100,10 @@ class DesktopApp:
     next dialog of a class; a dialog nobody expects fails the run.
     """
 
-    def __init__(self, server_url: str) -> None:
+    def __init__(self, server_url: str, *, real_loop: bool = False) -> None:
+        """With ``real_loop`` the user works inside Qt's own event loop, and only the
+        application can end it; otherwise the run goes on when ``use`` returns."""
+        self._real_loop = real_loop
         self.server_url = server_url
         self.transport: CountingTransport | None = None
         self.window: RemoteMainWindow | None = None
@@ -93,6 +114,7 @@ class DesktopApp:
         self._answers: dict[type, deque[Callable]] = {}
         self._log = _LogText()
         self._detached: list[str] = []
+        self._uses: deque[Callable[[DesktopApp], None]] = deque()
 
     # ----- The user -----
 
@@ -106,9 +128,20 @@ class DesktopApp:
             else:
                 dialog.username_edit.setText(username)
             dialog.password_edit.setText(password)
-            dialog.login_btn.click()
+            submit(dialog)
             assert dialog.result() == QDialog.DialogCode.Accepted, dialog.error_label.text()
         self.answer(RemoteLoginDialog, act)
+
+    def then_sign_in_as(
+        self, username: str, password: str, use: Callable[[DesktopApp], None]
+    ) -> None:
+        """Who works in the same run after the present user has signed out."""
+        self.sign_in_with(username, password)
+        self._uses.append(use)
+
+    def sign_out(self) -> None:
+        self.window.app_top_bar.sign_out_action.trigger()
+        until(lambda: not self.window.isVisible())
 
     def settle(self) -> None:
         """Let the application do what it queued for the event loop."""
@@ -185,34 +218,53 @@ class DesktopApp:
 
     # ----- The run -----
 
-    def run(self, username: str, password: str, use: Callable[[DesktopApp], None]) -> None:
-        """Start the application, let ``use`` work in it, close it and check it."""
+    def run(
+        self, username: Optional[str], password: str = "",
+        use: Optional[Callable[[DesktopApp], None]] = None,
+    ) -> None:
+        """Start the application, let ``use`` work in it, close it and check it.
+
+        Without ``username`` the test has said itself what happens in the sign-in dialog;
+        without ``use`` no window is expected.
+        """
         qapp = QApplication.instance() or QApplication([])
         failures: list[BaseException] = []
+        run_loop = QApplication.exec
+        if use is not None:
+            self._uses.appendleft(use)
 
-        def work(*_args) -> int:
+        def start_loop(*_args) -> int:
+            if not self._real_loop:
+                return work()
+            QTimer.singleShot(0, work)
+            return run_loop()
+
+        def work() -> int:
             self.window = next(
                 item for item in QApplication.topLevelWidgets()
                 if isinstance(item, RemoteMainWindow) and item.isVisible()
             )
             self.settle()
             try:
-                use(self)
+                self._uses.popleft()(self)
             except BaseException as error:
                 failures.append(error)
             self.window.close()
             return 0
 
-        self.sign_in_with(username, password)
+        if username is not None:
+            # Before those who sign in after this user.
+            self.sign_in_with(username, password)
+            self._answers[RemoteLoginDialog].rotate(1)
         config = Config({"backend": {"mode": "remote", "server_url": self.server_url}})
         root = logging.getLogger()
         root.addHandler(self._log)
         try:
-            with self._patched(work):
+            with self._patched(start_loop):
                 exit_code = remote_app.run_remote_app(qapp, config)
         finally:
             root.removeHandler(self._log)
-            if self.window is not None:
+            if self.window is not None and isValid(self.window):
                 self.window.deleteLater()
                 qapp.processEvents()
             set_current_user(None)
@@ -226,6 +278,7 @@ class DesktopApp:
             raise self.errors[0]
         left = {name.__name__: len(acts) for name, acts in self._answers.items() if acts}
         assert not left, f"Dialogs that never opened: {left}"
+        assert not self._uses, "a user who never signed in"
         assert self._detached == [], "a screen read data that the server did not send"
         assert not [line for line in self._log.lines if "DetachedInstanceError" in line]
 

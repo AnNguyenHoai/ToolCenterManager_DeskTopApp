@@ -32,6 +32,8 @@ logger = logging.getLogger(__name__)
 
 class SettingsPage(QWidget):
     SHOWN_AREAS = frozenset({DataArea.ADMINISTRATION})
+    # For the question before the user closes the app or signs out.
+    UNSAVED_INPUT_TEXT = "Cài đặt trung tâm đã nhập nhưng chưa lưu"
 
     def __init__(
         self,

@@ -88,6 +88,7 @@ class NetworkLink:
     would. ``lose_answer_to`` lets a request through and cuts the connection
     when the server answers: the work is done, but the client never hears it.
     ``never_answer`` keeps requests to a path back, and the client waits.
+    ``answer_late`` lets requests to a path through only after some seconds.
     ``bytes_per_second`` is the speed of a slow line, in each direction.
     """
 
@@ -97,6 +98,7 @@ class NetworkLink:
         self._lost: bytes | None = None
         self._kept_back: bytes | None = None
         self.bytes_per_second: int | None = None
+        self._late: dict[bytes, float] = {}
         self.kept_back = threading.Event()
         self.lost_answers = 0
         self._loop = asyncio.new_event_loop()
@@ -109,6 +111,12 @@ class NetworkLink:
     def lose_answer_to(self, method: str) -> None:
         """Lose the answer of the next call of this RPC method."""
         self._lost = f'"{method}"'.encode()
+
+    def lose_answer_to_path(self, path: str) -> None:
+        self._lost = path.encode()
+
+    def answer_late(self, path: str, seconds: float) -> None:
+        self._late[path.encode()] = seconds
 
     def never_answer(self, path: str) -> None:
         self._kept_back = path.encode()
@@ -165,14 +173,18 @@ class NetworkLink:
             arrived.put_nowait((0.0, b""))
 
         receiver = asyncio.ensure_future(receive())
+        held = False
         try:
             while True:
                 due, data = await arrived.get()
                 if not data:
                     return
+                due += sum(seconds for path, seconds in self._late.items() if path in data)
                 await asyncio.sleep(max(0.0, due - self._loop.time()))
                 if self._kept_back is not None and self._kept_back in data:
                     self.kept_back.set()
+                    held = True
+                if held:  # Also the body, which may come by itself.
                     continue
                 if self._lost is not None and self._lost in data:
                     self._lost = None

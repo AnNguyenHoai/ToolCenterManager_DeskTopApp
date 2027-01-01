@@ -136,6 +136,11 @@ class RemoteErrorPresenter(QObject):
         if self._has_collected():
             self._timer.start()
 
+    def detach(self) -> None:
+        """The user is leaving: nothing that fails from now on concerns anybody."""
+        self._view = None
+        self._timer.stop()
+
     def may_send(self) -> bool:
         return not self._outage
 

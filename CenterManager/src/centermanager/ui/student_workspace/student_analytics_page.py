@@ -13,7 +13,7 @@ from centermanager.ui.design_system.feedback import FeedbackController
 from centermanager.ui.design_system.foundation import Button, ButtonVariant
 from centermanager.ui.design_system.tokens import SPACING
 from centermanager.ui.shared import ChartCard, MetricCard
-from centermanager.ui.edit_access import lock_local_only
+from centermanager.ui.edit_access import lock_local_only, server_mode
 
 logger = logging.getLogger(__name__)
 
@@ -31,7 +31,8 @@ class StudentAnalyticsPage(QWidget):
         self._service = analytics_service
         self._feedback = feedback_controller or FeedbackController(self)
         self._setup_ui()
-        self.refresh()
+        if not server_mode():  # There the page reads its data when it is opened.
+            self.refresh()
 
     def set_feedback_controller(self, controller: FeedbackController) -> None:
         self._feedback = controller

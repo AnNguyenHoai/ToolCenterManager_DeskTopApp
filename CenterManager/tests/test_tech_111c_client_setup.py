@@ -21,7 +21,6 @@ from cryptography.x509.oid import NameOID
 from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 
 from centermanager import remote_app
-from centermanager.client import ServerUnavailable
 from centermanager.client.server_address import (
     ServerCheckError,
     ServerProblem,
@@ -373,11 +372,11 @@ def test_another_server_starts_without_the_session_of_the_old_one(started, monke
         backend._user = object()
         backend.auth.token_store.save("old-token", "2999-01-01T00:00:00Z")
 
-        def log_out() -> None:
-            ended.append(backend.auth.token_store.load()[0])
-            raise ServerUnavailable()
+        def refuse(_method, path, *, json, **_options) -> None:
+            ended.append((path, json["refresh_token"]))
+            raise httpx.ConnectError("refused")
 
-        monkeypatch.setattr(backend.auth, "logout", log_out)
+        monkeypatch.setattr(backend.auth.transport, "request", refuse)
         dialog.password_edit.setText("secret")
         return _change_server(dialog)
 
@@ -391,7 +390,7 @@ def test_another_server_starts_without_the_session_of_the_old_one(started, monke
     assert started.asked == [OLD]
     assert started.signed_in_to == ["Máy chủ: old.example.com", "Máy chủ: new.example.com"]
     old, new = started.backends
-    assert ended == ["old-token"] and old.user is None
+    assert ended == [("/api/v1/auth/logout", "old-token")] and old.user is None
     assert new.auth.token_store.load() is None and new.user is None
     assert new.auth.transport.server_url == NEW
     assert json.loads(started.path.read_text(encoding="utf-8"))["backend"]["server_url"] == NEW

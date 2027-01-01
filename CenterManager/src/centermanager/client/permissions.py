@@ -3,13 +3,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from centermanager.client import sign_outs
 from centermanager.client.auth import error_detail
 from centermanager.client.transport import RemoteHTTPError
 from centermanager.models.user import User
 from centermanager.services.permission_service import AuthenticationError, PermissionService
 
 if TYPE_CHECKING:
-    from centermanager.client.backend import RemoteBackend
+    from centermanager.client.backend import PreparedSession, RemoteBackend
 
 _INVALID_CREDENTIALS = "Invalid username or password."
 
@@ -45,8 +46,12 @@ class RemotePermissionService:
         return getattr(self._remote, method_name)
 
     def authenticate_user(self, username: str, password: str) -> User:
+        return self.use_session(self.prepare_session(username, password))
+
+    def prepare_session(self, username: str, password: str) -> PreparedSession:
+        """Check the password, in any thread; nobody is signed in by this alone."""
         try:
-            return self._backend.login(username, password)
+            return self._backend.prepare_session(username, password)
         except RemoteHTTPError as exc:
             # 401 wrong credentials, 422 a value no account can have, 423 locked,
             # 426 outdated application, 429 too many attempts.
@@ -55,6 +60,13 @@ class RemotePermissionService:
             if exc.status_code in {423, 426, 429}:
                 raise AuthenticationError(str(exc)) from exc
             raise
+
+    def use_session(self, session: PreparedSession) -> User:
+        return self._backend.use_session(session)
+
+    def sign_out(self) -> None:
+        """Forget the user here at once; the server is told in the background."""
+        sign_outs.start(self._backend.end_session())
 
     def get_user(self, user_id: int) -> User | None:
         """Read an account; users without that right can still read their own."""

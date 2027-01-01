@@ -36,6 +36,7 @@ config = Path(runtime) / "Config" / "config.json"
 config.parent.mkdir(parents=True)
 config.write_text(json.dumps({"backend": {"mode": "remote", "server_url": server_url}}))
 
+from PySide6.QtCore import QTimer  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 import centermanager.app as app  # noqa: E402
@@ -63,12 +64,20 @@ for forbidden in (
 forbid(local_engine, "create_production_engine")
 
 
+open_dialog = remote_app.RemoteLoginDialog.exec
+
+
 def sign_in(dialog) -> int:
-    dialog.username_edit.setText(username)
-    dialog.password_edit.setText(password)
-    dialog.login_btn.click()
+    def act() -> None:
+        dialog.username_edit.setText(username)
+        dialog.password_edit.setText(password)
+        dialog.login_btn.click()
+
+    QTimer.singleShot(0, act)
+    QTimer.singleShot(30_000, dialog.reject)
+    answer = open_dialog(dialog)
     result["login_error"] = dialog.error_label.text()
-    return dialog.result()
+    return answer
 
 
 remote_app.RemoteLoginDialog.exec = sign_in

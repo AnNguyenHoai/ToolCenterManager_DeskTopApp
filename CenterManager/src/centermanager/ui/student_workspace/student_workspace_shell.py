@@ -272,7 +272,11 @@ class StudentWorkspaceShell(WorkspaceBase):
     def start(self) -> None:
         logger.info("[StudentWorkspace] Starting")
         self._bind_application_feedback()
-        self.refresh()
+        if server_mode():
+            # Each read is a round trip, so a page reads its data when it is opened.
+            self.nav.set_active_page("dashboard")
+        else:
+            self.refresh()
 
     def stop(self) -> None:
         logger.info("[StudentWorkspace] Stopping")

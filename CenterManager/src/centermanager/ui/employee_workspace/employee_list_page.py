@@ -51,6 +51,8 @@ class EmployeeProfileDialog(QDialog):
     """
 
     SHOWN_AREAS = frozenset({DataArea.EMPLOYEES})
+    # For the question before the user closes the app or signs out.
+    UNSAVED_INPUT_TEXT = "Hồ sơ nhân viên đã nhập nhưng chưa lưu"
 
     profile_saved = Signal()
     back_requested = Signal()

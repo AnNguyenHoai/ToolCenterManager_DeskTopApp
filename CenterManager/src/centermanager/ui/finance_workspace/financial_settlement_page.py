@@ -145,6 +145,8 @@ class FinancialSettlementPage(QWidget):
     """FinancePeriod reconciliation UI driven by the workspace shared period."""
 
     SHOWN_AREAS = frozenset({DataArea.FINANCE})
+    # For the question before the user closes the app or signs out.
+    UNSAVED_INPUT_TEXT = "Nội dung chốt sổ đã nhập nhưng chưa lưu"
 
     settlement_changed = Signal()
 

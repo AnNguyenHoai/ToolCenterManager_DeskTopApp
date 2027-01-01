@@ -9,6 +9,7 @@ from __future__ import annotations
 import ast
 import inspect
 import json
+import time
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
@@ -52,7 +53,11 @@ from centermanager.ui.remote_errors import (
     connection_error_text,
     server_error_text,
 )
-from centermanager.ui.remote_login_dialog import RemoteLoginDialog
+from centermanager.ui.remote_login_dialog import (
+    NO_SERVER_TEXT,
+    WRONG_PASSWORD_TEXT,
+    RemoteLoginDialog,
+)
 from centermanager.ui.remote_server_dialog import RemoteServerDialog
 from centermanager.ui.save_errors import OUTCOME_UNKNOWN_TEXT, save_error_text
 from centermanager.wire import encode
@@ -180,6 +185,14 @@ def desktop(qapp):
     qapp.processEvents()
 
 
+def _sign_in(dialog: RemoteLoginDialog) -> None:
+    dialog.login_btn.click()
+    deadline = time.monotonic() + 20
+    while dialog.is_waiting() and time.monotonic() < deadline:
+        QApplication.processEvents()
+    assert not dialog.is_waiting()
+
+
 def _answer_status(status: int):
     return lambda _name: httpx.Response(status, json={})
 
@@ -293,7 +306,7 @@ def test_expired_session_signs_in_again_on_the_same_screen(desktop, monkeypatch)
         dialogs.append(dialog)
         desktop.server.answer, desktop.server.calls = desktop.server.empty, []
         dialog.password_edit.setText("secret")
-        dialog.login_btn.click()
+        _sign_in(dialog)
         return dialog.result()
 
     monkeypatch.setattr(RemoteLoginDialog, "exec", sign_in)
@@ -344,15 +357,18 @@ def test_error_texts() -> None:
 
 
 @pytest.mark.parametrize("status, expected", (
-    (426, UPDATE_REQUIRED_TEXT), (503, CONNECTION_LOST_TEXT), (500, server_error_text(500)),
-    (401, "Invalid username or password."),
+    (426, UPDATE_REQUIRED_TEXT), (503, NO_SERVER_TEXT), (401, WRONG_PASSWORD_TEXT),
+    (422, WRONG_PASSWORD_TEXT),
+    (500, "Máy chủ gặp lỗi (mã 500). Hãy thử lại; nếu vẫn lỗi, hãy báo quản trị viên."),
+    (423, "Tài khoản đã bị khóa. Hãy báo quản trị viên."),
+    (429, "Đã đăng nhập quá nhiều lần liên tiếp. Hãy đợi một phút rồi thử lại."),
 ))
 def test_sign_in_dialog_explains_the_problem(desktop, status, expected) -> None:
     desktop.server.login_status = status
     dialog = RemoteLoginDialog(desktop.backend.permission_service)
     dialog.username_edit.setText("teacher")
     dialog.password_edit.setText("secret")
-    dialog.login_btn.click()
+    _sign_in(dialog)
     assert dialog.error_label.text() == expected
     assert dialog.result() == 0
 
