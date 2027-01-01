@@ -5,6 +5,8 @@
 ## [Unreleased]
 
 ### Changed
+- 2027-01-01 — BUG-043: công nợ luôn tính tới hôm nay, không theo kỳ đang chọn; Trang chủ tính cả hợp đồng đã kết thúc; Outstanding có cột và bộ lọc "Ghi danh". Chưa phát hành; server và máy trạm phải cập nhật cùng lúc. (Issue #145, PR #146)
+- 2027-01-01 — BUG-042 phần B, C: gia hạn hợp đồng cho một hoặc nhiều em, báo trước khi còn 4 buổi. Chưa phát hành. (Issue #139, PR #144)
 - 2027-01-01 — BUG-041, BUG-042 phần A: màn hình điểm danh nêu tên và lý do các em đang học mà không có trong buổi; ghi danh lại đề nghị bắt đầu ngay sau hợp đồng cũ; báo cáo tháng không đếm buổi bảo lưu. Chưa phát hành; cập nhật server trước máy trạm. (Issue #137, #139, PR #143)
 - 2026-12-28 — Phát hành bản thử `v1.0.0-rc2` từ commit `bd161af`: app CenterManager Online và công cụ xuất dữ liệu `CenterManagerExport`. Chưa dùng trên dữ liệu thật.
 - 2026-12-28 — TECH-114 phần 2: lệnh `cm.sh import --test` và `import` nhập dữ liệu app cũ vào server, đối chiếu từng dòng và mọi số tiền, sao lưu trước, lỗi thì giữ dữ liệu cũ. Hướng dẫn `MOVE_DATA_VI.md`. Chưa chạy trên dữ liệu thật. (Issue #134, PR #138)
