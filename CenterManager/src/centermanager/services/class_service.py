@@ -875,6 +875,53 @@ class ClassService:
             )
         return enrollment
 
+    def preview_renewals(self, class_id: int, **terms) -> List[dict]:
+        """What renewing each open contract of the class would do; see EnrollmentService."""
+        from centermanager.services.enrollment_service import EnrollmentService
+
+        return EnrollmentService(
+            self._session_factory, repository_provider=self._repository_provider
+        ).preview_renewals(class_id, **terms)
+
+    def get_contract_alerts(self, class_ids: List[int]) -> dict:
+        """Students close to the end of their contract, by class; see EnrollmentService."""
+        from centermanager.services.enrollment_service import EnrollmentService
+
+        return EnrollmentService(
+            self._session_factory, repository_provider=self._repository_provider
+        ).get_contract_alerts(class_ids)
+
+    def renew_student(self, class_id: int, enrollment_id: int, **terms) -> Enrollment:
+        """Complete a contract that ran out and open the next one (BUG-042)."""
+        from centermanager.services.enrollment_service import EnrollmentService
+
+        with self._session_factory() as session:
+            old = self._repository_provider.enrollments(session).get_by_id(enrollment_id)
+            if old is None or old.class_id != class_id:
+                raise ClassNotFoundError("Enrollment does not belong to this class.")
+        enrollment = EnrollmentService(
+            self._session_factory,
+            event_bus=self._event_bus,
+            repository_provider=self._repository_provider,
+        ).renew(enrollment_id, **terms)
+        if self._timeline_service:
+            with self._session_factory() as session:
+                student = self._repository_provider.students(session).get_by_id(enrollment.student_id)
+            self._timeline_service.log_event(
+                class_id=class_id,
+                event_type=ClassTimelineEventType.STUDENT_ENROLLED,
+                title="Gia hạn hợp đồng",
+                description=(
+                    f"{student.full_name if student else 'Học sinh'}: buổi "
+                    f"{enrollment.enrolled_from_session}–{enrollment.enrolled_until_session}."
+                ),
+                metadata={
+                    "student_id": enrollment.student_id, "enrollment_id": enrollment.id,
+                    "previous_enrollment_id": enrollment_id, "action": "RENEWED",
+                },
+            )
+        return enrollment
+
     def enroll_student(
         self,
         class_id: int,

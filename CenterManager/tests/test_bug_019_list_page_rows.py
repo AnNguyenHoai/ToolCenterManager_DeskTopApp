@@ -99,7 +99,10 @@ class _List:
 
 def _classes(_monkeypatch) -> _List:
     page = class_list_page.ClassListPage(
-        SimpleNamespace(list_classes=lambda **_kwargs: [_class(n) for n in range(RECORDS)]),
+        SimpleNamespace(
+            list_classes=lambda **_kwargs: [_class(n) for n in range(RECORDS)],
+            get_contract_alerts=lambda _ids: {},
+        ),
         None, None, WRITING, NOTIFY,
     )
     page.search_bar.set_filter_value("status", "")

@@ -502,9 +502,7 @@ class AttendanceService:
     def students_without_record(
         cls, enrollments: Iterable[Any], session_obj: Any, recorded: Collection[int]
     ) -> List[Student]:
-        """Roster students whose attendance was forgotten (FEAT-006).
-
-        """
+        """Roster students whose attendance was forgotten (FEAT-006)."""
         return [
             student for student in cls.students_due(enrollments, session_obj, recorded)
             if student.id not in recorded
@@ -644,6 +642,8 @@ class AttendanceService:
                     "student_id": student.id, "student_code": student.student_code or "",
                     "student_name": student.full_name, "enrollment_id": item.id,
                     "reason": reason, "warning": warning,
+                    # The open contract ended before this session, so renewing it helps.
+                    "ran_out": self._coverage_gap(item, session_obj) == self.GAP_AFTER_LAST,
                 })
             return rows
 

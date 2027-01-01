@@ -30,6 +30,7 @@ from centermanager.ui.design_system.foundation import (
 )
 from centermanager.ui.design_system.tokens import COLORS, FONT_WEIGHTS, SPACING, TYPOGRAPHY
 from centermanager.ui.student_workspace.enrollment_pricing_dialog import EnrollmentPricingDialog
+from centermanager.ui.contract_renewal_dialog import ContractRenewalDialog, may_renew
 from centermanager.ui.enrollment_transfer_dialog import EnrollmentTransferDialog
 from centermanager.ui.edit_access import restrict
 from centermanager.ui.record_navigation import RecordNavigator
@@ -334,6 +335,12 @@ class EnrollmentWidget(QWidget):
             restrict(withdraw, "EnrollmentService.withdraw")
             withdraw.clicked.connect(lambda _=False, eid=enrollment.id: self._transition(eid, "withdraw"))
             buttons = [transfer_btn, refund_btn, credit_btn, freeze_btn, resume_btn, complete, withdraw]
+            if may_renew():
+                renew = Button("Gia hạn", variant=ButtonVariant.SECONDARY, parent=actions)
+                renew.setEnabled(self._write_enabled)
+                restrict(renew, "ClassService.preview_renewals", "ClassService.renew_student")
+                renew.clicked.connect(lambda _=False, item=enrollment: self._renew(item))
+                buttons.append(renew)
             for index, button in enumerate(buttons):
                 actions_layout.addWidget(button, index // 3, index % 3)
             for column in range(3):
@@ -349,6 +356,21 @@ class EnrollmentWidget(QWidget):
         days = max((end - start_date).days, 0)
         suffix = "ongoing" if current and end_date is None else "duration"
         return f"{days} day(s) {suffix}"
+
+    def _renew(self, enrollment) -> None:
+        if not self._require_write():
+            return
+        dialog = ContractRenewalDialog(
+            self._class_service, enrollment.class_id, self,
+            student_ids=[enrollment.student_id], only=True,
+        )
+        renewed = []
+        dialog.renewed.connect(lambda: renewed.append(True))
+        dialog.exec()
+        if renewed:
+            self.refresh()
+            self.enrollment_changed.emit()
+            self._feedback.success("Đã gia hạn hợp đồng", key="student-enrollment")
 
     def _transfer(self, enrollment) -> None:
         if not self._require_write():

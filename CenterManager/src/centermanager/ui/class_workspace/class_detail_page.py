@@ -36,6 +36,8 @@ from centermanager.ui.class_workspace.class_enrollment_dialog import ClassEnroll
 from centermanager.ui.class_workspace.class_schedule_widget import ClassScheduleWidget
 from centermanager.ui.session.session_dialog import SessionDialog
 from centermanager.ui.timeline import TimelineWidget
+from centermanager.ui.contract_renewal_dialog import ContractRenewalDialog, may_renew
+from centermanager.ui.class_workspace.contract_alerts import alert_text
 from centermanager.ui.enrollment_transfer_dialog import EnrollmentTransferDialog
 from centermanager.platform.collaboration import CollaborationManager
 from centermanager.platform.notification import NotificationService
@@ -251,6 +253,13 @@ class ClassDetailPage(QWidget):
         self.capacity_label.setStyleSheet(f"font-size: 14px; color: {COLORS['text_secondary']};")
         layout.addWidget(self.students_label)
         layout.addWidget(self.capacity_label)
+        self.contract_label = QLabel()
+        self.contract_label.setStyleSheet(
+            f"font-size: 14px; color: {COLORS['text_primary']}; "
+            f"background: {COLORS['warning_bg']}; padding: 2px 8px; border-radius: 4px;"
+        )
+        self.contract_label.setVisible(False)
+        layout.addWidget(self.contract_label)
         layout.addStretch()
         return widget
 
@@ -302,6 +311,8 @@ class ClassDetailPage(QWidget):
         )
         self.capacity_label.setText(f"Capacity: {class_obj.capacity if class_obj.capacity else 'Unlimited'}")
 
+        self._update_contract_alert(class_obj.id)
+
         # Teachers
         self._update_teachers(class_obj.teachers)
 
@@ -314,6 +325,14 @@ class ClassDetailPage(QWidget):
         # Timeline
         events = self._timeline_service.get_class_timeline(class_obj.id)
         self.timeline_widget.set_events(events)
+
+    def _update_contract_alert(self, class_id: int) -> None:
+        alerts = (
+            {} if self._archived_read_only else self._class_service.get_contract_alerts([class_id])
+        )
+        text = alert_text(alerts.get(class_id))
+        self.contract_label.setText(text)
+        self.contract_label.setVisible(bool(text))
 
     def _can_manage_teacher_assignments(self) -> bool:
         if server_mode():
@@ -428,6 +447,14 @@ class ClassDetailPage(QWidget):
         add_btn.clicked.connect(self._on_enroll_student)
         add_btn.setProperty("rpcMethods", ["ClassService.enroll_student"])
         self.student_layout.addWidget(add_btn)
+        if may_renew():
+            renew_btn = QPushButton("Gia hạn hợp đồng")
+            renew_btn.setStyleSheet(add_btn.styleSheet())
+            renew_btn.clicked.connect(self._on_renew_contracts)
+            renew_btn.setProperty("rpcMethods", [
+                "ClassService.preview_renewals", "ClassService.renew_student",
+            ])
+            self.student_layout.addWidget(renew_btn)
         self._apply_dynamic_write_state()
 
     def _teacher_actions(self, teacher_id: int) -> list[RowAction]:
@@ -501,6 +528,20 @@ class ClassDetailPage(QWidget):
             except Exception as e:
                 if not shown_by_main_window(e):
                     QMessageBox.critical(self, "Error", str(e))
+
+    def _on_renew_contracts(self) -> None:
+        if self._current_class_id is None:
+            return
+        if not self._collaboration_manager.ensure_write():
+            self._notification_service.notify("You must be in WRITE mode to renew contracts.", "warning")
+            return
+        dialog = ContractRenewalDialog(self._class_service, self._current_class_id, self)
+        renewed = []
+        dialog.renewed.connect(lambda: renewed.append(True))
+        dialog.exec()
+        if renewed:
+            self.load_class(self._current_class_id)
+            self.class_updated.emit()
 
     def _on_enroll_student(self) -> None:
         if self._current_class_id is None:

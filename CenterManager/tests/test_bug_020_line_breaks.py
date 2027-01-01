@@ -61,6 +61,7 @@ def test_the_question_before_archiving_one_class_names_it(
         lambda _parent, _title, text, *_rest: asked.append(text) or QMessageBox.StandardButton.No))
     page = ClassListPage(
         SimpleNamespace(
+            get_contract_alerts=lambda _ids: {},
             list_classes=lambda **_kwargs: [SimpleNamespace(
                 id=n, name=f"Robot {n}", course=course, teachers=[], student_count=0,
                 start_date=None, end_date=None, status="ACTIVE", deleted_at=None,

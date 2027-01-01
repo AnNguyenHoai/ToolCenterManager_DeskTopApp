@@ -15,8 +15,8 @@ from centermanager.ui.student_workspace.enrollment_pricing_dialog import Enrollm
 @pytest.fixture
 def ran_out(desktop):
     """The last session was taught, but the contract of the student ended one session before."""
-    def open_as(username: str):
-        window = desktop(username)
+    def open_as(username: str, window=None):
+        window = window or desktop(username)
         with window.factory.begin() as db:
             contract = db.get(Enrollment, window.ids.enrollment)
             lessons = db.query(Session).filter_by(class_id=window.ids.class_).order_by(

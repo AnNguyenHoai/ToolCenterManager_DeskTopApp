@@ -36,6 +36,8 @@ NOT_REMOTE = {
     # Compatibility aliases no screen calls
     "ClassService.remove_student",
     "AttendanceService.create_or_update_attendance",
+    # The screens call ClassService.renew_student, which also writes the class timeline
+    "EnrollmentService.renew",
     # No screen calls it
     "IncomeService.reconcile_tuition_enrollment",
     # Internal: written by the other services

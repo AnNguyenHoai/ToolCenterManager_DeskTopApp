@@ -269,7 +269,7 @@ def _empty(env, name: str) -> None:  # noqa: F811
 _NO_EDIT = {
     "accept", "activate", "add", "archive", "assign", "cancel", "check", "close", "complete",
     "configure", "create", "credit", "deactivate", "delete", "enroll", "freeze", "import", "mark",
-    "publish", "reconcile", "refund", "reimburse", "remove", "reopen", "reset", "restore",
+    "publish", "reconcile", "refund", "reimburse", "remove", "renew", "reopen", "reset", "restore",
     "resume", "seed", "submit", "transfer", "unassign", "unlock", "void", "withdraw",
 }
 _NO_EDIT_EITHER = {"PermissionService.set_user_active", "EmployeeService.get_current_employee"}

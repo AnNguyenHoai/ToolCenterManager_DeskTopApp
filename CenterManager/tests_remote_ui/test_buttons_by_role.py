@@ -113,6 +113,7 @@ def _class_buttons(desktop, monkeypatch) -> dict:
                      "ClassService.withdraw_student"),
         "enroll": (_by_text(page.student_container, "+ Enroll Another Student"),
                    "ClassService.enroll_student"),
+        "renew": (_by_text(page, "Gia hạn hợp đồng"), "ClassService.renew_student"),
         "dialog enroll": (enrollment.enroll_btn, "ClassService.enroll_student"),
         "dialog withdraw": (enrollment.remove_btn, "ClassService.withdraw_student"),
         "dialog reconcile": (enrollment.reconcile_btn,

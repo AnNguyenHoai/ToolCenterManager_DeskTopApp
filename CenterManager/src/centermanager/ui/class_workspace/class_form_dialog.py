@@ -129,6 +129,14 @@ class ClassFormDialog(QDialog):
         self.planned_sessions_spin.setSpecialValueText("Not set")
         self.planned_sessions_spin.setSuffix(" sessions")
         form.addRow("Planned Sessions *", self.planned_sessions_spin)
+        self.contracts_note = QLabel(
+            "Hợp đồng đang có của học sinh không tự kéo dài theo. Khi các em học hết hợp đồng, "
+            "hãy bấm \"Gia hạn hợp đồng\" ở trang lớp."
+        )
+        self.contracts_note.setWordWrap(True)
+        form.addRow(self.contracts_note)
+        form.setRowVisible(self.contracts_note, False)
+        self._form = form
 
         self.course_fee_spin = QSpinBox()
         self.course_fee_spin.setRange(0, 99999999)
@@ -233,6 +241,9 @@ class ClassFormDialog(QDialog):
         weekly = self.sessions_per_week_spin.value()
         planned = self.planned_sessions_spin.value()
         fee = self.course_fee_spin.value()
+
+        loaded = self._class.planned_sessions if self._class is not None else None
+        self._form.setRowVisible(self.contracts_note, bool(loaded) and planned > loaded)
 
         per_session = _unit_fee(fee, planned)
         self.unit_fee_value.setText(_format_vnd(per_session) if per_session is not None else "—")
