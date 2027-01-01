@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from decimal import Decimal
+from typing import Collection
 
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -29,11 +30,15 @@ from centermanager.ui.unsaved_line import UnsavedLine
 class EnrollmentPricingDialog(QDialog):
     """Shows deterministic remaining-session pricing before an enrollment save."""
 
-    def __init__(self, enrollment_service, class_id: int, parent=None) -> None:
+    def __init__(
+        self, enrollment_service, class_id: int, parent=None, *, student_ids: Collection[int] = ()
+    ) -> None:
         super().__init__(parent)
+        self._student_ids = [int(student_id) for student_id in student_ids]
         self._service = enrollment_service
         self._class_id = int(class_id)
         self._preview = None
+        self._mixed_starts = False
         self._can_discount = AuthorizationService.allows(
             get_current_user(), Capability.TUITION_ENROLLMENT_OVERRIDE
         )
@@ -66,6 +71,10 @@ class EnrollmentPricingDialog(QDialog):
         self.net_fee = QLabel("—", self)
         form.addRow("Net contract fee", self.net_fee)
         layout.addLayout(form)
+        self.start_note = QLabel("", self)
+        self.start_note.setWordWrap(True)
+        self.start_note.setVisible(False)
+        layout.addWidget(self.start_note)
 
         self.discount_enabled = QCheckBox("Apply manual enrollment discount", self)
         self.discount_enabled.setVisible(self._can_discount)
@@ -124,7 +133,10 @@ class EnrollmentPricingDialog(QDialog):
 
     def _load_default_preview(self) -> None:
         try:
-            preview = self._service.preview_enrollment_pricing(self._class_id)
+            preview = self._service.preview_enrollment_pricing(
+                self._class_id, student_ids=self._student_ids
+            )
+            self._mixed_starts = preview["mixed_starts"]
             self.start_session.blockSignals(True)
             self.start_session.setMaximum(preview["class_last_session"])
             self.start_session.setValue(preview["enrolled_from_session"])
@@ -161,7 +173,23 @@ class EnrollmentPricingDialog(QDialog):
         self.suggested_fee.setText(self._money_text(preview["suggested_agreed_course_fee"]))
         self.discount_amount_label.setText(self._money_text(preview["discount_amount"]))
         self.net_fee.setText(self._money_text(preview["net_course_fee"]))
+        self._show_start_note(preview["taught_sessions"])
         self.buttons.button(QDialogButtonBox.StandardButton.Ok).setEnabled(True)
+
+    def _show_start_note(self, taught: list) -> None:
+        notes = []
+        if taught:
+            notes.append(
+                f"{len(taught)} buổi đã dạy sẽ tính học phí ngay: "
+                f"{', '.join(map(str, taught))}."
+            )
+        if self._mixed_starts:
+            notes.append(
+                "Trong các em đã chọn có em vừa hết hợp đồng, nên bắt đầu sớm hơn các em khác. "
+                "Hãy ghi danh riêng các em đó để không bỏ trống buổi đã học."
+            )
+        self.start_note.setText(" ".join(notes))
+        self.start_note.setVisible(bool(notes))
 
     def _update_discount_state(self, enabled: bool) -> None:
         self.discount_type.setEnabled(enabled)

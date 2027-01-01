@@ -301,12 +301,12 @@ def test_paused_and_uncovered_students_are_not_missing(center):  # noqa: F811
         lesson[2]: 1, lesson[3]: 2}
     assert [item["missing_attendance"] for item in _logged(center)] == [1, 2]
     assert [row["missing"] for row in _reported(center)] == [1, 2]
-    # FEAT-018: the sessions behind a row of the report by student, which counts pauses too.
+    # FEAT-018: the sessions behind a row of the report by student, without the pause (BUG-041).
     report = MonthlyAttendanceExceptionService(center.factory)
     month = {"year": center.today.year, "month": center.today.month}
     counted = {row["student_id"]: row["required"] for row in report.list_rows(**month)}
     for student, numbers in (
-        (center.ids.student, [1, 2, 3, 4]), (center.ids.other, [2, 3, 4]),
+        (center.ids.student, [3, 4]), (center.ids.other, [2, 3, 4]),
     ):
         rows = report.list_student_sessions(
             **month, class_id=center.ids.one, student_id=student)

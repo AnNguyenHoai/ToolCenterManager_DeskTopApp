@@ -43,6 +43,7 @@ def finance(request, qapp, many_books, monkeypatch):
             messages=messages, dialogs=dialogs, students=[], press=None, window=None)
         if request.param == "server":
             desktop = Desktop(many_books.server.client, _Rows(many_books.server), username)
+            _center_time(2026, 12, 5, 1, 30)  # signing in set the real clock of the center
             closing.append(desktop.window.deleteLater)
             closing.append(desktop.window.close)
             desktop.window._on_workspace_selected("finance")

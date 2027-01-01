@@ -207,8 +207,14 @@ class EnrollmentService:
             **discount_snapshot,
         }
 
-    @staticmethod
-    def _resolved_start_session(class_obj, sessions) -> tuple[int, str]:
+    @classmethod
+    def _resolved_start_session(cls, class_obj, sessions, history=()) -> tuple[int, str]:
+        """The first session of a new contract when nobody names one.
+
+        ``history`` are the earlier contracts of the student in this class. Sessions
+        taught after a completed contract ran out, while the student was still in the
+        class, belong to the new one (BUG-042).
+        """
         if not class_obj.has_course_contract:
             raise EnrollmentValidationError(
                 "Class course contract is incomplete; complete tuition terms before enrolling students."
@@ -218,11 +224,36 @@ class EnrollmentService:
         if not completed_numbers:
             return next_session(1, cancelled), "NO_COMPLETED_SESSIONS"
         first = next_session(max(completed_numbers) + 1, cancelled)
+        resolution = "AFTER_LAST_COMPLETED_SESSION"
+        uncovered = cls._first_session_after_contract(history, sessions, cancelled)
+        if uncovered is not None and uncovered < first:
+            first, resolution = uncovered, "AFTER_PREVIOUS_CONTRACT"
         if first > last_session(1, int(class_obj.planned_sessions), cancelled):
             raise EnrollmentValidationError(
                 "The class has already completed all planned sessions; a new enrollment cannot be created."
             )
-        return first, "AFTER_LAST_COMPLETED_SESSION"
+        return first, resolution
+
+    @classmethod
+    def _first_session_after_contract(cls, history, sessions, cancelled) -> Optional[int]:
+        """The session after the latest contract, if lessons went on before it was completed."""
+        ended = [
+            (effective[1], item) for item in history
+            if (effective := cls._effective_historical_range(item, sessions)) is not None
+        ]
+        if not ended:
+            return None
+        last, contract = max(ended, key=lambda entry: entry[0])
+        if contract.status != EnrollmentStatus.COMPLETED.value or contract.end_date is None:
+            return None
+        number = next_session(last + 1, cancelled)
+        taught = any(
+            int(item.session_number) >= number
+            and item.status == SessionStatus.COMPLETED.value
+            and session_effective_date(item) <= contract.end_date
+            for item in sessions
+        )
+        return number if taught else None
 
     def preview_enrollment_pricing(
         self,
@@ -235,7 +266,12 @@ class EnrollmentService:
         discount_value: Optional[Decimal | int] = None,
         discount_source: Optional[str] = None,
         discount_reason: Optional[str] = None,
+        student_ids: Collection[int] = (),
     ) -> dict:
+        """Price a contract; without a start session, suggest one for ``student_ids``.
+
+        Students with different starts get the one of a new student, and ``mixed_starts``.
+        """
         with self._session_factory() as session:
             class_obj = self._repository_provider.classes(session).get_by_id(class_id)
             if class_obj is None or class_obj.deleted_at is not None:
@@ -244,8 +280,21 @@ class EnrollmentService:
             effective_from = enrolled_from_session
             sessions = self._repository_provider.sessions(session).get_by_class(class_id)
             cancelled = cancelled_numbers(sessions)
+            mixed_starts = False
             if effective_from is None:
-                effective_from, resolution = self._resolved_start_session(class_obj, sessions)
+                enrollments = self._repository_provider.enrollments(session) if student_ids else None
+                starts = {
+                    self._resolved_start_session(
+                        class_obj, sessions,
+                        enrollments.get_by_student_and_class(int(student_id), class_id),
+                    )
+                    for student_id in student_ids
+                }
+                mixed_starts = len(starts) > 1
+                effective_from, resolution = (
+                    starts.pop() if len(starts) == 1
+                    else self._resolved_start_session(class_obj, sessions)
+                )
             snapshot = self._snapshot_tuition_contract(
                 class_obj,
                 enrolled_from_session=int(effective_from),
@@ -265,6 +314,14 @@ class EnrollmentService:
                 "class_last_session": last_session(1, int(class_obj.planned_sessions), cancelled),
                 "class_course_fee": _money(Decimal(class_obj.course_fee)),
                 "resolution": resolution,
+                "mixed_starts": mixed_starts,
+                # Already taught, so they are charged as soon as the contract exists.
+                "taught_sessions": sorted(
+                    int(item.session_number) for item in sessions
+                    if item.status == SessionStatus.COMPLETED.value
+                    and snapshot["enrolled_from_session"] <= int(item.session_number)
+                    <= snapshot["enrolled_until_session"]
+                ),
             }
 
     @classmethod
@@ -416,7 +473,7 @@ class EnrollmentService:
             )
             effective_from = enrolled_from_session
             if effective_from is None:
-                effective_from, _ = self._resolved_start_session(class_obj, sessions)
+                effective_from, _ = self._resolved_start_session(class_obj, sessions, history)
             tuition_snapshot = self._snapshot_tuition_contract(
                 class_obj,
                 enrolled_from_session=int(effective_from),

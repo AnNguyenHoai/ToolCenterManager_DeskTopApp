@@ -41,7 +41,10 @@ class MonthlyAttendanceExceptionService:
         return date(year, month, 1), date(year, month, calendar.monthrange(year, month)[1])
 
     def _due_lessons(self, db, first: date, last: date, cutoff: date, class_id: Optional[int]):
-        """Each session due by ``cutoff`` with its students and their recorded statuses."""
+        """Each session due by ``cutoff`` with its students and their recorded statuses.
+
+        A session inside a tuition pause is not due, unless it was recorded (BUG-041).
+        """
         sessions = self._repository_provider.sessions(db).list_monthly_for_attendance(
             first, last, class_id=class_id
         )
@@ -58,10 +61,10 @@ class MonthlyAttendanceExceptionService:
             recorded[entry.session_id][entry.student_id] = entry.status
         for lesson in sessions:
             if self._is_due(lesson, cutoff):
-                roster = AttendanceService._roster_students_for_session(
-                    by_class[lesson.class_id], lesson
+                due = AttendanceService.students_due(
+                    by_class[lesson.class_id], lesson, recorded[lesson.id]
                 )
-                yield lesson, roster, recorded[lesson.id]
+                yield lesson, due, recorded[lesson.id]
 
     def list_student_sessions(
         self, *, year: int, month: int, class_id: int, student_id: int,

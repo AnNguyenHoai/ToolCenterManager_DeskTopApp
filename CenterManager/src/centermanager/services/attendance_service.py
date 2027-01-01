@@ -72,20 +72,39 @@ class AttendanceService:
                     continue
         raise ValueError("Arrival time must use HH:MM or HH:MM:SS.")
 
-    @staticmethod
-    def _enrollment_covers_session_date(enrollment: Any, scheduled_date: Any) -> bool:
-        """Legacy date-range eligibility fallback for unresolved Enrollment rows."""
+    # Why an Enrollment does not cover a Session.
+    GAP_BEFORE_START = "BEFORE_START"
+    GAP_AFTER_LAST = "AFTER_LAST"
+    GAP_WITHDRAWN = "WITHDRAWN"
+    GAP_JOINED_LATER = "JOINED_LATER"
+    GAP_ENDED = "ENDED"
+    GAP_UNRESOLVED = "UNRESOLVED"
+
+    @classmethod
+    def _date_gap(cls, enrollment: Any, scheduled_date: Any) -> Optional[str]:
         if scheduled_date is None:
-            return getattr(enrollment, "status", None) == "ACTIVE"
+            return None if getattr(enrollment, "status", None) == "ACTIVE" else cls.GAP_ENDED
         if enrollment.start_date is not None and enrollment.start_date > scheduled_date:
-            return False
+            return cls.GAP_JOINED_LATER
         if enrollment.end_date is not None and enrollment.end_date < scheduled_date:
-            return False
-        return True
+            return cls.GAP_ENDED
+        return None
+
+    @classmethod
+    def _enrollment_covers_session_date(cls, enrollment: Any, scheduled_date: Any) -> bool:
+        """Legacy date-range eligibility fallback for unresolved Enrollment rows."""
+        return cls._date_gap(enrollment, scheduled_date) is None
 
     @classmethod
     def _enrollment_covers_session(cls, enrollment: Any, session_obj: Any) -> bool:
-        """Resolve historical roster using the canonical Enrollment session range.
+        """Whether the Session belongs to the Enrollment; see ``_coverage_gap``."""
+        return cls._coverage_gap(enrollment, session_obj) is None
+
+    @classmethod
+    def _coverage_gap(cls, enrollment: Any, session_obj: Any) -> Optional[str]:
+        """Why the Enrollment does not cover the Session; None when it does.
+
+        Resolve historical roster using the canonical Enrollment session range.
 
         Tuition-aware Enrollment rows own an effective session range. Attendance
         must use that same range so a genuine mid-course join cannot be marked
@@ -103,11 +122,13 @@ class AttendanceService:
         ):
             try:
                 number = int(session_number)
-                if not int(enrolled_from) <= number <= int(enrolled_until):
-                    return False
+                if number < int(enrolled_from):
+                    return cls.GAP_BEFORE_START
                 withdrawn_from = getattr(enrollment, "withdrawn_from_session", None)
                 if withdrawn_from is not None and number >= int(withdrawn_from):
-                    return False
+                    return cls.GAP_WITHDRAWN
+                if number > int(enrolled_until):
+                    return cls.GAP_AFTER_LAST
                 enrollment_end = getattr(enrollment, "end_date", None)
                 session_date = session_effective_date(session_obj)
                 if (
@@ -115,12 +136,12 @@ class AttendanceService:
                     and session_date is not None
                     and session_date > enrollment_end
                 ):
-                    return False
-                return True
+                    return cls.GAP_ENDED
+                return None
             except (TypeError, ValueError):
-                return False
+                return cls.GAP_UNRESOLVED
 
-        return cls._enrollment_covers_session_date(
+        return cls._date_gap(
             enrollment,
             getattr(session_obj, "scheduled_date", None),
         )
@@ -483,16 +504,32 @@ class AttendanceService:
     ) -> List[Student]:
         """Roster students whose attendance was forgotten (FEAT-006).
 
-        A tuition pause leaves nothing to record, so paused enrollments do not count.
         """
-        number = session_obj.session_number
-        attending = [
-            item for item in enrollments
-            if not any(freeze.contains_session(number) for freeze in item.freezes)
-        ]
         return [
-            student for student in cls._roster_students_for_session(attending, session_obj)
+            student for student in cls.students_due(enrollments, session_obj, recorded)
             if student.id not in recorded
+        ]
+
+    @classmethod
+    def students_due(
+        cls, enrollments: Iterable[Any], session_obj: Any, recorded: Collection[int]
+    ) -> List[Student]:
+        """Roster students whose attendance counts for this session (BUG-041).
+
+        A tuition pause leaves nothing to record, so paused enrollments do not count,
+        unless the student was marked all the same.
+        """
+        enrollments = list(enrollments)
+        number = session_obj.session_number
+        attending = {
+            student.id for student in cls._roster_students_for_session([
+                item for item in enrollments
+                if not any(freeze.contains_session(number) for freeze in item.freezes)
+            ], session_obj)
+        }
+        return [
+            student for student in cls._roster_students_for_session(enrollments, session_obj)
+            if student.id in attending or student.id in recorded
         ]
 
     @staticmethod
@@ -536,6 +573,79 @@ class AttendanceService:
     def get_roster_for_session(self, session_id: int) -> List[Student]:
         """Return students whose canonical Enrollment range covers the Session."""
         return self._get_roster_for_session(session_id)
+
+    @classmethod
+    def _absence_from_roster(cls, contracts: List[Any], session_obj: Any) -> Tuple[str, bool]:
+        """Why none of a student's contracts covers the session, and if that needs a look."""
+        gaps = [(item, cls._coverage_gap(item, session_obj)) for item in contracts]
+        number = session_obj.session_number
+        later = [item for item, gap in gaps if gap == cls.GAP_BEFORE_START]
+        joined = min(int(item.enrolled_from_session) for item in later) if later else None
+        # The contract before the session that reached furthest explains a gap between two.
+        ended = [
+            (int(item.withdrawn_from_session) - 1 if gap == cls.GAP_WITHDRAWN
+             else int(item.enrolled_until_session), gap)
+            for item, gap in gaps if gap in (cls.GAP_WITHDRAWN, cls.GAP_AFTER_LAST)
+        ]
+        ended += [
+            (number - 1, item.end_date) for item, gap in gaps if gap == cls.GAP_ENDED
+        ]
+        if ended:
+            last, how = max(ended, key=lambda entry: entry[0])
+            if how == cls.GAP_AFTER_LAST:
+                text, warning = f"Hết hợp đồng ở buổi {last}", True
+            elif how == cls.GAP_WITHDRAWN:
+                text, warning = f"Đã nghỉ từ buổi {last + 1}", joined is None
+            else:
+                day = f" ngày {how:%d/%m/%Y}" if how is not None else ""
+                text, warning = f"Ghi danh đã kết thúc{day}", True
+            if joined is not None:
+                text += f", học tiếp từ buổi {joined}"
+            return text, warning
+        if joined is not None:
+            return f"Vào học từ buổi {joined}", False
+        if any(gap == cls.GAP_JOINED_LATER for _, gap in gaps):
+            return "Vào lớp sau ngày học", False
+        return "Ghi danh thiếu thông tin buổi học", True
+
+    @require_permission("attendance.view")
+    def get_students_outside_session(self, session_id: int) -> List[Dict[str, Any]]:
+        """Students of the class today who are not in the roster of the session, and why.
+
+        ``warning`` is False where it is normal, such as a session before they joined.
+        """
+        with self._session_factory() as session:
+            session_obj = self._repository_provider.sessions(session).get_by_id(session_id)
+            if not session_obj:
+                raise ValueError("Session not found.")
+            if session_obj.status == SessionStatus.CANCELLED.value:
+                return []
+            enrollments = self._repository_provider.enrollments(session).get_by_class_with_student(
+                session_obj.class_id
+            )
+            listed = {
+                student.id
+                for student in self._roster_students_for_session(enrollments, session_obj)
+            }
+            contracts: Dict[int, List[Any]] = {}
+            for item in enrollments:
+                contracts.setdefault(item.student_id, []).append(item)
+            rows = []
+            for item in enrollments:
+                student = item.student
+                if (
+                    item.status != "ACTIVE" or student is None or student.id in listed
+                    or student.status == "ARCHIVED" or student.deleted_at is not None
+                ):
+                    continue
+                listed.add(student.id)
+                reason, warning = self._absence_from_roster(contracts[student.id], session_obj)
+                rows.append({
+                    "student_id": student.id, "student_code": student.student_code or "",
+                    "student_name": student.full_name, "enrollment_id": item.id,
+                    "reason": reason, "warning": warning,
+                })
+            return rows
 
     @require_permission("attendance.view")
     def can_edit_session_attendance(self, session_id: int) -> bool:
