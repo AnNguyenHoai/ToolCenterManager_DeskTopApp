@@ -13,7 +13,7 @@ from sqlalchemy import func, select, update
 
 import centermanager.remote_app as remote_app
 from centermanager.client import sign_outs
-from centermanager.core import clock
+from centermanager.core import clock, config
 from centermanager.core.current_user import get_current_user
 from centermanager.models.user import User
 from centermanager.ui.change_password_dialog import ChangePasswordDialog
@@ -271,7 +271,9 @@ def test_closing_the_dialog_while_waiting_ends_the_app_and_the_session(link, dat
     assert app.window is None and _open_sessions(database) == before
 
 
-def test_another_server_after_a_cancelled_sign_in(link, server) -> None:
+def test_another_server_after_a_cancelled_sign_in(link, server, monkeypatch) -> None:
+    saved = []
+    monkeypatch.setattr(config, "save_config", saved.append)  # not the config.json of this clone
     line = link()
     line.never_answer(LOGIN)
     app = DesktopApp(line.url)
@@ -294,6 +296,7 @@ def test_another_server_after_a_cancelled_sign_in(link, server) -> None:
     app.sign_in_with("teacher", PASSWORD)
     app.run(None, use=_nothing)
     assert app.transport.server_url == server.url
+    assert [item["backend"]["server_url"] for item in saved] == [server.url]
 
 
 def test_a_refused_password_change_leads_back_to_the_form(app, database) -> None:
