@@ -79,6 +79,9 @@
 | FEAT-017 | Khi ghi thu chọn có hoặc không xuất hóa đơn; Settlement tách dòng theo hai phần (D-026) | Feature | P1 | DONE — PO accepted 2026-12-27 · (#105, PR #132, merge `46246c2`) | #104 |
 | FEAT-018 | Bấm đúp và menu chuột phải thống nhất cho mọi bảng; Quay lại đúng nơi xuất phát | Feature | P2 | WAITING_PO — PR #133 (`9ee600c`), PR #136 (`0d02294`) đã merge 2026-12-27 · #107 | #105 |
 | FEAT-019 | Vai trò được thu học phí thì được giảm giá: form thu tiền đã có sẵn, không cần làm (D-027) | Feature | P1 | CANCELLED 2026-12-26 — đã có sẵn | — |
+| FEAT-020 | Màn hình chờ khi đăng nhập, nút đăng xuất, hiệu ứng chuyển cảnh; trang chỉ tải dữ liệu khi được mở (PO yêu cầu 2027-01-01) | Feature | P2 | READY (#140) | — |
+| FEAT-021 | Một cửa sổ buổi học, chỉ còn tiêu đề, ngày giờ và điểm danh; bỏ nhận xét, học sinh nổi bật, tổng kết, PDF từng buổi khỏi giao diện, giữ dữ liệu cũ (PO yêu cầu 2027-01-01) | Feature | P2 | READY — TẠM GIỮ (#141) | #139 |
+| FEAT-022 | Luồng nhân viên chỉ còn một lần duyệt mỗi tuần, do một quản lý (PO yêu cầu 2027-01-01). Hiện có ba chỗ duyệt: đăng ký ca, công bố lịch, từng dòng chấm công | Improvement | P2 | ANALYZED — chờ PO chọn phương án ở D-029 | D-029 |
 | TECH-101 | ADR + thiết kế chi tiết client–server (D-011) | Refactor | P1 | DONE — PO accepted 2026-12-21 · (#2) — thiết kế APPROVED 2026-12-20 | — |
 | TECH-102 | Nền server: CI, event bus không Qt, test PostgreSQL, server skeleton, Alembic baseline (tách 102a–e, xem thiết kế §6); chọn VPS | Refactor | P1 | DONE — PO accepted 2026-12-21 · 102a–e đã merge; còn chọn VPS (chuyển sang TECH-111) | TECH-101 |
 | TECH-102a | CI GitHub Actions Linux + Windows | Maintenance | P1 | DONE — PO accepted 2026-12-21 · (#3, PR #8, merge `371dcb7`) | TECH-101 |
@@ -139,6 +142,7 @@
 | TECH-112 | Gỡ Git sync, WRITE lease, recovery journal, Protected Data Service, SQLCipher client | Refactor | P2 | NEW | QA-101 |
 | TECH-113 | Bổ sung hướng dẫn cài server theo lần cài thật đầu tiên (2026-12-27): cài gói `cryptsetup`; mở khóa phân vùng ngay lúc bật máy bằng `/etc/crypttab`; đặt cả dữ liệu Docker và containerd ở phân vùng dữ liệu khi ổ hệ thống ít chỗ; cách xử lý màn hình hỏi mật khẩu bị treo; bước 2 của `BACKUP_RESTORE_VI.md`: Google khóa nút Publish tới khi mục Branding có trang chủ, link chính sách bảo mật và Authorized domain | Maintenance | P3 | NEW | TECH-111d |
 | TECH-114 | Chuyển dữ liệu thật lên server theo từng bước cho PO: `load` phải chạy trên máy Windows đang mở được database cũ, còn PostgreSQL trên laptop không mở cổng nào, và database đích phải trống. Cần đường nối an toàn tạm thời, cách làm trống database, chạy thử nhiều lần được, đối soát, quay lui và hướng dẫn | Maintenance | P1 | WAITING_PO — PR #135 (`6c651d1`), PR #138 (`12ecc9c`) đã merge; 2026-12-28 PO báo đã chuyển và dùng được, sao lưu sau khi nhập dùng được; 4 mục file đính kèm cũ báo thiếu, PO quyết định không cần chuyển · #134 | TECH-104, TECH-111 |
+| TECH-115 | Giảm thời gian đứng hình: gộp các lần đọc của một trang, bỏ lần gọi lặp, phản hồi ngay khi bấm, giữ kết nối. Số đo ban đầu: mở một buổi học gọi server 12 lần, 2,07 s ở độ trễ 150 ms | Improvement | P2 | READY — TẠM GIỮ (#142) | #140, #141 |
 | TECH-006 | Tách các hàm quá dài | Refactor | P3 | NEW | — |
 | TECH-007 | Thống nhất phiên bản Python (CI 3.10, ghi chú dev 3.14) | Maintenance | P3 | NEW | — |
 
