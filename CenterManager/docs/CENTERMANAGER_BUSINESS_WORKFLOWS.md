@@ -250,7 +250,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 
 1. Student enrolls in one course spanning multiple weeks/months; completed sessions accrue course tuition cumulatively under session eligibility.
 2. The student may pay partially or in advance in different calendar months. Each Income posts to its actual FinancePeriod, yet relates to the **same Enrollment ID**.
-3. Course Outstanding at cutoff uses lifetime accrued/paid for that Enrollment; the cutoff is today, or the last day of an ended period in Period Activity (TUI-009, BUG-043); accounting report for one FinancePeriod shows realized movement in that period only.
+3. Course Outstanding at cutoff uses lifetime accrued/paid for that Enrollment; the cutoff is today, or the last day of an ended period in Period Activity (TUI-009, BUG-043); accounting report for one FinancePeriod shows realized movement in that period only. A start date after today does not hide a debt for lessons already taught (BUG-044).
 4. Do not generate 8/9/10-day per-calendar-month charge rules or quarterly installments in this product. Such a feature is a separately approved new edition/migration.
 
 **Example:** 24-session Enrollment, 8 eligible completed sessions and a partial payment: report earned amount to date and remaining academic obligation separately from cash received during selected accounting period. **Code:** `tuition_accrual_service.py`, `outstanding_service.py`, `finance_period_service.py`.

@@ -71,14 +71,22 @@ def test_period_activity_does_not_change_historical_filtering():
 
 
 def test_open_receivables_as_of_is_consistent_and_does_not_include_future_enrollments():
-    service, _, old = _historical_debt()
-    old.start_date = date(2026, 11, 1)
+    """A contract that starts later owes nothing because nothing was taught yet."""
+    service, provider, old = _historical_debt()
+    old.start_date, old.end_date, old.status = date(2026, 11, 1), None, "ACTIVE"
+    provider.session_repo._items[20] = [
+        _completed(20, i, date(2026, 11, i * 5)) for i in (1, 2)
+    ]
     rows, total, _ = service.get_outstanding_page(
         view=OutstandingService.VIEW_OPEN_RECEIVABLES,
         as_of_date=date(2026, 10, 31), limit=None,
     )
     assert total == 0
     assert rows == []
+    _rows, total, _ = service.get_outstanding_page(
+        view=OutstandingService.VIEW_OPEN_RECEIVABLES, as_of_date=date(2026, 11, 30),
+    )
+    assert total == 1
 
 
 def test_open_receivables_csv_and_class_filter_reuse_full_view():
