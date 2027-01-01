@@ -107,7 +107,8 @@ class FinanceDashboardService:
         # implement only get_outstanding_stats().
         receivables = getattr(self._outstanding_service, "get_receivable_stats", None)
         if callable(receivables):
-            return receivables(on_date=target_date)
+            # Up to today, whatever period the Dashboard shows (BUG-043).
+            return receivables()
         # Older/lightweight dashboard callers have no FinancePeriodService and
         # historically expose a no-argument Outstanding API. Preserve that path.
         if period_start is None or (

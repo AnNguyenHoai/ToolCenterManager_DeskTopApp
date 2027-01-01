@@ -110,7 +110,8 @@ def test_finance_dashboard_uses_receivables_not_selected_month_for_debt():
     from centermanager.services.finance_dashboard_service import FinanceDashboardService
     class DebtService:
         def get_receivable_stats(self, *, on_date=None):
-            assert on_date == date(2026, 11, 3)
+            # Up to today, not to the day of the chosen period (BUG-043).
+            assert on_date is None
             return {"total_outstanding": Decimal("300000"),
                     "total_students_with_debt": 1}
         def get_outstanding_stats(self, **kwargs):

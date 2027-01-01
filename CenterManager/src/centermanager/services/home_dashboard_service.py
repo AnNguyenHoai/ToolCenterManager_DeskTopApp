@@ -7,6 +7,7 @@ from typing import List, Optional
 from sqlalchemy.orm import sessionmaker
 
 from centermanager.repositories.provider import RepositoryProvider, create_default_repository_provider
+from centermanager.core.clock import get_clock
 from centermanager.core.current_user import get_current_user
 from centermanager.models.user import User
 from centermanager.events.student_events import StudentArchived, StudentActivated, StudentDeleted
@@ -36,6 +37,7 @@ class HomeDashboardService:
         self._repository_provider = repository_provider or create_default_repository_provider()
         self._event_bus = event_bus
         self._cache = None
+        self._cache_day = None  # the debt is counted up to this day
         self._cache_invalidated = True
         if event_bus:
             event_bus.register(StudentArchived, self._on_student_archived)
@@ -67,7 +69,8 @@ class HomeDashboardService:
 
     def get_workspace_summaries(self) -> List[WorkspaceSummary]:
         """Get workspace summaries with caching."""
-        if not self._cache_invalidated and self._cache is not None:
+        today = get_clock().today()
+        if not self._cache_invalidated and self._cache is not None and self._cache_day == today:
             return self._cache
 
         with self._session_factory() as session:
@@ -144,9 +147,10 @@ class HomeDashboardService:
 
             if user and (user.has_permission("finance.view") or user.is_admin):
                 from centermanager.services.outstanding_service import OutstandingService
-                stats = OutstandingService(self._session_factory).get_outstanding_stats()
-                tuition_paid = stats.get("total_paid", 0)
-                outstanding = stats.get("total_outstanding", 0)
+                balances = OutstandingService(self._session_factory)
+                tuition_paid = balances.get_outstanding_stats().get("total_paid", 0)
+                # The debt of Finance: every contract, also those that ended (BUG-043).
+                outstanding = balances.get_receivable_stats().get("total_outstanding", 0)
                 summaries.append(WorkspaceSummary(
                     workspace_id="finance", name="Finance Workspace", icon="💰",
                     description="Invoices, payments, revenue",
@@ -181,6 +185,7 @@ class HomeDashboardService:
                 ))
 
             self._cache = summaries
+            self._cache_day = today
             self._cache_invalidated = False
             logger.info(f"HomeDashboard cache updated: total={total_students}, active={active_count}, archived={archived_count}")
             return summaries
