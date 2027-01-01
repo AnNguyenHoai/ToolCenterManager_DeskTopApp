@@ -186,6 +186,7 @@ EXPECTED_CAPABILITY = {
         "ClassService.get_latest_restorable_enrollment",
         "ClassService.find_legacy_enrollment_duplicates",
         "ClassService.preview_enrollment_pricing",
+        "ClassService.get_contract_alerts",
         "ClassTimelineService.get_class_timeline",
         "ClassTimelineService.get_timelines_for_classes",
         "EnrollmentService.get_active_students",
@@ -193,6 +194,7 @@ EXPECTED_CAPABILITY = {
         "EnrollmentService.list_freezes",
     },
     Capability.ENROLLMENT_MANAGE: {"ClassService.preview_restore_student"},
+    Capability.STUDENT_UPDATE: {"ClassService.preview_renewals"},
     Capability.LESSON_VIEW: {
         "SessionService.get_session",
         "SessionService.get_sessions_for_class",
@@ -349,6 +351,8 @@ PARITY_CASES = {
     "ClassService.preview_enrollment_pricing": lambda i: (
         (i.class_,), {"discount_amount": Decimal("50000")}
     ),
+    "ClassService.get_contract_alerts": lambda i: (([i.class_, MISSING_ID],), {}),
+    "ClassService.preview_renewals": lambda i: ((i.class_,), {}),
     "ClassService.preview_archive_class": lambda i: ((i.class_,), {}),
     "ClassTimelineService.get_class_timeline": lambda i: ((i.class_,), {}),
     "ClassTimelineService.get_timelines_for_classes": lambda i: (
@@ -832,25 +836,34 @@ def test_every_read_method_has_a_parity_case() -> None:
     assert set(PARITY_CASES) == READ_METHODS
 
 
-def _start_from(env, number: int) -> None:
+# What the contract of the main student must look like for a read to answer anything.
+CONTRACT_OF = {
+    "AttendanceService.get_students_outside_session": {"enrolled_from_session": 2},
+    "ClassService.get_contract_alerts": {"enrolled_until_session": 6},
+}
+
+
+def _change_contract(env, values: dict) -> dict:
+    """Returns the values that were there before."""
     with env.factory.begin() as db:
-        db.get(Enrollment, env.ids.enrollment).enrolled_from_session = number
+        contract = db.get(Enrollment, env.ids.enrollment)
+        before = {column: getattr(contract, column) for column in values}
+        for column, value in values.items():
+            setattr(contract, column, value)
+    return before
 
 
 @pytest.fixture
-def one_joins_later(env, name):
+def another_contract(env, name):
     """Only while the one read that needs it runs: the other tests share the data."""
-    needed = name == "AttendanceService.get_students_outside_session"
-    if needed:
-        _start_from(env, 2)
+    before = _change_contract(env, CONTRACT_OF.get(name, {}))
     yield
-    if needed:
-        _start_from(env, 1)
+    _change_contract(env, before)
 
 
 # Whoever holds the capability can be in no custom role; test_rpc_admin.py reads them.
 @pytest.mark.parametrize("name", sorted(READ_METHODS - set(admin_cases.EXPECTED_ADMIN_ONLY)))
-def test_read_over_http_equals_direct_service_call(env, one_joins_later, name: str) -> None:
+def test_read_over_http_equals_direct_service_call(env, another_contract, name: str) -> None:
     args, kwargs = PARITY_CASES[name](env.ids)
     env.token("all_reads")  # signing in changes the account, so do it before both calls
     expected = env.direct("all_reads", name, *args, **kwargs)

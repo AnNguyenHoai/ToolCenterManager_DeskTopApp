@@ -282,6 +282,7 @@ COMMANDS = {
     ),
     "EnrollmentService.freeze": lambda i: ((i.enrollment, 2, "Travel"), {}),
     "EnrollmentService.withdraw": lambda i: ((i.enrollment,), {}),
+    "ClassService.renew_student": lambda i: ((i.class_, i.run_out), {}),
     "ClassService.restore_student": lambda i: (
         (i.class_, i.away, i.ended), {"reason": "Back"}
     ),
@@ -299,6 +300,7 @@ COMMANDS = {
     ("EnrollmentTransferService.transfer", "other_class"),
     ("EnrollmentService.freeze", "student"), ("EnrollmentService.freeze", "class"),
     ("EnrollmentService.withdraw", "student"), ("EnrollmentService.withdraw", "class"),
+    ("ClassService.renew_student", "regular"), ("ClassService.renew_student", "class"),
     ("ClassService.restore_student", "away"), ("ClassService.restore_student", "class"),
 ])
 def test_a_command_waits_for_the_others_before_any_row_lock(env, name, held) -> None:  # noqa: F811
@@ -306,9 +308,13 @@ def test_a_command_waits_for_the_others_before_any_row_lock(env, name, held) -> 
     ids = SimpleNamespace(
         class_=class_id, lesson=lessons[1], other_class=_class(env, lessons=0)[0],
         student=_student(env), newcomer=_student(env), away=_student(env),
+        regular=_student(env),
     )
     ids.enrollment = _enroll(env, ids.student, class_id)
     ids.ended = _enroll(env, ids.away, class_id)
+    ids.run_out = _enroll(env, ids.regular, class_id, enrolled_until_session=1)
+    if name == "ClassService.renew_student":
+        _teach(env, lessons, 1)
     env.result("admin", "EnrollmentService.withdraw", ids.ended)
     args, kwargs = COMMANDS[name](ids)
     lock = {

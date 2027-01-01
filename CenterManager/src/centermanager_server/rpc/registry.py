@@ -278,7 +278,10 @@ RPC_METHODS: Mapping[str, Mapping[str, Requires | ServiceEnforced]] = MappingPro
             "get_latest_restorable_enrollment",
             "find_legacy_enrollment_duplicates",
             "preview_enrollment_pricing",
+            "get_contract_alerts",
         ),
+        # Renewing completes one contract and enrolls into the next (BUG-042).
+        **_reads(Capability.STUDENT_UPDATE, "preview_renewals"),
         "create_class": Requires(
             Capability.CLASS_CREATE, writes=True, allowed_values=_CLASS_STATUS
         ),
@@ -302,6 +305,7 @@ RPC_METHODS: Mapping[str, Mapping[str, Requires | ServiceEnforced]] = MappingPro
         **_writes(
             Capability.STUDENT_UPDATE,
             "enroll_student",
+            "renew_student",
             "withdraw_student",
             "reconcile_legacy_enrollment_duplicate",
             "mark_legacy_enrollment_legitimate",
@@ -728,7 +732,7 @@ CHANGED_AREAS: Mapping[str, frozenset[DataArea]] = MappingProxyType({
     ),
     **_changes(
         "ClassService", {DataArea.CLASSES, DataArea.ENROLLMENTS},
-        "archive_class", "enroll_student", "withdraw_student", "restore_student",
+        "archive_class", "enroll_student", "renew_student", "withdraw_student", "restore_student",
     ),
     **_changes(
         "ClassService", {DataArea.ENROLLMENTS},

@@ -23,6 +23,7 @@ from centermanager.services.session_scope import (
     last_session,
     next_session,
 )
+from centermanager.services.contract_balance import contract_balance
 from centermanager.services.tuition_accrual_service import TuitionAccrualService, TuitionAccrualUnresolvedError
 from centermanager.services.tuition_refund_rule import transferred_money
 
@@ -256,15 +257,11 @@ class EnrollmentTransferService:
             raise EnrollmentTransferValidationError("Source Enrollment tuition contract is unresolved.")
         sessions = self._repository_provider.sessions(session).get_by_class(enrollment.class_id)
         try:
-            accrual = TuitionAccrualService.calculate_from_records(
-                enrollment, sessions, get_clock().today()
+            return _money(
+                contract_balance(self._repository_provider, session, enrollment, sessions)
             )
         except TuitionAccrualUnresolvedError as exc:
             raise EnrollmentTransferValidationError("Source Enrollment tuition contract is unresolved.") from exc
-        settled = self._repository_provider.incomes(session).sum_active_tuition_for_enrollment(
-            int(enrollment.id), as_of_date=get_clock().today()
-        )
-        return _money(Decimal(accrual.net_accrued) - Decimal(settled))
 
     def preview(self, source_enrollment_id: int, target_class_id: int) -> dict:
         with self._session_factory() as session:

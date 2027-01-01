@@ -17,6 +17,7 @@ from centermanager.models.attendance import Attendance, AttendanceStatus
 from centermanager.models.student import Student
 from centermanager.services.attendance_service import AttendanceService
 from centermanager.services.class_service import ClassService
+from centermanager.ui.contract_renewal_dialog import ContractRenewalDialog, may_renew
 from centermanager.ui.design_system.tokens import COLORS, SPACING
 from centermanager.ui.edit_access import can, restrict
 from centermanager.ui.save_errors import save_error_text
@@ -118,6 +119,11 @@ class SessionAttendanceWidget(QWidget):
         )
         self.outside_note = self._outside_line(f"color: {COLORS['text_secondary']};")
         layout.addWidget(self.outside_warning)
+        self._ran_out: List[int] = []  # students that a renewal would bring in
+        self.renew_btn = QPushButton("Gia hạn hợp đồng…")
+        self.renew_btn.setVisible(False)
+        self.renew_btn.clicked.connect(self._renew)
+        layout.addWidget(self.renew_btn, 0, Qt.AlignmentFlag.AlignLeft)
         layout.addWidget(self.outside_note)
 
         # Summary
@@ -153,6 +159,27 @@ class SessionAttendanceWidget(QWidget):
                 f"• {reason}: {', '.join(names)}" for reason, names in by_reason.items()
             )]))
             label.setVisible(bool(by_reason))
+        self._ran_out = [row["student_id"] for row in rows if row["ran_out"]]
+        self.renew_btn.setVisible(bool(self._ran_out) and may_renew())
+
+    def _renew(self) -> None:
+        if self._write_guard is None or not self._write_guard():
+            self._notify_write_required()
+            return
+        if self.has_unsaved_input():
+            QMessageBox.information(
+                self, "Gia hạn hợp đồng", "Hãy lưu điểm danh đang nhập trước khi gia hạn."
+            )
+            return
+        dialog = ContractRenewalDialog(
+            self._class_service, self._class_id, self, student_ids=self._ran_out
+        )
+        renewed = []
+        dialog.renewed.connect(lambda: renewed.append(True))
+        dialog.exec()
+        if renewed:
+            self._load_data()
+            self.attendance_changed.emit()
 
     def set_write_guard(
         self,

@@ -19,6 +19,7 @@ from centermanager.events.student_events import StudentEnrollmentChanged
 from centermanager.services.audit_service import AuditService
 from centermanager.services.recovery_change_outbox import record_for_active_write, mirror_after_successful_commit
 from centermanager.services.authorization_service import AuthorizationService
+from centermanager.services.contract_balance import contract_balance
 from centermanager.services.permission_service import PermissionDeniedError
 from centermanager.services.session_scope import (
     cancelled_numbers,
@@ -48,6 +49,8 @@ class EnrollmentRangeOverlapError(EnrollmentValidationError): pass
 
 
 _MONEY_QUANTUM = Decimal("0.0001")
+# A contract with this many sessions left, or fewer, is announced as ending.
+CONTRACT_ENDING_SESSIONS = 4
 
 
 def _money(value: Decimal) -> Decimal:
@@ -279,7 +282,6 @@ class EnrollmentService:
             resolution = "EXPLICIT"
             effective_from = enrolled_from_session
             sessions = self._repository_provider.sessions(session).get_by_class(class_id)
-            cancelled = cancelled_numbers(sessions)
             mixed_starts = False
             if effective_from is None:
                 enrollments = self._repository_provider.enrollments(session) if student_ids else None
@@ -295,34 +297,40 @@ class EnrollmentService:
                     starts.pop() if len(starts) == 1
                     else self._resolved_start_session(class_obj, sessions)
                 )
-            snapshot = self._snapshot_tuition_contract(
-                class_obj,
-                enrolled_from_session=int(effective_from),
-                enrolled_until_session=enrolled_until_session,
-                cancelled=cancelled,
-                discount_amount=discount_amount,
-                discount_type=discount_type,
-                discount_value=discount_value,
-                discount_source=discount_source,
-                discount_reason=discount_reason,
-            )
             return {
-                **snapshot,
-                "suggested_agreed_course_fee": snapshot["agreed_course_fee"],
-                "net_course_fee": _money(snapshot["agreed_course_fee"] - snapshot["discount_amount"]),
-                "class_planned_sessions": int(class_obj.planned_sessions),
-                "class_last_session": last_session(1, int(class_obj.planned_sessions), cancelled),
-                "class_course_fee": _money(Decimal(class_obj.course_fee)),
+                **self._priced(
+                    class_obj, sessions, int(effective_from), enrolled_until_session,
+                    discount_amount=discount_amount, discount_type=discount_type,
+                    discount_value=discount_value, discount_source=discount_source,
+                    discount_reason=discount_reason,
+                ),
                 "resolution": resolution,
                 "mixed_starts": mixed_starts,
-                # Already taught, so they are charged as soon as the contract exists.
-                "taught_sessions": sorted(
-                    int(item.session_number) for item in sessions
-                    if item.status == SessionStatus.COMPLETED.value
-                    and snapshot["enrolled_from_session"] <= int(item.session_number)
-                    <= snapshot["enrolled_until_session"]
-                ),
             }
+
+    @classmethod
+    def _priced(cls, class_obj, sessions, first: int, last: Optional[int], **discount) -> dict:
+        """The terms of a contract as the screens show them before it is saved."""
+        cancelled = cancelled_numbers(sessions)
+        snapshot = cls._snapshot_tuition_contract(
+            class_obj, enrolled_from_session=first, enrolled_until_session=last,
+            cancelled=cancelled, **discount,
+        )
+        return {
+            **snapshot,
+            "suggested_agreed_course_fee": snapshot["agreed_course_fee"],
+            "net_course_fee": _money(snapshot["agreed_course_fee"] - snapshot["discount_amount"]),
+            "class_planned_sessions": int(class_obj.planned_sessions),
+            "class_last_session": last_session(1, int(class_obj.planned_sessions), cancelled),
+            "class_course_fee": _money(Decimal(class_obj.course_fee)),
+            # Already taught, so they are charged as soon as the contract exists.
+            "taught_sessions": sorted(
+                int(item.session_number) for item in sessions
+                if item.status == SessionStatus.COMPLETED.value
+                and snapshot["enrolled_from_session"] <= int(item.session_number)
+                <= snapshot["enrolled_until_session"]
+            ),
+        }
 
     @classmethod
     def _effective_historical_range(cls, enrollment: Enrollment, sessions) -> Optional[tuple[int, int]]:
@@ -452,106 +460,343 @@ class EnrollmentService:
             lock_scope = getattr(repo, "lock_scope", None)
             if callable(lock_scope):
                 lock_scope(student_id=student_id, class_ids=[class_id])
-            class_obj = self._repository_provider.classes(session).get_by_id(class_id)
-            if class_obj is None or class_obj.deleted_at is not None:
-                raise EnrollmentError("Class not found or archived.")
-            student = self._repository_provider.students(session).get_by_id(student_id)
-            if student is None or student.deleted_at is not None:
-                raise EnrollmentError("Student not found or inactive.")
-            self._require_not_archived(student)
-            if repo.exists(student_id, class_id, active_only=True):
-                raise EnrollmentAlreadyActiveError("Student already has an active enrollment in this class.")
-            history_getter = getattr(repo, "get_by_student_and_class", None)
-            history = history_getter(student_id, class_id) if callable(history_getter) else []
-            if self._latest_withdrawn(history) is not None:
-                self._require_may_enroll_again(resolved_actor)
-            if class_obj.capacity is not None and len(repo.get_active_by_class(class_id)) >= class_obj.capacity:
-                raise EnrollmentCapacityError(f"Class capacity ({class_obj.capacity}) reached.")
-            session_factory = getattr(self._repository_provider, "sessions", None)
-            sessions = (
-                session_factory(session).get_by_class(class_id) if callable(session_factory) else []
-            )
-            effective_from = enrolled_from_session
-            if effective_from is None:
-                effective_from, _ = self._resolved_start_session(class_obj, sessions, history)
-            tuition_snapshot = self._snapshot_tuition_contract(
-                class_obj,
-                enrolled_from_session=int(effective_from),
+            enrollment = self._open_contract(
+                session, repo, student_id, class_id, start_date,
+                enrolled_from_session=enrolled_from_session,
                 enrolled_until_session=enrolled_until_session,
-                cancelled=cancelled_numbers(sessions),
                 discount_amount=discount_amount,
                 discount_type=discount_type,
                 discount_value=discount_value,
                 discount_source=discount_source,
                 discount_reason=discount_reason,
-            )
-            if callable(session_factory):
-                self._ensure_no_overlapping_contract(
-                    history,
-                    sessions,
-                    new_start=int(tuition_snapshot["enrolled_from_session"]),
-                    new_end=int(tuition_snapshot["enrolled_until_session"]),
-                )
-            discount_source_value = tuition_snapshot.get("discount_source")
-            discount_reason_value = tuition_snapshot.get("discount_reason")
-            has_discount = tuition_snapshot["discount_amount"] > 0
-            if has_discount:
-                # However the discount was entered, the older discount_amount included.
-                AuthorizationService.require(resolved_actor, Capability.TUITION_ENROLLMENT_OVERRIDE)
-                if discount_type is not None and not discount_source_value:
-                    raise EnrollmentValidationError("Discount source is required for a discount rule.")
-                if not discount_reason_value:
-                    raise EnrollmentValidationError("A reason is required for a manual discount.")
-
-            enrollment = Enrollment(
-                student_id=student_id,
-                class_id=class_id,
-                class_name=class_obj.name,
-                course_name=class_obj.course,
-                start_date=start_date or class_obj.start_date or get_clock().today(),
-                status=EnrollmentStatus.ACTIVE.value,
-                **tuition_snapshot,
-            )
-            repo.add(enrollment)
-            if has_discount:
-                flush = getattr(repo, "flush", None)
-                if callable(flush):
-                    flush()
-                self._audit_service.record_in_session(
-                    session,
-                    action="TUITION_ENROLLMENT_DISCOUNT",
-                    module="tuition",
-                    target_type="enrollment",
-                    target_id=enrollment.id,
-                    target_name=class_obj.name,
-                    actor=resolved_actor,
-                    details={
-                        "student_id": student_id,
-                        "class_id": class_id,
-                        "discount_type": tuition_snapshot.get("discount_type"),
-                        "discount_value": str(tuition_snapshot.get("discount_value")),
-                        "discount_amount": str(tuition_snapshot["discount_amount"]),
-                        "discount_source": tuition_snapshot.get("discount_source"),
-                        "discount_reason": tuition_snapshot.get("discount_reason"),
-                        "discount_policy_version": tuition_snapshot.get("discount_policy_version"),
-                        "gross_agreed_course_fee": str(tuition_snapshot["agreed_course_fee"]),
-                    },
-                    summary=f"Tuition discount for enrollment in {class_obj.name}",
-                )
-            record_for_active_write(
-                session, module="enrollment", action="ENROLL",
-                entity_type="Enrollment", entity_id=enrollment.id, entity_object=enrollment,
-                summary_args={
-                    "enrollment_id": enrollment.id,
-                    "student_id": enrollment.student_id,
-                    "class_id": enrollment.class_id,
-                },
+                actor=resolved_actor,
             )
             session.commit()
             mirror_after_successful_commit(session)
             repo.refresh(enrollment)
             self._publish_change(enrollment, "ENROLLED", None)
             return enrollment
+
+    def _open_contract(
+        self, session, repo, student_id: int, class_id: int, start_date: Optional[date], *,
+        enrolled_from_session: Optional[int], enrolled_until_session: Optional[int],
+        discount_amount, discount_type, discount_value, discount_source, discount_reason,
+        actor, renewal: bool = False,
+    ) -> Enrollment:
+        """Check and add one contract in the caller's transaction, which holds the locks.
+
+        A ``renewal`` takes the place the student already has in the class.
+        """
+        class_obj = self._repository_provider.classes(session).get_by_id(class_id)
+        if class_obj is None or class_obj.deleted_at is not None:
+            raise EnrollmentError("Class not found or archived.")
+        student = self._repository_provider.students(session).get_by_id(student_id)
+        if student is None or student.deleted_at is not None:
+            raise EnrollmentError("Student not found or inactive.")
+        self._require_not_archived(student)
+        if repo.exists(student_id, class_id, active_only=True):
+            raise EnrollmentAlreadyActiveError("Student already has an active enrollment in this class.")
+        history_getter = getattr(repo, "get_by_student_and_class", None)
+        history = history_getter(student_id, class_id) if callable(history_getter) else []
+        if self._latest_withdrawn(history) is not None:
+            self._require_may_enroll_again(actor)
+        if (
+            not renewal
+            and class_obj.capacity is not None
+            and len(repo.get_active_by_class(class_id)) >= class_obj.capacity
+        ):
+            raise EnrollmentCapacityError(f"Class capacity ({class_obj.capacity}) reached.")
+        session_factory = getattr(self._repository_provider, "sessions", None)
+        sessions = (
+            session_factory(session).get_by_class(class_id) if callable(session_factory) else []
+        )
+        effective_from = enrolled_from_session
+        if effective_from is None:
+            effective_from, _ = self._resolved_start_session(class_obj, sessions, history)
+        tuition_snapshot = self._snapshot_tuition_contract(
+            class_obj,
+            enrolled_from_session=int(effective_from),
+            enrolled_until_session=enrolled_until_session,
+            cancelled=cancelled_numbers(sessions),
+            discount_amount=discount_amount,
+            discount_type=discount_type,
+            discount_value=discount_value,
+            discount_source=discount_source,
+            discount_reason=discount_reason,
+        )
+        if callable(session_factory):
+            self._ensure_no_overlapping_contract(
+                history,
+                sessions,
+                new_start=int(tuition_snapshot["enrolled_from_session"]),
+                new_end=int(tuition_snapshot["enrolled_until_session"]),
+            )
+        discount_source_value = tuition_snapshot.get("discount_source")
+        discount_reason_value = tuition_snapshot.get("discount_reason")
+        has_discount = tuition_snapshot["discount_amount"] > 0
+        if has_discount:
+            # However the discount was entered, the older discount_amount included.
+            AuthorizationService.require(actor, Capability.TUITION_ENROLLMENT_OVERRIDE)
+            if discount_type is not None and not discount_source_value:
+                raise EnrollmentValidationError("Discount source is required for a discount rule.")
+            if not discount_reason_value:
+                raise EnrollmentValidationError("A reason is required for a manual discount.")
+
+        enrollment = Enrollment(
+            student_id=student_id,
+            class_id=class_id,
+            class_name=class_obj.name,
+            course_name=class_obj.course,
+            start_date=start_date or class_obj.start_date or get_clock().today(),
+            status=EnrollmentStatus.ACTIVE.value,
+            **tuition_snapshot,
+        )
+        repo.add(enrollment)
+        if has_discount:
+            flush = getattr(repo, "flush", None)
+            if callable(flush):
+                flush()
+            self._audit_service.record_in_session(
+                session,
+                action="TUITION_ENROLLMENT_DISCOUNT",
+                module="tuition",
+                target_type="enrollment",
+                target_id=enrollment.id,
+                target_name=class_obj.name,
+                actor=actor,
+                details={
+                    "student_id": student_id,
+                    "class_id": class_id,
+                    "discount_type": tuition_snapshot.get("discount_type"),
+                    "discount_value": str(tuition_snapshot.get("discount_value")),
+                    "discount_amount": str(tuition_snapshot["discount_amount"]),
+                    "discount_source": tuition_snapshot.get("discount_source"),
+                    "discount_reason": tuition_snapshot.get("discount_reason"),
+                    "discount_policy_version": tuition_snapshot.get("discount_policy_version"),
+                    "gross_agreed_course_fee": str(tuition_snapshot["agreed_course_fee"]),
+                },
+                summary=f"Tuition discount for enrollment in {class_obj.name}",
+            )
+        record_for_active_write(
+            session, module="enrollment", action="ENROLL",
+            entity_type="Enrollment", entity_id=enrollment.id, entity_object=enrollment,
+            summary_args={
+                "enrollment_id": enrollment.id,
+                "student_id": enrollment.student_id,
+                "class_id": enrollment.class_id,
+            },
+        )
+        return enrollment
+
+    @staticmethod
+    def _sessions_left(enrollment: Enrollment, sessions) -> list[int]:
+        """The numbers of the contract that are neither completed nor cancelled."""
+        settled = {
+            int(item.session_number) for item in sessions
+            if item.status in (SessionStatus.COMPLETED.value, SessionStatus.CANCELLED.value)
+        }
+        first, last = int(enrollment.enrolled_from_session), int(enrollment.enrolled_until_session)
+        return [number for number in range(first, last + 1) if number not in settled]
+
+    def _require_renewable(self, class_obj, enrollment: Enrollment, sessions) -> int:
+        """Refuse a renewal that is not possible now; the first session it may start with."""
+        if class_obj is None or class_obj.deleted_at is not None:
+            raise EnrollmentValidationError("Lớp đã lưu trữ hoặc không còn. Không gia hạn được.")
+        if enrollment.status != EnrollmentStatus.ACTIVE.value:
+            raise InvalidEnrollmentTransitionError(
+                "Hợp đồng này đã kết thúc, có thể người khác vừa gia hạn. Hãy tải lại."
+            )
+        if not enrollment.has_tuition_contract:
+            raise EnrollmentValidationError(
+                "Ghi danh này không có khoảng buổi của hợp đồng nên không gia hạn được."
+            )
+        if enrollment.has_open_freeze:
+            raise InvalidEnrollmentTransitionError(
+                "Hợp đồng đang tạm dừng học phí. Hãy mở lại học phí trước khi gia hạn."
+            )
+        left = self._sessions_left(enrollment, sessions)
+        if left:
+            days = {int(item.session_number): session_effective_date(item) for item in sessions}
+            names = ", ".join(
+                f"{number} ({days[number]:%d/%m/%Y})" if days.get(number) else str(number)
+                for number in left
+            )
+            raise EnrollmentValidationError(
+                f"Còn buổi {names} chưa học. Gia hạn sau khi hoàn thành buổi {left[-1]}."
+            )
+        cancelled = cancelled_numbers(sessions)
+        first = next_session(int(enrollment.enrolled_until_session) + 1, cancelled)
+        if not class_obj.has_course_contract or first > last_session(
+            1, int(class_obj.planned_sessions), cancelled
+        ):
+            raise EnrollmentValidationError(
+                "Lớp không còn buổi nào sau hợp đồng này. Hãy tăng số buổi của lớp trước."
+            )
+        return first
+
+    def preview_renewals(
+        self,
+        class_id: int,
+        *,
+        student_ids: Optional[Collection[int]] = None,
+        enrolled_from_session: Optional[int] = None,
+        enrolled_until_session: Optional[int] = None,
+        discount_type: Optional[str] = None,
+        discount_value: Optional[Decimal | int] = None,
+        discount_source: Optional[str] = None,
+        discount_reason: Optional[str] = None,
+    ) -> List[dict]:
+        """What ``renew`` would do for each open contract of the class.
+
+        ``problem`` says why one cannot be renewed; ``sessions_left`` counts the
+        sessions it still has. ``old_balance`` is None without ``finance.view``.
+        """
+        sees_money = AuthorizationService.allows(get_current_user(), Capability.FINANCE_VIEW)
+        wanted = None if student_ids is None else {int(item) for item in student_ids}
+        with self._session_factory() as session:
+            class_obj = self._repository_provider.classes(session).get_by_id(class_id)
+            sessions = self._repository_provider.sessions(session).get_by_class(class_id)
+            contracts = self._repository_provider.enrollments(session).get_by_class_with_student(
+                class_id
+            )
+            left_before = {
+                item.student_id for item in contracts
+                if item.status == EnrollmentStatus.WITHDRAWN.value
+            }
+            rows = []
+            for enrollment in contracts:
+                student = enrollment.student
+                if (
+                    enrollment.status != EnrollmentStatus.ACTIVE.value
+                    or student is None or student.deleted_at is not None
+                    or student.status == "ARCHIVED"
+                    or wanted is not None and student.id not in wanted
+                ):
+                    continue
+                row = {
+                    "enrollment_id": enrollment.id, "student_id": student.id,
+                    "student_code": student.student_code or "", "student_name": student.full_name,
+                    "old_from_session": enrollment.enrolled_from_session,
+                    "old_until_session": enrollment.enrolled_until_session,
+                    "sessions_left": None, "old_balance": None, "problem": "", "terms": None,
+                }
+                rows.append(row)
+                if enrollment.has_tuition_contract:
+                    row["sessions_left"] = len(self._sessions_left(enrollment, sessions))
+                    if sees_money:
+                        row["old_balance"] = _money(contract_balance(
+                            self._repository_provider, session, enrollment, sessions
+                        ))
+                try:
+                    first = self._require_renewable(class_obj, enrollment, sessions)
+                    if student.id in left_before:
+                        self._require_may_enroll_again(get_current_user())
+                    start = self._renewal_start(enrollment, first, enrolled_from_session)
+                    row["terms"] = self._priced(
+                        class_obj, sessions, start, enrolled_until_session,
+                        discount_type=discount_type, discount_value=discount_value,
+                        discount_source=discount_source, discount_reason=discount_reason,
+                    )
+                except (EnrollmentError, PermissionDeniedError) as exc:
+                    row["problem"] = str(exc)
+            return sorted(rows, key=lambda row: (row["student_name"].casefold(), row["student_id"]))
+
+    @staticmethod
+    def _renewal_start(enrollment: Enrollment, first: int, chosen: Optional[int]) -> int:
+        if chosen is None:
+            return first
+        if int(chosen) <= int(enrollment.enrolled_until_session):
+            raise EnrollmentRangeOverlapError(
+                f"Hợp đồng cũ tới buổi {enrollment.enrolled_until_session}. "
+                f"Hợp đồng mới phải bắt đầu từ buổi {first} trở đi."
+            )
+        return int(chosen)
+
+    def renew(
+        self,
+        enrollment_id: int,
+        *,
+        enrolled_from_session: Optional[int] = None,
+        enrolled_until_session: Optional[int] = None,
+        discount_type: Optional[str] = None,
+        discount_value: Optional[Decimal | int] = None,
+        discount_source: Optional[str] = None,
+        discount_reason: Optional[str] = None,
+        actor=None,
+    ) -> Enrollment:
+        """Complete a contract that ran out and open the next one, in one transaction.
+
+        The new contract follows the rules of ``enroll``: list price, and a discount only
+        with its permission. Nothing is copied from the old contract and no money moves.
+        """
+        resolved_actor = actor if actor is not None else get_current_user()
+        with self._session_factory() as session:
+            repo = self._repository_provider.enrollments(session)
+            repo.lock_scope_of(enrollment_id)
+            old = repo.get_by_id(enrollment_id)
+            if old is None:
+                raise EnrollmentNotFoundError(f"Enrollment {enrollment_id} not found.")
+            class_obj = self._repository_provider.classes(session).get_by_id(old.class_id)
+            sessions = self._repository_provider.sessions(session).get_by_class(old.class_id)
+            first = self._require_renewable(class_obj, old, sessions)
+            start = self._renewal_start(old, first, enrolled_from_session)
+            self._apply_transition(
+                session, old, EnrollmentStatus.COMPLETED, None,
+                transition_reason=f"Gia hạn: hợp đồng mới từ buổi {start}",
+                actor=resolved_actor, withdrawn_from_session=None,
+            )
+            repo.flush()  # one ACTIVE contract per student and class
+            first_day = next(
+                (session_effective_date(item) for item in sessions
+                 if int(item.session_number) == start), None
+            )
+            renewed = self._open_contract(
+                session, repo, old.student_id, old.class_id,
+                first_day or get_clock().today(),
+                enrolled_from_session=start,
+                enrolled_until_session=enrolled_until_session,
+                discount_amount=0,
+                discount_type=discount_type,
+                discount_value=discount_value,
+                discount_source=discount_source,
+                discount_reason=discount_reason,
+                actor=resolved_actor,
+                renewal=True,
+            )
+            session.commit()
+            mirror_after_successful_commit(session)
+            repo.refresh(old)
+            repo.refresh(renewed)
+            self._publish_change(old, "COMPLETED", EnrollmentStatus.ACTIVE.value)
+            self._publish_change(renewed, "ENROLLED", None)
+            return renewed
+
+    def get_contract_alerts(self, class_ids: Collection[int]) -> dict:
+        """How many students of each class are close to the end of their contract.
+
+        ``ending`` have 1 to 4 sessions left, ``ended`` have none. Classes without
+        either are left out.
+        """
+        wanted = {int(item) for item in class_ids}
+        with self._session_factory() as session:
+            sessions: dict = {}
+            for item in self._repository_provider.sessions(session).list_by_classes(wanted):
+                sessions.setdefault(item.class_id, []).append(item)
+            alerts: dict = {}
+            for item in self._repository_provider.enrollments(
+                session
+            ).list_monthly_roster_candidates(wanted):
+                if (
+                    item.status != EnrollmentStatus.ACTIVE.value or not item.has_tuition_contract
+                    or item.student is None or item.student.deleted_at is not None
+                    or item.student.status == "ARCHIVED"
+                ):
+                    continue
+                left = len(self._sessions_left(item, sessions.get(item.class_id, [])))
+                if left <= CONTRACT_ENDING_SESSIONS:
+                    counts = alerts.setdefault(item.class_id, {"ending": 0, "ended": 0})
+                    counts["ending" if left else "ended"] += 1
+            return alerts
 
     @staticmethod
     def _ranges_overlap(start_a: int, end_a: Optional[int], start_b: int, end_b: Optional[int]) -> bool:

@@ -847,6 +847,7 @@ def test_every_dialog_of_the_open_form_rule_is_tested() -> None:
     assert with_line == {
         "student_form_dialog", "parent_dialog", "assessment_dialog", "assessment_detail",
         "notes_widget", "class_form_dialog", "class_assignment_dialog",
+        "contract_renewal_dialog",  # test_contract_renewal.py
         "class_enrollment_dialog", "enrollment_transfer_dialog", "enrollment_pricing_dialog",
         "session_dialog", "session_detail_dialog", "session_attendance_widget",
         "session_note_widget", "student_highlight_widget",

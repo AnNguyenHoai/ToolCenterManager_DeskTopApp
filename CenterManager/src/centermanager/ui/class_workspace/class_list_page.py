@@ -23,6 +23,7 @@ from centermanager.ui.shared import (
     BulkActionBar, DataTable, LoadingWidget, SearchToolbar, TableDensity
 )
 from centermanager.ui.class_workspace.class_form_dialog import ClassFormDialog
+from centermanager.ui.class_workspace.contract_alerts import alert_text
 from centermanager.ui.class_workspace.class_detail_page import ClassDetailPage
 from centermanager.platform.collaboration import CollaborationManager
 from centermanager.platform.notification import NotificationService
@@ -37,7 +38,10 @@ MAX_NAMES_IN_QUESTION = 10
 
 
 class ClassListPage(QWidget):
-    SHOWN_AREAS = frozenset({DataArea.CLASSES, DataArea.ENROLLMENTS, DataArea.TEACHERS})
+    SHOWN_AREAS = frozenset({
+        DataArea.CLASSES, DataArea.ENROLLMENTS, DataArea.SESSIONS, DataArea.STUDENTS,
+        DataArea.TEACHERS,
+    })
 
     class_selected = Signal(int)
 
@@ -58,6 +62,7 @@ class ClassListPage(QWidget):
         self._notification_service = notification_service
         self._classes: List[Class] = []
         self._filtered: List[Class] = []
+        self._alerts: dict = {}  # contracts that end soon or have ended, by class
         self._sort_key: Optional[str] = "name"
         self._sort_asc: bool = True
         self._selected_ids: List[int] = []
@@ -113,6 +118,7 @@ class ClassListPage(QWidget):
             {"key": "course", "label": "Course", "sortable": True},
             {"key": "teacher_names", "label": "Teacher", "sortable": False},
             {"key": "student_count", "label": "Students", "sortable": False},
+            {"key": "contracts", "label": "Hợp đồng", "sortable": False},
             {"key": "status", "label": "Status", "sortable": True},
             {"key": "schedule", "label": "Schedule", "sortable": False},
         ]
@@ -137,6 +143,9 @@ class ClassListPage(QWidget):
         self.loading.setVisible(True)
         try:
             self._classes = self._class_service.list_classes(include_archived=True)
+            self._alerts = self._class_service.get_contract_alerts(
+                [item.id for item in self._classes if item.deleted_at is None]
+            )
             self._apply_filters_and_sort()
         except Exception as e:
             logger.exception("Failed to refresh class list")
@@ -206,6 +215,7 @@ class ClassListPage(QWidget):
                 "course": c.course or "-",
                 "teacher_names": teacher_names,
                 "student_count": str(c.student_count),
+                "contracts": alert_text(self._alerts.get(c.id)) or "-",
                 "status": "ARCHIVED" if c.deleted_at is not None else (c.status or "ACTIVE"),
                 "schedule": schedule,
                 "_id": c.id,

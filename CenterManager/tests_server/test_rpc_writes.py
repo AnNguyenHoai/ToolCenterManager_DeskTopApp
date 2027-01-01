@@ -26,6 +26,7 @@ from centermanager.events.handlers import HighlightTimelineHandler
 from centermanager.events.highlight_events import StudentHighlightCreated
 from centermanager.events.student_events import StudentUpdated
 from centermanager.models.audit_log import AuditLog
+from centermanager.models.class_ import Class
 from centermanager.models.employee_work_registration import EmployeeWorkRegistration
 from centermanager.models.enrollment import Enrollment
 from centermanager.models.enrollment_freeze import EnrollmentFreeze
@@ -132,6 +133,7 @@ ALLOWED_ROLES = {
     "ClassService.remove_teacher": MANAGEMENT,
     "ClassService.enroll_student": STUDENT_STAFF,
     "ClassService.withdraw_student": STUDENT_STAFF,
+    "ClassService.renew_student": STUDENT_STAFF,
     # Whatever changes an existing contract stays with the management (D-024).
     "ClassService.restore_student": MANAGEMENT,
     # The service itself requires the admin-only tuition.enrollment.override.
@@ -223,6 +225,7 @@ WRITE_CASES = {
         (i.target_class, i.student), {"enrolled_from_session": 2}
     ),
     "ClassService.withdraw_student": lambda i: ((i.class_, i.student), {"reason": "Moved"}),
+    "ClassService.renew_student": lambda i: ((i.ran_out_class, i.ran_out_enrollment), {}),
     "ClassService.restore_student": lambda i: (
         (i.class_, i.withdrawn, i.withdrawn_enrollment), {"reason": "By mistake"}
     ),
@@ -419,6 +422,25 @@ def _seed_writes(factory):
         db.flush()
         ids.prepaid_income = prepaid.id
         db.add(EnrollmentFreeze(enrollment_id=frozen.id, start_session=2, reason="Travel"))
+        # A contract of one session that was taught, in a class that goes on (BUG-042).
+        short = Class(
+            name="CLS-RAN-OUT", course="Python", capacity=5, status="ACTIVE", course_fee=400_000,
+            planned_sessions=4, sessions_per_week=1, duration_months=1, start_date=ids.lesson_day,
+        )
+        db.add(short)
+        db.flush()
+        ran_out = Enrollment(
+            student_id=students["HS-BULK-01"].id, class_id=short.id, class_name=short.name,
+            course_name=short.course, status="ACTIVE", start_date=ids.lesson_day,
+            agreed_course_fee=Decimal("100000"), unit_fee=Decimal("100000"), planned_sessions=1,
+            enrolled_from_session=1, enrolled_until_session=1,
+        )
+        db.add_all([ran_out, Session(
+            class_id=short.id, session_number=1, title="Only lesson", status="Completed",
+            scheduled_date=ids.lesson_day, actual_date=ids.lesson_day,
+        )])
+        db.flush()
+        ids.ran_out_class, ids.ran_out_enrollment = short.id, ran_out.id
 
         def enrollment(code: str, status: str) -> int:
             return db.scalars(select(Enrollment.id).where(
