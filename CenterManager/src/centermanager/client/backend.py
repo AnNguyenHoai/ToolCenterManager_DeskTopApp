@@ -1,6 +1,8 @@
 """One signed-in connection to the server, shared by all remote services."""
 from __future__ import annotations
 
+from collections.abc import Callable
+from dataclasses import dataclass
 from itertools import count
 
 from centermanager.client.auth import AuthClient, SessionExpired
@@ -34,6 +36,21 @@ class _WithoutLostAnswers:
     def call_failed(self, error: Exception) -> None:
         if not isinstance(error, WriteOutcomeUnknown):
             self._observer.call_failed(error)
+
+
+@dataclass(frozen=True)
+class PreparedSession:
+    """A sign-in that the server has accepted and that this desktop does not use yet."""
+
+    auth: AuthClient
+    user: User
+    manifest: RpcManifest
+    timezone: str | None
+    changes_mark: str | None
+
+    def end(self) -> None:
+        """End it on the server, because nobody is going to use it."""
+        self.auth.logout()
 
 
 class RemoteBackend:
@@ -101,22 +118,32 @@ class RemoteBackend:
     def has_capability(self, capability: str) -> bool:
         return self.permission_service.has_permission(capability, self._user)
 
-    def login(self, username: str, password: str) -> User:
-        """Sign in, then load the user and the manifest once.
+    def prepare_session(self, username: str, password: str) -> PreparedSession:
+        """Sign in and load the user and the manifest once; changes nothing here.
+
+        So it can run in another thread, and its result can still be refused.
+        """
+        auth = AuthClient(self.auth.transport)
+        auth.login(username, password, self._client_version)
+        user, payload = _read_me(auth)
+        return PreparedSession(
+            auth, user, RpcManifest.load(auth), payload.get("timezone"), payload.get("changes_mark")
+        )
+
+    def use_session(self, session: PreparedSession) -> User:
+        """Go on as the user of ``session``, for every proxy and the calling thread.
 
         A user who must first change the password is returned but does not
         become the current user until change_password succeeds.
         """
-        self.auth.login(username, password, self._client_version)
-        try:
-            user, self._changes_mark = self._read_me()
-            manifest = RpcManifest.load(self.auth)
-        except Exception:
-            self.forget_session()
-            raise
-        self._user, self._manifest = user, manifest
-        set_current_user(None if user.force_password_change else user)
-        return user
+        self.auth.take_over(session.auth)
+        self._user, self._manifest = session.user, session.manifest
+        self._timezone, self._changes_mark = session.timezone, session.changes_mark
+        set_current_user(None if session.user.force_password_change else session.user)
+        return session.user
+
+    def login(self, username: str, password: str) -> User:
+        return self.use_session(self.prepare_session(username, password))
 
     def watch_changes(self) -> None:
         """Publish ServerDataChanged when others change data, from the last sign-in on.
@@ -128,14 +155,25 @@ class RemoteBackend:
         )
         self._changes.start()
 
-    def logout(self) -> None:
-        """End the session; it is forgotten here even if the server is away."""
+    def end_session(self) -> Callable[[], None]:
+        """Forget the session and its user here at once, whether the server is there or not.
+
+        The returned call tells the server; it may run in any thread. No change is
+        published any more, but the thread that asks may need a moment to end.
+        """
         if self._changes is not None:
             self._changes.stop()
-        try:
-            self.auth.logout()
-        finally:
-            self._forget_user()
+        tell_server = self.auth.end_session()
+        self._forget_user()
+        return tell_server
+
+    def is_asking_for_changes(self) -> bool:
+        """Whether the thread of watch_changes runs, also for a last answer after the end."""
+        return self._changes is not None and self._changes.is_running()
+
+    def logout(self) -> None:
+        """End the session; it is forgotten here even if the server is away."""
+        self.end_session()()
 
     def forget_session(self) -> None:
         """Drop the session on this computer without contacting the server."""
@@ -144,24 +182,7 @@ class RemoteBackend:
 
     def fetch_user(self) -> User:
         """Read the signed-in user from the server."""
-        return self._read_me()[0]
-
-    def _read_me(self) -> tuple[User, str | None]:
-        """The user, and the mark after which changes are news to this desktop."""
-        response = self.auth.request("GET", "/api/v1/auth/me", writes=False)
-        if response.status_code != 200:
-            raise RemoteHTTPError(
-                response.status_code, "Unable to load the signed-in user."
-            )
-        try:
-            payload = response.json()
-            user = _detached_user(payload)
-        except (AttributeError, KeyError, TypeError, ValueError, WireDecodeError) as exc:
-            raise RemoteHTTPError(
-                500, "Server returned an invalid signed-in user."
-            ) from exc
-        self._timezone = payload.get("timezone")
-        return user, payload.get("changes_mark")
+        return _read_me(self.auth)[0]
 
     def _current_manifest(self) -> RpcManifest:
         if self._manifest is None:
@@ -172,6 +193,25 @@ class RemoteBackend:
         self._user = None
         self._manifest = None
         set_current_user(None)
+
+
+def _read_me(auth: AuthClient) -> tuple[User, dict]:
+    """The signed-in user, and the whole answer.
+
+    Its ``changes_mark`` is the one after which changes are news to this desktop.
+    """
+    response = auth.request("GET", "/api/v1/auth/me", writes=False)
+    if response.status_code != 200:
+        raise RemoteHTTPError(
+            response.status_code, "Unable to load the signed-in user."
+        )
+    try:
+        payload = response.json()
+        return _detached_user(payload), payload
+    except (AttributeError, KeyError, TypeError, ValueError, WireDecodeError) as exc:
+        raise RemoteHTTPError(
+            500, "Server returned an invalid signed-in user."
+        ) from exc
 
 
 def _detached_user(payload: dict) -> User:
@@ -199,4 +239,4 @@ def _detached_user(payload: dict) -> User:
     )
 
 
-__all__ = ["RemoteBackend"]
+__all__ = ["PreparedSession", "RemoteBackend"]

@@ -12,11 +12,11 @@ from centermanager.client import AuthClient, HTTPTransport, RemoteBackend
 from centermanager.models.student import Student
 from centermanager.models.user import User
 from centermanager.ui.remote_errors import CONNECTION_LOST_TEXT, SESSION_EXPIRED_TEXT
-from centermanager.ui.remote_login_dialog import RemoteLoginDialog
+from centermanager.ui.remote_login_dialog import WRONG_PASSWORD_TEXT, RemoteLoginDialog
 from centermanager.ui.save_errors import OUTCOME_UNKNOWN_TEXT
 from centermanager.ui.students.student_form_dialog import StudentFormDialog
 from centermanager_server.auth.models import AuthSession
-from desktop_app import DesktopApp
+from desktop_app import DesktopApp, submit
 from real_server import JWT_SECRET
 from test_rpc_reads import PASSWORD
 
@@ -165,7 +165,7 @@ def test_admin_disables_a_user_who_is_working(app, server, database) -> None:
 
     def refused(dialog) -> None:
         dialog.password_edit.setText(PASSWORD)
-        dialog.login_btn.click()
+        submit(dialog)
         messages.append(dialog.error_label.text())
         assert dialog.isVisible()
         dialog.reject()
@@ -199,6 +199,6 @@ def test_admin_disables_a_user_who_is_working(app, server, database) -> None:
         assert app.banner.sign_in_button.isVisible()
 
     app.run("teacher", PASSWORD, work)
-    assert messages == ["Invalid username or password."]
+    assert messages == [WRONG_PASSWORD_TEXT]
     assert app.boxes == []
     assert _count(database, "Too Late") == 0

@@ -34,6 +34,7 @@ from centermanager.remote_app import create_main_window  # noqa: E402
 from centermanager.ui.edit_access import use_server_permissions  # noqa: E402
 from centermanager.ui.remote_errors import RemoteErrorPresenter  # noqa: E402
 from centermanager.ui.remote_login_dialog import RemoteLoginDialog  # noqa: E402
+from centermanager.ui.remote_main_window import RemoteMainWindow  # noqa: E402
 from centermanager_server.app import create_app  # noqa: E402
 from centermanager_server.settings import Settings  # noqa: E402
 from test_remote_backend import MemoryTokenStore, RecordingTransport  # noqa: E402
@@ -178,6 +179,8 @@ def desktop(qapp, server, monkeypatch):
         return desktop
 
     yield open_as
+    # A test may leave typed input behind; nobody is there to answer the question about it.
+    monkeypatch.setattr(RemoteMainWindow, "_work_that_would_be_lost", lambda _window: [])
     for item in opened:
         item.window.close()
         item.window.deleteLater()

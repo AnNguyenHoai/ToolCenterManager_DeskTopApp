@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """Work that would freeze the window, in a thread of its own.
 
-Only for files in server mode, those made from what services return included (TECH-110c):
-every other service call stays on the GUI thread.
+Only for the sign-in and for files in server mode, those made from what services return
+included (TECH-110c): every other service call stays on the GUI thread.
 """
 from __future__ import annotations
 
@@ -60,7 +60,8 @@ def run_in_background(
     *,
     started_by_user: Optional[str] = None,
     orphaned: Optional[Callable[[Optional[Exception], Any], None]] = None,
-) -> None:
+    name: str = "file-transfer",
+) -> threading.Thread:
     """Run ``work`` in a thread, then ``done`` or ``failed`` on the GUI thread.
 
     If ``owner`` has been deleted in the meantime, only ``orphaned`` is called, with
@@ -95,9 +96,11 @@ def run_in_background(
         gui_thread.call(lambda: deliver(error, result))
 
     # A daemon: closing the app does not wait for a slow transfer.
-    threading.Thread(target=run, name="file-transfer", daemon=True).start()
+    thread = threading.Thread(target=run, name=name, daemon=True)
+    thread.start()
     if started_by_user is not None:
         _unfinished[task] = started_by_user  # `deliver` cannot run before this returns.
+    return thread
 
 
 __all__ = ["abandon_unfinished_work", "run_in_background", "unfinished_work"]

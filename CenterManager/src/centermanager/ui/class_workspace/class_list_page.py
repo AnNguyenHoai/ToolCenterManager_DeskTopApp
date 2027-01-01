@@ -27,7 +27,7 @@ from centermanager.ui.class_workspace.contract_alerts import alert_text
 from centermanager.ui.class_workspace.class_detail_page import ClassDetailPage
 from centermanager.platform.collaboration import CollaborationManager
 from centermanager.platform.notification import NotificationService
-from centermanager.ui.edit_access import restrict
+from centermanager.ui.edit_access import restrict, server_mode
 from centermanager.ui.save_errors import save_error_text
 from centermanager.ui.remote_errors import shown_by_main_window
 
@@ -68,7 +68,8 @@ class ClassListPage(QWidget):
         self._selected_ids: List[int] = []
 
         self._setup_ui()
-        self.refresh()
+        if not server_mode():  # There the page reads its data when it is opened.
+            self.refresh()
 
     def _setup_ui(self) -> None:
         layout = QVBoxLayout(self)

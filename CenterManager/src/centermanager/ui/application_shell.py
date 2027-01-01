@@ -12,7 +12,7 @@ from typing import Optional
 
 from PySide6.QtCore import QEasingCurve, QPropertyAnimation, QTimer, Qt, Signal
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import QApplication, QFrame, QGraphicsDropShadowEffect, QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QFrame, QGraphicsDropShadowEffect, QHBoxLayout, QLabel, QMenu, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
 from centermanager.core.application_identity import APPLICATION_DISPLAY_NAME, APPLICATION_PRODUCT_NAME
 from centermanager.ui.application_icon import build_application_icon
@@ -198,6 +198,7 @@ class ApplicationTopBar(QFrame):
     start_edit_requested = Signal()
     finish_edit_requested = Signal()
     cancel_edit_requested = Signal()
+    sign_out_requested = Signal()
 
     _ACTIVITY_FRAMES = ("◐", "◓", "◑", "◒")
 
@@ -378,6 +379,7 @@ class ApplicationTopBar(QFrame):
         self.role_label = ElidedLabel(role_name or "User")
         self.role_label.setObjectName("HeroUserRole")
         user_layout.addWidget(self.user_label)
+        self._user_layout = user_layout
         user_layout.addWidget(self.role_label)
         action_row.addLayout(user_layout)
         control_layout.addLayout(action_row)
@@ -518,6 +520,41 @@ class ApplicationTopBar(QFrame):
             widget.setVisible(False)
         self.version_label.setText(f"Phiên bản {application_version}")
         self.sync_label.setText(f"Máy chủ: {server_name}")
+        self._add_user_menu()
+
+    def _add_user_menu(self) -> None:
+        """The user's name becomes a button, because there is a session to leave."""
+        name = self.user_label.text()
+        self.user_button = QPushButton(self.control_zone)
+        self.user_button.setObjectName("HeroUserButton")
+        self.user_button.setText(self.user_button.fontMetrics().elidedText(
+            name, Qt.TextElideMode.ElideRight, 180
+        ).replace("&", "&&"))
+        self.user_button.setToolTip(name)
+        self.user_button.setAccessibleName(f"Tài khoản {name}")
+        self.user_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.user_button.setStyleSheet(
+            f"""
+            QPushButton#HeroUserButton {{
+                color: {COLORS['text_primary']}; background: transparent; border: none;
+                border-radius: {RADIUS['sm']}px; padding: 2px 18px 2px 4px; text-align: left;
+                font-family: {FONT_FAMILY}; font-size: {TYPOGRAPHY['body']}px;
+                font-weight: {FONT_WEIGHTS['semibold']};
+            }}
+            QPushButton#HeroUserButton:hover, QPushButton#HeroUserButton:focus {{
+                background: {COLORS['surface_pressed']};
+            }}
+            QPushButton#HeroUserButton::menu-indicator {{
+                subcontrol-origin: padding; subcontrol-position: center right; right: 4px;
+            }}
+            """
+        )
+        self.user_menu = QMenu(self.user_button)
+        self.sign_out_action = self.user_menu.addAction("Đăng xuất")
+        self.sign_out_action.triggered.connect(self.sign_out_requested)
+        self.user_button.setMenu(self.user_menu)
+        self._user_layout.insertWidget(0, self.user_button)
+        self.user_label.setVisible(False)
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)

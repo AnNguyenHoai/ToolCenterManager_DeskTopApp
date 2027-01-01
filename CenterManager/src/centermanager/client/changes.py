@@ -53,6 +53,10 @@ class ChangePoller:
         with self._publishing:
             self._stopped.set()
 
+    def is_running(self) -> bool:
+        """After stop() too, while a request is still on its way."""
+        return self._thread.is_alive()
+
     def _run(self) -> None:
         wait = self._interval
         while not self._stopped.wait(wait):

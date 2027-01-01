@@ -31,6 +31,7 @@ from centermanager.ui.design_system.tokens import (
     SPACING,
     TYPOGRAPHY,
 )
+from centermanager.ui.edit_access import server_mode
 
 logger = logging.getLogger(__name__)
 
@@ -49,7 +50,8 @@ class ClassOverviewPage(QWidget):
         self._class_service = class_service
         self._overview: list[dict] = []
         self._setup_ui()
-        self.refresh()
+        if not server_mode():  # There the page reads its data when it is opened.
+            self.refresh()
 
     def _setup_ui(self) -> None:
         root = QVBoxLayout(self)

@@ -5,7 +5,7 @@ from centermanager.client.auth import (
     SessionExpired,
     forget_stored_session,
 )
-from centermanager.client.backend import RemoteBackend
+from centermanager.client.backend import PreparedSession, RemoteBackend
 from centermanager.client.changes import ChangePoller
 from centermanager.client.collaboration import RemoteCollaborationAdapter
 from centermanager.client.export_services import (
@@ -36,7 +36,7 @@ from centermanager.client.transport import (
 
 __all__ = [
     "AuthClient", "CallObserver", "ChangePoller", "HTTPTransport", "MemoryTokenStore",
-    "RemoteBackend", "forget_stored_session",
+    "PreparedSession", "RemoteBackend", "forget_stored_session",
     "RemoteCollaborationAdapter", "RemoteEmployeeDocumentService",
     "RemoteFinanceAttachmentService", "RemoteStudentDocumentService", "RemoteStudentService",
     "RemoteTeacherDocumentService",

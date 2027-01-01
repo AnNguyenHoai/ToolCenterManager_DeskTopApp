@@ -42,15 +42,28 @@ Nếu Windows không có nút "Run anyway", hoặc phần mềm diệt virus ch�
 | Không phải máy chủ CenterManager | Địa chỉ có thật nhưng là trang khác. Hỏi lại địa chỉ |
 | Máy chủ đang gặp lỗi | Thử lại sau ít phút hoặc báo quản trị viên |
 
+## 4. Đăng nhập và đăng xuất
+
+Bấm **Đăng nhập** một lần rồi chờ. Trong lúc app báo "Đang đăng nhập…", có thể bấm **Hủy** để quay lại sửa tên hoặc mật khẩu.
+
+| App báo | Cách xử lý |
+|---|---|
+| Sai tên đăng nhập hoặc mật khẩu | Gõ lại mật khẩu. Sau nhiều lần sai liên tiếp, tài khoản bị khóa tạm |
+| Tài khoản đã bị khóa | Báo quản trị viên |
+| Đã đăng nhập quá nhiều lần liên tiếp | Đợi một phút rồi thử lại |
+| Không kết nối được tới máy chủ | Kiểm tra mạng rồi đăng nhập lại |
+
+**Đăng xuất:** bấm vào tên của bạn ở góc trên bên phải, chọn **Đăng xuất**. App quay về màn hình đăng nhập để người khác dùng tiếp. Nếu còn nội dung chưa lưu hoặc file đang gửi, app hỏi lại trước; chọn **Ở lại** để làm cho xong. Nên đăng xuất khi rời máy dùng chung.
+
 **Đổi máy chủ:** ở màn hình đăng nhập, bấm "Đổi máy chủ". Tên máy chủ đang dùng nằm ngay bên cạnh.
 
-## 4. Cập nhật
+## 5. Cập nhật
 
 Khi app báo "Phiên bản CenterManager này đã cũ", bấm "Mở trang tải bản mới", tải và cài như bước 1 và 2. Không cần gỡ bản cũ. Địa chỉ máy chủ được giữ nguyên.
 
 Nếu app đang mở, bộ cài sẽ yêu cầu đóng app. Hãy lưu việc đang làm, đóng app rồi bấm OK.
 
-## 5. Gỡ cài đặt
+## 6. Gỡ cài đặt
 
 Đóng app, mở **Settings > Apps** của Windows, chọn "CenterManager Online" rồi **Uninstall**. Dữ liệu trên máy chủ không bị ảnh hưởng.
 

@@ -129,6 +129,22 @@ def test_closing_anyway_does_not_wait_for_the_file(opened) -> None:
     assert time.monotonic() - started < 5 and opened.answered == []
 
 
+def test_signing_out_asks_the_same_question(opened) -> None:
+    widget, window = _upload(opened), opened.window
+    window.sign_out()
+    (box,) = opened.questions
+    assert "Đang tải lên “Đơn.pdf”" in box.text() and "Nếu đăng xuất bây giờ" in box.text()
+    assert window.isVisible() and widget.transfer.busy and not window.signed_out
+    assert window._backend.user is not None
+
+    opened.answer = lambda box: _press(box, "Vẫn đăng xuất")
+    window.sign_out()
+    assert window._backend.user is None
+    # The upload does not hold the window, nor is there a second question when it closes.
+    _until(lambda: not window.isVisible())
+    assert window.signed_out and len(opened.questions) == 2 and opened.answered == []
+
+
 def test_a_failure_after_closing_opens_no_box(opened, monkeypatch) -> None:
     """The user knows already that the file may be missing; a box would keep the app open."""
     failed = []

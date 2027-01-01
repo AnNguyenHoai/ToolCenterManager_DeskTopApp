@@ -102,7 +102,8 @@ class StudentListPage(WorkspaceBase):
         self._write_enabled = False
 
         self._setup_ui()
-        self.refresh()
+        if not server_mode():  # There the page reads its data when it is opened.
+            self.refresh()
         self._is_initialized = True
 
     def set_feedback_controller(self, controller: FeedbackController) -> None:
