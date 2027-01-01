@@ -81,7 +81,7 @@
 | FEAT-019 | Vai trò được thu học phí thì được giảm giá: form thu tiền đã có sẵn, không cần làm (D-027) | Feature | P1 | CANCELLED 2026-12-26 — đã có sẵn | — |
 | FEAT-020 | Màn hình chờ khi đăng nhập, nút đăng xuất, hiệu ứng chuyển cảnh; trang chỉ tải dữ liệu khi được mở (PO yêu cầu 2027-01-01) | Feature | P2 | READY (#140) | — |
 | FEAT-021 | Một cửa sổ buổi học, chỉ còn tiêu đề, ngày giờ và điểm danh; bỏ nhận xét, học sinh nổi bật, tổng kết, PDF từng buổi khỏi giao diện, giữ dữ liệu cũ (PO yêu cầu 2027-01-01) | Feature | P2 | READY — TẠM GIỮ (#141) | #139 |
-| FEAT-022 | Luồng nhân viên chỉ còn một lần duyệt mỗi tuần, do một quản lý (PO yêu cầu 2027-01-01). Hiện có ba chỗ duyệt: đăng ký ca, công bố lịch, từng dòng chấm công | Improvement | P2 | READY — TẠM GIỮ, làm trong #101 (D-029: bỏ đăng ký ca và xếp lịch) | #100 |
+| FEAT-022 | Luồng nhân viên chỉ còn một lần duyệt mỗi tuần, do một quản lý (PO yêu cầu 2027-01-01). Hiện có hai bước: chấp nhận đăng ký ca và công bố lịch | Improvement | P2 | READY — TẠM GIỮ, làm trong #101 (D-029: bỏ đăng ký ca và xếp lịch) | #100 |
 | TECH-101 | ADR + thiết kế chi tiết client–server (D-011) | Refactor | P1 | DONE — PO accepted 2026-12-21 · (#2) — thiết kế APPROVED 2026-12-20 | — |
 | TECH-102 | Nền server: CI, event bus không Qt, test PostgreSQL, server skeleton, Alembic baseline (tách 102a–e, xem thiết kế §6); chọn VPS | Refactor | P1 | DONE — PO accepted 2026-12-21 · 102a–e đã merge; còn chọn VPS (chuyển sang TECH-111) | TECH-101 |
 | TECH-102a | CI GitHub Actions Linux + Windows | Maintenance | P1 | DONE — PO accepted 2026-12-21 · (#3, PR #8, merge `371dcb7`) | TECH-101 |
