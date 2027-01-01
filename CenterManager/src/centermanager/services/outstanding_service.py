@@ -335,8 +335,6 @@ class OutstandingService:
         results: List[OutstandingDTO] = []
         seen_enrollment_ids = set()
         for enrollment in enrollments:
-            if open_receivables and enrollment.start_date and enrollment.start_date > as_of_date:
-                continue
             if enrollment_status and getattr(enrollment, "status", None) != enrollment_status:
                 continue
             if enrollment.id is None or enrollment.id in seen_enrollment_ids:
