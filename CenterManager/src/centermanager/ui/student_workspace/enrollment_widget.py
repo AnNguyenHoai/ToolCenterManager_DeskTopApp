@@ -593,7 +593,9 @@ class EnrollmentWidget(QWidget):
             self._restore(former)
         if action != "new":
             return
-        pricing = EnrollmentPricingDialog(self._enrollment_service, int(class_id), parent=self)
+        pricing = EnrollmentPricingDialog(
+            self._enrollment_service, int(class_id), parent=self, student_ids=[self._student_id]
+        )
         # Terms that could not be saved are offered again as the user left them.
         while pricing.exec() == QDialog.DialogCode.Accepted:
             if not self._enroll_with(pricing, int(class_id)):

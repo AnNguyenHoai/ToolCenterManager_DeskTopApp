@@ -149,7 +149,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 **Actors:** manager/reception with `student.update` for enroll, withdraw and complete; only admin/manager, or a custom role with `enrollment.manage`, for freeze/resume, transfer, restore, and a new Enrollment in a class that the student withdrew from before (D-024). **Requirements:** CLS-002..005, TUI-003/007/010.
 
 1. Open Class detail or Student enrollment view; select exact Student and Class, inspect history.
-2. Select effective enrollment start session and optional end session; preview course fee, unit fee, discount, planned eligible sessions and effective range.
+2. Select effective enrollment start session and optional end session; preview course fee, unit fee, discount, planned eligible sessions and effective range. The preview names the sessions already taught that are charged at once. Several students with different suggested starts get the start of a new student, and the screen asks to enroll those whose contract just ran out separately (BUG-042).
 3. Validate capacity/active class, duplicate or overlapping live/historical enrollment segments; persist **new Enrollment ID** and agreed tuition snapshot.
 4. Teacher/session roster reflects eligibility range; tuition accrual is tied to billable completed sessions within that Enrollment range.
 5. On freeze/resume, validate service policy and record explicit exemption/interval; on withdrawal, record effective boundary; on completion, close appropriate lifecycle.
@@ -192,13 +192,13 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 
 **Actors:** assigned teacher/authorized operator. **Requirements:** ATT-001..003, TEA-001/002.
 
-1. Open session → load eligible roster using historical Enrollment start/end/withdrawal range. A replacement for a cancelled session is within that range, also when its number is above the planned sessions of the Class (BUG-028).
+1. Open session → load eligible roster using historical Enrollment start/end/withdrawal range. A replacement for a cancelled session is within that range, also when its number is above the planned sessions of the Class (BUG-028). Students of the Class who are not in the roster are named below the sheet with the reason (ATT-001, BUG-042).
 2. Enter attendance status (present/late/absent/excused as supported) and optional arrival context; batch save through AttendanceService atomically.
 3. Add assessments/teaching feedback to appropriate Student/Session identities; save intentionally, not via unsafe unreviewed autosave.
 4. On completed Session, TuitionAccrualService delegates chargeability to versioned BillableSessionPolicy: attendance semantics and missing status fallback depend on Enrollment policy version.
 5. Correct historical attendance only through valid write state/capabilities, refresh summaries, tuition and reports consistently.
 6. The monthly attendance page has a second tab, “Buổi thiếu điểm danh”: date, class, session, teacher and number of unmarked students, also in its CSV. Opening a row opens that session for catch-up marking; once everyone is marked the session leaves the list, and the audit entry stays (FEAT-006).
-7. A row of the first tab, by student, opens the sessions of that student in that class and month that the row counts, each with its attendance; from there a session opens only to be looked at (SYS-010).
+7. A row of the first tab, by student, opens the sessions of that student in that class and month that the row counts, each with its attendance; sessions inside a tuition pause count only when they were marked (BUG-041); from there a session opens only to be looked at (SYS-010).
 
 **Exceptions:** student not eligible on session date/number, class archived, session not writable, duplicate/partial batch updates. **Code:** `services/attendance_service.py`, `tuition_policy.py`, `tuition_accrual_service.py`, assessment/teaching note services.
 

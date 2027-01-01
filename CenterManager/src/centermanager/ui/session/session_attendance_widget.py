@@ -111,6 +111,15 @@ class SessionAttendanceWidget(QWidget):
         self.table.verticalHeader().setDefaultSectionSize(40)
         layout.addWidget(self.table)
 
+        # Who belongs to the class but not to this session
+        self.outside_warning = self._outside_line(
+            f"padding: 6px; background: {COLORS['warning_bg']}; "
+            f"color: {COLORS['text_primary']}; border-radius: 4px;"
+        )
+        self.outside_note = self._outside_line(f"color: {COLORS['text_secondary']};")
+        layout.addWidget(self.outside_warning)
+        layout.addWidget(self.outside_note)
+
         # Summary
         self.summary_label = QLabel()
         self.summary_label.setStyleSheet("padding: 4px; background: #f5f5f5; border-radius: 4px;")
@@ -118,6 +127,32 @@ class SessionAttendanceWidget(QWidget):
 
         # Spacer
         layout.addStretch()
+
+    @staticmethod
+    def _outside_line(style: str) -> QLabel:
+        label = QLabel()
+        label.setTextFormat(Qt.TextFormat.PlainText)
+        label.setWordWrap(True)
+        label.setStyleSheet(style)
+        label.setVisible(False)
+        return label
+
+    def _show_outside(self, rows: List[Dict[str, Any]]) -> None:
+        """Name the students of the class who are missing from the sheet, by reason."""
+        for label, warning, title in (
+            (self.outside_warning, True, "Đang học trong lớp nhưng không có trong buổi này:"),
+            (self.outside_note, False, "Không thuộc buổi này:"),
+        ):
+            by_reason: Dict[str, List[str]] = {}
+            for row in rows:
+                if row["warning"] is warning:
+                    by_reason.setdefault(row["reason"], []).append(
+                        f"{row['student_name']} ({row['student_code']})"
+                    )
+            label.setText("\n".join([title, *(
+                f"• {reason}: {', '.join(names)}" for reason, names in by_reason.items()
+            )]))
+            label.setVisible(bool(by_reason))
 
     def set_write_guard(
         self,
@@ -190,6 +225,7 @@ class SessionAttendanceWidget(QWidget):
         self.unsaved_line.clear()
 
     def _show_empty(self) -> None:
+        self._show_outside([])
         self.table.clearSpans()
         self.table.setRowCount(1)
         self.table.setItem(0, 0, QTableWidgetItem("No students or no session selected"))
@@ -236,17 +272,22 @@ class SessionAttendanceWidget(QWidget):
             self._attendance_service.get_attendance_for_session(self._session_id)
             if students else []
         )
+        outside = self._attendance_service.get_students_outside_session(self._session_id)
         self._students, self._attendances = students, attendances
+        self._show_outside(outside)
         if not students:
-            self._show_no_students()
+            self._show_no_students(bool(outside))
             return
         self._populate_table({a.student_id: a for a in attendances})
         self._update_summary(attendances)
 
-    def _show_no_students(self) -> None:
+    def _show_no_students(self, explained: bool) -> None:
         self.table.clearSpans()
         self.table.setRowCount(1)
-        self.table.setItem(0, 0, QTableWidgetItem("No students enrolled for this session date"))
+        self.table.setItem(0, 0, QTableWidgetItem(
+            "Không có học sinh nào thuộc buổi này. Xem lý do bên dưới." if explained
+            else "Không có học sinh nào thuộc buổi này."
+        ))
         self.table.setSpan(0, 0, 1, 4)
         self.summary_label.setText("")
         self._status_combos.clear()

@@ -226,6 +226,7 @@ class ClassEnrollmentDialog(QDialog):
                             self._class_service,
                             self._class_id,
                             parent=self,
+                            student_ids=student_ids[position:],
                         )
                     if pricing.exec() != QDialog.DialogCode.Accepted:
                         break

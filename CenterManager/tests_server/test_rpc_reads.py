@@ -205,6 +205,7 @@ EXPECTED_CAPABILITY = {
     },
     Capability.ATTENDANCE_VIEW: {
         "AttendanceService.get_roster_for_session",
+        "AttendanceService.get_students_outside_session",
         "AttendanceService.can_edit_session_attendance",
         "AttendanceService.get_attendance_for_session",
         "AttendanceService.get_attendance_for_student",
@@ -374,6 +375,7 @@ PARITY_CASES = {
     ),
     "StudentHighlightService.get_highlights_for_student": lambda i: ((i.student,), {}),
     "AttendanceService.get_roster_for_session": lambda i: ((i.session,), {}),
+    "AttendanceService.get_students_outside_session": lambda i: ((i.session,), {}),
     "AttendanceService.can_edit_session_attendance": lambda i: ((i.session,), {}),
     "AttendanceService.get_attendance_for_session": lambda i: ((i.session,), {}),
     "AttendanceService.get_attendance_for_student": lambda i: ((i.student,), {}),
@@ -830,9 +832,25 @@ def test_every_read_method_has_a_parity_case() -> None:
     assert set(PARITY_CASES) == READ_METHODS
 
 
+def _start_from(env, number: int) -> None:
+    with env.factory.begin() as db:
+        db.get(Enrollment, env.ids.enrollment).enrolled_from_session = number
+
+
+@pytest.fixture
+def one_joins_later(env, name):
+    """Only while the one read that needs it runs: the other tests share the data."""
+    needed = name == "AttendanceService.get_students_outside_session"
+    if needed:
+        _start_from(env, 2)
+    yield
+    if needed:
+        _start_from(env, 1)
+
+
 # Whoever holds the capability can be in no custom role; test_rpc_admin.py reads them.
 @pytest.mark.parametrize("name", sorted(READ_METHODS - set(admin_cases.EXPECTED_ADMIN_ONLY)))
-def test_read_over_http_equals_direct_service_call(env, name: str) -> None:
+def test_read_over_http_equals_direct_service_call(env, one_joins_later, name: str) -> None:
     args, kwargs = PARITY_CASES[name](env.ids)
     env.token("all_reads")  # signing in changes the account, so do it before both calls
     expected = env.direct("all_reads", name, *args, **kwargs)

@@ -54,5 +54,7 @@ def test_class_navigation_and_export_are_read_only():
     assert "def export_csv(self):" in page
     assert "self._service.list_rows(" in page
     assert "encoding=\"utf-8-sig\"" in page
-    assert "AttendanceService._roster_students_for_session" in service
+    # One rule of the roster, kept in AttendanceService (BUG-041: without paused sessions).
+    assert "AttendanceService.students_due(" in service
+    assert "contains_session" not in service and "enrolled_from_session" not in service
     assert "db.commit(" not in service and "db.flush(" not in service
