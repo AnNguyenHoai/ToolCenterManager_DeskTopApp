@@ -236,7 +236,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 
 1. OutstandingService obtains exact Enrollment lifetime accrued-to-date and qualifying Income/adjustment paid-to-date.
 2. Compute and label signed balance: owed (positive), prepaid (negative) or settled (zero), with unresolved exception if contract cannot be priced.
-3. Select Open Receivables, Course Balances or Period Activity deliberately; period accounting movements must never be renamed as the entire course obligation.
+3. Select Open Receivables, Course Balances or Period Activity deliberately; period accounting movements must never be renamed as the entire course obligation. The first two count up to today and do not change with the chosen FinancePeriod; Period Activity stops at the end of that period. The line under the totals names the day. Debts of students who completed or left are found with the “Ghi danh” filter; a settled ended contract is listed only when a status or “Ghi danh” filter asks for it (BUG-043).
 4. For refund/credit/fee adjustment, preserve original reference and adjustment type, authorize and audit; classify Wallet effect separately from academic credit effect. A refund is limited to the real money for lessons not yet learned; the limit is calculated again in the transaction that saves the refund, and the limit of a chosen origin payment applies as well (D-021). The discount of those lessons is taken back with the refund, and the dialog names the money received, the discount, the tuition learned, the refundable amount and the discount taken back (D-028). Voiding the refund gives that discount back. Earlier refunds above the money received are only listed, in Finance Diagnostics D13. The user also says whether the refunded income had an invoice, so that the refund is taken from that part (FIN-021).
 5. Archived Student, archived Class, withdrawn/completed and re-enrolled histories remain traceable; do not lose old debt when operational default is Active.
 6. If the outcome of a refund or credit is unknown (“Chưa chắc đã lưu”), entering the same content again repeats the same command and never pays twice; the app then says that the earlier attempt had been saved.
@@ -250,7 +250,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 
 1. Student enrolls in one course spanning multiple weeks/months; completed sessions accrue course tuition cumulatively under session eligibility.
 2. The student may pay partially or in advance in different calendar months. Each Income posts to its actual FinancePeriod, yet relates to the **same Enrollment ID**.
-3. Course Outstanding at cutoff uses lifetime accrued/paid for that Enrollment; accounting report for one FinancePeriod shows realized movement in that period only.
+3. Course Outstanding at cutoff uses lifetime accrued/paid for that Enrollment; the cutoff is today, or the last day of an ended period in Period Activity (TUI-009, BUG-043); accounting report for one FinancePeriod shows realized movement in that period only.
 4. Do not generate 8/9/10-day per-calendar-month charge rules or quarterly installments in this product. Such a feature is a separately approved new edition/migration.
 
 **Example:** 24-session Enrollment, 8 eligible completed sessions and a partial payment: report earned amount to date and remaining academic obligation separately from cash received during selected accounting period. **Code:** `tuition_accrual_service.py`, `outstanding_service.py`, `finance_period_service.py`.

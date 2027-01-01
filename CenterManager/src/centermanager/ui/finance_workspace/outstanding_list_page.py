@@ -45,6 +45,10 @@ from centermanager.ui.shared.row_actions import RowAction, offer_row_actions
 
 logger = logging.getLogger(__name__)
 
+_ENROLLMENT_STATUSES = {
+    "ACTIVE": "Đang học", "COMPLETED": "Đã hoàn thành", "WITHDRAWN": "Đã nghỉ",
+}
+
 
 class OutstandingListPage(QWidget):
     SHOWN_AREAS = frozenset({
@@ -72,7 +76,8 @@ class OutstandingListPage(QWidget):
         self._notification_service = notification_service
         self._tuition_period_movement_service = tuition_period_movement_service
         self._items: List[OutstandingDTO] = []
-        self._target_date = get_clock().today()
+        self._target_date = get_clock().today()  # selects the period, not the balances
+        self._as_of_date: Optional[date] = None  # the day the shown balances count up to
         self._period_start: Optional[date] = None
         self._period_end: Optional[date] = None
         self._period_configured = None
@@ -125,6 +130,15 @@ class OutstandingListPage(QWidget):
         self.movement_btn.clicked.connect(self._open_movement_report)
         restrict(self.movement_btn, "TuitionPeriodMovementService.build")
         top_row.addWidget(self.movement_btn)
+
+        # In this row: the one below has no room left on a small screen.
+        self.enrollment_combo = QComboBox()
+        self.enrollment_combo.addItem("Tất cả", None)
+        for status, label in _ENROLLMENT_STATUSES.items():
+            self.enrollment_combo.addItem(label, status)
+        self.enrollment_combo.currentIndexChanged.connect(self._filters_changed)
+        top_row.addWidget(QLabel("Ghi danh:"))
+        top_row.addWidget(self.enrollment_combo)
         top_row.addStretch()
         toolbar_layout.addLayout(top_row)
 
@@ -183,6 +197,10 @@ class OutstandingListPage(QWidget):
             kpi_row.addWidget(widget)
         kpi_row.addStretch()
         layout.addLayout(kpi_row)
+        self.as_of_label = QLabel("")
+        self.as_of_label.setContentsMargins(SPACING["md"], 0, SPACING["md"], SPACING["sm"])
+        self.as_of_label.setStyleSheet(f"color: {COLORS['text_muted']};")
+        layout.addWidget(self.as_of_label)
 
         columns = [
             {"key": "student_code", "label": "Mã HS", "sortable": True},
@@ -192,16 +210,17 @@ class OutstandingListPage(QWidget):
             {"key": "paid", "label": "Đã đóng", "sortable": True},
             {"key": "outstanding", "label": "Số dư", "sortable": True},
             {"key": "status", "label": "Trạng thái", "sortable": True},
+            {"key": "enrollment_status", "label": "Ghi danh", "sortable": True},
         ]
         self.data_table = DataTable(columns, page_size=self._page_size, density=TableDensity.COMPACT)
         # Preserve readable amounts and class names, scroll horizontally on
-        # smaller windows instead of shrinking seven finance columns.
+        # smaller windows instead of shrinking the finance columns.
         grid = self.data_table.table
         grid.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         grid.horizontalHeader().setStretchLastSection(False)
         grid.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         grid.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
-        for index, width in enumerate((110, 175, 195, 150, 135, 165, 145)):
+        for index, width in enumerate((110, 175, 195, 150, 135, 165, 145, 130)):
             grid.setColumnWidth(index, width)
         self.data_table.setToolTip("Nhấp đúp một dòng để xem chi tiết học phí Enrollment; chuột phải để xem thêm.")
         self.data_table.sort_requested.connect(self._on_sort)
@@ -296,6 +315,7 @@ class OutstandingListPage(QWidget):
             "class_id": self.class_combo.currentData(),
             "status_filter": self.status_combo.currentData(),
             "search_text": self.search_bar.text().strip() or None,
+            "enrollment_status": self.enrollment_combo.currentData(),
         }
 
     def _search_changed(self, *_args) -> None:
@@ -368,6 +388,7 @@ class OutstandingListPage(QWidget):
             self.prepaid_kpi, self.debt_students_kpi, self.unconfigured_kpi,
         ):
             label.setText(f"{label.text().partition(':')[0]}: —")
+        self._show_as_of(None)
 
     def _populate_table(self) -> None:
         data = []
@@ -397,6 +418,7 @@ class OutstandingListPage(QWidget):
                     "paid": f"{item.paid:,.0f}",
                     "outstanding": outstanding,
                     "status": status,
+                    "enrollment_status": _ENROLLMENT_STATUSES.get(item.enrollment_status, ""),
                     "_id": item.enrollment_id or item.student_id,
                 }
             )
@@ -420,6 +442,14 @@ class OutstandingListPage(QWidget):
         self.prepaid_kpi.setText(f"Trả trước: {total_prepaid:,.0f} VND")
         self.debt_students_kpi.setText(f"HS còn nợ: {total_debt_students}")
         self.unconfigured_kpi.setText(f"Chưa cấu hình HP: {total_unconfigured}")
+        self._show_as_of(stats.get("as_of_date"))
+
+    def _show_as_of(self, day: Optional[date]) -> None:
+        self._as_of_date = day
+        text = f"Tính đến {day:%d/%m/%Y}" if day else ""
+        if day and self._view() != OutstandingService.VIEW_PERIOD_ACTIVITY:
+            text += " · không phụ thuộc kỳ đang chọn"
+        self.as_of_label.setText(text)
 
     def _on_page_requested(self, page: int, page_size: int) -> None:
         self._current_page = page
@@ -435,6 +465,7 @@ class OutstandingListPage(QWidget):
             "paid",
             "outstanding",
             "status",
+            "enrollment_status",
         }
         if key not in allowed:
             return
@@ -464,7 +495,7 @@ class OutstandingListPage(QWidget):
             self._notify("Không xác định được Enrollment để mở chi tiết học phí.", "warning")
             return
         dialog = open_tuition_detail(
-            self._detail_service, item.enrollment_id, self, as_of_date=self._target_date,
+            self._detail_service, item.enrollment_id, self, as_of_date=self._as_of_date,
             can_open_student=has_capability(Capability.STUDENT_VIEW),
         )
         if dialog is not None and dialog.student_requested:
@@ -472,11 +503,14 @@ class OutstandingListPage(QWidget):
 
     def _clear_filters(self) -> None:
         status_blocked = self.status_combo.blockSignals(True)
+        enrollment_blocked = self.enrollment_combo.blockSignals(True)
         class_blocked = self.class_combo.blockSignals(True)
         self.search_bar.clear()
         self.status_combo.setCurrentIndex(0)
+        self.enrollment_combo.setCurrentIndex(0)
         self.class_combo.setCurrentIndex(0)
         self.status_combo.blockSignals(status_blocked)
+        self.enrollment_combo.blockSignals(enrollment_blocked)
         self.class_combo.blockSignals(class_blocked)
         self._search_debounce.stop()
         self._current_page = 1

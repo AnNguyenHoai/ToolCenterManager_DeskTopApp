@@ -394,6 +394,7 @@ class StudentFinancialWidget(QWidget):
                 self._student_id,
                 period_start=period_start,
                 on_date=target_date,
+                as_of_date=target_date,
                 view=OutstandingService.VIEW_COURSE_BALANCES,
             )
         except Exception as exc:

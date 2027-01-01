@@ -75,7 +75,7 @@ def test_open_receivables_as_of_is_consistent_and_does_not_include_future_enroll
     old.start_date = date(2026, 11, 1)
     rows, total, _ = service.get_outstanding_page(
         view=OutstandingService.VIEW_OPEN_RECEIVABLES,
-        on_date=date(2026, 10, 31), limit=None,
+        as_of_date=date(2026, 10, 31), limit=None,
     )
     assert total == 0
     assert rows == []
@@ -106,12 +106,12 @@ def test_repaid_old_debt_drops_out_at_as_of_but_is_not_deleted():
     )
     _rows, count, _ = service.get_outstanding_page(
         view=OutstandingService.VIEW_OPEN_RECEIVABLES,
-        on_date=date(2026, 10, 31),
+        as_of_date=date(2026, 10, 31),
     )
     assert count == 1
     _rows, count, _ = service.get_outstanding_page(
         view=OutstandingService.VIEW_OPEN_RECEIVABLES,
-        on_date=date(2026, 11, 30),
+        as_of_date=date(2026, 11, 30),
     )
     assert count == 0
 

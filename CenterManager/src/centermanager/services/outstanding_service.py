@@ -63,6 +63,7 @@ class OutstandingService:
         "outstanding": lambda dto: dto.outstanding,
         "status": lambda dto: dto.status or "",
         "balance_state": lambda dto: dto.balance_state or "",
+        "enrollment_status": lambda dto: dto.enrollment_status or "",
     }
 
     def __init__(
@@ -92,6 +93,25 @@ class OutstandingService:
                 f"resolved start is {resolved.period_start.isoformat()}."
             )
         return resolved.period_start, resolved.period_end
+
+    @classmethod
+    def _balance_date(
+        cls,
+        view: str,
+        period_end: Optional[date],
+        as_of_date: Optional[date],
+    ) -> date:
+        """The last day a balance counts; the one place that chooses it (BUG-043).
+
+        A debt does not depend on the period a screen shows, so it is counted up to
+        today. Only the view of one period stops at the end of that period.
+        """
+        if as_of_date is not None:
+            return as_of_date
+        today = get_clock().today()
+        if view == cls.VIEW_PERIOD_ACTIVITY and period_end is not None:
+            return min(period_end, today)
+        return today
 
     @staticmethod
     def _overlaps_period(
@@ -211,6 +231,7 @@ class OutstandingService:
             period_end=resolved_period_end,
             course_name=enrollment.course_name or class_obj.course,
             enrollment_id=int(enrollment.id),
+            enrollment_status=getattr(enrollment, "status", None),
         )
 
     def _report_period_for_request(
@@ -236,7 +257,6 @@ class OutstandingService:
         enrollment_id: Optional[int] = None,
     ) -> Optional[OutstandingDTO]:
         target_date = on_date or get_clock().today()
-        cutoff = as_of_date or target_date
         with self._session_factory() as session:
             report_start, report_end, report_valid = self._report_period_for_request(
                 session,
@@ -272,7 +292,9 @@ class OutstandingService:
                 enrollment,
                 report_start,
                 report_end,
-                as_of_date=cutoff,
+                as_of_date=self._balance_date(
+                    self.VIEW_PERIOD_ACTIVITY, report_end, as_of_date
+                ),
             )
 
     def _collect_outstanding(
@@ -291,6 +313,7 @@ class OutstandingService:
         ascending: bool,
         hide_settled_inactive: bool = False,
         view: str = VIEW_PERIOD_ACTIVITY,
+        enrollment_status: Optional[str] = None,
     ) -> List[OutstandingDTO]:
         if view not in (self.VIEW_PERIOD_ACTIVITY, self.VIEW_OPEN_RECEIVABLES, self.VIEW_COURSE_BALANCES):
             raise ValueError(f"Unsupported outstanding view: {view}")
@@ -314,6 +337,8 @@ class OutstandingService:
         for enrollment in enrollments:
             if open_receivables and enrollment.start_date and enrollment.start_date > as_of_date:
                 continue
+            if enrollment_status and getattr(enrollment, "status", None) != enrollment_status:
+                continue
             if enrollment.id is None or enrollment.id in seen_enrollment_ids:
                 continue
             seen_enrollment_ids.add(enrollment.id)
@@ -333,12 +358,14 @@ class OutstandingService:
             if (
                 hide_settled_inactive
                 and status_filter is None
+                and enrollment_status is None
                 and getattr(enrollment, "status", None) in {"WITHDRAWN", "COMPLETED"}
                 and dto.balance_state == BALANCE_STATE_PAID
             ):
                 # Operational default hides fully settled historical contracts,
                 # but debt/prepaid/unconfigured rows remain visible. Selecting
-                # an explicit status filter (for example Paid) reveals history.
+                # an explicit status filter (for example Paid, or completed
+                # Enrollments) reveals history.
                 continue
             results.append(dto)
 
@@ -395,9 +422,13 @@ class OutstandingService:
         as_of_date: Optional[date] = None,
         hide_settled_inactive: bool = False,
         view: str = VIEW_PERIOD_ACTIVITY,
+        enrollment_status: Optional[str] = None,
     ) -> Tuple[List[OutstandingDTO], int, Dict[str, int]]:
+        """Rows, their number and totals; ``on_date`` only selects the FinancePeriod.
+
+        ``stats["as_of_date"]`` is the day the balances were counted up to.
+        """
         target_date = on_date or get_clock().today()
-        cutoff = as_of_date or target_date
         if view not in (self.VIEW_PERIOD_ACTIVITY, self.VIEW_OPEN_RECEIVABLES, self.VIEW_COURSE_BALANCES):
             raise ValueError(f"Unsupported outstanding view: {view}")
         with self._session_factory() as session:
@@ -412,6 +443,7 @@ class OutstandingService:
             if not report_valid:
                 return [], 0, self._stats_for_rows([])
 
+            cutoff = self._balance_date(view, report_end, as_of_date)
             rows = self._collect_outstanding(
                 session,
                 class_id=class_id,
@@ -426,9 +458,10 @@ class OutstandingService:
                 ascending=ascending,
                 hide_settled_inactive=hide_settled_inactive,
                 view=view,
+                enrollment_status=enrollment_status,
             )
             total = len(rows)
-            stats = self._stats_for_rows(rows)
+            stats = {**self._stats_for_rows(rows), "as_of_date": cutoff}
             start = max(0, offset)
             if limit is None:
                 page_rows = rows[start:]
@@ -485,7 +518,8 @@ class OutstandingService:
                 rows = self._collect_outstanding(
                     session, class_id=None, status_filter=None, search_text=None,
                     course_name=None, student_id=None, resolved_period_start=None,
-                    resolved_period_end=None, as_of_date=target_date,
+                    resolved_period_end=None,
+                    as_of_date=self._balance_date(view, None, None),
                     sort_by="class_name", ascending=True, view=view,
                 )
                 return sorted({(row.class_id, row.class_name) for row in rows}, key=lambda item: item[1].casefold())
@@ -675,6 +709,7 @@ class OutstandingService:
         as_of_date: Optional[date] = None,
         hide_settled_inactive: bool = False,
         view: str = VIEW_PERIOD_ACTIVITY,
+        enrollment_status: Optional[str] = None,
     ) -> str:
         rows, _, _ = self.get_outstanding_page(
             class_id=class_id,
@@ -691,6 +726,7 @@ class OutstandingService:
             ascending=ascending,
             hide_settled_inactive=hide_settled_inactive,
             view=view,
+            enrollment_status=enrollment_status,
         )
         output = io.StringIO(newline="")
         writer = csv.writer(output)
@@ -708,6 +744,7 @@ class OutstandingService:
                 "Status",
                 "Finance Period Start",
                 "Finance Period End",
+                "Enrollment Status",
             ]
         )
         for row in rows:
@@ -725,6 +762,7 @@ class OutstandingService:
                     row.status,
                     row.period_start.isoformat() if row.period_start else "",
                     row.period_end.isoformat() if row.period_end else "",
+                    row.enrollment_status or "",
                 ]
             )
         return output.getvalue()

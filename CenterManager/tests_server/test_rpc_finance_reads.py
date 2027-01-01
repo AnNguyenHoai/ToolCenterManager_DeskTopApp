@@ -380,6 +380,11 @@ SCREEN_CALLS = {
     "OutstandingService.get_outstanding_page": lambda i: [
         ((), {"view": view, "on_date": TODAY, "as_of_date": TODAY, "limit": 50})
         for view in ("PERIOD_ACTIVITY", "OPEN_RECEIVABLES", "COURSE_BALANCES")
+    ] + [
+        # As the page asks for an older period, and for one state of the contract.
+        ((), {"view": view, "on_date": date(2026, 11, 1), "period_start": date(2026, 11, 1),
+              "enrollment_status": "WITHDRAWN", "sort_by": "enrollment_status"})
+        for view in ("PERIOD_ACTIVITY", "OPEN_RECEIVABLES", "COURSE_BALANCES")
     ],
     "OutstandingService.list_outstanding_classes": lambda i: [
         ((), {"view": view, "on_date": TODAY})
@@ -548,6 +553,21 @@ def test_debt_is_the_same_on_every_screen(books) -> None:
     assert sum(item.prepaid_amount for item in details) == prepaid
     old = books.both("IncomeService.search_tuition_enrollment_choices", mode="OLD_DEBT")
     assert [(item.student_code, item.debt_amount) for item in old] == [("LEFT", DEBTS["LEFT"])]
+
+
+def test_an_older_period_shows_the_same_debt_on_the_server(books) -> None:
+    """BUG-043: Outstanding, Dashboard and Home agree, whatever period is chosen."""
+    owed = sum(DEBTS.values())
+    for period, target in ((DECEMBER, TODAY), (NOVEMBER, NOVEMBER["period_start"])):
+        for view in ("COURSE_BALANCES", "OPEN_RECEIVABLES"):
+            _, _, stats = books.both(
+                "OutstandingService.get_outstanding_page", view=view, on_date=target,
+                period_start=period["period_start"])
+            assert (stats["total_outstanding"], stats["as_of_date"]) == (owed, TODAY)
+        assert _dashboard(books, period, target)["total_outstanding"] == owed
+    cards = books.both("HomeDashboardService.get_workspace_summaries")
+    (finance,) = [card for card in cards if card.workspace_id == "finance"]
+    assert f"Outstanding: {owed:,.0f} VND" in finance.summary_text
 
 
 def test_the_legacy_payment_is_reported_not_corrected(books) -> None:

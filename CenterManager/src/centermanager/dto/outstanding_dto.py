@@ -35,6 +35,7 @@ class OutstandingDTO:
     course_name: str | None = None
     enrollment_id: int | None = None
     balance_state: str = BALANCE_STATE_PAID
+    enrollment_status: str | None = None  # ACTIVE, COMPLETED or WITHDRAWN
 
     @property
     def debt_amount(self):
@@ -61,6 +62,7 @@ class OutstandingDTO:
         period_end: date | None = None,
         course_name: str | None = None,
         enrollment_id: int | None = None,
+        enrollment_status: str | None = None,
     ) -> "OutstandingDTO":
         outstanding = expected_tuition - paid
 
@@ -97,6 +99,7 @@ class OutstandingDTO:
             course_name=course_name,
             enrollment_id=enrollment_id,
             balance_state=balance_state,
+            enrollment_status=enrollment_status,
         )
 
 
