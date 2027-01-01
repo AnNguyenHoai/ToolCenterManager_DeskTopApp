@@ -5,6 +5,7 @@
 ## [Unreleased]
 
 ### Changed
+- 2027-01-01 — BUG-044: nợ của hợp đồng có ngày bắt đầu sau hôm nay hiện ngay khi đã có buổi dạy. Chưa phát hành. (Issue #147, PR #148)
 - 2027-01-01 — BUG-043: công nợ luôn tính tới hôm nay, không theo kỳ đang chọn; Trang chủ tính cả hợp đồng đã kết thúc; Outstanding có cột và bộ lọc "Ghi danh". Chưa phát hành; server và máy trạm phải cập nhật cùng lúc. (Issue #145, PR #146)
 - 2027-01-01 — BUG-042 phần B, C: gia hạn hợp đồng cho một hoặc nhiều em, báo trước khi còn 4 buổi. Chưa phát hành. (Issue #139, PR #144)
 - 2027-01-01 — BUG-041, BUG-042 phần A: màn hình điểm danh nêu tên và lý do các em đang học mà không có trong buổi; ghi danh lại đề nghị bắt đầu ngay sau hợp đồng cũ; báo cáo tháng không đếm buổi bảo lưu. Chưa phát hành; cập nhật server trước máy trạm. (Issue #137, #139, PR #143)
