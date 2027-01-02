@@ -6,6 +6,12 @@ They must not introduce DB, migration, or business-rule dependencies.
 """
 from pathlib import Path
 
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication
+
+from centermanager.ui.home.workspace_card import WorkspaceCard
+
 
 ROOT = Path(__file__).resolve().parent.parent
 UI = ROOT / "src" / "centermanager" / "ui"
@@ -27,15 +33,17 @@ def test_canonical_controls_have_strong_focus_ring():
 
 
 def test_workspace_card_is_keyboard_focusable_and_activates_with_enter_or_space():
-    card = _source("home/workspace_card.py")
-
-    assert "setFocusPolicy(Qt.FocusPolicy.StrongFocus)" in card
-    assert "QFrame#HomeWorkspaceCard:focus" in card
-    assert "def keyPressEvent" in card
-    assert "Qt.Key.Key_Return" in card
-    assert "Qt.Key.Key_Enter" in card
-    assert "Qt.Key.Key_Space" in card
-    assert "self.clicked.emit(self._workspace_id)" in card
+    # FEAT-023: the button of the card takes the keyboard, so one press of Tab a card.
+    app = QApplication.instance() or QApplication([])
+    card = WorkspaceCard(workspace_id="class", name="", summary_text="2 classes")
+    opened = []
+    card.clicked.connect(opened.append)
+    for key in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space):
+        QTest.keyClick(card.action_btn, key)
+    assert opened == ["class"] * 3
+    assert card.action_btn.focusPolicy() & Qt.FocusPolicy.TabFocus
+    card.deleteLater()
+    app.processEvents()
 
 
 def test_desktop_polish_covers_native_interaction_surfaces():

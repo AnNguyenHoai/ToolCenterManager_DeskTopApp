@@ -100,7 +100,7 @@ class StudentImportDialog(AppDialog):
             self,
             "Chọn file Excel",
             "",
-            "File Excel (*.xlsx)"
+            "Tệp Excel (*.xlsx)"
         )
         if file_path:
             self._file_path = Path(file_path)

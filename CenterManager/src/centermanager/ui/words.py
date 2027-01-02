@@ -95,6 +95,10 @@ def state_text(state: Optional[str]) -> str:
     return known[0] if known else (state or "")
 
 
+def teacher_state_text(state: Optional[str]) -> str:
+    return "Đang dạy" if state == "ACTIVE" else state_text(state)
+
+
 def state_tone(state: Optional[str]) -> BadgeTone:
     known = _STATES.get((state or "").upper())
     return known[1] if known else BadgeTone.NEUTRAL
@@ -116,6 +120,40 @@ def event_sentence(text: Optional[str]) -> str:
         if found:
             return found.expand(translated)
     return text or ""
+
+
+# The figures that ``HomeDashboardService`` puts into words.
+_FIGURES = [
+    (re.compile(pattern), text) for pattern, text in (
+        (r"Tuition paid: (-?[\d,]+) VND", "Đã thu học phí \\1\u00a0đ"),
+        (r"Outstanding: (-?[\d,]+) VND", "Còn nợ \\1\u00a0đ"),
+        (r"(\d+) students", r"\1 học sinh"),
+        (r"(\d+) parents", r"\1 phụ huynh"),
+        (r"(\d+) assessments", r"\1 đánh giá"),
+        (r"(\d+) teachers", r"\1 giáo viên"),
+        (r"(\d+) classes", r"\1 lớp"),
+        (r"(\d+) upcoming sessions", r"\1 buổi đã lên lịch"),
+        (r"(\d+) employees", r"\1 nhân viên"),
+        (r"(\d+) active", r"\1 đang làm việc"),
+        (r"(\d+) missing parent", r"\1 em chưa có phụ huynh"),
+        (r"(\d+) no assessment", r"\1 em chưa có đánh giá"),
+        (r"My employee profile and attendance", r"Hồ sơ và chấm công của tôi"),
+        (r"Manage users and configuration", r"Tài khoản, quyền và cài đặt"),
+    )
+]
+
+
+def figures_text(text: str) -> str:
+    """``12 students, 9 parents`` as ``12 học sinh · 9 phụ huynh``."""
+    parts = []
+    for part in re.split(r"[,;] ", text or ""):
+        for pattern, translated in _FIGURES:
+            found = pattern.fullmatch(part)
+            if found:
+                part = found.expand(translated).replace(",", ".")
+                break
+        parts.append(part)
+    return " · ".join(filter(None, parts))
 
 
 # The word on the screen and the value in the database, for select boxes.
@@ -143,10 +181,40 @@ ASSESSMENT_TYPES = (
 )
 GENDERS = (("", ""), ("Nam", "Male"), ("Nữ", "Female"), ("Khác", "Other"))
 
+WORK_TYPES = (
+    ("Làm việc", "WORK"), ("Dạy học", "TEACHING"), ("Họp", "MEETING"), ("Đào tạo", "TRAINING"),
+    ("Hành chính", "ADMIN"), ("Khác", "OTHER"),
+)
+EXCEPTION_TYPES = (
+    ("Nghỉ phép", "LEAVE"), ("Nghỉ lễ", "HOLIDAY"), ("Làm giờ khác", "MODIFIED"), ("Nghỉ", "OFF"),
+)
+EMPLOYEE_STATES = (
+    ("Đang làm việc", "ACTIVE"), ("Đang nghỉ phép", "ON_LEAVE"), ("Tạm ngưng", "SUSPENDED"),
+    ("Đã nghỉ việc", "TERMINATED"), ("Đã lưu trữ", "ARCHIVED"),
+)
+_WORK_STATES = (
+    ("Bản nháp", "DRAFT"), ("Đã gửi", "SUBMITTED"), ("Đã duyệt", "ACCEPTED"),
+    ("Đã công bố", "PUBLISHED"), ("Đã khóa", "FROZEN"), ("Đã đóng", "CLOSED"),
+    ("Đang mở", "OPEN"), ("Đã ghi", "BOOKED"), ("Đã duyệt", "APPROVED"),
+    ("Không duyệt", "REJECTED"), ("Đã khóa", "LOCKED"), ("Ghi tay", "MANUAL"),
+    ("Từ đăng ký", "REGISTRATION"), ("Lịch lặp lại", "TEMPLATE"), ("Chấm công", "CHECK_IN"),
+)
+
+
+def work_state_text(state: Optional[str]) -> str:
+    """The word for the state or the source of a shift, a registration or a working time."""
+    return choice_text(_WORK_STATES, state)
+
 
 def choice_text(choices: tuple, value: Optional[str]) -> str:
     """The word for a stored value; an old value that is no choice any more stays."""
     return next((text for text, known in choices if known == value), value or "")
+
+
+def add_choices(combo, choices: tuple) -> None:
+    """Offer the words; the stored value of the chosen one is ``combo.currentData()``."""
+    for text, value in choices:
+        combo.addItem(text, value)
 
 
 WEEKDAYS = ("Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "Chủ nhật")
@@ -198,6 +266,8 @@ def wallet_text(method: Optional[str]) -> str:
 
 __all__ = [
     "ASSESSMENT_TYPES",
+    "EMPLOYEE_STATES",
+    "EXCEPTION_TYPES",
     "EXPENSE_CATEGORIES",
     "GENDERS",
     "INCOME_TYPES",
@@ -206,14 +276,19 @@ __all__ = [
     "SHORT_WEEKDAYS",
     "WALLETS",
     "WEEKDAYS",
+    "WORK_TYPES",
+    "add_choices",
     "amount_text",
     "choice_text",
     "dates_text",
     "event_sentence",
     "event_title",
+    "figures_text",
     "money_text",
     "parse_money",
     "state_text",
     "state_tone",
+    "teacher_state_text",
     "wallet_text",
+    "work_state_text",
 ]

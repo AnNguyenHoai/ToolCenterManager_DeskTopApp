@@ -35,8 +35,8 @@ def test_employee_workspace_has_no_create_employee_action():
 
 def test_cv_is_inside_profile():
     source = read("ui/employee_workspace/employee_list_page.py")
-    assert 'GroupBox("Documents")' in source
-    assert "Upload / Replace CV" in source
+    assert 'self.tabs.addTab(page, "Tài liệu")' in source
+    assert "Thêm hoặc thay CV" in source
 
 
 def test_self_service_profile_edits_only_personal_fields():

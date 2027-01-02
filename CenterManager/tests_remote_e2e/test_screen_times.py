@@ -106,8 +106,8 @@ def _screens(app: DesktopApp, ids):
         ("Nhân sự: về danh sách", lambda: (
             employees.navigate_to("employees"), refresh_page(employees.list_page))),
         ("Nhân sự: hồ sơ", employee),
-        ("Nhân sự: tab lịch làm", lambda: employee_tab("Schedule")),
-        ("Nhân sự: tab chấm công", lambda: employee_tab("Attendance")),
+        ("Nhân sự: tab lịch làm", lambda: employee_tab("Lịch làm việc")),
+        ("Nhân sự: tab chấm công", lambda: employee_tab("Chấm công")),
     )
 
 

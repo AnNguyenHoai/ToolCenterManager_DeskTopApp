@@ -117,7 +117,7 @@ def _prepare(broken, screen: str) -> None:
     elif screen == "staff: one employee":
         broken.open_page("employee", "employees")
     elif screen == "staff: next week":
-        broken.open_employee(broken.ids.employee, "Schedule")
+        broken.open_employee(broken.ids.employee, "Lịch làm việc")
     elif screen.startswith("staff: "):
         broken.open_employee(broken.ids.employee)
     elif screen.startswith("admin: "):

@@ -183,7 +183,7 @@ def test_a_lost_right_to_write_saves_nothing(center) -> None:
     dialog.title_edit.setText("Loops")
     center.state.writing = False
     dialog.complete_btn.click()
-    assert center.stored() == _before() and "Start Editing" in center.shown[0][1]
+    assert center.stored() == _before() and "Bắt đầu sửa" in center.shown[0][1]
     assert center.asked == [] and dialog.title_edit.text() == "Loops"
 
 

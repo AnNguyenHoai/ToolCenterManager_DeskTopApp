@@ -8,12 +8,11 @@ domain operation itself.
 """
 from __future__ import annotations
 
-import re
 from typing import Optional
 
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (
-    QApplication, QFrame, QHBoxLayout, QLabel, QMenu, QSizePolicy, QVBoxLayout, QWidget,
+    QApplication, QFrame, QHBoxLayout, QMenu, QSizePolicy, QVBoxLayout, QWidget,
 )
 
 from centermanager.ui.design_system.desktop import ElidedLabel, set_role
@@ -26,47 +25,7 @@ from centermanager.ui.design_system.foundation import Badge, Button, ComponentSi
 from centermanager.ui.design_system.motion import Spinner
 from centermanager.ui.design_system.page import MoreButton
 from centermanager.ui.design_system.tokens import COLORS, COMPONENT_METRICS, SPACING
-
-# The states of an edit session come from MainWindow in English, which the logic around
-# them compares; only here do they become words for the user.
-_WORDS = {
-    "READ": "Chỉ xem",
-    "WRITE": "Đang sửa",
-    "FINISHING": "Đang kết thúc",
-    "CONFLICT": "Có xung đột",
-    "RECOVERY": "Cần khôi phục",
-    "No active editor": "Chưa có ai sửa",
-    "You are editing": "Bạn đang sửa",
-    "Finishing your edit session": "Đang kết thúc phiên sửa của bạn",
-    "Unable to verify WRITE authority": "Chưa xác nhận được quyền sửa",
-    "WRITE lease safety window": "Quyền sửa sắp hết hạn",
-    "Resolve before editing": "Cần xử lý trước khi sửa",
-    "Inspect preserved local work before synchronization":
-        "Cần xem lại phần việc còn giữ trên máy này",
-    "Ready": "Sẵn sàng",
-    "Editing": "Đang sửa",
-    "Offline READ - cached data": "Không có mạng, đang xem dữ liệu đã tải",
-    "Local data protected - recovery required": "Dữ liệu trên máy được giữ lại, cần khôi phục",
-    "Finishing...": "Đang kết thúc…",
-    "Waiting for collaboration...": "Đang chờ đồng bộ…",
-    "Published - releasing edit lock": "Đã đồng bộ, đang trả quyền sửa",
-    "Data changed on another computer": "Dữ liệu đã thay đổi ở máy khác",
-    "Preparing edit access…": "Đang xin quyền sửa…",
-    "Saving and syncing changes…": "Đang lưu và đồng bộ…",
-    "Start editing": "Bắt đầu sửa",
-    "Finish editing": "Kết thúc sửa",
-}
-
-
-def in_words(text: str) -> str:
-    """What the user reads for a state of the edit session."""
-    text = (text or "").strip()
-    for mark in ("✏️ ", "🔒 ", "● ", "✓ ", "⚠️ "):
-        text = text.removeprefix(mark)
-    if text in _WORDS:
-        return _WORDS[text]
-    text = re.sub(r"^(.+) is editing$", r"\1 đang sửa", text)
-    return re.sub(r"^Waiting \(pos (\d+)\)", r"Đang chờ (thứ \1)", text)
+from centermanager.ui.edit_words import in_words
 
 
 class _StateBadge(Badge):
@@ -93,7 +52,7 @@ class StatusLine(ElidedLabel):
 
     def showMessage(self, text: str, timeout: int = 0) -> None:  # noqa: N802 - as QStatusBar
         self._clearing.stop()
-        self.setText(text)
+        self.setText(in_words(text))
         if timeout > 0:
             self._clearing.start(timeout)
 
@@ -295,7 +254,7 @@ class ApplicationTopBar(QFrame):
             self._editing_operation_id = None
             if hasattr(self, "_stop_activity"):
                 self._stop_activity()
-            waiting = self.start_edit_button.text().strip().lower().startswith("waiting")
+            waiting = self.start_edit_button.text().strip().lower().startswith("đang chờ")
             self.start_edit_button.setEnabled(not waiting)
             self.finish_edit_button.setEnabled(True)
             self.cancel_edit_button.setEnabled(True)

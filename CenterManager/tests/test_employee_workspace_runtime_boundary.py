@@ -26,4 +26,4 @@ def test_working_time_operations_use_runtime_error_boundary():
 def test_checkout_blocks_ambiguous_multiple_open_entries():
     source = _source("employee_working_time_widget.py")
     assert "len(open_rows) > 1" in source
-    assert "check-out was blocked to protect data integrity" in source
+    assert "Hôm nay có nhiều lần vào ca chưa ra ca." in source

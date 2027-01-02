@@ -142,7 +142,7 @@ class Desktop:
         self.window.teacher_workspace._on_teacher_selected(teacher_id)
         return self.window.teacher_workspace.detail_page
 
-    def open_employee(self, employee_id: int, tab: str = "Overview"):
+    def open_employee(self, employee_id: int, tab: str = "Hồ sơ"):
         """The profile page of an employee with one tab in front."""
         page = self.open_page("employee", "employees")
         page.edit_selected(

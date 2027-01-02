@@ -68,9 +68,9 @@ def test_class_dashboard_uses_existing_data_with_aligned_visual_language():
 def test_teacher_dashboard_uses_semantic_icons_without_new_metrics():
     source = _source("teacher_workspace/teacher_dashboard_page.py")
 
-    assert '{"icon": "teacher", "label": "Total Teachers"' in source
-    assert '{"icon": "check", "label": "Active Teachers"' in source
-    assert '{"icon": "assignment", "label": "Total Assignments"' in source
+    assert '{"icon": "teacher", "label": "Tổng số giáo viên"' in source
+    assert '{"icon": "check", "label": "Đang dạy"' in source
+    assert '{"icon": "assignment", "label": "Lượt phân công lớp"' in source
     assert '"TeacherAssigned": "assignment"' in source
     assert "total_assignments = sum(" in source
     assert "for assigned_class in teacher.assigned_classes" in source

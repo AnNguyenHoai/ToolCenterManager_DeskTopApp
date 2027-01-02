@@ -16,6 +16,7 @@ from uuid import uuid4
 import httpx
 
 from centermanager.client.auth import AuthClient, SessionExpired
+from centermanager.client.progress import CountedContent
 from centermanager.client.proxy import (
     CallObserver,
     json_object,
@@ -130,7 +131,7 @@ class RemoteFiles:
         response = self._auth.request(
             "POST",
             f"/api/v1/files/{kind}/{owner_id}",
-            files={"file": (name, content, "application/octet-stream")},
+            files={"file": (name, CountedContent(content), "application/octet-stream")},
             data={"upload_id": upload_id, **texts},
             timeout=UPLOAD_TIMEOUT,
         )
@@ -145,18 +146,21 @@ class RemoteFiles:
 
     def download(self, kind: str, file_id: int) -> StoredFile:
         """Fetch a file into the temporary folder of this process."""
+        draft = self._folder.new_path("download")
         try:
             response = self._auth.request(
-                "GET", f"/api/v1/files/{kind}/{file_id}", writes=False, timeout=DOWNLOAD_TIMEOUT
+                "GET", f"/api/v1/files/{kind}/{file_id}", writes=False, timeout=DOWNLOAD_TIMEOUT,
+                save_to=draft,
             )
             if response.status_code != 200:
                 raise _error_of(response)
         except Exception as exc:
+            self._folder.drop(draft)
             report_outcome(self._observer, exc)
             raise
         report_outcome(self._observer, None)
         name = _file_name(response)
-        return StoredFile(self._folder.save(name, response.content), name)
+        return StoredFile(self._folder.keep(name, draft), name)
 
     def download_export(self, kind: str, filters: Mapping[str, object], target: Path) -> None:
         """Fetch the ZIP of the filtered rows and their vouchers into ``target``."""

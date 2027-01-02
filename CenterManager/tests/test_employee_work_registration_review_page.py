@@ -52,7 +52,7 @@ def test_filter_by_status_and_selection(qtbot):
     qtbot.addWidget(page)
 
     assert page.table.rowCount() == 3
-    page.status_filter.setCurrentText("SUBMITTED")
+    page.status_filter.setCurrentText("Đã gửi")
     assert page.table.rowCount() == 1
     assert page._selected().status == EmployeeWorkRegistration.STATUS_SUBMITTED
 
@@ -72,7 +72,7 @@ def test_filter_rebuild_preserves_selection_when_row_remains(qtbot):
     qtbot.addWidget(page)
     page.table.selectRow(1)
 
-    page.status_filter.setCurrentText("SUBMITTED")
+    page.status_filter.setCurrentText("Đã gửi")
 
     assert page.table.rowCount() == 1
     assert page._selected().employee_id == 2
@@ -94,7 +94,7 @@ def test_filter_rebuild_clears_selection_when_selected_row_is_removed(qtbot):
     qtbot.addWidget(page)
     page.table.selectRow(0)
 
-    page.status_filter.setCurrentText("SUBMITTED")
+    page.status_filter.setCurrentText("Đã gửi")
 
     assert page.table.rowCount() == 1
     assert page._selected() is None
@@ -117,7 +117,7 @@ def test_filter_rebuild_does_not_reenter_action_update(qtbot):
 
     with patch.object(page, "_update_actions", wraps=page._update_actions) as update_actions:
         update_actions.reset_mock()
-        page.status_filter.setCurrentText("SUBMITTED")
+        page.status_filter.setCurrentText("Đã gửi")
         qtbot.wait(1)
 
         assert page.table.rowCount() == 1

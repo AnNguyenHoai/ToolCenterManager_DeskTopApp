@@ -296,7 +296,7 @@ class MonthlyAttendanceExceptionsPage(QWidget):
             filename, _ = QFileDialog.getSaveFileName(
                 self, "Xuất CSV điểm danh tháng",
                 proposed,
-                "CSV (*.csv)",
+                "Tệp CSV (*.csv)",
             )
             if filename:
                 path = Path(filename if filename.lower().endswith(".csv") else filename + ".csv")

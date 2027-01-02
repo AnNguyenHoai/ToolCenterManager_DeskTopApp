@@ -601,7 +601,7 @@ class IncomeListPage(QWidget):
             ))
             return
         path, _ = QFileDialog.getSaveFileName(
-            self, "Xuất khoản thu kèm chứng từ", "income_vouchers.zip", "ZIP Files (*.zip)")
+            self, "Xuất khoản thu kèm chứng từ", "income_vouchers.zip", "Tệp ZIP (*.zip)")
         if not path:
             return
         if not path.lower().endswith(".zip"):
@@ -628,7 +628,7 @@ class IncomeListPage(QWidget):
             self,
             "Xuất khoản thu",
             "income_export.csv",
-            "CSV files (*.csv)",
+            "Tệp CSV (*.csv)",
         )
         if not filename:
             return

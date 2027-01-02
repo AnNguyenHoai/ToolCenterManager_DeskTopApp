@@ -456,7 +456,7 @@ class SessionDetailDialog(AppDialog):
         if self._may_write_now():
             return True
         self._refresh_access()
-        QMessageBox.warning(self, title, "Bấm “Start Editing” ở cửa sổ chính rồi mở lại buổi học.")
+        QMessageBox.warning(self, title, "Bấm “Bắt đầu sửa” ở cửa sổ chính rồi mở lại buổi học.")
         return False
 
     # The steps of the handlers; ``yield from`` them.
@@ -549,7 +549,7 @@ class SessionDetailDialog(AppDialog):
             f"Buổi #{current.session_number} ngày {self.date_edit.date().toPython():%d/%m/%Y} "
             "đã dạy xong? Học phí của buổi được tính khi buổi hoàn thành."
             + (
-                f"\n\n⚠ Còn {unmarked} học sinh chưa điểm danh. Các em vẫn có thể bị tính học phí."
+                f"\n\nCòn {unmarked} học sinh chưa điểm danh. Các em vẫn có thể bị tính học phí."
                 if unmarked else ""
             ),
         )

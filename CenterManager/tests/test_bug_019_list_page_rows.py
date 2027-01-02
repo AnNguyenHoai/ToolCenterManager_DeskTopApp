@@ -155,7 +155,7 @@ def _employees(monkeypatch) -> _List:
     page.set_write_enabled(True)
     listing.deleted = deleted
     listing.chosen = lambda: [page._selected_employee_id] * (page._selected_employee_id is not None)
-    listing.filter = lambda: page.search_bar.set_filter_value("status", "Active")
+    listing.filter = lambda: page.search_bar.set_filter_value("status", "Đang làm việc")
     return listing
 
 
@@ -257,10 +257,10 @@ def test_several_selected_classes(open_list, show, name, view) -> None:
 ACTIONS = {
     "classes": {"Xem lớp", "Sửa lớp", "Lưu trữ lớp", "Khôi phục lớp"},
     "users": {
-        "View Details", "Edit", "Reset Password", "Deactivate Account", "Activate Account",
-        "Unlock", "Delete Account Permanently",
+        "Xem chi tiết", "Sửa", "Đặt lại mật khẩu", "Ngừng dùng tài khoản", "Cho dùng lại",
+        "Mở khóa", "Xóa hẳn tài khoản",
     },
-    "roles": {"View / Edit", "Delete"},
+    "roles": {"Xem hoặc sửa", "Xóa"},
 }
 
 
@@ -300,7 +300,7 @@ def test_another_page_starts_without_a_selection(open_list, name, change) -> Non
     if name == "classes":
         assert not page.bulk_bar.isHidden() and page.bulk_count_label.text() == "Đã chọn 1"
     else:
-        assert page.delete_btn.isEnabled()
+        assert page.delete_action.isEnabled()
     {
         "next page": table.next_btn.click, "previous page": table.prev_btn.click,
         "rows per page": lambda: table.page_size_combo.setCurrentText("50"),
@@ -309,7 +309,7 @@ def test_another_page_starts_without_a_selection(open_list, name, change) -> Non
     if name == "classes":
         assert page.bulk_bar.isHidden() and page.bulk_count_label.text() == "Đã chọn 0"
     else:
-        assert not page.delete_btn.isEnabled()
+        assert not page.delete_action.isEnabled()
 
 
 @pytest.fixture
@@ -329,7 +329,7 @@ def test_delete_on_page_two_removes_the_employee_shown(open_list, questions, mon
     listing.table.next_btn.click()
     listing.select(4)
     key, code = listing.key(4), listing.table.table.item(4, 0).text()
-    listing.page.delete_btn.click()
+    listing.page.delete_action.trigger()
     assert listing.deleted == [key]
     assert code in questions[0][1]
 
@@ -356,9 +356,9 @@ def test_dashboard_tables_open_the_record_of_the_row(qtbot, kind) -> None:
 # ----- What the questions say -----
 
 @pytest.mark.parametrize("action, text", (
-    (lambda page: page._reset_password(1030), "Reset password for user30 ({name})?"),
-    (lambda page: page._toggle_active(1030, False), "Deactivate user30 ({name})?"),
-    (lambda page: page._toggle_active(1031, True), "Activate user31 ({name})?"),
+    (lambda page: page._reset_password(1030), "Đặt lại mật khẩu cho user30 ({name})?"),
+    (lambda page: page._toggle_active(1030, False), "Ngừng dùng user30 ({name})?"),
+    (lambda page: page._toggle_active(1031, True), "Cho dùng lại user31 ({name})?"),
 ))
 def test_questions_about_an_account_name_it(qtbot, questions, action, text) -> None:
     changed = []

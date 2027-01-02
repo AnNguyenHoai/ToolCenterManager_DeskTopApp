@@ -3,23 +3,23 @@
 SettingsPage - System configuration.
 Now with collaboration settings and tabs.
 """
-import json
+
 import logging
 from typing import Optional
-from pathlib import Path
 
-from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QFormLayout, QLineEdit,
     QPushButton, QScrollArea, QFrame, QMessageBox, QLabel,
-    QTabWidget, QSpinBox, QCheckBox
+    QSpinBox, QCheckBox
 )
 
 from centermanager.core.based_on import RowVersion, based_on
 from centermanager.core.data_areas import DataArea
-from centermanager.core.paths import get_paths
 from centermanager.platform.collaboration import CollaborationManager
 from centermanager.platform.notification import NotificationService
+from centermanager.ui.design_system.desktop import set_role
+from centermanager.ui.design_system.foundation import Tabs
+from centermanager.ui.design_system.tokens import SPACING
 from centermanager.ui.admin_workspace.access import can_write, notify
 from centermanager.services.configuration_service import ConfigurationValidationError
 from centermanager.ui.background_action import in_background
@@ -70,46 +70,26 @@ class SettingsPage(QWidget):
 
         container = QWidget()
         container_layout = QVBoxLayout(container)
-        container_layout.setContentsMargins(24, 24, 24, 24)
+        container_layout.setContentsMargins(0, 0, SPACING["sm"], 0)
         container_layout.setSpacing(16)
 
-        # Header
-        header = QLabel("System Configuration")
-        header.setStyleSheet("font-size: 20px; font-weight: bold;")
-        container_layout.addWidget(header)
-        self.status_label = QLabel("No unsaved changes")
-        container_layout.addWidget(self.status_label)
+        self.status_label = QLabel("Chưa sửa gì")
+        container_layout.addWidget(set_role(self.status_label, "quiet"))
         self.backup_label = QLabel()
         self.backup_label.setWordWrap(True)
         self.backup_label.hide()
         container_layout.addWidget(self.backup_label)
 
         # Tab widget
-        self.tab_widget = QTabWidget()
-        self.tab_widget.setDocumentMode(True)
-        self.tab_widget.setStyleSheet("""
-            QTabWidget::pane {
-                border: none;
-                background: white;
-            }
-            QTabBar::tab {
-                padding: 8px 16px;
-                font-size: 14px;
-            }
-            QTabBar::tab:selected {
-                font-weight: bold;
-                color: #1976d2;
-            }
-        """)
-
+        self.tab_widget = Tabs(self)
         # General tab
         general_tab = self._create_general_tab()
-        self.tab_widget.addTab(general_tab, "General")
+        self.tab_widget.addTab(general_tab, "Trung tâm")
 
         # Collaboration tab
         if not self._center_only:
             collab_tab = self._create_collaboration_tab()
-            self.tab_widget.addTab(collab_tab, "Collaboration")
+            self.tab_widget.addTab(collab_tab, "Làm việc chung")
 
         container_layout.addWidget(self.tab_widget)
         self.unsaved_line = UnsavedLine(self, reload=self._reload)
@@ -118,21 +98,8 @@ class SettingsPage(QWidget):
         # Buttons
         btn_layout = QHBoxLayout()
         btn_layout.addStretch()
-        self.save_btn = QPushButton("Save Settings")
-        self.save_btn.setFixedWidth(140)
-        self.save_btn.setStyleSheet("""
-            QPushButton {
-                background: #1976d2;
-                color: white;
-                border: none;
-                border-radius: 4px;
-                padding: 8px 16px;
-                font-weight: 500;
-            }
-            QPushButton:hover {
-                background: #1565c0;
-            }
-        """)
+        self.save_btn = QPushButton("Lưu cài đặt")
+        set_role(self.save_btn, "primary")
         self.save_btn.clicked.connect(self._save_settings)
         self._connect_dirty_tracking()
         btn_layout.addWidget(self.save_btn)
@@ -151,31 +118,31 @@ class SettingsPage(QWidget):
         form_layout.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
 
         self.center_name_edit = QLineEdit()
-        form_layout.addRow("Center Name:", self.center_name_edit)
+        form_layout.addRow("Tên trung tâm", self.center_name_edit)
 
         self.address_edit = QLineEdit()
-        form_layout.addRow("Address:", self.address_edit)
+        form_layout.addRow("Địa chỉ", self.address_edit)
 
         self.phone_edit = QLineEdit()
-        form_layout.addRow("Phone:", self.phone_edit)
+        form_layout.addRow("Điện thoại", self.phone_edit)
 
         self.email_edit = QLineEdit()
-        form_layout.addRow("Email:", self.email_edit)
+        form_layout.addRow("Email", self.email_edit)
 
         self.currency_edit = QLineEdit()
-        self.currency_edit.setPlaceholderText("e.g., VND, USD")
-        form_layout.addRow("Currency:", self.currency_edit)
+        self.currency_edit.setPlaceholderText("Ví dụ: VND")
+        form_layout.addRow("Tiền tệ", self.currency_edit)
 
         self.timezone_edit = QLineEdit()
-        self.timezone_edit.setPlaceholderText("e.g., Asia/Ho_Chi_Minh")
+        self.timezone_edit.setPlaceholderText("Ví dụ: Asia/Ho_Chi_Minh")
         if self._center_only:
             self.timezone_edit.setReadOnly(True)
             self.timezone_edit.setToolTip("Múi giờ được đặt trên máy chủ, không đổi ở đây.")
-        form_layout.addRow("Timezone:", self.timezone_edit)
+        form_layout.addRow("Múi giờ", self.timezone_edit)
 
         self.academic_year_edit = QLineEdit()
-        self.academic_year_edit.setPlaceholderText("e.g., 2026-2027")
-        form_layout.addRow("Academic Year:", self.academic_year_edit)
+        self.academic_year_edit.setPlaceholderText("Ví dụ: 2026-2027")
+        form_layout.addRow("Năm học", self.academic_year_edit)
 
         return tab
 
@@ -193,29 +160,29 @@ class SettingsPage(QWidget):
         self.heartbeat_interval = QSpinBox()
         self.heartbeat_interval.setRange(5, 120)
         self.heartbeat_interval.setSuffix(" s")
-        self.heartbeat_interval.setToolTip("How often the application updates the heartbeat (seconds).")
-        form.addRow("Heartbeat Interval:", self.heartbeat_interval)
+        self.heartbeat_interval.setToolTip("App báo mình đang chạy sau mỗi khoảng này (giây).")
+        form.addRow("Khoảng báo đang chạy", self.heartbeat_interval)
 
         # Lock Timeout
         self.lock_timeout = QSpinBox()
         self.lock_timeout.setRange(10, 300)
         self.lock_timeout.setSuffix(" s")
-        self.lock_timeout.setToolTip("Maximum time before a lock is considered stale (seconds).")
-        form.addRow("Lock Timeout:", self.lock_timeout)
+        self.lock_timeout.setToolTip("Quá khoảng này mà không có tin thì coi như máy kia đã thôi sửa (giây).")
+        form.addRow("Thời hạn giữ quyền sửa", self.lock_timeout)
 
         # Retry Count
         self.retry_count = QSpinBox()
         self.retry_count.setRange(1, 10)
-        self.retry_count.setToolTip("Number of retry attempts for Git operations.")
-        form.addRow("Retry Count:", self.retry_count)
+        self.retry_count.setToolTip("Số lần thử lại khi gửi dữ liệu lên Git.")
+        form.addRow("Số lần thử lại", self.retry_count)
 
         # Backup before publish
-        self.backup_before_publish = QCheckBox("Enable backup before publish")
-        self.backup_before_publish.setToolTip("Create a backup before every publish operation.")
+        self.backup_before_publish = QCheckBox("Sao lưu trước khi gửi dữ liệu")
+        self.backup_before_publish.setToolTip("Tạo một bản sao lưu trước mỗi lần gửi dữ liệu.")
         form.addRow("", self.backup_before_publish)
 
         # Auto release (future)
-        self.auto_release = QCheckBox("Auto-release lock after inactivity (future)")
+        self.auto_release = QCheckBox("Tự trả quyền sửa khi không dùng (sẽ có sau)")
         self.auto_release.setEnabled(False)
         form.addRow("", self.auto_release)
 
@@ -242,7 +209,7 @@ class SettingsPage(QWidget):
     def _mark_dirty(self, *_args) -> None:
         if not self._loading:
             self._dirty = True
-            self.status_label.setText("Unsaved changes")
+            self.status_label.setText("Đã sửa, hãy bấm “Lưu cài đặt”")
 
     # The backups, which it shows too, are no change of the data that is told.
     ALWAYS_READ = True
@@ -316,7 +283,7 @@ class SettingsPage(QWidget):
                 self.retry_count.setValue(collab.get("retry_count", 3))
                 self.backup_before_publish.setChecked(collab.get("backup_before_publish", True))
             self._version = data.get("version")
-            self.status_label.setText("No unsaved changes")
+            self.status_label.setText("Chưa sửa gì")
             self._loaded, self._dirty = True, False
         finally:
             self._loading = False
@@ -350,7 +317,7 @@ class SettingsPage(QWidget):
     @in_background("Đang lưu…")
     def _save_settings(self) -> None:
         if not can_write(self._collaboration_manager):
-            notify(self._notification_service, "You must be in WRITE mode to save settings.", "warning")
+            notify(self._notification_service, "Bấm “Bắt đầu sửa” trước khi lưu cài đặt.", "warning")
             return
         self.unsaved_line.clear()
         try:
@@ -358,20 +325,20 @@ class SettingsPage(QWidget):
                 result = yield lambda: self._configuration_service.save(self._collect_settings())
             self._version = result.get("version")
             self._dirty = False
-            self.status_label.setText("All changes saved")
-            message = "Settings saved successfully."
+            self.status_label.setText("Đã lưu mọi thay đổi")
+            message = "Đã lưu cài đặt."
             if result.get("restart_required"):
-                message += "\n\nRestart recommended to apply collaboration settings."
-            QMessageBox.information(self, "Success", message)
-            notify(self._notification_service, "Settings updated.", "success")
+                message += "\n\nHãy mở lại app để dùng cài đặt làm việc chung mới."
+            QMessageBox.information(self, "Đã lưu", message)
+            notify(self._notification_service, "Đã lưu cài đặt.", "success")
         except ConfigurationValidationError as e:
             errors = e.args[0] if e.args else {}
             message = "\n".join(f"• {key}: {value}" for key, value in errors.items()) if isinstance(errors, dict) else str(e)
-            QMessageBox.warning(self, "Invalid settings", message)
+            QMessageBox.warning(self, "Chưa lưu", message)
         except Exception as e:
             logger.exception("Error saving settings")
             if not self.unsaved_line.explain(e):
-                QMessageBox.critical(self, "Error", f"Could not save settings: {str(e)}")
+                QMessageBox.critical(self, "Lỗi", f"Chưa lưu được cài đặt: {str(e)}")
 
     def set_write_enabled(self, enabled: bool) -> None:
         """Enable/disable save button based on write mode."""

@@ -7,21 +7,21 @@ REPO = Path("src/centermanager/repositories/teacher_assignment_repository.py").r
 
 
 def test_teacher_detail_exposes_assignment_management_entry_point():
-    assert "Manage Classes" in DETAIL
+    assert "Phân công lớp" in DETAIL
     assert "def _on_manage_classes" in DETAIL
     assert "TeacherAssignmentDialog(" in DETAIL
 
 
 def test_assignment_dialog_requires_collaboration_write_for_mutations():
     assert "def _ensure_write" in DIALOG
-    assert 'self._ensure_write("assign classes")' in DIALOG
-    assert 'self._ensure_write("unassign classes")' in DIALOG
+    assert 'self._ensure_write("phân công lớp")' in DIALOG
+    assert 'self._ensure_write("gỡ lớp")' in DIALOG
     assert "assignments_changed = Signal()" in DIALOG
 
 
 def test_inactive_teacher_cannot_create_new_assignments_but_can_manage_existing():
     assert "self._teacher_is_active" in DIALOG
-    assert "Inactive teachers cannot accept new class assignments." in DIALOG
+    assert "Giáo viên đang tạm ngưng không nhận thêm lớp." in DIALOG
     assert "self.assign_btn.setEnabled(can_assign)" in DIALOG
     assert "def _unassign_selected" in DIALOG
 

@@ -34,18 +34,17 @@ class WorkspaceHeader(PageHead):
         A page with a head of its own says so with ``HAS_OWN_HEAD``.
         """
         bars = {}
-        for index in range(pages.count()):
-            page = pages.widget(index)
-            bar = getattr(page, "head_bar", None)
-            if bar is not None:
-                bars[page] = bar
-                self._row.addWidget(bar, 1)
 
         def show_bar(_index: int = -1) -> None:
             page = pages.currentWidget()
-            for other, bar in bars.items():
-                bar.setVisible(other is page)
-            self.bar.setVisible(page not in bars)
+            # Looked up when the page comes in front: a shell may make its pages late.
+            bar = getattr(page, "head_bar", None)
+            if bar is not None and page not in bars:
+                bars[page] = bar
+                self._row.addWidget(bar, 1)
+            for other, shown in bars.items():
+                shown.setVisible(other is page)
+            self.bar.setVisible(bar is None)
             self.setVisible(not getattr(page, "HAS_OWN_HEAD", False))
 
         pages.currentChanged.connect(show_bar)

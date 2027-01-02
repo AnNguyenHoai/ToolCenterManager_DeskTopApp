@@ -230,7 +230,7 @@ class WalletTransferListPage(QWidget):
             self._notify("Chưa cấu hình kỳ tài chính.")
             return
         path, _ = QFileDialog.getSaveFileName(
-            self, "Xuất chuyển ví", "wallet_transfers.csv", "CSV Files (*.csv)"
+            self, "Xuất chuyển ví", "wallet_transfers.csv", "Tệp CSV (*.csv)"
         )
         if not path:
             return

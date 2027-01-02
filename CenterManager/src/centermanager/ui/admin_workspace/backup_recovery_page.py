@@ -13,10 +13,19 @@ from PySide6.QtWidgets import (
 )
 
 from centermanager.platform.backup.recovery_publisher import AuthoritativeRecoveryPublisher
+from centermanager.ui.design_system.desktop import set_role
+from centermanager.ui.design_system.foundation import Button
+from centermanager.ui.design_system.page import HeadBar
 from centermanager.ui.admin_workspace.access import can_write, notify
 
 
 RECOVERY_RESTART_EXIT_CODE = 86
+
+
+_STATES = {
+    "valid": "Dùng được", "available": "Có sẵn", "invalid": "Bị hỏng", "corrupt": "Bị hỏng",
+    "missing": "Không thấy file",
+}
 
 
 class BackupRecoveryPage(QWidget):
@@ -39,36 +48,30 @@ class BackupRecoveryPage(QWidget):
 
     def _setup(self):
         layout = QVBoxLayout(self)
-        head = QHBoxLayout()
-        head.addWidget(QLabel("<h2>🗄️ Backup & Recovery</h2>"))
-        head.addStretch()
-        self.create_btn = QPushButton("➕ Create Backup")
+        layout.setContentsMargins(0, 0, 0, 0)
+        self.head_bar = HeadBar()
+        self.create_btn = self.head_bar.add(Button("Tạo bản sao lưu"))
         self.create_btn.clicked.connect(self.create_backup)
-        head.addWidget(self.create_btn)
-        self.refresh_btn = QPushButton("🔄 Refresh")
-        self.refresh_btn.clicked.connect(self.refresh)
-        head.addWidget(self.refresh_btn)
-        layout.addLayout(head)
+        self.refresh_action = self.head_bar.more.add("Tải lại", self.refresh)
 
         self.info = QLabel(
-            "Create Backup and Restore are maintenance operations that run only from "
-            "READ mode. Finish Editing first so backups represent a committed, stable "
-            "generation. Restore additionally requires an integrity-validated backup, "
-            "a reason, typed confirmation, exclusive recovery authority and an "
-            "authoritative publish before success is reported."
+            "Chỉ sao lưu và khôi phục được khi không ở chế độ sửa: hãy bấm “Kết thúc sửa” "
+            "trước. Khôi phục cần một bản sao lưu còn nguyên vẹn, một lý do và câu xác nhận. "
+            "App gửi dữ liệu đã khôi phục lên kho chung rồi mới báo là xong."
         )
+        set_role(self.info, "quiet")
         self.info.setWordWrap(True)
         layout.addWidget(self.info)
 
         self.table = QTableWidget(0, 4)
-        self.table.setHorizontalHeaderLabels(["Created", "Label", "Location", "Status"])
+        self.table.setHorizontalHeaderLabels(["Tạo lúc", "Tên", "Nơi lưu", "Tình trạng"])
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.table.itemSelectionChanged.connect(self._update_actions)
         layout.addWidget(self.table, 1)
 
         foot = QHBoxLayout()
-        self.restore_btn = QPushButton("↩ Restore Selected Backup")
+        self.restore_btn = QPushButton("Khôi phục từ bản đã chọn")
         self.restore_btn.clicked.connect(self.restore_selected)
         foot.addWidget(self.restore_btn)
         foot.addStretch()
@@ -102,11 +105,11 @@ class BackupRecoveryPage(QWidget):
         # recovery rejection is unsafe because the operator cannot tell whether
         # destructive mutation happened.
         if severity == "error":
-            QMessageBox.critical(self, "Backup & Recovery", message)
+            QMessageBox.critical(self, "Sao lưu và khôi phục", message)
         elif severity == "warning":
-            QMessageBox.warning(self, "Backup & Recovery", message)
+            QMessageBox.warning(self, "Sao lưu và khôi phục", message)
         else:
-            QMessageBox.information(self, "Backup & Recovery", message)
+            QMessageBox.information(self, "Sao lưu và khôi phục", message)
 
     def set_write_enabled(self, enabled):
         self._update_actions()
@@ -131,12 +134,12 @@ class BackupRecoveryPage(QWidget):
         self.create_btn.setEnabled(bool(not write and create_permitted))
         if write:
             self.create_btn.setToolTip(
-                "Finish Editing before creating a backup so it captures a committed generation."
+                "Hãy bấm “Kết thúc sửa” trước khi sao lưu."
             )
         elif not create_permitted:
-            self.create_btn.setToolTip("Backup create capability is required.")
+            self.create_btn.setToolTip("Bạn không có quyền tạo bản sao lưu.")
         else:
-            self.create_btn.setToolTip("Create a backup of the current committed runtime state.")
+            self.create_btn.setToolTip("Sao lưu dữ liệu đang có.")
 
         backup = self._selected_backup()
         restore_eligible = bool(backup and self._is_restore_eligible(backup))
@@ -144,20 +147,20 @@ class BackupRecoveryPage(QWidget):
 
         self.restore_btn.setEnabled(bool(not write and restore_eligible and permitted))
         if not backup:
-            self.restore_btn.setToolTip("Select a validated backup to restore.")
+            self.restore_btn.setToolTip("Hãy chọn một bản sao lưu còn dùng được.")
         elif not restore_eligible:
             self.restore_btn.setToolTip(
-                "Restore is disabled because this backup did not pass integrity validation."
+                "Bản sao lưu này bị hỏng nên không khôi phục được."
             )
         elif write:
             self.restore_btn.setToolTip(
-                "Finish or cancel the current editing session before starting recovery."
+                "Hãy kết thúc hoặc hủy lần sửa đang mở trước khi khôi phục."
             )
         elif not permitted:
-            self.restore_btn.setToolTip("Backup restore capability is required.")
+            self.restore_btn.setToolTip("Bạn không có quyền khôi phục.")
         else:
             self.restore_btn.setToolTip(
-                "Restore this backup using dedicated recovery authority."
+                "Thay dữ liệu đang có bằng bản sao lưu này."
             )
 
     def refresh(self):
@@ -178,7 +181,7 @@ class BackupRecoveryPage(QWidget):
             self.table.setItem(row, 1, QTableWidgetItem(str(backup.get("label", ""))))
             self.table.setItem(row, 2, QTableWidgetItem(str(backup.get("path", ""))))
             status = backup.get("status") or "available"
-            self.table.setItem(row, 3, QTableWidgetItem(str(status).title()))
+            self.table.setItem(row, 3, QTableWidgetItem(_STATES.get(str(status).strip().lower(), str(status))))
             if selected_path and str(backup.get("path")) == selected_path:
                 selected_row = row
         if selected_row is not None:
@@ -188,37 +191,37 @@ class BackupRecoveryPage(QWidget):
     def create_backup(self):
         if can_write(self._cm):
             return self._notify(
-                "Finish Editing before creating a backup. Backups must capture a committed READ-mode generation.",
+                "Hãy bấm “Kết thúc sửa” trước khi sao lưu.",
                 "warning",
             )
         if not self._ps.has_permission("backup.create"):
-            return self._notify("Backup create capability is required.", "error")
+            return self._notify("Bạn không có quyền tạo bản sao lưu.", "error")
 
         result = self._service.create_backup("manual")
         if result.success:
-            self._notify(f"Backup created: {result.backup_path}", "success")
+            self._notify(f"Đã tạo bản sao lưu: {result.backup_path}", "success")
             self.refresh()
         else:
-            self._notify(f"Backup failed: {result.error}", "error")
+            self._notify(f"Chưa sao lưu được: {result.error}", "error")
 
     def _collect_restore_intent(self, backup_path):
         reason, ok = QInputDialog.getMultiLineText(
             self,
-            "Restore backup",
-            "Reason for this destructive recovery operation:",
+            "Khôi phục dữ liệu",
+            "Lý do thay dữ liệu đang có bằng bản sao lưu:",
         )
         reason = str(reason or "").strip()
         if not ok:
             return None
         if not reason:
-            self._notify("Restore reason is required.", "warning")
+            self._notify("Hãy ghi lý do khôi phục.", "warning")
             return None
 
         expected = self._service.confirmation_phrase(backup_path)
         confirmation, ok = QInputDialog.getText(
             self,
-            "Confirm restore",
-            f'Type "{expected}" to confirm:',
+            "Xác nhận khôi phục",
+            f'Gõ "{expected}" để xác nhận:',
             QLineEdit.EchoMode.Normal,
         )
         if not ok:
@@ -244,19 +247,17 @@ class BackupRecoveryPage(QWidget):
         """
         if success:
             text = (
-                "Recovery was published successfully. CenterManager must now close "
-                "so the restored authoritative generation can be loaded by the normal "
-                "startup synchronization. Please reopen CenterManager."
+                "Đã khôi phục dữ liệu và gửi lên kho chung. App phải đóng ngay để lần mở sau "
+                "đọc dữ liệu vừa khôi phục. Hãy mở lại app."
             )
-            QMessageBox.information(self, "Recovery complete - restart required", text)
+            QMessageBox.information(self, "Đã khôi phục, cần mở lại app", text)
         else:
             text = (
-                "The local database was restored, but authoritative publication did not "
-                "complete. This process is no longer safe to use and must close now. "
-                "On the next start, the authoritative remote database will win.\n\n"
-                f"Details: {error}"
+                "Dữ liệu trên máy này đã được khôi phục nhưng chưa gửi được lên kho chung. App "
+                "phải đóng ngay. Lần mở sau, app dùng lại dữ liệu của kho chung.\n\n"
+                f"Chi tiết: {error}"
             )
-            QMessageBox.critical(self, "Recovery incomplete - restart required", text)
+            QMessageBox.critical(self, "Khôi phục chưa xong, cần mở lại app", text)
 
         root = self.window()
         try:
@@ -274,23 +275,23 @@ class BackupRecoveryPage(QWidget):
     def restore_selected(self):
         backup = self._selected_backup()
         if backup is None:
-            return self._notify("Select a validated backup to restore.", "warning")
+            return self._notify("Hãy chọn một bản sao lưu còn dùng được.", "warning")
         if not self._is_restore_eligible(backup):
             return self._notify(
-                "Restore rejected: selected backup did not pass integrity validation.",
+                "Không khôi phục được: bản sao lưu này bị hỏng.",
                 "error",
             )
         if can_write(self._cm):
             return self._notify(
-                "Finish or cancel the current editing session before starting recovery.",
+                "Hãy kết thúc hoặc hủy lần sửa đang mở trước khi khôi phục.",
                 "warning",
             )
         if not self._ps.has_permission("backup.restore"):
-            return self._notify("Backup restore capability is required.", "error")
+            return self._notify("Bạn không có quyền khôi phục.", "error")
 
         backup_path = backup.get("path")
         if not backup_path:
-            return self._notify("Restore rejected: backup path is missing.", "error")
+            return self._notify("Không khôi phục được: không thấy file sao lưu.", "error")
 
         intent = self._collect_restore_intent(backup_path)
         if intent is None:
@@ -305,23 +306,23 @@ class BackupRecoveryPage(QWidget):
                 confirmation=confirmation,
             )
         except Exception as exc:
-            return self._notify(f"Restore rejected: {exc}", "error")
+            return self._notify(f"Không khôi phục được: {exc}", "error")
 
         restart_required = bool(getattr(result, "requires_restart", False))
         if result.success:
             self._notify(
-                "Backup restored and authoritative recovery publish completed.",
+                "Đã khôi phục và gửi dữ liệu lên kho chung.",
                 "success",
             )
             if restart_required:
                 self._terminate_for_recovery_restart(success=True)
             return
 
-        error = result.error or "unknown recovery error"
+        error = result.error or "lỗi chưa rõ"
         if restart_required:
-            self._notify(f"Recovery incomplete: {error}", "error")
+            self._notify(f"Khôi phục chưa xong: {error}", "error")
             self._terminate_for_recovery_restart(success=False, error=str(error))
         elif "authoritative recovery publish" in str(error).lower():
-            self._notify(f"Recovery incomplete: {error}", "error")
+            self._notify(f"Khôi phục chưa xong: {error}", "error")
         else:
-            self._notify(f"Restore failed: {error}", "error")
+            self._notify(f"Chưa khôi phục được: {error}", "error")

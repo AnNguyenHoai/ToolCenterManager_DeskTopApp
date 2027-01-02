@@ -378,7 +378,7 @@ class ExpenseListPage(QWidget):
             ))
             return
         path, _ = QFileDialog.getSaveFileName(
-            self, "Xuất khoản chi kèm chứng từ", "expenses_vouchers.zip", "ZIP Files (*.zip)")
+            self, "Xuất khoản chi kèm chứng từ", "expenses_vouchers.zip", "Tệp ZIP (*.zip)")
         if not path:
             return
         if not path.lower().endswith(".zip"):
@@ -396,7 +396,7 @@ class ExpenseListPage(QWidget):
         if self._period_configured is False:
             self._notify("Chưa cấu hình kỳ tài chính.")
             return
-        path, _ = QFileDialog.getSaveFileName(self, "Xuất khoản chi", "expenses.csv", "CSV Files (*.csv)")
+        path, _ = QFileDialog.getSaveFileName(self, "Xuất khoản chi", "expenses.csv", "Tệp CSV (*.csv)")
         if not path:
             return
         try:

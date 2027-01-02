@@ -137,6 +137,7 @@ class AdminWorkspaceShell(QWidget):
         if not self._on_server:
             self._add_local_pages()
 
+        self.header.follow(self.content_stack)
         body.addWidget(self.content_stack, 1)
         layout.addLayout(body)
 
@@ -187,7 +188,7 @@ class AdminWorkspaceShell(QWidget):
             return
         if not self._has_page_permission(page_id):
             self._notification_service.notify(
-                f"Permission denied for {page_id}.", "warning"
+                "Bạn không có quyền mở trang này.", "warning"
             )
             return
         if page_id == "users":

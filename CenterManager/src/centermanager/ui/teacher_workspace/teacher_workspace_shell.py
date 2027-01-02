@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 from typing import Optional
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QStackedWidget,
-    QFrame, QSizePolicy
+    QFrame
 )
 
 from centermanager.ui.edit_access import server_mode
@@ -109,6 +109,7 @@ class TeacherWorkspaceShell(QWidget):
         self.detail_page.class_clicked.connect(self.navigate_to_class.emit)
         self.content_stack.addWidget(self.detail_page)
 
+        self.header.follow(self.content_stack)
         body.addWidget(self.content_stack, 1)
         layout.addLayout(body)
 

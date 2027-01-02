@@ -333,7 +333,7 @@ class FinanceDiagnosticsPage(QWidget):
 
     def _choose_export(self):
         path, _ = QFileDialog.getSaveFileName(
-            self, "Xuất kết quả chẩn đoán", "finance_diagnostics.csv", "CSV files (*.csv)",
+            self, "Xuất kết quả chẩn đoán", "finance_diagnostics.csv", "Tệp CSV (*.csv)",
         )
         if not path:
             return

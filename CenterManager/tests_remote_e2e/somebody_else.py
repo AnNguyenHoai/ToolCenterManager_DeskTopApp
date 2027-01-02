@@ -55,7 +55,7 @@ def register_for_next_week(app: DesktopApp) -> None:
     app.answer(WorkRegistrationDialog, available)
     page.add.click()
     page.submit.click()
-    assert page.status.text() == "SUBMITTED"
+    assert page.status.text() == "Đã gửi"
 
 
 def write_notes(app: DesktopApp, count: int) -> None:

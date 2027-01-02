@@ -222,7 +222,9 @@ class DocumentsWidget(QWidget):
 
 
 class UploadDocumentDialog(AppDialog):
-    def __init__(self, parent: Optional[QWidget] = None) -> None:
+    def __init__(
+        self, example: str = "Ví dụ: Đơn đăng ký học", parent: Optional[QWidget] = None
+    ) -> None:
         super().__init__(parent)
         self.setWindowTitle("Thêm tài liệu")
         self.setMinimumWidth(350)
@@ -232,7 +234,7 @@ class UploadDocumentDialog(AppDialog):
 
         form = QFormLayout()
         self.type_edit = QLineEdit()
-        self.type_edit.setPlaceholderText("Ví dụ: Đơn đăng ký học")
+        self.type_edit.setPlaceholderText(example)
         form.addRow("Loại tài liệu", self.type_edit)
 
         self.desc_edit = QLineEdit()

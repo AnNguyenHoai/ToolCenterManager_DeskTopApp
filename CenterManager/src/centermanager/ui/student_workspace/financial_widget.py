@@ -59,14 +59,14 @@ class FinancialWidget(QWidget):
         # write surface for tuition collection and all other Income records.
         self.summary_layout = QHBoxLayout()
         self.summary_layout.setSpacing(SPACING['md'])
-        self.total_paid_label = QLabel("Total Paid: 0")
+        self.total_paid_label = QLabel("Đã thu: 0")
         self.total_paid_label.setStyleSheet(
             f"font-size: {TYPOGRAPHY['section_title']}px; font-weight: bold; color: {COLORS['success']};"
         )
         self.summary_layout.addWidget(self.total_paid_label)
         self.summary_layout.addStretch()
 
-        finance_hint = QLabel("Thu học phí được quản lý tại Finance → Income")
+        finance_hint = QLabel("Thu học phí được quản lý tại Tài chính, mục Thu")
         finance_hint.setStyleSheet(f"color: {COLORS['text_muted']};")
         self.summary_layout.addWidget(finance_hint)
         layout.addLayout(self.summary_layout)
@@ -76,7 +76,7 @@ class FinancialWidget(QWidget):
         line.setFrameShadow(QFrame.Shadow.Sunken)
         layout.addWidget(line)
 
-        history_label = QLabel("Payment History")
+        history_label = QLabel("Các lần thu")
         history_label.setStyleSheet(
             f"font-size: {TYPOGRAPHY['section_title']}px; font-weight: 600;"
         )
@@ -85,7 +85,7 @@ class FinancialWidget(QWidget):
         self.table = QTableWidget()
         self.table.setColumnCount(6)
         self.table.setHorizontalHeaderLabels([
-            "Date", "Class", "Type", "Amount", "Method", "Received By"
+            "Ngày", "Lớp học", "Loại", "Số tiền", "Hình thức", "Người nhận"
         ])
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
@@ -93,7 +93,7 @@ class FinancialWidget(QWidget):
         self.table.verticalHeader().setVisible(False)
         layout.addWidget(self.table)
 
-        self.empty_label = QLabel("No payment history yet.")
+        self.empty_label = QLabel("Chưa có lần thu nào.")
         self.empty_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.empty_label.setStyleSheet(
             f"color: {COLORS['text_muted']}; padding: 20px;"
@@ -147,7 +147,7 @@ class FinancialWidget(QWidget):
 
     def _update_summary(self) -> None:
         total_paid = sum((i.amount for i in self._incomes), Decimal("0"))
-        self.total_paid_label.setText(f"Total Paid: {total_paid:,.0f} VND")
+        self.total_paid_label.setText(f"Đã thu: {total_paid:,.0f} VND")
 
     def _update_table(self) -> None:
         self.table.setRowCount(len(self._incomes))
@@ -165,7 +165,7 @@ class FinancialWidget(QWidget):
 
     def _clear(self) -> None:
         self.table.setRowCount(0)
-        self.total_paid_label.setText("Total Paid: 0")
+        self.total_paid_label.setText("Đã thu: 0")
         self.empty_label.setVisible(True)
         self.table.setVisible(False)
 

@@ -86,6 +86,6 @@ def test_student_workspace_finance_tab_is_read_only():
     assert "Collect Tuition" not in student_finance
     assert "CollectTuitionDialog" not in student_finance
     assert "create_income(" not in student_finance
-    assert "Finance → Income" in student_finance
-    assert "Payment History" in student_finance
-    assert "Total Paid" in student_finance
+    assert "Tài chính, mục Thu" in student_finance
+    assert "Các lần thu" in student_finance
+    assert "Đã thu" in student_finance

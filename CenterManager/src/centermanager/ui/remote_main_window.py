@@ -149,6 +149,9 @@ class RemoteMainWindow(MainWindow):
         self.page_loader.already_filled(self.home_page)
         act_in_background(self._backend)
 
+    def _reads_to_do_later(self) -> bool:
+        return True  # Home is there after its first call (D-030).
+
     # ===== Composition =====
 
     def _runtime_version(self) -> str:
@@ -235,13 +238,16 @@ class RemoteMainWindow(MainWindow):
         ) or self._permission_helper.has_permission(EmployeeService.VIEW_SELF)
 
     def _apply_menu_permissions(self) -> None:
-        super()._apply_menu_permissions()
         # The local app opens Student for every role; the server refuses some.
+        self.home_page.close_parts(
+            frozenset() if self._can_view_students() else frozenset({"student"})
+        )
+        super()._apply_menu_permissions()
         for item in ("student", "reports"):
             self.global_sidebar.set_item_visible(item, self._can_view_students())
 
     def _on_workspace_selected(self, workspace_id: str) -> None:
-        # Home shows its Student card to every role, also to those locked out.
+        # Neither the menu nor Home leads there without the right to it; a link may.
         if workspace_id == "student" and isinstance(
             self.student_workspace, LockedWorkspacePage
         ):

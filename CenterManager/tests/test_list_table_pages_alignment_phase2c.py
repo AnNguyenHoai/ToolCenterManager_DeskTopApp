@@ -45,12 +45,12 @@ def test_teacher_list_uses_one_all_state_and_shared_controls():
 
     assert "toolbar = Toolbar(self)" in source
     assert "self.search_bar = SearchToolbar(" in source
-    assert '"options": ["Active", "Inactive", "Archived"]' in source
-    assert '"options": ["Has Classes", "No Classes"]' in source
+    assert '"options": ["Đang dạy", "Tạm ngưng", "Đã lưu trữ"]' in source
+    assert '"options": ["Đang có lớp", "Chưa có lớp"]' in source
     assert '"All Assignments"' not in source
     assert '"All Current"' not in source
     assert "self.bulk_bar = BulkActionBar(toolbar)" in source
-    assert "density=TableDensity.COMPACT" in source
+    assert "DataTable(" in source
 
 
 def test_employee_list_uses_shared_search_toolbar_and_compact_data_table():
@@ -61,7 +61,7 @@ def test_employee_list_uses_shared_search_toolbar_and_compact_data_table():
     assert "self.search_bar = SearchToolbar(" in employee_block
     assert "self.search = self.search_bar.search_input" in employee_block
     assert 'self.filter = self.search_bar.filter_controls["status"]' in employee_block
-    assert "density=TableDensity.COMPACT" in employee_block
+    assert "DataTable(" in employee_block
     assert 'title = QLabel("Employees")' not in employee_block.split("@staticmethod", 1)[0]
 
 

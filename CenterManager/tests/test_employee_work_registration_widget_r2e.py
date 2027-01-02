@@ -31,7 +31,7 @@ def test_empty_registration_is_editable_in_draft(qtbot):
     widget = EmployeeWorkRegistrationWidget(service, employee, editable=True)
     qtbot.addWidget(widget)
 
-    assert widget.status.text() == EmployeeWorkRegistration.STATUS_DRAFT
+    assert widget.status.text() == "Bản nháp"
     assert widget.add.isEnabled()
     assert not widget.edit.isEnabled()
     assert not widget.delete.isEnabled()

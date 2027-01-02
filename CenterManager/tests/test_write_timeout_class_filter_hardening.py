@@ -51,7 +51,7 @@ def test_lease_failure_is_observable_as_distinct_from_idle_timeout():
     main = _source("ui/main_window.py")
 
     assert "source=LEASE_RENEWAL_FAILED" in main
-    assert "this was not an inactivity timeout" in main
+    assert "Chưa gia hạn được quyền sửa" in main
 
 
 def test_class_list_defaults_to_active_and_name_sort():

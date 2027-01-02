@@ -6,10 +6,8 @@ import logging
 from functools import partial
 from typing import Optional
 
-from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QScrollArea, QFrame,
-    QLabel, QSizePolicy
+    QWidget, QVBoxLayout, QScrollArea, QFrame, QSizePolicy
 )
 
 from centermanager.core.data_areas import DataArea
@@ -22,7 +20,8 @@ from centermanager.ui.shared import StatisticGrid, SectionHeader, EmptyState, Ac
 from centermanager.ui.shared.record_list import RecordList
 from centermanager.ui.shared.row_actions import RowAction
 from centermanager.ui.edit_access import server_mode
-from centermanager.ui.design_system.tokens import COLORS, SPACING
+from centermanager.ui.design_system.tokens import SPACING
+from centermanager.ui.words import event_title
 
 logger = logging.getLogger(__name__)
 
@@ -51,12 +50,10 @@ class TeacherDashboardPage(QWidget):
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
-        scroll.setStyleSheet(f"background: {COLORS['background']};")
 
         container = QWidget()
-        container.setStyleSheet(f"background: {COLORS['background']};")
         container_layout = QVBoxLayout(container)
-        container_layout.setContentsMargins(SPACING['lg'], SPACING['lg'], SPACING['lg'], SPACING['lg'])
+        container_layout.setContentsMargins(0, 0, SPACING['sm'], 0)
         container_layout.setSpacing(SPACING['xl'])
 
         # Stats grid
@@ -68,7 +65,7 @@ class TeacherDashboardPage(QWidget):
         recent_layout = QVBoxLayout(recent_section)
         recent_layout.setContentsMargins(0, 0, 0, 0)
         recent_layout.setSpacing(SPACING['sm'])
-        recent_header = SectionHeader("Recent Activities")
+        recent_header = SectionHeader("Hoạt động gần đây")
         recent_layout.addWidget(recent_header)
 
         self.recent_list = RecordList()
@@ -102,9 +99,9 @@ class TeacherDashboardPage(QWidget):
             )
 
             self.stats_grid.set_metrics([
-                {"icon": "teacher", "label": "Total Teachers", "value": str(total), "tone": "primary"},
-                {"icon": "check", "label": "Active Teachers", "value": str(active), "tone": "success"},
-                {"icon": "assignment", "label": "Total Assignments", "value": str(total_assignments), "tone": "info"},
+                {"icon": "teacher", "label": "Tổng số giáo viên", "value": str(total), "tone": "primary"},
+                {"icon": "check", "label": "Đang dạy", "value": str(active), "tone": "success"},
+                {"icon": "assignment", "label": "Lượt phân công lớp", "value": str(total_assignments), "tone": "info"},
             ])
 
             self._refresh_recent_activities()
@@ -115,9 +112,9 @@ class TeacherDashboardPage(QWidget):
             unread = "—" if server_mode() else "0"
             self.recent_list.clear()
             self.stats_grid.set_metrics([
-                {"icon": "teacher", "label": "Total Teachers", "value": unread, "tone": "primary"},
-                {"icon": "check", "label": "Active Teachers", "value": unread, "tone": "success"},
-                {"icon": "assignment", "label": "Total Assignments", "value": unread, "tone": "info"},
+                {"icon": "teacher", "label": "Tổng số giáo viên", "value": unread, "tone": "primary"},
+                {"icon": "check", "label": "Đang dạy", "value": unread, "tone": "success"},
+                {"icon": "assignment", "label": "Lượt phân công lớp", "value": unread, "tone": "info"},
             ])
 
     def _refresh_recent_activities(self) -> None:
@@ -138,11 +135,11 @@ class TeacherDashboardPage(QWidget):
                         "DocumentDeleted": "archive",
                     }
                     icon = icon_map.get(ev.event_type, "reports")
-                    teacher_name = ev.teacher.full_name if ev.teacher is not None else f"Teacher #{ev.teacher_id}"
-                    subtitle = f"Teacher: {teacher_name}"
+                    teacher_name = ev.teacher.full_name if ev.teacher is not None else f"Giáo viên số {ev.teacher_id}"
+                    subtitle = teacher_name
                     card = ActivityCard(
                         icon=icon,
-                        title=ev.title,
+                        title=event_title(ev.title),
                         subtitle=subtitle,
                         time=ev.created_at
                     )
@@ -151,14 +148,13 @@ class TeacherDashboardPage(QWidget):
                     )
             else:
                 empty = EmptyState(
-                    icon="📭",
-                    title="No recent activities",
-                    description="Activities will appear here when teachers are updated."
+                    title="Chưa có hoạt động nào",
+                    description="Thay đổi của giáo viên sẽ hiện ở đây."
                 )
                 self.recent_list.add_row(empty)
         except Exception as e:
             logger.exception("Failed to load recent activities")
-            self.recent_list.add_text("⚠️ Unable to load activities")
+            self.recent_list.add_text("Chưa tải được hoạt động")
 
     def _teacher_actions(self, teacher_id: int) -> list[RowAction]:
         records = RecordNavigator.of(self)

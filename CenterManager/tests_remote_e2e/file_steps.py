@@ -73,7 +73,7 @@ def _employee_profile(app: DesktopApp, employee_id: int):
     app.settle()
     tabs = shell.profile_page.tabs
     tabs.setCurrentIndex(
-        next(n for n in range(tabs.count()) if tabs.tabText(n) == "Documents")
+        next(n for n in range(tabs.count()) if tabs.tabText(n) == "Tài liệu")
     )
     app.settle()
     return shell.profile_page

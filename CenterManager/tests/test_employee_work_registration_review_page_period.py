@@ -51,7 +51,7 @@ def test_closed_period_is_reflected_in_review_page(qtbot):
     page, _ = _page(qtbot, EmployeeWorkRegistrationPeriod.STATUS_CLOSED)
 
     assert page._period_status == EmployeeWorkRegistrationPeriod.STATUS_CLOSED
-    assert "Period: Closed" in page.period_label.text()
+    assert "Kỳ đăng ký: Đã đóng" in page.period_label.text()
     assert not page.accept_btn.isEnabled()
     assert not page.reopen_btn.isEnabled()
     assert not page.close_btn.isEnabled()
@@ -60,7 +60,7 @@ def test_closed_period_is_reflected_in_review_page(qtbot):
 def test_open_period_keeps_close_action_available_when_all_accepted(qtbot):
     page, _ = _page(qtbot, EmployeeWorkRegistrationPeriod.STATUS_OPEN)
 
-    assert "Period: Open" in page.period_label.text()
+    assert "Kỳ đăng ký: Đang mở" in page.period_label.text()
     assert page.close_btn.isEnabled()
     assert page.reopen_btn.isEnabled()
 
@@ -86,6 +86,6 @@ def test_close_refreshes_period_status(qtbot):
     registration_service.close_week.assert_called_once_with(WEEK_START)
     registration_service.get_period.assert_called()
     assert page._period_status == EmployeeWorkRegistrationPeriod.STATUS_CLOSED
-    assert "Period: Closed" in page.period_label.text()
+    assert "Kỳ đăng ký: Đã đóng" in page.period_label.text()
     assert not page.close_btn.isEnabled()
     assert not page.reopen_btn.isEnabled()

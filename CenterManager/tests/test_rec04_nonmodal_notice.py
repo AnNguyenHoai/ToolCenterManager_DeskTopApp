@@ -38,8 +38,8 @@ def test_non_modal_recovery_pending_shows_count_and_never_acknowledges(monkeypat
     fake, actions, notices = _notice_fake()
     MainWindow._show_pending_recovery_cases(fake)
     assert ("visible", True) in actions
-    assert any("2 case" in text for _, text in actions if _ == "text")
-    assert notices and "Git MAIN" in notices[0][0]
+    assert any("2 ca" in text for _, text in actions if _ == "text")
+    assert notices and "bản chung trên Git" in notices[0][0]
 
 
 def test_invalid_recovery_notice_remains_non_modal(monkeypatch):
@@ -93,7 +93,7 @@ def test_manual_review_backup_shows_notice_without_acknowledgement(monkeypatch):
     fake._manual_review_archives = lambda: [Path("backup-1")]
     MainWindow._show_pending_recovery_cases(fake)
     assert ("visible", True) in actions
-    assert any("1 backup Recovery" in value for kind, value in actions if kind == "text")
+    assert any("1 bản lưu khôi phục" in value for kind, value in actions if kind == "text")
     assert notices
 
 

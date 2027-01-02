@@ -46,8 +46,8 @@ def _open(app, workspace: str, page_id: str):
 @pytest.mark.parametrize(("author", "request_", "workspace", "page_id", "text"), [
     ("manager", "student", "student", "students", "Renamed by somebody else"),
     ("manager", "class", "class", "classes", "Opened by somebody else"),
-    ("manager", "income", "finance", "income", "111,000"),
-    ("manager", "expense", "finance", "expense", "222,000"),
+    ("manager", "income", "finance", "income", "111.000"),
+    ("manager", "expense", "finance", "expense", "222.000"),
     ("teacher", "registration", "employee", "registrations", "4.00"),
 ])
 def test_what_another_user_saves_appears_by_itself(

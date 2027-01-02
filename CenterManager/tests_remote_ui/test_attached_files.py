@@ -139,7 +139,7 @@ def _teacher_documents(opened):
 
 
 def _employee_profile(opened):
-    return opened.open_employee(opened.ids.employee, "Documents")
+    return opened.open_employee(opened.ids.employee, "Tài liệu")
 
 
 def _vouchers(entity: str):
@@ -889,8 +889,8 @@ def test_names_that_windows_refuses_are_changed_in_the_save_dialog(open_as, monk
         lambda _parent, _title, proposed, _filter: asked.append((proposed, _filter)) or ("", "")))
     for name in ("CON.pdf", "a?b.docx. ", "Hồ sơ.pdf"):
         screen._save_document_as(SimpleNamespace(id=1, file_name=name))
-    assert asked == [("_CON.pdf", "File (*.pdf)"), ("a_b.docx", "File (*.docx)"),
-                     ("Hồ sơ.pdf", "File (*.pdf)")]
+    assert asked == [("_CON.pdf", "Tệp (*.pdf)"), ("a_b.docx", "Tệp (*.docx)"),
+                     ("Hồ sơ.pdf", "Tệp (*.pdf)")]
     assert opened.file_calls == [] or all("student_photo" in call for call in opened.file_calls)
 
 

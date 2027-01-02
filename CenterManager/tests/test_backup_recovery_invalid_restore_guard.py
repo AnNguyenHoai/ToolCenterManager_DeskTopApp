@@ -50,8 +50,8 @@ def test_restore_handler_rechecks_integrity_before_recovery_guards():
     assert capability_guard in source
     assert source.index(integrity_guard) < source.index(write_guard)
     assert source.index(write_guard) < source.index(capability_guard)
-    assert "Restore rejected: selected backup did not pass integrity validation." in source
-    assert "Finish or cancel the current editing session before starting recovery." in source
+    assert "Không khôi phục được: bản sao lưu này bị hỏng." in source
+    assert "Hãy kết thúc hoặc hủy lần sửa đang mở trước khi khôi phục." in source
 
 
 def test_c2_ui_routes_destructive_restore_through_guarded_service_boundary():
@@ -62,5 +62,5 @@ def test_c2_ui_routes_destructive_restore_through_guarded_service_boundary():
     assert "result = self._service.restore_backup(" in source
     assert "reason=reason" in source
     assert "confirmation=confirmation" in source
-    assert "authoritative recovery publish completed" in source
-    assert "Recovery incomplete:" in source
+    assert "Đã khôi phục và gửi dữ liệu lên kho chung." in source
+    assert "Khôi phục chưa xong:" in source

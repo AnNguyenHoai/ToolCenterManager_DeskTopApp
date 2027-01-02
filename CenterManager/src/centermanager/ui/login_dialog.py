@@ -78,7 +78,7 @@ class LoginDialog(AppDialog):
                 if change_dialog.exec() == ChangePasswordDialog.DialogCode.Accepted:
                     user = self._permission_service.get_user(user.id)
                     if user is None:
-                        raise AuthenticationError("Authenticated user is no longer available.")
+                        raise AuthenticationError("Tài khoản này không còn nữa.")
                     self._user = user
                     set_current_user(user)
                     self.login_successful.emit(user)

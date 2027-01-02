@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
 )
 
 from centermanager.services.admin_data_reset import AdminDataResetError
+from centermanager.ui.design_system.desktop import set_role
 from centermanager.ui.background_action import in_background
 
 
@@ -25,13 +26,13 @@ class DataManagementPanel(QFrame):
     data_reset_completed = Signal(str)
 
     _SCOPES = (
-        ("Student data", "student"),
-        ("Class data", "class"),
-        ("Teacher data", "teacher"),
-        ("Employee data", "employee"),
-        ("Finance data", "finance"),
-        ("Operational data", "operational"),
-        ("All business data", "all_business"),
+        ("Dữ liệu học sinh", "student"),
+        ("Dữ liệu lớp học", "class"),
+        ("Dữ liệu giáo viên", "teacher"),
+        ("Dữ liệu nhân viên", "employee"),
+        ("Dữ liệu tài chính", "finance"),
+        ("Dữ liệu vận hành", "operational"),
+        ("Toàn bộ dữ liệu nghiệp vụ", "all_business"),
     )
 
     def __init__(self, reset_service, notification_service=None, parent=None):
@@ -45,12 +46,12 @@ class DataManagementPanel(QFrame):
     def _setup_ui(self) -> None:
         self.setFrameShape(QFrame.Shape.StyledPanel)
         layout = QVBoxLayout(self)
-        title = QLabel("🧹 Data Management")
-        title.setStyleSheet("font-size:16px;font-weight:700;")
+        title = QLabel("Xóa dữ liệu theo phần")
+        set_role(title, "sectionTitle")
         layout.addWidget(title)
         description = QLabel(
-            "Preview and reset test/business data by workspace. A safety backup is "
-            "created automatically before deletion. Auth/config/schema data are preserved."
+            "Xem trước rồi xóa dữ liệu thử hoặc dữ liệu nghiệp vụ theo từng phần. App tự sao lưu "
+            "trước khi xóa. Tài khoản, cài đặt và cấu trúc dữ liệu được giữ nguyên."
         )
         description.setWordWrap(True)
         layout.addWidget(description)
@@ -60,26 +61,26 @@ class DataManagementPanel(QFrame):
         for label, value in self._SCOPES:
             self.scope_combo.addItem(label, value)
         self.scope_combo.currentIndexChanged.connect(self._invalidate_preview)
-        form.addRow("Workspace scope", self.scope_combo)
+        form.addRow("Phần cần xóa", self.scope_combo)
 
-        self.include_finance = QCheckBox("Include related finance data")
+        self.include_finance = QCheckBox("Xóa cả dữ liệu tài chính liên quan")
         self.include_finance.stateChanged.connect(self._invalidate_preview)
-        form.addRow("Finance", self.include_finance)
+        form.addRow("Tài chính", self.include_finance)
 
         self.reason = QLineEdit()
-        self.reason.setPlaceholderText("Required reason, e.g. Reset before regression test")
-        form.addRow("Reason", self.reason)
+        self.reason.setPlaceholderText("Bắt buộc, ví dụ: xóa dữ liệu thử")
+        form.addRow("Lý do", self.reason)
 
         self.confirmation = QLineEdit()
-        self.confirmation.setPlaceholderText("Preview first to see the required phrase")
-        form.addRow("Typed confirmation", self.confirmation)
+        self.confirmation.setPlaceholderText("Bấm “Xem trước” để biết câu cần gõ")
+        form.addRow("Gõ để xác nhận", self.confirmation)
         layout.addLayout(form)
 
         actions = QHBoxLayout()
-        self.preview_button = QPushButton("Preview Reset")
+        self.preview_button = QPushButton("Xem trước")
         self.preview_button.clicked.connect(self.preview)
         actions.addWidget(self.preview_button)
-        self.reset_button = QPushButton("Reset Data")
+        self.reset_button = set_role(QPushButton("Xóa dữ liệu"), "danger")
         self.reset_button.clicked.connect(self.reset)
         self.reset_button.setEnabled(False)
         actions.addWidget(self.reset_button)
@@ -89,7 +90,7 @@ class DataManagementPanel(QFrame):
         self.preview_text = QTextEdit()
         self.preview_text.setReadOnly(True)
         self.preview_text.setMaximumHeight(220)
-        self.preview_text.setPlaceholderText("Preview will show affected rows and blockers.")
+        self.preview_text.setPlaceholderText("Xem trước sẽ cho biết số dòng bị xóa và điều gì đang chặn.")
         layout.addWidget(self.preview_text)
 
     def _scope(self) -> str:
@@ -128,34 +129,34 @@ class DataManagementPanel(QFrame):
 
         self._last_preview = preview
         lines = [
-            f"Scope: {preview.scope}",
-            f"Rows selected: {preview.total_rows}",
+            f"Phần: {preview.scope}",
+            f"Số dòng sẽ xóa: {preview.total_rows}",
             "",
-            "Affected tables:",
+            "Các bảng bị xóa:",
         ]
         populated = [(name, count) for name, count in preview.counts.items() if count]
         if populated:
             lines.extend(f"  - {name}: {count}" for name, count in populated)
         else:
-            lines.append("  - No rows currently stored in this scope.")
+            lines.append("  - Phần này chưa có dữ liệu.")
 
         if preview.finance_counts:
-            lines.extend(("", "Finance rows currently present:"))
+            lines.extend(("", "Dữ liệu tài chính đang có:"))
             lines.extend(
                 f"  - {name}: {count}" for name, count in preview.finance_counts.items()
             )
 
         if preview.blockers:
-            lines.extend(("", "BLOCKED — retained tables still reference this scope:"))
+            lines.extend(("", "KHÔNG XÓA ĐƯỢC: các bảng giữ lại còn dùng phần này:"))
             lines.extend(
                 f"  - {name}: {count}" for name, count in preview.blockers.items()
             )
             lines.append(
-                "Enable related finance data when applicable, or reset the dependent scope first."
+                "Hãy chọn xóa cả tài chính liên quan, hoặc xóa phần đang dùng nó trước."
             )
         else:
-            lines.extend(("", "Dependency check: OK"))
-            lines.append(f'Type exactly: {preview.confirmation_phrase}')
+            lines.extend(("", "Không có gì chặn."))
+            lines.append(f'Gõ đúng câu này: {preview.confirmation_phrase}')
 
         self.preview_text.setPlainText("\n".join(lines))
         self.confirmation.setPlaceholderText(preview.confirmation_phrase)
@@ -167,14 +168,14 @@ class DataManagementPanel(QFrame):
             self.preview()
             return
         if not self._write_enabled:
-            self._notify("Request WRITE mode before resetting data.", "warning")
+            self._notify("Bấm “Bắt đầu sửa” trước khi xóa dữ liệu.", "warning")
             return
 
         answer = QMessageBox.warning(
             self,
-            "Confirm destructive data reset",
-            "A safety backup will be created first. The selected business data will then "
-            "be permanently deleted from the active database.\n\nContinue?",
+            "Xóa dữ liệu",
+            "App sẽ sao lưu trước, rồi xóa hẳn phần dữ liệu đã chọn khỏi cơ sở dữ liệu đang "
+            "dùng.\n\nTiếp tục?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
@@ -190,15 +191,15 @@ class DataManagementPanel(QFrame):
             )
         except AdminDataResetError as exc:
             self._notify(str(exc), "error")
-            QMessageBox.critical(self, "Data reset failed", str(exc))
+            QMessageBox.critical(self, "Chưa xóa được dữ liệu", str(exc))
             return
 
         QMessageBox.information(
             self,
-            "Data reset completed",
-            f"Deleted {result.deleted_rows} rows.\nSafety backup: {result.backup_path}",
+            "Đã xóa dữ liệu",
+            f"Đã xóa {result.deleted_rows} dòng.\nBản sao lưu trước khi xóa: {result.backup_path}",
         )
-        self._notify(f"{result.scope} data reset completed.", "success")
+        self._notify(f"{result.scope}: đã xóa dữ liệu.", "success")
         self.data_reset_completed.emit(result.scope)
         self.confirmation.clear()
         self.preview()

@@ -294,7 +294,7 @@ def _hours(start: int, end: int, day=None):
 
 def test_weekly_schedule(desktop, monkeypatch) -> None:
     window = desktop("manager")
-    page = window.open_employee(window.ids.employee, "Schedule")
+    page = window.open_employee(window.ids.employee, "Lịch làm việc")
     widget = page._schedule_widget
     assert len(_cells(widget.weekly)) == 1
 
@@ -313,19 +313,19 @@ def test_weekly_schedule(desktop, monkeypatch) -> None:
     assert len(_cells(widget.weekly)) >= before
 
     widget.publish_week.click()
-    assert "PUBLISHED" in widget.lifecycle_summary.text().upper()
+    assert "Đã công bố" in widget.lifecycle_summary.text()
     assert not widget.add_assignment.isEnabled()
     widget.freeze_week.click()
-    assert "FROZEN" in widget.lifecycle_summary.text().upper()
+    assert "Đã khóa" in widget.lifecycle_summary.text()
     monkeypatch.setattr(QInputDialog, "getText", lambda *_args, **_kwargs: ("Sick", True))
     monkeypatch.setattr(QInputDialog, "getMultiLineText", lambda *_a, **_k: ("Sick", True))
     widget.override_week.click()
-    assert "DRAFT" in widget.lifecycle_summary.text().upper() and widget.add_assignment.isEnabled()
+    assert "Bản nháp" in widget.lifecycle_summary.text() and widget.add_assignment.isEnabled()
 
 
 def test_schedule_rules_and_exceptions(desktop, monkeypatch) -> None:
     window = desktop("manager")
-    widget = window.open_employee(window.ids.employee, "Schedule")._schedule_widget
+    widget = window.open_employee(window.ids.employee, "Lịch làm việc")._schedule_widget
     _answer(monkeypatch, ScheduleRuleDialog, _hours(18, 20))
     widget.add_rule.click()
     assert sorted(row[1] for row in _cells(widget.rules)) == ["09:00 – 11:00", "18:00 – 20:00"]
@@ -352,19 +352,19 @@ def test_schedule_rules_and_exceptions(desktop, monkeypatch) -> None:
 
 def test_attendance_of_an_employee(desktop, monkeypatch) -> None:
     window = desktop("manager")
-    widget = window.open_employee(window.ids.employee, "Attendance")._working_time_widget
+    widget = window.open_employee(window.ids.employee, "Chấm công")._working_time_widget
     widget.month.setDate(TODAY)
     before = len(_cells(widget.table))
     widget.checkin.click()
     assert len(_cells(widget.table)) == before + 1
-    opened = [row for row in _cells(widget.table) if "OPEN" in row]
+    opened = [row for row in _cells(widget.table) if "Đang mở" in row]
     assert len(opened) == 1
     with window.factory.begin() as db:  # a shift has to last at least a minute
         db.query(EmployeeWorkingTimeEntry).filter_by(
             employee_id=window.ids.employee, status="OPEN"
         ).update({"start_time": time(0)})
     widget.checkout.click()
-    assert [row for row in _cells(widget.table) if "OPEN" in row] == []
+    assert [row for row in _cells(widget.table) if "Đang mở" in row] == []
     with window.factory.begin() as db:  # or it overlaps the booking when run after 22:00
         db.query(EmployeeWorkingTimeEntry).filter_by(
             employee_id=window.ids.employee, start_time=time(0)
@@ -376,11 +376,11 @@ def test_attendance_of_an_employee(desktop, monkeypatch) -> None:
     row = next(n for n, cells in enumerate(_cells(widget.table)) if "22:00" in cells)
     widget.table.selectRow(row)
     _answer(monkeypatch, WorkingTimeBookingDialog, lambda dialog: (
-        dialog.typ.setCurrentText("MEETING"), dialog.accept()))
+        dialog.typ.setCurrentText("Họp"), dialog.accept()))
     widget.edit.click()
-    assert any("MEETING" in cells for cells in _cells(widget.table))
+    assert any("Họp" in cells for cells in _cells(widget.table))
     widget.table.selectRow(next(
-        n for n, cells in enumerate(_cells(widget.table)) if "MEETING" in cells))
+        n for n, cells in enumerate(_cells(widget.table)) if "Họp" in cells))
     widget.delete.click()
     assert len(_cells(widget.table)) == before + 1
 
@@ -402,7 +402,7 @@ def test_own_registration(desktop, monkeypatch) -> None:
     _answer(monkeypatch, WorkRegistrationDialog, _hours(8, 11))
     widget.add.click()
     widget.submit.click()
-    assert widget.status.text() == "SUBMITTED" and not widget.add.isEnabled()
+    assert widget.status.text() == "Đã gửi" and not widget.add.isEnabled()
 
 
 def test_review_of_registrations(desktop, monkeypatch) -> None:
@@ -429,11 +429,11 @@ def test_review_of_registrations(desktop, monkeypatch) -> None:
         db.query(EmployeeWorkRegistration).update({"status": "ACCEPTED"})
     page.refresh_btn.click()
     page.close_btn.click()
-    assert "Closed" in page.period_label.text()
+    assert "Đã đóng" in page.period_label.text()
     for name in ("getText", "getMultiLineText"):
         monkeypatch.setattr(QInputDialog, name, lambda *_a, **_k: ("Late change", True))
     page.reopen_period_btn.click()
-    assert "Open" in page.period_label.text()
+    assert "Đang mở" in page.period_label.text()
 
 
 def test_employee_profile_and_removal(desktop, monkeypatch) -> None:
@@ -449,7 +449,7 @@ def test_employee_profile_and_removal(desktop, monkeypatch) -> None:
     assert listing.filtered[row]["position"] == "Lead"
     monkeypatch.setattr(QInputDialog, "getText", lambda *_args, **_kwargs: ("Added twice", True))
     listing.table.table.selectRow(row)
-    listing.delete_btn.click()
+    listing.delete_action.trigger()
     assert window.ids.free_employee not in [item["_id"] for item in listing.filtered]
 
 

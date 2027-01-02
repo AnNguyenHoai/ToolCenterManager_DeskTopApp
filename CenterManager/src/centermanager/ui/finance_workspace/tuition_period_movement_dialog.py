@@ -131,7 +131,7 @@ class TuitionPeriodMovementDialog(AppDialog):
     def export_csv(self):
         path, _ = QFileDialog.getSaveFileName(
             self, "Xuất biến động học phí", "tuition_period_movement.csv",
-            "CSV files (*.csv)",
+            "Tệp CSV (*.csv)",
         )
         if not path:
             return

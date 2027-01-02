@@ -31,4 +31,4 @@ def test_registration_period_load_remains_explicitly_permissioned():
 
     assert 'self._registration_service.get_period(year, month)' in source
     assert 'self._registration_service.list_all(year, month)' in source
-    assert 'QMessageBox.warning(self, "Registration Period"' in source
+    assert 'QMessageBox.warning(self, "Kỳ đăng ký"' in source

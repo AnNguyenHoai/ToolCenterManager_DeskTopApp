@@ -54,7 +54,7 @@ def _user(n: int):
     day = _day(n)
     return SimpleNamespace(
         id=1000 + n, username=_word(n, "user"), full_name=_word(n * 2, "name"), email=None,
-        role=SimpleNamespace(display_name=_word(n % 4, "role")) if n % 5 else None, role_id=n % 4,
+        role=SimpleNamespace(name=f"key{n % 4}", display_name=_word(n % 4, "role")) if n % 5 else None, role_id=n % 4,
         is_active=n % 2 == 0, is_locked=n % 10 == 5, force_password_change=n % 3 == 0,
         last_login=day and datetime(day.year, day.month, day.day, n % 24),
     )
@@ -108,25 +108,26 @@ OPEN = {"users": _users, "roles": _roles, "employees": _employees}
 # For each heading what a record is sorted by, written down apart from the pages.
 VALUES = {
     "users": {
-        "Username": lambda u: u.username.lower(), "Name": lambda u: u.full_name.lower(),
-        "Role": lambda u: u.role and u.role.display_name.lower(),
-        "Status": lambda u: "locked" if u.is_locked else "active" if u.is_active else "inactive",
-        "Last Login": lambda u: u.last_login,
-        "Security": lambda u: (
-            "locked" if u.is_locked else "change password" if u.force_password_change else "ok"),
+        "Họ tên": lambda u: u.full_name.lower(), "Tên đăng nhập": lambda u: u.username.lower(),
+        "Vai trò": lambda u: u.role and u.role.display_name.lower(),
+        # Bị khóa, Đang dùng, Ngừng dùng
+        "Tình trạng": lambda u: 0 if u.is_locked else 1 if u.is_active else 2,
+        "Đăng nhập gần nhất": lambda u: u.last_login,
+        # Bị khóa, Bình thường, Phải đổi mật khẩu
+        "Mật khẩu": lambda u: 0 if u.is_locked else 2 if u.force_password_change else 1,
     },
     "roles": {
-        "Role": lambda r: r.display_name.lower(), "Role Key": lambda r: r.name.lower(),
-        "Description": lambda r: r.description and r.description.lower(),
-        "Permissions": lambda r: len(r.permissions), "Users": lambda r: len(r.users),
-        "Type": lambda r: "system" if r.is_system else "custom",
+        "Vai trò": lambda r: r.display_name.lower(), "Mã vai trò": lambda r: r.name.lower(),
+        "Mô tả": lambda r: r.description and r.description.lower(),
+        "Số quyền": lambda r: len(r.permissions), "Số tài khoản": lambda r: len(r.users),
+        "Loại": lambda r: 0 if r.is_system else 1,  # Có sẵn, Tự tạo
     },
     "employees": {
-        "Code": lambda e: e.employee_code.lower(), "Name": lambda e: e.full_name.lower(),
-        "Position": lambda e: e.position and e.position.lower(),
-        "Department": lambda e: e.department.lower(), "Phone": lambda e: e.phone,
-        "Status": lambda e: e.employment_status.lower(), "Hire Date": lambda e: e.hire_date,
-        "Account": lambda e: e.user and e.user.username.lower(),
+        "Họ tên": lambda e: e.full_name.lower(), "Mã": lambda e: e.employee_code.lower(),
+        "Chức vụ": lambda e: e.position and e.position.lower(),
+        "Bộ phận": lambda e: e.department.lower(), "Điện thoại": lambda e: e.phone,
+        "Tình trạng": lambda e: e.employment_status.lower(), "Ngày vào làm": lambda e: e.hire_date,
+        "Tài khoản": lambda e: e.user and e.user.username.lower(),
     },
 }
 
@@ -197,16 +198,16 @@ def test_filter_and_refresh_keep_the_order(open_list, qtbot, name) -> None:
     page, table = open_list(name)
     page.search_bar.setText("name 1" if name != "roles" else "role 1")
     qtbot.waitUntil(lambda: table.total_rows == 10)
-    _click(table, "Name" if name != "roles" else "Role")
+    _click(table, "Họ tên" if name != "roles" else "Vai trò")
     found = set(_all_keys(table))
-    order = _expected(name, "Name" if name != "roles" else "Role")
+    order = _expected(name, "Họ tên" if name != "roles" else "Vai trò")
     assert _all_keys(table) == [key for key in order if key in found]
     page.search_bar.setText("")
     qtbot.waitUntil(lambda: table.total_rows == RECORDS)
     assert _all_keys(table) == order
     page_records[name] = page_records[name][::-1][:-1]
     page.refresh()
-    assert _all_keys(table) == _expected(name, "Name" if name != "roles" else "Role")
+    assert _all_keys(table) == _expected(name, "Họ tên" if name != "roles" else "Vai trò")
 
 
 @pytest.mark.parametrize("name", ("users", "roles"))
@@ -214,8 +215,8 @@ def test_the_menu_on_page_two_of_a_sorted_list(open_list, monkeypatch, name) -> 
     page, table = open_list(name)
     reached = []
     module, method, text = {
-        "users": (user_list_page, "_show_user_detail", "View Details"),
-        "roles": (role_list_page, "_show_edit", "View / Edit"),
+        "users": (user_list_page, "_show_user_detail", "Xem chi tiết"),
+        "roles": (role_list_page, "_show_edit", "Xem hoặc sửa"),
     }[name]
     setattr(page, method, reached.append)
 
@@ -224,7 +225,7 @@ def test_the_menu_on_page_two_of_a_sorted_list(open_list, monkeypatch, name) -> 
             next(item for item in self.actions() if item.text() == text).trigger()
 
     monkeypatch.setattr(module, "QMenu", Menu)
-    heading = {"users": "Last Login", "roles": "Permissions"}[name]
+    heading = {"users": "Đăng nhập gần nhất", "roles": "Số quyền"}[name]
     _click(table, heading)
     table.next_btn.click()
     table.context_menu_requested.emit(QPoint(), 4)
@@ -234,8 +235,8 @@ def test_the_menu_on_page_two_of_a_sorted_list(open_list, monkeypatch, name) -> 
 def test_selection_in_a_sorted_employee_list(open_list) -> None:
     page, table = open_list("employees")
     page.set_write_enabled(True)
-    _click(table, "Hire Date")
-    order = _expected("employees", "Hire Date")
+    _click(table, "Ngày vào làm")
+    order = _expected("employees", "Ngày vào làm")
     table.next_btn.click()
     table.table.selectRow(4)
     assert page._selected_employee_id == order[24]
@@ -247,12 +248,12 @@ def test_selection_in_a_sorted_employee_list(open_list) -> None:
     page.refresh()
     view.restore()
     assert table.current_page == 2 and _keys(table)[5] == order[24]
-    assert page._selected_employee_id == order[24] and page.delete_btn.isEnabled()
+    assert page._selected_employee_id == order[24] and page.delete_action.isEnabled()
 
-    _click(table, "Hire Date")
-    assert page._selected_employee_id is None and not page.delete_btn.isEnabled()
+    _click(table, "Ngày vào làm")
+    assert page._selected_employee_id is None and not page.delete_action.isEnabled()
     opened = []
     page.set_profile_opener(lambda employee: opened.append(employee.id))
     table.next_btn.click()
     table.table.doubleClicked.emit(table.table.model().index(4, 0))
-    assert opened == [_expected("employees", "Hire Date", descending=True)[24]]
+    assert opened == [_expected("employees", "Ngày vào làm", descending=True)[24]]

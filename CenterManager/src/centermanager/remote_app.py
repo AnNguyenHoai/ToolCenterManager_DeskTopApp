@@ -355,6 +355,7 @@ def _run_on_server(qapp: QApplication, server_url: str, stage: _Stage) -> Union[
         stage.leave(login)
         stage.enter(window)
         window.show()
+        window.home_page.load_to_do()
         return window
 
     try:

@@ -578,7 +578,7 @@ class OutstandingListPage(QWidget):
             self,
             "Xuất công nợ",
             "cong_no.csv",
-            "CSV files (*.csv)",
+            "Tệp CSV (*.csv)",
         )
         if not filename:
             return

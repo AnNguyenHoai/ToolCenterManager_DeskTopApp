@@ -278,7 +278,7 @@ def _staff(app: DesktopApp, watch: Watch, ids) -> None:
     profile.phone.setText("0955555555")
     watch.does("Nhân viên: lưu hồ sơ", profile.save_btn.click)
     tabs = profile.tabs
-    tabs.setCurrentIndex(next(n for n in range(tabs.count()) if tabs.tabText(n) == "Schedule"))
+    tabs.setCurrentIndex(next(n for n in range(tabs.count()) if tabs.tabText(n) == "Lịch làm việc"))
     app.settle()
     schedule = profile._schedule_widget
     watch.does("Lịch làm: tuần sau", schedule.next_week.click)
@@ -296,7 +296,7 @@ def _staff(app: DesktopApp, watch: Watch, ids) -> None:
     page = employees.stack.currentWidget()
     page.table.selectRow(next(
         row for row in range(page.table.rowCount())
-        if page.table.item(row, 0) and "Submitted" in " ".join(
+        if page.table.item(row, 0) and "Đã gửi" in " ".join(
             page.table.item(row, column).text() for column in range(page.table.columnCount())
             if page.table.item(row, column))
     ))

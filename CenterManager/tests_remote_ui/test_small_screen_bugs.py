@@ -139,18 +139,18 @@ def test_deactivate_on_page_two_of_the_sorted_accounts(desktop, monkeypatch) -> 
     window = desktop("admin")
     _add_people(window)
     page = window.open_page("admin", "users")
-    _click(page.data_table, "Last Login")
-    _click(page.data_table, "Last Login")
+    _click(page.data_table, "Đăng nhập gần nhất")
+    _click(page.data_table, "Đăng nhập gần nhất")
     order = _newest_first(window, User, "last_login")
     page.data_table.next_btn.click()
     table = page.data_table.table
     assert [_key(table, row) for row in range(20)] == order[20:40]
-    username = table.item(3, 0).text()
+    full_name, username = (table.item(3, column).text() for column in (0, 1))
     _menu(
         monkeypatch, user_list_page,
         lambda: page.data_table.context_menu_requested.emit(QPoint(), 3),
-    )["Deactivate Account"].trigger()
-    assert window.messages[0][1].startswith(f"Deactivate {username} (")
+    )["Ngừng dùng tài khoản"].trigger()
+    assert window.messages[0][1].startswith(f"Ngừng dùng {username} ({full_name})")
     with window.factory() as db:
         assert [row.id for row in db.query(User) if row.username.lower().startswith("extra")
                 and not row.is_active] == [order[23]]
@@ -164,7 +164,7 @@ def test_delete_on_page_two_of_the_sorted_roles(desktop, monkeypatch) -> None:
     page = window.open_page("admin", "roles")
     page.search_bar.setText("extra")
     _until(lambda: page.data_table.total_rows == 50)
-    _click(page.data_table, "Description")
+    _click(page.data_table, "Mô tả")
     with window.factory() as db:
         rows = [row for row in db.query(Role) if row.name.startswith("extra_")]
         order = [row.id for row in sorted(
@@ -173,7 +173,7 @@ def test_delete_on_page_two_of_the_sorted_roles(desktop, monkeypatch) -> None:
     _menu(
         monkeypatch, role_list_page,
         lambda: page.data_table.context_menu_requested.emit(QPoint(), 6),
-    )["Delete"].trigger()
+    )["Xóa"].trigger()
     with window.factory() as db:
         left = {row.id for row in db.query(Role) if row.name.startswith("extra_")}
     assert {row for row in order} - left == {order[26]}
@@ -185,8 +185,8 @@ def test_a_selected_employee_stays_when_the_sorted_list_refreshes(desktop, monke
     window = desktop("admin")
     _add_people(window)
     page = window.open_page("employee", "employees")
-    _click(page.table, "Hire Date")
-    _click(page.table, "Hire Date")
+    _click(page.table, "Ngày vào làm")
+    _click(page.table, "Ngày vào làm")
     order = _newest_first(window, Employee, "hire_date")
     page.table.next_btn.click()
     page.table.table.selectRow(5)
@@ -200,7 +200,7 @@ def test_a_selected_employee_stays_when_the_sorted_list_refreshes(desktop, monke
     QTest.qWait(50)
     assert page.table.current_page == 2 and _key(page.table.table, 6) == chosen
     assert page._selected_employee_id == chosen
-    page.delete_btn.click()
+    page.delete_action.trigger()
     with window.factory() as db:
         assert db.get(Employee, chosen) is None
         assert db.query(Employee).filter(Employee.id.in_(order)).count() == len(order) - 1

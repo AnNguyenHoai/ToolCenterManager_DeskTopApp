@@ -12,7 +12,7 @@ def test_user_delete_is_admin_only_capability():
 
 def test_user_list_exposes_admin_delete_action_with_write_guard():
     source = (SRC / "ui" / "admin_workspace" / "user_list_page.py").read_text(encoding="utf-8")
-    assert 'delete_action = QAction("Delete Account Permanently", self)' in source
+    assert 'delete_action = QAction("Xóa hẳn tài khoản", self)' in source
     assert "PermissionDefinitions.USER_DELETE" in source
     assert "self._write_enabled and can_delete" in source
     assert "def _delete_user(self, user_id: int) -> None:" in source
@@ -21,8 +21,8 @@ def test_user_list_exposes_admin_delete_action_with_write_guard():
 
 def test_delete_ui_explains_linked_employee_safety_boundary():
     source = (SRC / "ui" / "admin_workspace" / "user_list_page.py").read_text(encoding="utf-8")
-    assert "Employee records and work history are never deleted by this action." in source
-    assert "Deactivate the account instead" in source
+    assert "Hồ sơ nhân viên và lịch sử làm việc vẫn còn." in source
+    assert "Hãy chọn “Ngừng dùng tài khoản”." in source
 
 
 def test_service_preserves_existing_delete_invariants():

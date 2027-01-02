@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 from PySide6.QtWidgets import QApplication, QScrollArea
@@ -37,6 +38,19 @@ class FakeHomeService:
         self.refresh_calls += 1
 
 
+def _home(service, **options) -> HomePage:
+    """Home for a user who may not deal with classes or money: only the figures."""
+    return HomePage(
+        service, class_service=MagicMock(), session_service=MagicMock(),
+        outstanding_service=MagicMock(), **options,
+    )
+
+
+@pytest.fixture(autouse=True)
+def nothing_to_do(monkeypatch):
+    monkeypatch.setattr("centermanager.ui.home.to_do.holds", lambda *_names: False)
+
+
 def _summary(
     workspace_id: str,
     *,
@@ -64,25 +78,34 @@ def test_home_dashboard_renders_compact_operational_snapshot(app):
             _summary("finance", health_status="warning", health_details="3 items to review"),
         ]
     )
-    home = HomePage(service)
+    home = _home(service)
 
     assert isinstance(home.scroll_area, QScrollArea)
     assert home.scroll_area.widgetResizable()
     assert len(home._cards) == 3
 
-    # V3 replaced the V2 KPI tiles with the Today / Attention / Quick Access
-    # hierarchy. Preserve the semantic regression here rather than coupling the
-    # test to presentation widgets that no longer exist.
-    assert "3 available workspace(s)" in home.today_panel.detail.text()
-    assert "1 reporting attention" in home.today_panel.detail.text()
-    assert not home.attention_panel.isHidden()
-    assert "Finance Workspace: 3 items to review" in home.attention_panel.detail_label.text()
-    assert "3 workspace(s) available" in home.quick_panel.detail_label.text()
+    # FEAT-023: what needs attention stands on the card of its part.
+    assert home.to_do.is_empty and home.to_do.isHidden() and home.to_do_title.isHidden()
+    shown = {card.workspace_id: card for card in home._cards}
+    assert shown["finance"].health_details_label.text() == "3 items to review"
+    assert not shown["finance"].health_details_label.isHidden()
+    assert shown["student"].health_details_label.isHidden()
+    assert [card.name_label.text() for card in home._cards] == ["Học sinh", "Lớp học", "Tài chính"]
+
+
+def test_a_part_that_is_closed_to_the_user_has_no_card(app):
+    service = FakeHomeService([_summary("student"), _summary("class"), _summary("finance")])
+    home = _home(service)
+    home.close_parts(frozenset({"student"}))
+    assert [card.workspace_id for card in home._cards] == ["class", "finance"]
+    home.refresh()
+    assert [card.workspace_id for card in home._cards] == ["class", "finance"]
+    assert home.workspace_grid.itemAtPosition(0, 0).widget() is home._cards[0]
 
 
 def test_home_respects_service_filtered_workspace_list(app):
     service = FakeHomeService([_summary("student"), _summary("teacher")])
-    home = HomePage(service)
+    home = _home(service)
 
     assert [card.workspace_id for card in home._cards] == ["student", "teacher"]
     assert all(isinstance(card, WorkspaceCard) for card in home._cards)
@@ -90,7 +113,7 @@ def test_home_respects_service_filtered_workspace_list(app):
 
 def test_workspace_action_preserves_navigation_signal_contract(app):
     service = FakeHomeService([_summary("student")])
-    home = HomePage(service)
+    home = _home(service)
     received = []
     home.workspace_selected.connect(received.append)
 
@@ -101,7 +124,7 @@ def test_workspace_action_preserves_navigation_signal_contract(app):
 
 def test_manual_refresh_invalidates_service_cache(app):
     service = FakeHomeService([_summary("student")])
-    home = HomePage(service)
+    home = _home(service)
 
     home.refresh(force=True)
 
@@ -110,12 +133,12 @@ def test_manual_refresh_invalidates_service_cache(app):
 
 
 def test_empty_and_recoverable_error_states(app):
-    empty_home = HomePage(FakeHomeService([]))
+    empty_home = _home(FakeHomeService([]))
     assert isinstance(empty_home._state_widget, EmptyState)
     assert empty_home.dashboard_content.isHidden()
 
     service = FakeHomeService([_summary("student")], fail=True)
-    failed_home = HomePage(service)
+    failed_home = _home(service)
     assert isinstance(failed_home._state_widget, ErrorState)
     assert failed_home.dashboard_content.isHidden()
 

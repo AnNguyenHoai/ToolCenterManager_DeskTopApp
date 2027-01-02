@@ -79,7 +79,7 @@ def _show_tab(tabs: QTabWidget, title: str):
 
 
 def _schedule_tab(desktop, employee_id: int, title: str):
-    page = desktop.open_employee(employee_id, "Schedule")
+    page = desktop.open_employee(employee_id, "Lịch làm việc")
     widget = page._schedule_widget
     _show_tab(widget.view_tabs, title)
     for table in (widget.weekly, widget.rules, widget.exceptions):
@@ -89,7 +89,7 @@ def _schedule_tab(desktop, employee_id: int, title: str):
 
 
 def _attendance_tab(desktop, employee_id: int):
-    page = desktop.open_employee(employee_id, "Attendance")
+    page = desktop.open_employee(employee_id, "Chấm công")
     table = page._working_time_widget.table
     if table.rowCount():
         table.selectRow(0)
@@ -171,10 +171,10 @@ def test_no_offered_button_fails(desktop, monkeypatch, tmp_path, role) -> None:
 
     # --- Employee
     if role in MANAGEMENT:
-        for tab in ("Week", "Template", "Exceptions"):
+        for tab in ("Tuần", "Lịch lặp lại", "Ngày khác lịch"):
             _press_every_button(clicker, lambda tab=tab: _schedule_tab(opened, ids.employee, tab))
         _press_every_button(clicker, lambda: _attendance_tab(opened, ids.employee))
-        for tab in ("Overview", "Documents"):
+        for tab in ("Hồ sơ", "Tài liệu"):
             _press_every_button(
                 clicker, lambda tab=tab: opened.open_employee(ids.employee, tab)
             )
@@ -188,9 +188,7 @@ def test_no_offered_button_fails(desktop, monkeypatch, tmp_path, role) -> None:
         _press_every_button(clicker, lambda: _with_first_row(_open(opened, "employee", "employees")))
         assert {"ScheduleRuleDialog", "ScheduleExceptionDialog", "WeeklyAssignmentDialog",
                 "WorkingTimeBookingDialog"} <= clicker.dialogs
-        assert {"Publish Entire Week", "Save Changes", "Accept", "Check in"} <= {
-            text.replace("Check In", "Check in") for text in clicker.pressed
-        }
+        assert {"Công bố cả tuần", "Lưu", "Duyệt", "Vào ca"} <= clicker.pressed
     else:
         for page_id in SELF_PAGES:
             _press_every_button(
@@ -214,7 +212,7 @@ def test_no_offered_button_fails(desktop, monkeypatch, tmp_path, role) -> None:
         for page_id in ADMIN_PAGES:
             _press_every_button(clicker, lambda page_id=page_id: _open(opened, "admin", page_id))
         assert {"UserFormDialog", "RoleFormDialog", "TemporaryPasswordDialog"} <= clicker.dialogs
-        assert "Save Settings" in clicker.pressed
+        assert "Lưu cài đặt" in clicker.pressed
     else:
         assert window.admin_workspace.message == NOT_PERMITTED_TEXT
         window._on_workspace_selected("admin")
@@ -249,7 +247,7 @@ def test_administration_shows_only_what_the_server_has(desktop) -> None:
     shell.nav._buttons[ADMIN_PAGES.index("settings")].click()
     settings = shell.content_stack.currentWidget()
     assert settings is shell.settings_page
-    assert [settings.tab_widget.tabText(n) for n in range(settings.tab_widget.count())] == ["General"]
+    assert [settings.tab_widget.tabText(n) for n in range(settings.tab_widget.count())] == ["Trung tâm"]
     assert settings.timezone_edit.isReadOnly()
     assert settings.timezone_edit.text() == "Asia/Ho_Chi_Minh"
 
@@ -346,7 +344,7 @@ def test_locked_follows_the_clock_of_the_center(desktop, monkeypatch, zone) -> N
         opened = desktop("admin")
         page = _open(opened, "admin", "users")
         shown = {row["username"]: row["status"] for row in page.data_table._data}
-        assert (shown["teacher"], shown["finance"]) == ("Locked", "Active")
+        assert (shown["teacher"], shown["finance"]) == ("Bị khóa", "Đang dùng")
         page.status_filter.setCurrentIndex(page.status_filter.findData("locked"))
         assert [user.username for user in page._filtered] == ["staff_b", "teacher"]
     finally:
@@ -380,7 +378,7 @@ def test_new_account_shows_its_password_once_with_a_copy_button(desktop, monkeyp
     assert first.force_password_change
 
     _menu(monkeypatch, user_list_page, lambda: page._on_context_menu(QPoint(), row))[
-        "Reset Password"].trigger()
+        "Đặt lại mật khẩu"].trigger()
     assert len(set(shown)) == 2 and QApplication.clipboard().text() == shown[1]
     # Nothing but the dialog shows it.
     assert all(password not in text for password in shown for _title, text in opened.messages)
@@ -407,7 +405,7 @@ def test_role_with_permissions_is_saved(desktop, monkeypatch) -> None:
         assert {n for n, box in dialog._permission_checks.items() if box.isChecked()} == {
             "student.view", "class.view"
         }
-        # Opened to look at (FEAT-018); "Edit" unlocks it.
+        # Opened to look at (FEAT-018); "Sửa" unlocks it.
         assert dialog.save_btn.isHidden() and dialog.display_name_edit.isReadOnly()
         assert not any(box.isEnabled() for box in dialog._permission_checks.values())
         dialog.edit_btn.click()
@@ -440,15 +438,15 @@ def test_audit_log_pages_and_filters_on_the_server(desktop) -> None:
     first = table._data[0]
     table.next_btn.click()
     assert table.current_page in (1, 2) and table._data[0] != first
-    page.result_filter.setCurrentText("failed")
-    assert table.total_rows == 300 and {row["result"] for row in table._data} == {"failed"}
+    page.result_filter.setCurrentText("Thất bại")
+    assert table.total_rows == 300 and {row["result"] for row in table._data} == {"Thất bại"}
     # The oldest of the new records is beyond the 500 that the local page reads.
-    page.result_filter.setCurrentText("All results")
+    page.result_filter.setCurrentText("Mọi kết quả")
     page.search_bar.setText("EXTRA_000")
     assert page._search_debounce.isActive()
     page._search_debounce.timeout.emit()
     assert [row["action"] for row in table._data] == ["EXTRA_000"]
-    page.module_filter.setCurrentText("admin")
+    page.module_filter.setCurrentText("Quản trị")
     assert table.total_rows == 0
 
 
@@ -469,7 +467,7 @@ def test_center_settings_are_saved_and_kept_while_editing(broken) -> None:
     page.phone_edit.setText("0123")
     page.email_edit.setText("not an address")
     page.save_btn.click()
-    assert broken.messages[-1][0] == "Invalid settings"
+    assert broken.messages[-1][0] == "Chưa lưu"
     again = _open(broken, "admin", "settings")
     assert again.phone_edit.text() == "0123", "refused values stay for correction"
 

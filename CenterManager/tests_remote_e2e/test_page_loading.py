@@ -84,7 +84,7 @@ def _pages(app: DesktopApp, ids, role: str):
         elif workspace == "employee":
             yield "employee/detail", (
                 lambda: window.employee_workspace.show_employee(ids.employee))
-            for name in ("Schedule", "Attendance"):
+            for name in ("Lịch làm việc", "Chấm công"):
                 yield f"employee/{name}", lambda n=name: profile_tab(n)
 
 
@@ -401,7 +401,7 @@ def test_a_student_tab_left_while_loading_is_there_afterwards(link, database, pa
     assert app.boxes == []
 
 
-@pytest.mark.parametrize("tab_text", ("Schedule", "Attendance"))
+@pytest.mark.parametrize("tab_text", ("Lịch làm việc", "Chấm công"))
 def test_an_employee_tab_reloaded_while_loading_is_there_afterwards(
     link, database, tab_text,
 ) -> None:
@@ -420,7 +420,7 @@ def test_an_employee_tab_reloaded_while_loading_is_there_afterwards(
         assert page_loading.is_loading(page)
         shell.reload_current_page()
         _uncovered(app, page)
-        widget = page._schedule_widget if tab_text == "Schedule" else page._working_time_widget
+        widget = page._schedule_widget if tab_text == "Lịch làm việc" else page._working_time_widget
         assert widget is not None and widget.isVisible()
 
     app.run("admin", PASSWORD, work)

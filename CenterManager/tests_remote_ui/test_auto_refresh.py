@@ -114,7 +114,7 @@ def _every_page(desktop):
         teacher, employee = db.query(Teacher.id).first()[0], db.query(Employee.id).first()[0]
     desktop.open_teacher(teacher)
     yield "teacher.detail"
-    for tab in ("Overview", "Schedule", "Attendance"):
+    for tab in ("Hồ sơ", "Lịch làm việc", "Chấm công"):
         desktop.open_employee(employee, tab)
         yield f"employee.profile.{tab}"
 

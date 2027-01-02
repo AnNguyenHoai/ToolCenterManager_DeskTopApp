@@ -1,12 +1,15 @@
 from typing import Optional
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QWidget,QVBoxLayout,QHBoxLayout,QComboBox
-from centermanager.ui.design_system import SearchBar, SecondaryButton
+from centermanager.ui.design_system import SearchBar
+from centermanager.ui.design_system.page import HeadBar
+from centermanager.ui.design_system.tokens import SPACING
 from centermanager.ui.edit_access import server_mode
 from centermanager.ui.page_loading import Read, load_rows, refresh_page
 from centermanager.ui.remote_errors import show_not_loaded, shown_by_main_window
 from centermanager.ui.shared import DataTable
 from centermanager.ui.shared.row_actions import RowAction, offer_row_actions
+from centermanager.ui.admin_workspace.admin_words import MODULES, RESULTS, action_text
 from centermanager.ui.admin_workspace.audit_log_detail_dialog import AuditLogDetailDialog
 
 class AuditLogPage(QWidget):
@@ -24,28 +27,33 @@ class AuditLogPage(QWidget):
         else: self.refresh()
     def _setup_ui(self):
         l=QVBoxLayout(self); l.setContentsMargins(0,0,0,0)
-        bar=QHBoxLayout(); self.search_bar=SearchBar('Search audit trail...'); self.search_bar.text_changed.connect(self._on_search)
-        self.module_filter=QComboBox(); self.module_filter.addItems(['All modules','admin','system']); self.module_filter.currentTextChanged.connect(self._on_filter)
-        self.result_filter=QComboBox(); self.result_filter.addItems(['All results','success','failed']); self.result_filter.currentTextChanged.connect(self._on_filter)
-        self.refresh_btn=SecondaryButton('🔄 Refresh'); self.refresh_btn.clicked.connect(lambda: refresh_page(self))
-        for w in (self.search_bar,self.module_filter,self.result_filter,self.refresh_btn): bar.addWidget(w)
-        l.addLayout(bar)
+        self.head_bar=HeadBar(); self.refresh_action=self.head_bar.more.add("Tải lại", lambda: refresh_page(self))
+        bar=QHBoxLayout(); bar.setContentsMargins(0,0,0,SPACING["sm"]); self.search_bar=SearchBar("Tìm theo người làm, đối tượng, chi tiết"); self.search_bar.text_changed.connect(self._on_search)
+        self.module_filter=QComboBox(); self.module_filter.addItem("Mọi phần", None)
+        for value,text in MODULES.items(): self.module_filter.addItem(text, value)
+        self.module_filter.currentTextChanged.connect(self._on_filter)
+        self.result_filter=QComboBox(); self.result_filter.addItem("Mọi kết quả", None)
+        for value,text in RESULTS.items(): self.result_filter.addItem(text, value)
+        self.result_filter.currentTextChanged.connect(self._on_filter)
+        bar.addWidget(self.search_bar,1)
+        for w in (self.module_filter,self.result_filter): bar.addWidget(w)
+        bar.addStretch(); l.addLayout(bar)
         # A server sends one page at a time, newest first; ordering that page alone would mislead.
         sortable=not server_mode()
         self.data_table=DataTable([
-            *({'key':key,'label':label,'sortable':sortable} for key,label in (('time','Time'),('actor','Actor'),('action','Action'),('module','Module'),('target','Target'),('result','Result'))),
-            {'key':'details','label':'Details','sortable':False},
+            *({'key':key,'label':label,'sortable':sortable} for key,label in (('time',"Thời gian"),('actor',"Người làm"),('action',"Việc"),('module',"Phần"),('target',"Đối tượng"),('result',"Kết quả"))),
+            {'key':'details','label':"Chi tiết",'sortable':False},
         ],page_size=50,sort_local_data=True)
         offer_row_actions(self.data_table,self._row_actions); l.addWidget(self.data_table)
     def _row_actions(self,row):
         log=self.data_table.row_data(row)['_log']
         return [RowAction('Xem chi tiết',lambda: AuditLogDetailDialog(log,self).exec(),main=True)]
     def _page_request(self, page, size):
-        module=self.module_filter.currentText(); result=self.result_filter.currentText()
+        module=self.module_filter.currentData(); result=self.result_filter.currentData()
         return dict(
             search_text=self.search_bar.text().strip() or None,
-            module=None if module=='All modules' else module,
-            result=None if result=='All results' else result,
+            module=module,
+            result=result,
             page=page, per_page=size,
         )
     def page_reads(self):
@@ -76,12 +84,12 @@ class AuditLogPage(QWidget):
         self.data_table.set_server_data([self._row(x) for x in logs], total, page, size)
     @staticmethod
     def _row(x):
-        return {'_id':x.id,'_log':x,'_sort':{'time':x.created_at,'target':x.target_name or x.target_id},'time':x.created_at.strftime('%Y-%m-%d %H:%M:%S'),'actor':x.actor_name or 'System','action':x.action,'module':x.module,'target':x.target_name or x.target_id or '-','result':x.result,'details':x.details or '-'}
+        return {'_id':x.id,'_log':x,'_sort':{'time':x.created_at,'target':x.target_name or x.target_id},'time':x.created_at.strftime('%d/%m/%Y %H:%M:%S'),'actor':x.actor_name or "Hệ thống",'action':action_text(x.action),'module':MODULES.get(x.module,x.module),'target':x.target_name or x.target_id or '—','result':RESULTS.get(x.result,x.result),'details':x.details or '—'}
     def _apply(self):
-        q=self.search_bar.text().strip().lower(); mod=self.module_filter.currentText(); res=self.result_filter.currentText(); rows=[]
+        q=self.search_bar.text().strip().lower(); mod=self.module_filter.currentData(); res=self.result_filter.currentData(); rows=[]
         for x in self._logs:
-            if mod!='All modules' and x.module!=mod: continue
-            if res!='All results' and x.result!=res: continue
+            if mod is not None and x.module!=mod: continue
+            if res is not None and x.result!=res: continue
             hay=' '.join(str(v or '') for v in [x.actor_name,x.action,x.module,x.target_name,x.details,x.target_id]).lower()
             if q and q not in hay: continue
             rows.append(self._row(x))

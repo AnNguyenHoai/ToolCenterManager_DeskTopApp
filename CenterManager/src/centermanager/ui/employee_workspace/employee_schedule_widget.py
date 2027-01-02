@@ -17,7 +17,6 @@ from PySide6.QtWidgets import (
     QFormLayout,
     QLineEdit,
     QMessageBox,
-    QGroupBox,
     QCheckBox,
     QLabel,
     QInputDialog,
@@ -27,10 +26,11 @@ from PySide6.QtWidgets import (
 from centermanager.core.based_on import based_on
 from centermanager.core.clock import get_clock
 from centermanager.models.employee_schedule import (
-    VALID_EXCEPTION_TYPES,
     EmployeeScheduleAssignment,
     EmployeeScheduleWeek,
 )
+from centermanager.ui.design_system.desktop import set_role
+from centermanager.ui.words import EXCEPTION_TYPES, add_choices, choice_text, work_state_text
 from centermanager.ui.background_action import in_background
 from centermanager.ui.employee_workspace.error_boundary import (
     execute_ui_operation,
@@ -51,7 +51,7 @@ from centermanager.ui.remote_errors import NOT_LOADED_TITLE, shown_by_main_windo
 from centermanager.ui.unsaved_line import found
 
 logger = logging.getLogger(__name__)
-DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+DAYS = ["Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "Chủ nhật"]
 
 
 WEEK_COLUMNS = [
@@ -78,7 +78,7 @@ EXCEPTION_COLUMNS = [
 class ScheduleRuleDialog(SavingDialog):
     def __init__(self, parent=None, rule=None):
         super().__init__(parent)
-        self.setWindowTitle("Schedule Template Rule")
+        self.setWindowTitle("Lịch lặp lại hằng tuần")
         self.setMinimumWidth(420)
         form = QFormLayout(self)
         self.day = QComboBox()
@@ -97,18 +97,18 @@ class ScheduleRuleDialog(SavingDialog):
         self.to.setCalendarPopup(True)
         self.to.setDisplayFormat("dd/MM/yyyy")
         self.to.setDate(get_clock().today())
-        self.no_end = QCheckBox("No end date")
+        self.no_end = QCheckBox("Không có ngày kết thúc")
         self.no_end.setChecked(True)
         self.notes = QLineEdit()
-        self.notes.setPlaceholderText("Optional")
+        self.notes.setPlaceholderText("Không bắt buộc")
         for label, widget in (
-            ("Day", self.day),
-            ("Start", self.start),
-            ("End", self.end),
-            ("Effective from", self.frm),
-            ("Effective to", self.to),
+            ("Thứ", self.day),
+            ("Bắt đầu", self.start),
+            ("Kết thúc", self.end),
+            ("Áp dụng từ", self.frm),
+            ("Áp dụng đến", self.to),
             ("", self.no_end),
-            ("Notes", self.notes),
+            ("Ghi chú", self.notes),
         ):
             form.addRow(label, widget)
         buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
@@ -146,7 +146,7 @@ class ScheduleRuleDialog(SavingDialog):
 class ScheduleExceptionDialog(SavingDialog):
     def __init__(self, parent=None, exception=None):
         super().__init__(parent)
-        self.setWindowTitle("Schedule Template Exception")
+        self.setWindowTitle("Ngày làm khác lịch")
         self.setMinimumWidth(420)
         form = QFormLayout(self)
         self.day = QDateEdit()
@@ -154,7 +154,7 @@ class ScheduleExceptionDialog(SavingDialog):
         self.day.setDisplayFormat("dd/MM/yyyy")
         self.day.setDate(get_clock().today())
         self.typ = QComboBox()
-        self.typ.addItems(sorted(VALID_EXCEPTION_TYPES))
+        add_choices(self.typ, EXCEPTION_TYPES)
         self.start = QTimeEdit()
         self.start.setDisplayFormat("HH:mm")
         self.start.setTime(QTime(9, 0))
@@ -163,11 +163,11 @@ class ScheduleExceptionDialog(SavingDialog):
         self.end.setTime(QTime(17, 0))
         self.notes = QLineEdit()
         for label, widget in (
-            ("Date", self.day),
-            ("Type", self.typ),
-            ("Start", self.start),
-            ("End", self.end),
-            ("Notes", self.notes),
+            ("Ngày", self.day),
+            ("Loại", self.typ),
+            ("Bắt đầu", self.start),
+            ("Kết thúc", self.end),
+            ("Ghi chú", self.notes),
         ):
             form.addRow(label, widget)
         buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
@@ -175,7 +175,7 @@ class ScheduleExceptionDialog(SavingDialog):
         buttons.rejected.connect(self.reject)
         self.add_unsaved_line(form)
         form.addRow(buttons)
-        self.typ.currentTextChanged.connect(self._toggle)
+        self.typ.currentIndexChanged.connect(lambda _index: self._toggle())
         if exception:
             self.day.setDate(
                 QDate(
@@ -184,7 +184,7 @@ class ScheduleExceptionDialog(SavingDialog):
                     exception.schedule_date.day,
                 )
             )
-            self.typ.setCurrentText(exception.exception_type)
+            self.typ.setCurrentIndex(self.typ.findData(exception.exception_type))
             self.notes.setText(exception.notes or "")
             if exception.start_time:
                 self.start.setTime(QTime(exception.start_time.hour, exception.start_time.minute))
@@ -193,16 +193,17 @@ class ScheduleExceptionDialog(SavingDialog):
             # A day off has no hours; the suggested ones would look like stored ones.
             form.setRowVisible(self.start, exception.start_time is not None)
             form.setRowVisible(self.end, exception.end_time is not None)
-        self._toggle(self.typ.currentText())
+        self._toggle()
 
-    def _toggle(self, value):
-        self.start.setEnabled(value == "MODIFIED")
-        self.end.setEnabled(value == "MODIFIED")
+    def _toggle(self):
+        other_hours = self.typ.currentData() == "MODIFIED"
+        self.start.setEnabled(other_hours)
+        self.end.setEnabled(other_hours)
 
     def values(self):
         return (
             self.day.date().toPython(),
-            self.typ.currentText(),
+            self.typ.currentData(),
             self.start.time().toPython(),
             self.end.time().toPython(),
             self.notes.text().strip() or None,
@@ -214,7 +215,7 @@ class WeeklyAssignmentDialog(SavingDialog):
         super().__init__(parent)
         self.week_start = week_start
         self.week_end = week_start + timedelta(days=6)
-        self.setWindowTitle("Add Weekly Schedule Assignment")
+        self.setWindowTitle("Ca làm")
         self.setMinimumWidth(420)
         form = QFormLayout(self)
         self.day = QDateEdit()
@@ -230,12 +231,12 @@ class WeeklyAssignmentDialog(SavingDialog):
         self.end.setDisplayFormat("HH:mm")
         self.end.setTime(QTime(17, 0))
         self.note = QLineEdit()
-        self.note.setPlaceholderText("Optional planning note")
+        self.note.setPlaceholderText("Không bắt buộc")
         for label, widget in (
-            ("Work date", self.day),
-            ("Start", self.start),
-            ("End", self.end),
-            ("Note", self.note),
+            ("Ngày làm", self.day),
+            ("Bắt đầu", self.start),
+            ("Kết thúc", self.end),
+            ("Ghi chú", self.note),
         ):
             form.addRow(label, widget)
         buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
@@ -252,7 +253,7 @@ class WeeklyAssignmentDialog(SavingDialog):
 
     def _accept_if_valid(self):
         if self.start.time() >= self.end.time():
-            QMessageBox.warning(self, "Weekly Schedule", "End time must be after start time.")
+            QMessageBox.warning(self, "Lịch làm trong tuần", "Giờ kết thúc phải sau giờ bắt đầu.")
             return
         self.accept()
 
@@ -304,9 +305,9 @@ class EmployeeScheduleWidget(QWidget):
 
         self.view_tabs = QTabWidget(self)
         self.view_tabs.setDocumentMode(True)
-        self.view_tabs.addTab(self._build_week_tab(), "Week")
-        self.view_tabs.addTab(self._build_template_tab(), "Template")
-        self.view_tabs.addTab(self._build_exception_tab(), "Exceptions")
+        self.view_tabs.addTab(self._build_week_tab(), "Tuần")
+        self.view_tabs.addTab(self._build_template_tab(), "Lịch lặp lại")
+        self.view_tabs.addTab(self._build_exception_tab(), "Ngày khác lịch")
         root.addWidget(self.view_tabs, 1)
 
         self.prev_week.clicked.connect(lambda: self._move_week(-7))
@@ -339,7 +340,7 @@ class EmployeeScheduleWidget(QWidget):
         actions = [RowAction(
             "Xem chi tiết",
             lambda: WeeklyAssignmentDialog(week_start, self, item).show_only(
-                "Weekly Schedule Assignment"
+                "Ca làm"
             ),
             main=True,
         )]
@@ -352,7 +353,7 @@ class EmployeeScheduleWidget(QWidget):
         if not self.editable:
             return [RowAction(
                 "Xem chi tiết",
-                lambda: ScheduleRuleDialog(self, rule).show_only("Schedule Template Rule"),
+                lambda: ScheduleRuleDialog(self, rule).show_only("Lịch lặp lại hằng tuần"),
                 main=True,
             )]
         return [
@@ -365,7 +366,7 @@ class EmployeeScheduleWidget(QWidget):
         actions = [RowAction(
             "Xem chi tiết",
             lambda: ScheduleExceptionDialog(self, exception).show_only(
-                "Schedule Template Exception"
+                "Ngày làm khác lịch"
             ),
             main=True,
         )]
@@ -376,15 +377,15 @@ class EmployeeScheduleWidget(QWidget):
     def _build_week_tab(self):
         page = QWidget(self)
         layout = QVBoxLayout(page)
-        layout.setContentsMargins(8, 10, 8, 8)
+        layout.setContentsMargins(0, 10, 0, 0)
         layout.setSpacing(10)
 
         week_bar = QHBoxLayout()
-        self.prev_week = QPushButton("‹ Previous")
+        self.prev_week = QPushButton("Tuần trước")
         self.week_label = QLabel()
         self.week_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.week_label.setStyleSheet("font-size:15px;font-weight:700;")
-        self.next_week = QPushButton("Next ›")
+        set_role(self.week_label, "sectionTitle")
+        self.next_week = QPushButton("Tuần sau")
         week_bar.addWidget(self.prev_week)
         week_bar.addStretch()
         week_bar.addWidget(self.week_label)
@@ -395,26 +396,26 @@ class EmployeeScheduleWidget(QWidget):
         summary_row = QHBoxLayout()
         self.week_summary = QLabel()
         self.week_summary.setWordWrap(True)
-        self.week_summary.setStyleSheet("color:#55616b;font-weight:600;")
+        set_role(self.week_summary, "quiet")
         self.lifecycle_summary = QLabel()
         self.lifecycle_summary.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        self.lifecycle_summary.setStyleSheet("font-weight:700;")
+        set_role(self.lifecycle_summary, "strong")
         summary_row.addWidget(self.week_summary, 1)
         summary_row.addWidget(self.lifecycle_summary)
         layout.addLayout(summary_row)
 
         self.weekly = QTableWidget(0, 4)
-        self.weekly.setHorizontalHeaderLabels(["Date", "Time", "Source", "Note"])
-        configure_employee_table(self.weekly, WEEK_COLUMNS, row_height=38, minimum_height=300)
+        self.weekly.setHorizontalHeaderLabels(["Ngày", "Giờ", "Nguồn", "Ghi chú"])
+        configure_employee_table(self.weekly, WEEK_COLUMNS, row_height=38, minimum_height=180)
         layout.addWidget(self.weekly, 1)
 
         self.planning_actions = QWidget(page)
         planning = QHBoxLayout(self.planning_actions)
         planning.setContentsMargins(0, 0, 0, 0)
-        self.seed_registration = QPushButton("Use Approved Availability")
-        self.seed_template = QPushButton("Use Template")
-        self.add_assignment = QPushButton("Add Assignment")
-        self.delete_assignment = QPushButton("Delete")
+        self.seed_registration = QPushButton("Lấy từ đăng ký đã duyệt")
+        self.seed_template = QPushButton("Lấy từ lịch lặp lại")
+        self.add_assignment = QPushButton("Thêm ca")
+        self.delete_assignment = QPushButton("Xóa")
         for button in (
             self.seed_registration,
             self.seed_template,
@@ -429,9 +430,9 @@ class EmployeeScheduleWidget(QWidget):
         lifecycle = QHBoxLayout(self.lifecycle_actions)
         lifecycle.setContentsMargins(0, 0, 0, 0)
         lifecycle.addStretch()
-        self.publish_week = QPushButton("Publish Entire Week")
-        self.freeze_week = QPushButton("Freeze Week")
-        self.override_week = QPushButton("Re-open for Override")
+        self.publish_week = QPushButton("Công bố cả tuần")
+        self.freeze_week = QPushButton("Khóa tuần")
+        self.override_week = QPushButton("Mở lại để sửa")
         for button in (self.publish_week, self.freeze_week, self.override_week):
             lifecycle.addWidget(button)
         layout.addWidget(self.lifecycle_actions)
@@ -440,29 +441,29 @@ class EmployeeScheduleWidget(QWidget):
     def _build_template_tab(self):
         page = QWidget(self)
         layout = QVBoxLayout(page)
-        layout.setContentsMargins(8, 10, 8, 8)
+        layout.setContentsMargins(0, 10, 0, 0)
         layout.setSpacing(10)
 
         description = QLabel(
-            "Recurring rules define the normal schedule pattern. They do not replace the published weekly plan."
+            "Lịch lặp lại là lịch làm thường ngày. Nó không thay lịch tuần đã công bố."
         )
         description.setWordWrap(True)
-        description.setStyleSheet("color:#68737d;")
+        set_role(description, "quiet")
         layout.addWidget(description)
 
         self.rules = QTableWidget(0, 5)
         self.rules.setHorizontalHeaderLabels(
-            ["Day", "Time", "Effective from", "Effective to", "Notes"]
+            ["Thứ", "Giờ", "Áp dụng từ", "Áp dụng đến", "Ghi chú"]
         )
-        configure_employee_table(self.rules, RULE_COLUMNS, row_height=38, minimum_height=320)
+        configure_employee_table(self.rules, RULE_COLUMNS, row_height=38, minimum_height=180)
         layout.addWidget(self.rules, 1)
 
         self.rule_actions = QWidget(page)
         actions = QHBoxLayout(self.rule_actions)
         actions.setContentsMargins(0, 0, 0, 0)
-        self.add_rule = QPushButton("Add Rule")
-        self.edit_rule = QPushButton("Edit")
-        self.del_rule = QPushButton("Delete")
+        self.add_rule = QPushButton("Thêm lịch lặp lại")
+        self.edit_rule = QPushButton("Sửa")
+        self.del_rule = QPushButton("Xóa")
         for button in (self.add_rule, self.edit_rule, self.del_rule):
             actions.addWidget(button)
         actions.addStretch()
@@ -472,31 +473,31 @@ class EmployeeScheduleWidget(QWidget):
     def _build_exception_tab(self):
         page = QWidget(self)
         layout = QVBoxLayout(page)
-        layout.setContentsMargins(8, 10, 8, 8)
+        layout.setContentsMargins(0, 10, 0, 0)
         layout.setSpacing(10)
 
         description = QLabel(
-            "Date exceptions override the recurring template for a specific day."
+            "Ngày ghi ở đây làm khác lịch lặp lại."
         )
         description.setWordWrap(True)
-        description.setStyleSheet("color:#68737d;")
+        set_role(description, "quiet")
         layout.addWidget(description)
 
         self.exceptions = QTableWidget(0, 4)
-        self.exceptions.setHorizontalHeaderLabels(["Date", "Type", "Time", "Notes"])
+        self.exceptions.setHorizontalHeaderLabels(["Ngày", "Loại", "Giờ", "Ghi chú"])
         configure_employee_table(
             self.exceptions,
             EXCEPTION_COLUMNS,
             row_height=38,
-            minimum_height=320,
+            minimum_height=180,
         )
         layout.addWidget(self.exceptions, 1)
 
         self.exception_actions = QWidget(page)
         actions = QHBoxLayout(self.exception_actions)
         actions.setContentsMargins(0, 0, 0, 0)
-        self.add_ex = QPushButton("Add Exception")
-        self.del_ex = QPushButton("Delete")
+        self.add_ex = QPushButton("Thêm ngày khác lịch")
+        self.del_ex = QPushButton("Xóa")
         actions.addWidget(self.add_ex)
         actions.addWidget(self.del_ex)
         actions.addStretch()
@@ -545,7 +546,7 @@ class EmployeeScheduleWidget(QWidget):
         QMessageBox.warning(
             self,
             title,
-            f"Operation failed.\n\nReason: {exc}\n\nSee application log for technical details.",
+            f"Chưa thực hiện được.\n\n{exc}",
         )
 
     def _move_week(self, days):
@@ -574,12 +575,12 @@ class EmployeeScheduleWidget(QWidget):
             if self.editable:
                 assignments = self.service.list_employee_week(self.employee.id, self._week_start)
                 summary = self.service.registered_vs_scheduled(self.employee.id, self._week_start)
-                registration_status = summary["registration_status"] or "NO ACCEPTED REGISTRATION"
+                registration_status = work_state_text(summary["registration_status"]) or "chưa có đăng ký được duyệt"
                 self.week_summary.setText(
-                    f"Registration: {registration_status}  •  "
-                    f"Registered: {summary['registered_hours']:.2f}h  •  "
-                    f"Scheduled: {summary['scheduled_hours']:.2f}h  •  "
-                    f"Remaining: {summary['remaining_hours']:.2f}h"
+                    f"Đăng ký: {registration_status}  ·  "
+                    f"Đã đăng ký: {summary['registered_hours']:.2f} giờ  ·  "
+                    f"Đã xếp: {summary['scheduled_hours']:.2f} giờ  ·  "
+                    f"Còn lại: {summary['remaining_hours']:.2f} giờ"
                 )
             else:
                 assignments = self.service.list_official_employee_week(
@@ -592,13 +593,13 @@ class EmployeeScheduleWidget(QWidget):
                     )
                     for item in assignments
                 ) / 60
-                self.week_summary.setText(f"Official scheduled hours: {official_hours:.2f}h")
+                self.week_summary.setText(f"Số giờ đã công bố: {official_hours:.2f} giờ")
 
-            status_text = self._week_status or "NOT CREATED"
-            version_text = f"v{self._week_version}" if self._week_version is not None else "—"
+            status_text = work_state_text(self._week_status) or "Chưa lập"
+            version_text = f"bản {self._week_version}" if self._week_version is not None else "—"
             if not self.editable and not state["official"]:
-                status_text = "NOT PUBLISHED"
-            self.lifecycle_summary.setText(f"{status_text}  •  {version_text}")
+                status_text = "Chưa công bố"
+            self.lifecycle_summary.setText(f"{status_text}  ·  {version_text}")
 
             self._assignments = {item.id: item for item in assignments}
             self.weekly.setRowCount(0)
@@ -606,9 +607,9 @@ class EmployeeScheduleWidget(QWidget):
                 row = self.weekly.rowCount()
                 self.weekly.insertRow(row)
                 values = [
-                    item.work_date.strftime("%a %d/%m"),
+                    f"{DAYS[item.work_date.weekday()]} {item.work_date:%d/%m}",
                     f"{item.start_time:%H:%M} – {item.end_time:%H:%M}",
-                    item.source,
+                    work_state_text(item.source),
                     item.note or "",
                 ]
                 set_employee_row(
@@ -624,7 +625,7 @@ class EmployeeScheduleWidget(QWidget):
 
         def on_error(exc):
             self.show_week_not_loaded()
-            self._handle_error("Weekly Schedule", exc)
+            self._handle_error("Lịch làm trong tuần", exc)
 
         execute_ui_operation(
             logger_obj=logger,
@@ -647,7 +648,7 @@ class EmployeeScheduleWidget(QWidget):
                     DAYS[rule.day_of_week],
                     f"{rule.start_time:%H:%M} – {rule.end_time:%H:%M}",
                     rule.effective_from.strftime("%d/%m/%Y"),
-                    rule.effective_to.strftime("%d/%m/%Y") if rule.effective_to else "Open-ended",
+                    rule.effective_to.strftime("%d/%m/%Y") if rule.effective_to else "Không có",
                     rule.notes or "",
                 ]
                 set_employee_row(
@@ -666,7 +667,7 @@ class EmployeeScheduleWidget(QWidget):
                 self.exceptions.insertRow(row)
                 values = [
                     exception.schedule_date.strftime("%d/%m/%Y"),
-                    exception.exception_type,
+                    choice_text(EXCEPTION_TYPES, exception.exception_type),
                     (
                         f"{exception.start_time:%H:%M} – {exception.end_time:%H:%M}"
                         if exception.start_time and exception.end_time
@@ -685,7 +686,7 @@ class EmployeeScheduleWidget(QWidget):
         def on_error(exc):
             self.rules.setRowCount(0)
             self.exceptions.setRowCount(0)
-            self._handle_error("Schedule Template", exc)
+            self._handle_error("Lịch lặp lại", exc)
 
         execute_ui_operation(
             logger_obj=logger,
@@ -720,15 +721,15 @@ class EmployeeScheduleWidget(QWidget):
             logger_obj=logger,
             operation="schedule.weekly.seed_registration",
             action=action,
-            on_error=lambda exc: self._handle_error("Weekly Schedule", exc),
+            on_error=lambda exc: self._handle_error("Lịch làm trong tuần", exc),
             employee_id=self.employee.id,
             capability="schedule.manage",
         )):
             show_change(self, self.refresh_weekly)
             QMessageBox.information(
                 self,
-                "Weekly Schedule",
-                f"Added {created} assignment(s) from accepted availability.",
+                "Lịch làm trong tuần",
+                f"Đã thêm {created} ca từ đăng ký đã duyệt.",
             )
 
     @in_background("Đang thêm…")
@@ -746,16 +747,16 @@ class EmployeeScheduleWidget(QWidget):
             logger_obj=logger,
             operation="schedule.weekly.seed_template",
             action=action,
-            on_error=lambda exc: self._handle_error("Weekly Schedule", exc),
+            on_error=lambda exc: self._handle_error("Lịch làm trong tuần", exc),
             employee_id=self.employee.id,
             capability="schedule.manage",
         )):
             show_change(self, self.refresh_weekly)
             QMessageBox.information(
                 self,
-                "Weekly Schedule",
-                f"Added {result['created']} assignment(s) from the template. "
-                f"Skipped {result['skipped_outside_availability']} outside accepted availability.",
+                "Lịch làm trong tuần",
+                f"Đã thêm {result['created']} ca từ lịch lặp lại. "
+                f"Bỏ qua {result['skipped_outside_availability']} ca nằm ngoài đăng ký đã duyệt.",
             )
 
     def _add_assignment(self):
@@ -779,7 +780,7 @@ class EmployeeScheduleWidget(QWidget):
             logger_obj=logger,
             operation="schedule.weekly.add_assignment",
             action=lambda: save_from_dialog(dialog, save) and show_change(self, self.refresh_weekly),
-            on_error=lambda exc: self._handle_error("Weekly Schedule", exc),
+            on_error=lambda exc: self._handle_error("Lịch làm trong tuần", exc),
             employee_id=self.employee.id,
             capability="schedule.manage",
         )
@@ -794,15 +795,15 @@ class EmployeeScheduleWidget(QWidget):
     def _delete_assignment_of(self, assignment_id):
         if QMessageBox.question(
             self,
-            "Weekly Schedule",
-            "Delete selected weekly assignment?",
+            "Lịch làm trong tuần",
+            "Xóa ca làm này?",
         ) != QMessageBox.StandardButton.Yes:
             return
         if (yield from ui_operation(
             logger_obj=logger,
             operation="schedule.weekly.delete_assignment",
             action=lambda: self.service.delete_week_assignment(assignment_id),
-            on_error=lambda exc: self._handle_error("Weekly Schedule", exc),
+            on_error=lambda exc: self._handle_error("Lịch làm trong tuần", exc),
             employee_id=self.employee.id,
             record_id=assignment_id,
             capability="schedule.manage",
@@ -815,16 +816,16 @@ class EmployeeScheduleWidget(QWidget):
             return
         if QMessageBox.question(
             self,
-            "Publish Weekly Schedule",
-            "Publish the entire weekly schedule as the official employee schedule? "
-            "After publishing it is locked until explicitly re-opened.",
+            "Công bố lịch tuần",
+            "Công bố lịch cả tuần cho nhân viên? "
+            "Sau khi công bố, lịch bị khóa cho tới khi được mở lại.",
         ) != QMessageBox.StandardButton.Yes:
             return
         if (yield from ui_operation(
             logger_obj=logger,
             operation="schedule.weekly.publish",
             action=lambda: self.service.publish_week(self._week_start),
-            on_error=lambda exc: self._handle_error("Publish Weekly Schedule", exc),
+            on_error=lambda exc: self._handle_error("Công bố lịch tuần", exc),
             employee_id=self.employee.id,
             capability="schedule.manage",
         )):
@@ -836,15 +837,15 @@ class EmployeeScheduleWidget(QWidget):
             return
         if QMessageBox.question(
             self,
-            "Freeze Weekly Schedule",
-            "Freeze this published week as an immutable operational record?",
+            "Khóa lịch tuần",
+            "Khóa tuần đã công bố này? Sau đó lịch không sửa được nữa, trừ khi mở lại.",
         ) != QMessageBox.StandardButton.Yes:
             return
         if (yield from ui_operation(
             logger_obj=logger,
             operation="schedule.weekly.freeze",
             action=lambda: self.service.freeze_week(self._week_start),
-            on_error=lambda exc: self._handle_error("Freeze Weekly Schedule", exc),
+            on_error=lambda exc: self._handle_error("Khóa lịch tuần", exc),
             employee_id=self.employee.id,
             capability="schedule.manage",
         )):
@@ -859,23 +860,23 @@ class EmployeeScheduleWidget(QWidget):
             return
         reason, ok = QInputDialog.getText(
             self,
-            "Re-open Schedule for Override",
-            "Reason for changing this official schedule:",
+            "Mở lại lịch tuần",
+            "Lý do sửa lịch đã công bố:",
         )
         reason = reason.strip() if ok else ""
         if not reason:
             return
         if QMessageBox.question(
             self,
-            "Confirm Schedule Override",
-            "Re-open this official week as a new DRAFT revision? This action will be audited.",
+            "Mở lại lịch tuần",
+            "Mở lại tuần này thành bản nháp mới? Việc này được ghi vào nhật ký.",
         ) != QMessageBox.StandardButton.Yes:
             return
         if (yield from ui_operation(
             logger_obj=logger,
             operation="schedule.weekly.override",
             action=lambda: self.service.reopen_week_for_override(self._week_start, reason),
-            on_error=lambda exc: self._handle_error("Schedule Override", exc),
+            on_error=lambda exc: self._handle_error("Mở lại lịch tuần", exc),
             employee_id=self.employee.id,
             capability="schedule.manage",
         )):
@@ -891,7 +892,7 @@ class EmployeeScheduleWidget(QWidget):
             action=lambda: save_from_dialog(
                 dialog, lambda: self.service.add_rule(self.employee.id, *dialog.values())
             ) and show_change(self, self.refresh_template),
-            on_error=lambda exc: self._handle_error("Schedule Template", exc),
+            on_error=lambda exc: self._handle_error("Lịch lặp lại", exc),
             employee_id=self.employee.id,
             capability="schedule.manage",
         )
@@ -938,7 +939,7 @@ class EmployeeScheduleWidget(QWidget):
         about = dict(
             logger_obj=logger,
             operation="schedule.edit_rule",
-            on_error=lambda exc: self._handle_error("Schedule Template", exc),
+            on_error=lambda exc: self._handle_error("Lịch lặp lại", exc),
             employee_id=self.employee.id,
             record_id=rule_id,
             capability="schedule.manage",
@@ -958,14 +959,14 @@ class EmployeeScheduleWidget(QWidget):
     def _delete_rule_of(self, rule_id):
         if QMessageBox.question(
             self,
-            "Schedule Template",
-            "Delete selected schedule rule?",
+            "Lịch lặp lại",
+            "Xóa lịch lặp lại này?",
         ) == QMessageBox.StandardButton.Yes:
             if (yield from ui_operation(
                 logger_obj=logger,
                 operation="schedule.delete_rule",
                 action=lambda: self.service.delete_rule(rule_id),
-                on_error=lambda exc: self._handle_error("Schedule Template", exc),
+                on_error=lambda exc: self._handle_error("Lịch lặp lại", exc),
                 employee_id=self.employee.id,
                 record_id=rule_id,
                 capability="schedule.manage",
@@ -982,7 +983,7 @@ class EmployeeScheduleWidget(QWidget):
             action=lambda: save_from_dialog(
                 dialog, lambda: self.service.add_exception(self.employee.id, *dialog.values())
             ) and show_change(self, self.refresh_template),
-            on_error=lambda exc: self._handle_error("Schedule Template", exc),
+            on_error=lambda exc: self._handle_error("Lịch lặp lại", exc),
             employee_id=self.employee.id,
             capability="schedule.manage",
         )
@@ -999,14 +1000,14 @@ class EmployeeScheduleWidget(QWidget):
     def _delete_exception_of(self, exception_id):
         if QMessageBox.question(
             self,
-            "Schedule Template",
-            "Delete selected schedule exception?",
+            "Lịch lặp lại",
+            "Xóa ngày khác lịch này?",
         ) == QMessageBox.StandardButton.Yes:
             if (yield from ui_operation(
                 logger_obj=logger,
                 operation="schedule.delete_exception",
                 action=lambda: self.service.delete_exception(exception_id),
-                on_error=lambda exc: self._handle_error("Schedule Template", exc),
+                on_error=lambda exc: self._handle_error("Lịch lặp lại", exc),
                 employee_id=self.employee.id,
                 record_id=exception_id,
                 capability="schedule.manage",

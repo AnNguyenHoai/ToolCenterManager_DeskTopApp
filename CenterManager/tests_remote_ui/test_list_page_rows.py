@@ -88,13 +88,14 @@ def test_deactivate_on_page_two_reaches_the_account_shown(desktop, monkeypatch) 
     first = _key(page.data_table.table, 3)
     page.data_table.next_btn.click()
     table = page.data_table.table
-    key, username, full_name = _key(table, 3), table.item(3, 0).text(), table.item(3, 1).text()
+    key, full_name, username = _key(table, 3), table.item(3, 0).text(), table.item(3, 1).text()
     assert key != first and full_name
     _menu(
         monkeypatch, user_list_page,
         lambda: page.data_table.context_menu_requested.emit(QPoint(), 3),
-    )["Deactivate Account"].trigger()
-    assert window.messages == [("Deactivate User", f"Deactivate {username} ({full_name})?")]
+    )["Ngừng dùng tài khoản"].trigger()
+    assert window.messages == [
+        ("Ngừng dùng tài khoản", f"Ngừng dùng {username} ({full_name})?")]
     with window.factory() as db:
         assert not db.get(User, key).is_active
         assert db.get(User, first).is_active

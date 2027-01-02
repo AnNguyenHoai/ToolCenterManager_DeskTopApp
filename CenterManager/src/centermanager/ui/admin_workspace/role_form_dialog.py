@@ -8,6 +8,10 @@ from PySide6.QtWidgets import (
     QLabel
 )
 
+from centermanager.ui.design_system.desktop import set_role
+from centermanager.ui.admin_workspace.admin_words import (
+    category_text, permission_text, role_description, role_text,
+)
 from centermanager.ui.design_system.foundation import AppDialog
 from centermanager.core.based_on import based_on
 from centermanager.services.permission_service import PermissionService, RoleLifecycleError
@@ -28,7 +32,7 @@ class RoleFormDialog(AppDialog):
         self._role = None
         self._viewing = viewing
         self._may_edit = may_edit
-        self.setWindowTitle("Edit Role" if self._is_edit else "Add Role")
+        self.setWindowTitle("Sửa vai trò" if self._is_edit else "Thêm vai trò")
         self.setMinimumWidth(620)
         self.resize(720, 650)
         self._setup_ui()
@@ -46,12 +50,12 @@ class RoleFormDialog(AppDialog):
     def _setup_ui(self):
         layout = QVBoxLayout(self)
         form = QFormLayout()
-        self.name_edit = QLineEdit(); self.name_edit.setPlaceholderText("e.g. assistant_manager")
-        self.display_name_edit = QLineEdit(); self.display_name_edit.setPlaceholderText("Role name shown to users")
+        self.name_edit = QLineEdit(); self.name_edit.setPlaceholderText("Ví dụ: tro_ly (chữ thường, không dấu)")
+        self.display_name_edit = QLineEdit()
         self.description_edit = QTextEdit(); self.description_edit.setFixedHeight(70)
-        form.addRow("Role key *", self.name_edit)
-        form.addRow("Display name *", self.display_name_edit)
-        form.addRow("Description", self.description_edit)
+        form.addRow("Mã vai trò *", self.name_edit)
+        form.addRow("Tên hiển thị *", self.display_name_edit)
+        form.addRow("Mô tả", self.description_edit)
         layout.addLayout(form)
 
         self.system_notice = QLabel()
@@ -59,7 +63,7 @@ class RoleFormDialog(AppDialog):
         self.system_notice.setVisible(False)
         layout.addWidget(self.system_notice)
 
-        layout.addWidget(QLabel("Permissions"))
+        layout.addWidget(set_role(QLabel("Quyền"), "sectionTitle"))
         self.permissions_area = QScrollArea(); self.permissions_area.setWidgetResizable(True)
         self.permissions_container = QWidget(); self.permissions_layout = QVBoxLayout(self.permissions_container)
         self.permissions_area.setWidget(self.permissions_container)
@@ -68,25 +72,32 @@ class RoleFormDialog(AppDialog):
         self.unsaved_line = UnsavedLine(self, reload=self._reload)
         layout.addWidget(self.unsaved_line)
         buttons = QHBoxLayout(); buttons.addStretch()
-        self.edit_btn = QPushButton("Edit"); self.edit_btn.setVisible(False)
+        self.edit_btn = QPushButton("Sửa"); self.edit_btn.setVisible(False)
         self.edit_btn.clicked.connect(lambda: self._set_viewing(False)); buttons.addWidget(self.edit_btn)
-        self.save_btn = QPushButton("Save"); self.cancel_btn = QPushButton("Cancel")
-        buttons.addWidget(self.save_btn); buttons.addWidget(self.cancel_btn); layout.addLayout(buttons)
+        self.save_btn = QPushButton("Lưu"); self.cancel_btn = QPushButton("Hủy")
+        set_role(self.save_btn, "primary")
+        buttons.addWidget(self.cancel_btn); buttons.addWidget(self.save_btn); layout.addLayout(buttons)
         self.save_btn.clicked.connect(self._save); self.cancel_btn.clicked.connect(self.reject)
 
     def _load_role(self):
         role = self._service.get_role(self._role_id)
         if role is None:
-            QMessageBox.warning(self, "Error", "Role not found."); close_unloaded(self); return
+            QMessageBox.warning(self, "Lỗi", "Không tìm thấy vai trò này."); close_unloaded(self); return
         self._load_permissions(set())
         self._show_role(role)
         if self._role.is_system:
-            self.system_notice.setText("This is a protected system role. Its role key and permissions cannot be changed.")
+            self.system_notice.setText("Vai trò có sẵn: không đổi được mã và quyền.")
             self.system_notice.setVisible(True)
 
     def _set_viewing(self, viewing: bool):
         self._viewing = viewing
-        self.setWindowTitle("Role" if viewing else "Edit Role")
+        self.setWindowTitle("Vai trò" if viewing else "Sửa vai trò")
+        if self._role is not None:
+            # A role of the app is shown in Vietnamese; who edits sees what is stored.
+            self.display_name_edit.setText(role_text(self._role) if viewing else self._role.display_name)
+            self.description_edit.setPlainText(
+                role_description(self._role) if viewing else self._role.description or ""
+            )
         self.display_name_edit.setReadOnly(viewing)
         self.description_edit.setReadOnly(viewing)
         fixed = viewing or self._role is None or self._role.is_system
@@ -94,7 +105,7 @@ class RoleFormDialog(AppDialog):
         self.edit_btn.setVisible(viewing and self._may_edit)
         self.save_btn.setVisible(not viewing)
         self.save_btn.setEnabled(not viewing)
-        self.cancel_btn.setText("Close" if viewing else "Cancel")
+        self.cancel_btn.setText("Đóng" if viewing else "Hủy")
 
     def _reload(self):
         self._show_role(found(self._service.get_role(self._role_id)))
@@ -110,12 +121,12 @@ class RoleFormDialog(AppDialog):
 
     def _load_permissions(self, selected: Set[str]):
         for category, permissions in self._service.get_permissions_by_category().items():
-            group = QGroupBox(category.replace("_", " ").title())
+            group = QGroupBox(category_text(category))
             box = QVBoxLayout(group)
             for permission in permissions:
-                check = QCheckBox(permission.name)
+                check = QCheckBox(permission_text(permission.name))
                 check.setChecked(permission.name in selected)
-                if permission.description: check.setToolTip(permission.description)
+                check.setToolTip(permission.name)
                 self._permission_checks[permission.name] = check
                 box.addWidget(check)
             self.permissions_layout.addWidget(group)
@@ -129,7 +140,7 @@ class RoleFormDialog(AppDialog):
         # A list, because a set cannot be sent to a server.
         permissions = sorted(name for name, check in self._permission_checks.items() if check.isChecked())
         if not name or not display_name:
-            QMessageBox.warning(self, "Validation", "Role key and display name are required."); return
+            QMessageBox.warning(self, "Chưa lưu", "Hãy nhập mã và tên hiển thị."); return
         self.unsaved_line.clear()
         try:
             if self._is_edit:
@@ -139,7 +150,7 @@ class RoleFormDialog(AppDialog):
                 yield lambda: self._service.create_role(name, display_name, description, permissions)
             self.accept()
         except (ValueError, RoleLifecycleError) as exc:
-            QMessageBox.warning(self, "Role", str(exc))
+            QMessageBox.warning(self, "Vai trò", str(exc))
         except Exception as exc:
             if not self.unsaved_line.explain(exc):
-                QMessageBox.critical(self, "Error", f"Could not save role: {exc}")
+                QMessageBox.critical(self, "Lỗi", f"Chưa lưu được vai trò: {exc}")

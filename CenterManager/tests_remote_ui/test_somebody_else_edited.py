@@ -92,7 +92,7 @@ def _entry(dialog_class, press: Callable, method: str, others: Callable, **kwarg
 
 
 def _edit_booking(broken, _patch) -> None:
-    widget = broken.open_employee(broken.ids.employee, "Attendance")._working_time_widget
+    widget = broken.open_employee(broken.ids.employee, "Chấm công")._working_time_widget
     widget.month.setDate(broken.ids.worked_day)
     widget.table.selectRow(next(
         row for row in range(widget.table.rowCount())
@@ -102,7 +102,7 @@ def _edit_booking(broken, _patch) -> None:
 
 
 def _edit_rule(broken, _patch) -> None:
-    widget = broken.open_employee(broken.ids.employee, "Schedule")._schedule_widget
+    widget = broken.open_employee(broken.ids.employee, "Lịch làm việc")._schedule_widget
     widget.rules.selectRow(0)
     widget.edit_rule.click()
 

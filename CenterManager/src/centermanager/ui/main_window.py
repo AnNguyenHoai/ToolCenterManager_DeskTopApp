@@ -259,11 +259,11 @@ class MainWindow(QMainWindow):
         # Startup sync has already completed and the user is logged in.
         # This reminder is informational; never changes a WRITE lease.
         recovery_menu = self.app_top_bar.add_menu("Khôi phục")
-        recovery_history = recovery_menu.addAction("Danh sách Recovery Case")
+        recovery_history = recovery_menu.addAction("Danh sách mục khôi phục")
         recovery_history.triggered.connect(self._show_recovery_case_history)
-        recovery_log_action = recovery_menu.addAction("Kiểm tra log Recovery")
+        recovery_log_action = recovery_menu.addAction("Kiểm tra nhật ký khôi phục")
         recovery_log_action.triggered.connect(self._show_pending_review_notices)
-        self._recovery_pending_action = recovery_menu.addAction("Recovery: đang kiểm tra...")
+        self._recovery_pending_action = recovery_menu.addAction("Khôi phục: đang kiểm tra…")
         self._recovery_pending_action.triggered.connect(self._open_pending_recovery_review)
         self._recovery_pending_action.setVisible(False)
         QTimer.singleShot(0, self._show_pending_recovery_cases)
@@ -299,14 +299,14 @@ class MainWindow(QMainWindow):
         from centermanager.platform.write_recovery import WriteRecoveryJournal
         log_root = WriteRecoveryJournal().root
         dialog = QMessageBox(self)
-        dialog.setWindowTitle("Recovery — Cần kiểm tra log thủ công")
+        dialog.setWindowTitle("Cần kiểm tra nhật ký khôi phục")
         dialog.setIcon(QMessageBox.Icon.Warning)
         dialog.setText(
-            "Ứng dụng đang sử dụng Git MAIN. Recovery cũ vẫn cần kiểm tra, "
+            "Ứng dụng đang sử dụng bản chung trên Git. Bản khôi phục cũ vẫn cần kiểm tra, "
             "nhưng chưa tạo được thông báo để đánh dấu Đã kiểm tra."
         )
         open_btn = dialog.addButton(
-            "Mở thư mục log", QMessageBox.ButtonRole.ActionRole
+            "Mở thư mục nhật ký", QMessageBox.ButtonRole.ActionRole
         )
         dialog.addButton("Để lần sau", QMessageBox.ButtonRole.RejectRole)
         dialog.exec()
@@ -340,33 +340,33 @@ class MainWindow(QMainWindow):
         except Exception:
             logger.exception("Recovery review queue unavailable")
             self.statusBar().showMessage(
-                "Không thể mở danh sách log Recovery; kiểm tra thư mục recovery", 20000
+                "Không thể mở nhật ký khôi phục; kiểm tra thư mục khôi phục", 20000
             )
             return
 
         for item in pending:
             while True:
                 dialog = QMessageBox(self)
-                dialog.setWindowTitle("Recovery — Cần kiểm tra dữ liệu")
+                dialog.setWindowTitle("Khôi phục: cần kiểm tra dữ liệu")
                 dialog.setIcon(QMessageBox.Icon.Warning)
                 dialog.setText(
-                    "Trung tâm đang sử dụng dữ liệu chính thức từ Git MAIN.\n"
-                    "Có ghi nhận thay đổi local cần kiểm tra thủ công."
+                    "Trung tâm đang sử dụng dữ liệu chính thức từ bản chung trên Git.\n"
+                    "Có ghi nhận thay đổi trên máy này cần kiểm tra thủ công."
                 )
                 dialog.setInformativeText(
-                    "Log chỉ là danh mục thao tác, có thể không đủ giá trị "
+                    "Nhật ký chỉ là danh mục thao tác, có thể không đủ giá trị "
                     "để nhập lại. Hãy đối chiếu với số dư, thu chi và công nợ "
-                    "trên Git MAIN trước khi cập nhật.\n"
-                    "Đã kiểm tra: không nhắc lại case này. "
+                    "trên bản chung trên Git trước khi cập nhật.\n"
+                    "Đã kiểm tra: không nhắc lại mục này. "
                     "Để lần sau: sẽ tiếp tục nhắc khi khởi động."
                 )
                 report_button = dialog.addButton("Xuất báo cáo thao tác (.txt)", QMessageBox.ButtonRole.ActionRole)
                 can_compare_finance = self._permission_helper.has_permission("finance.view")
                 compare_button = (
-                    dialog.addButton("Đối chiếu thu/chi với MAIN", QMessageBox.ButtonRole.ActionRole)
+                    dialog.addButton("Đối chiếu thu/chi với bản chung", QMessageBox.ButtonRole.ActionRole)
                     if can_compare_finance else None
                 )
-                open_button = dialog.addButton("Mở thư mục log", QMessageBox.ButtonRole.ActionRole)
+                open_button = dialog.addButton("Mở thư mục nhật ký", QMessageBox.ButtonRole.ActionRole)
                 reviewed_button = dialog.addButton("Đã kiểm tra", QMessageBox.ButtonRole.AcceptRole)
                 skip_button = dialog.addButton("Để lần sau", QMessageBox.ButtonRole.RejectRole)
                 dialog.setDefaultButton(skip_button)
@@ -387,8 +387,8 @@ class MainWindow(QMainWindow):
                     )
                     if confirm == QMessageBox.StandardButton.Yes:
                         filename, _ = QFileDialog.getSaveFileName(
-                            self, "Xuất đối chiếu Recovery",
-                            "recovery-finance-compare.json", "JSON (*.json)"
+                            self, "Xuất bản đối chiếu khôi phục",
+                            "recovery-finance-compare.json", "Tệp JSON (*.json)"
                         )
                         if filename:
                             try:
@@ -399,15 +399,15 @@ class MainWindow(QMainWindow):
                                 )
                                 write_secure_report(Path(filename), render_report_json(report))
                                 QMessageBox.information(
-                                    self, "Recovery", "Đã xuất báo cáo đối chiếu. "
+                                    self, "Khôi phục dữ liệu", "Đã xuất báo cáo đối chiếu. "
                                     "Luôn kiểm tra trùng giao dịch trước khi nhập lại."
                                 )
                             except Exception:
                                 logger.exception("Modern Recovery finance comparison unavailable")
                                 QMessageBox.warning(
                                     self, "Không thể đối chiếu",
-                                    "Chưa xác minh được DB/WAL cũ, SQLCipher hoặc Git MAIN. "
-                                    "Không xuất báo cáo suy đoán; backup vẫn giữ nguyên."
+                                    "Chưa xác minh được DB/WAL cũ, SQLCipher hoặc bản chung trên Git. "
+                                    "Không xuất báo cáo suy đoán; bản lưu vẫn giữ nguyên."
                                 )
                     continue
                 if choice is report_button:
@@ -415,7 +415,7 @@ class MainWindow(QMainWindow):
                     from centermanager.database.encryption import DatabaseKeyStore
                     from centermanager.platform.recovery_readable_report import build_notice_report
                     name, _ = QFileDialog.getSaveFileName(
-                        self, "Xuất Recovery để đối chiếu",
+                        self, "Xuất bản khôi phục để đối chiếu",
                         "recovery-review-" + item["id"][:12] + ".txt",
                         "Văn bản UTF-8 (*.txt)"
                     )
@@ -427,16 +427,16 @@ class MainWindow(QMainWindow):
                             )
                             Path(name).write_text(report, encoding="utf-8")
                             QMessageBox.information(
-                                self, "Recovery",
+                                self, "Khôi phục dữ liệu",
                                 "Đã xuất danh mục thao tác. Báo cáo có thể thiếu và "
-                                "không chứng minh thao tác nào chưa có trên MAIN."
+                                "không chứng minh thao tác nào chưa có trên bản chung."
                             )
                         except Exception:
                             logger.exception("Recovery human-readable report export failed")
                             QMessageBox.warning(
-                                self, "Recovery",
-                                "Không thể giải mã/xác minh sự kiện Recovery. "
-                                "Backup gốc vẫn được giữ nguyên; chưa xuất báo cáo."
+                                self, "Khôi phục dữ liệu",
+                                "Không thể giải mã/xác minh sự kiện khôi phục. "
+                                "Bản lưu gốc vẫn được giữ nguyên; chưa xuất báo cáo."
                             )
                     continue
                 if choice is open_button:
@@ -450,7 +450,7 @@ class MainWindow(QMainWindow):
                     except Exception:
                         logger.exception("Recovery review acknowledgment could not be saved")
                         QMessageBox.warning(
-                            self, "Recovery", "Không ghi được trạng thái Đã kiểm tra. "
+                            self, "Khôi phục dữ liệu", "Không ghi được trạng thái Đã kiểm tra. "
                             "Lần khởi động sau sẽ nhắc lại."
                         )
                     break
@@ -471,7 +471,7 @@ class MainWindow(QMainWindow):
             review_pending = advisory_queue.pending()
             if review_pending:
                 self._recovery_pending_action.setText(
-                    f"Cần kiểm tra {len(review_pending)} log Recovery"
+                    f"Cần kiểm tra {len(review_pending)} mục khôi phục"
                 )
                 self._recovery_pending_action.setVisible(True)
                 # Show after the main window is constructed and login complete.
@@ -521,23 +521,23 @@ class MainWindow(QMainWindow):
                 self._recovery_pending_action.setVisible(False)
                 return
             self._recovery_pending_action.setText(
-                f"Cần kiểm tra {len(review_pending)} log, {count} case, "
-                f"{archives} backup Recovery"
+                f"Cần kiểm tra {len(review_pending)} mục, {count} ca, "
+                f"{archives} bản lưu khôi phục"
             )
             self._recovery_pending_action.setVisible(True)
             self.statusBar().showMessage(
-                f"Có {count} Recovery Case cần đối chiếu với Git MAIN. "
+                f"Có {count} mục khôi phục cần đối chiếu với bản chung trên Git. "
                 "Mở menu Khôi phục để xem; thao tác hiện tại không bị chặn.",
                 20000,
             )
         except Exception:
             logger.exception("Recovery Case reminder could not be verified")
             self._recovery_pending_action.setText(
-                "Recovery Case chưa xác minh được - liên hệ hỗ trợ"
+                "Mục khôi phục chưa xác minh được - liên hệ hỗ trợ"
             )
             self._recovery_pending_action.setVisible(True)
             self.statusBar().showMessage(
-                "Không xác minh được Recovery metadata; giữ nguyên backup và "
+                "Không xác minh được thông tin khôi phục; giữ nguyên bản lưu và "
                 "liên hệ hỗ trợ. Chưa đánh dấu case nào đã kiểm tra.",
                 20000,
             )
@@ -566,8 +566,8 @@ class MainWindow(QMainWindow):
         except Exception:
             logger.exception("Recovery Case history unavailable")
             QMessageBox.warning(
-                self, "Không thể xem Recovery Case",
-                "Không đọc được thông tin recovery. Vui lòng giữ nguyên backup."
+                self, "Không thể xem mục khôi phục",
+                "Không đọc được thông tin khôi phục. Vui lòng giữ nguyên bản lưu."
             )
 
     def _runtime_version(self) -> str:
@@ -633,9 +633,26 @@ class MainWindow(QMainWindow):
     # ===== Setup Methods =====
 
     def _setup_home(self) -> None:
-        self.home_page = HomePage(home_service=self._home_service, parent=self)
+        self.home_page = HomePage(
+            home_service=self._home_service, parent=self,
+            class_service=self._class_service, session_service=self._session_service,
+            outstanding_service=self._outstanding_service,
+            to_do_follows=self._reads_to_do_later(),
+        )
         self.home_page.workspace_selected.connect(self._on_workspace_selected)
+        self.home_page.page_selected.connect(self._on_page_selected)
         self.central_stack.addWidget(self.home_page)
+
+    def _reads_to_do_later(self) -> bool:
+        return False
+
+    def _on_page_selected(self, workspace_id: str, page_id: str) -> None:
+        workspace = getattr(self, f"{workspace_id}_workspace")
+        self.records.forget_trail()
+        self.global_sidebar.set_active(workspace_id)
+        self.central_stack.setCurrentWidget(workspace)
+        workspace.navigate_to(page_id)
+        self._update_waiting_status()
 
     def _setup_student_workspace(self) -> None:
         self.student_workspace = StudentWorkspaceShell(
@@ -845,8 +862,8 @@ class MainWindow(QMainWindow):
                 "Authoritative WRITE queue no longer contains this request"
             )
             self.statusBar().showMessage(
-                "Your editing request is no longer in the queue. "
-                "Start editing again if you still need write access.",
+                "Yêu cầu sửa của bạn không còn trong hàng chờ. "
+                "Nếu vẫn cần sửa, hãy bấm Bắt đầu sửa lần nữa.",
                 8000,
             )
             self._update_write_buttons()
@@ -886,11 +903,11 @@ class MainWindow(QMainWindow):
 
         if count > 0 and count != previous_count:
             if count == 1 and next_username:
-                message = f"{next_username} is waiting for editing access."
+                message = f"{next_username} đang chờ được sửa."
             elif next_username:
-                message = f"{count} users are waiting for editing access. Next: {next_username}."
+                message = f"{count} người đang chờ được sửa. Tiếp theo: {next_username}."
             else:
-                message = f"{count} users are waiting for editing access."
+                message = f"{count} người đang chờ được sửa."
             self.statusBar().showMessage(message, 8000)
 
     def _on_lease_renewal_failed(self, payload) -> None:
@@ -913,7 +930,7 @@ class MainWindow(QMainWindow):
         )
         if self._transaction.pause_editing_for_lost_authority(reason):
             self.statusBar().showMessage(
-                "WRITE lease renewal failed. Editing was paused for data safety; this was not an inactivity timeout.",
+                "Chưa gia hạn được quyền sửa nên việc sửa tạm dừng để giữ an toàn cho dữ liệu.",
                 10000,
             )
             self._update_write_buttons()
@@ -951,7 +968,7 @@ class MainWindow(QMainWindow):
         )
         if self._transaction.pause_editing_for_idle_timeout():
             self.statusBar().showMessage(
-                "Editing paused after 30 minutes of inactivity. Recover editing to continue.",
+                "Đã tạm dừng sửa sau 30 phút không thao tác. Bấm Khôi phục phiên sửa để làm tiếp.",
                 10000,
             )
             self._update_write_buttons()
@@ -1035,7 +1052,7 @@ class MainWindow(QMainWindow):
         if offline_read_active() and state == WriteTransactionState.IDLE:
             self.start_edit_btn.setVisible(True)
             self.start_edit_btn.setEnabled(False)
-            self.start_edit_btn.setText("Offline - READ only")
+            self.start_edit_btn.setText("Không có mạng, chỉ xem")
             self.finish_edit_btn.setVisible(False)
             self.cancel_btn.setVisible(False)
             self.app_top_bar.set_transaction_text("Offline READ - cached data")
@@ -1077,7 +1094,7 @@ class MainWindow(QMainWindow):
                 )
                 self.start_edit_btn.setVisible(True)
                 self.start_edit_btn.setEnabled(True)
-                self.start_edit_btn.setText("Recover editing")
+                self.start_edit_btn.setText("Khôi phục phiên sửa")
             self.app_top_bar.set_mode("FINISHING", "warning")
             self._update_write_actions(False)
             self._editing_idle_timer.stop()
@@ -1086,15 +1103,15 @@ class MainWindow(QMainWindow):
         if state == WriteTransactionState.IDLE:
             self.app_top_bar.set_waiting_requests(0)
             self._last_holder_waiting_request_count = 0
-            self.start_edit_btn.setText("Start editing")
+            self.start_edit_btn.setText("Bắt đầu sửa")
             self.start_edit_btn.setEnabled(True)
             self.start_edit_btn.setVisible(True)
-            self.finish_edit_btn.setText("Finish editing")
+            self.finish_edit_btn.setText("Kết thúc sửa")
             self.finish_edit_btn.setVisible(False)
             self.cancel_btn.setVisible(False)
             self.app_top_bar.set_transaction_text("Ready")
         elif state == WriteTransactionState.WAITING:
-            self.start_edit_btn.setText("Waiting...")
+            self.start_edit_btn.setText("Đang chờ…")
             self.start_edit_btn.setEnabled(False)
             self.start_edit_btn.setVisible(True)
             self.finish_edit_btn.setVisible(False)
@@ -1130,15 +1147,15 @@ class MainWindow(QMainWindow):
             self.statusBar().clearMessage()
         elif is_editing:
             self.start_edit_btn.setVisible(False)
-            self.finish_edit_btn.setText("Finish editing")
+            self.finish_edit_btn.setText("Kết thúc sửa")
             self.finish_edit_btn.setEnabled(True)
             self.finish_edit_btn.setVisible(True)
             self.cancel_btn.setVisible(False)
             self.app_top_bar.set_transaction_text("Editing")
-            self.statusBar().showMessage("Editing mode - click Finish when done")
+            self.statusBar().showMessage("Đang sửa. Xong thì bấm Kết thúc sửa.")
         elif state == WriteTransactionState.PUBLISHED_LOCK_RELEASE_PENDING:
             self.start_edit_btn.setVisible(False)
-            self.finish_edit_btn.setText("Retry release")
+            self.finish_edit_btn.setText("Thử trả quyền sửa lại")
             self.finish_edit_btn.setEnabled(True)
             self.finish_edit_btn.setVisible(True)
             self.cancel_btn.setVisible(False)
@@ -1149,8 +1166,8 @@ class MainWindow(QMainWindow):
                 "warning",
             )
             self.statusBar().showMessage(
-                "Changes are already published. Retry releasing the edit lock; "
-                "the data will not be published again."
+                "Thay đổi đã được đồng bộ. Hãy thử trả quyền sửa lại; "
+                "dữ liệu không bị gửi lần nữa."
             )
             self._update_write_actions(False)
             self._editing_idle_timer.stop()
@@ -1162,14 +1179,14 @@ class MainWindow(QMainWindow):
             self.app_top_bar.set_transaction_text("Data changed on another computer")
             self.app_top_bar.set_mode("CONFLICT", "danger")
             self.app_top_bar.set_editor_state("Resolve before editing", "danger")
-            self.statusBar().showMessage("MAIN conflict: please refresh and try again")
+            self.statusBar().showMessage("Dữ liệu chung đã thay đổi: hãy tải lại rồi thử lại")
             if not getattr(self, "_conflict_dialog_shown", False):
                 self._conflict_dialog_shown = True
                 QMessageBox.warning(
                     self,
-                    "Data Changed",
-                    "The data was changed on another computer.\n\n"
-                    "Please refresh before finishing your changes.",
+                    "Dữ liệu đã thay đổi",
+                    "Dữ liệu đã được thay đổi ở máy khác.\n\n"
+                    "Hãy tải lại trước khi kết thúc sửa.",
                 )
             self._update_write_actions(False)
             return
@@ -1200,16 +1217,16 @@ class MainWindow(QMainWindow):
         session_id = lock_status.get("session_id")
         current_session = self._collaboration_manager.get_session_id()
         if lock_status.get("state") == "UNKNOWN":
-            owner_display = "WRITE authority cannot be verified. Check Git connectivity."
+            owner_display = "Chưa xác nhận được quyền sửa. Hãy kiểm tra mạng."
         elif lock_status.get("state") == "GRACE":
-            owner_display = "WRITE lease is in the clock-skew safety window."
+            owner_display = "Quyền sửa vừa hết hạn, đang chờ thêm ít phút cho an toàn."
         elif is_locked and owner:
             if session_id == current_session:
-                owner_display = f"You are editing as {owner}"
+                owner_display = f"Bạn đang sửa với tên {owner}"
             else:
-                owner_display = f"{owner} is editing"
+                owner_display = f"{owner} đang sửa"
         else:
-            owner_display = "No active editor"
+            owner_display = "Chưa có ai sửa"
         self.statusBar().showMessage(owner_display, 5000)
         self._update_waiting_status()
 
@@ -1274,7 +1291,7 @@ class MainWindow(QMainWindow):
         from centermanager.platform.sync.offline_read_state import offline_read_active
         if offline_read_active():
             self.statusBar().showMessage(
-                "Offline READ: Start Editing requires an authenticated Git MAIN sync.", 8000,
+                "Không có mạng: cần đồng bộ được với dữ liệu chung mới sửa được.", 8000,
             )
             self._update_write_buttons()
             return
@@ -1286,11 +1303,11 @@ class MainWindow(QMainWindow):
             logger.info("Recovering stale editing session")
             if self._transaction.recover_stale_editing():
                 self.statusBar().showMessage(
-                    "Editing authority recovered. You can continue your work.",
+                    "Đã lấy lại quyền sửa. Bạn làm tiếp được.",
                     5000,
                 )
             else:
-                reason = self._transaction.last_start_error or "Editing recovery failed."
+                reason = self._transaction.last_start_error or "Chưa khôi phục được phiên sửa."
                 self.statusBar().showMessage(reason, 8000)
             self._update_write_buttons()
             return
@@ -1323,7 +1340,7 @@ class MainWindow(QMainWindow):
         if success:
             self._transaction._has_changes = False
             self.statusBar().showMessage(
-                "Editing started. Make your changes, then click Finish Editing.",
+                "Đã bắt đầu sửa. Xong thì bấm Kết thúc sửa.",
                 3000,
             )
             self._update_write_buttons()
@@ -1335,7 +1352,7 @@ class MainWindow(QMainWindow):
         else:
             self.statusBar().showMessage(
                 self._transaction.last_start_error
-                or "Could not acquire write lock.",
+                or "Chưa nhận được quyền sửa.",
                 5000,
             )
             self._update_write_buttons()
@@ -1359,7 +1376,7 @@ class MainWindow(QMainWindow):
         def on_publish_success():
             report_warning = self._transaction.report_warning
             self.statusBar().showMessage(
-                report_warning or "Changes published; local reports generated.",
+                report_warning or "Đã đồng bộ thay đổi và tạo báo cáo trên máy.",
                 0 if report_warning else 3000,
             )
             logger.info("Publish success - updating UI")
@@ -1377,10 +1394,10 @@ class MainWindow(QMainWindow):
             logger.error(f"Publish failure: {error}")
             QMessageBox.warning(
                 self,
-                "Publish Failed",
-                f"Could not publish changes: {error}\n\n"
-                "Your changes are saved locally but not shared.\n"
-                "You can Retry or Continue Offline.",
+                "Chưa đồng bộ được",
+                f"Chưa đồng bộ được thay đổi: {error}\n\n"
+                "Thay đổi đã lưu trên máy này nhưng chưa gửi cho máy khác.\n"
+                "Bạn có thể thử lại, hoặc làm tiếp khi chưa có mạng.",
             )
             self._update_write_buttons()
             if self._closing_requested:
@@ -1404,7 +1421,7 @@ class MainWindow(QMainWindow):
 
         self._update_write_buttons()
         if success and self._transaction.report_warning:
-            QMessageBox.warning(self, "Reports Incomplete", self._transaction.report_warning)
+            QMessageBox.warning(self, "Báo cáo chưa đủ", self._transaction.report_warning)
 
         if not success and self._transaction.state == WriteTransactionState.FAILED:
             self._show_publish_failure_dialog()
@@ -1417,24 +1434,24 @@ class MainWindow(QMainWindow):
 
     def _show_publish_failure_dialog(self) -> None:
         msg = QMessageBox(self)
-        msg.setWindowTitle("Publish Failed")
-        msg.setText("Publishing changes failed.")
-        msg.setInformativeText("What would you like to do?")
-        retry_btn = msg.addButton("Retry", QMessageBox.ActionRole)
-        offline_btn = msg.addButton("Continue Offline", QMessageBox.ActionRole)
+        msg.setWindowTitle("Chưa đồng bộ được")
+        msg.setText("Chưa đồng bộ được thay đổi.")
+        msg.setInformativeText("Bạn muốn làm gì?")
+        retry_btn = msg.addButton("Thử lại", QMessageBox.ActionRole)
+        offline_btn = msg.addButton("Làm tiếp, đồng bộ sau", QMessageBox.ActionRole)
         msg.exec()
 
         clicked = msg.clickedButton()
         if clicked == retry_btn:
             if self._transaction.retry_publish():
-                self.statusBar().showMessage("Publish successful.", 3000)
+                self.statusBar().showMessage("Đã đồng bộ.", 3000)
                 self._update_write_buttons()
             else:
                 self._show_publish_failure_dialog()
         elif clicked == offline_btn:
             self._transaction.continue_offline()
             self.statusBar().showMessage(
-                "Working offline. Changes will be published later.",
+                "Đang làm khi chưa có mạng. Thay đổi sẽ được đồng bộ sau.",
                 3000,
             )
             self._update_write_buttons()
@@ -1594,7 +1611,7 @@ class MainWindow(QMainWindow):
         ):
             self._transaction.on_write_granted()
         self.statusBar().showMessage(
-            f"Write access granted to {event.username}",
+            f"Đã trao quyền sửa cho {event.username}",
             3000,
         )
         self._update_write_buttons()
@@ -1602,7 +1619,7 @@ class MainWindow(QMainWindow):
 
     def _on_write_released(self, event) -> None:
         self.statusBar().showMessage(
-            f"Write access released by {event.username}",
+            f"Đã trả quyền sửa: {event.username}",
             3000,
         )
         self._update_write_buttons()
@@ -1616,11 +1633,11 @@ class MainWindow(QMainWindow):
     def _on_cancel_waiting(self) -> None:
         if self._transaction.state == WriteTransactionState.WAITING:
             if self._transaction.cancel_editing():
-                self.statusBar().showMessage("Write request cancelled.")
+                self.statusBar().showMessage("Đã hủy yêu cầu sửa.")
                 self._update_write_buttons()
             else:
                 self.statusBar().showMessage(
-                    "Failed to cancel request.",
+                    "Chưa hủy được yêu cầu.",
                     3000,
                 )
 
@@ -1638,7 +1655,7 @@ class MainWindow(QMainWindow):
             self.global_sidebar.foot.set_state(sync_text(event.new_status))
             if event.new_status == "failed":
                 self.statusBar().showMessage(
-                    "Synchronization failed. Check logs.",
+                    "Chưa đồng bộ được. Xem nhật ký để biết lý do.",
                     3000,
                 )
 
@@ -1654,7 +1671,7 @@ class MainWindow(QMainWindow):
     def _on_sync_completed_ui(self, event: SynchronizationCompleted) -> None:
         if self._sync_service is not None:
             self.statusBar().showMessage(
-                f"Runtime updated to v{event.new_version}",
+                f"Đã cập nhật dữ liệu lên bản {event.new_version}",
                 3000,
             )
             self.global_sidebar.foot.set_version(str(event.new_version))
@@ -1674,7 +1691,7 @@ class MainWindow(QMainWindow):
         if self._sync_service is not None:
             self.global_sidebar.foot.set_state(sync_text("failed"))
             self.statusBar().showMessage(
-                f"Sync failed: {event.error}",
+                f"Chưa đồng bộ được: {event.error}",
                 3000,
             )
 
@@ -1704,7 +1721,7 @@ class MainWindow(QMainWindow):
             logger.info("[MainWindow] Home page refreshed after reload required")
         self.global_sidebar.foot.set_version(str(event.new_version))
         self.statusBar().showMessage(
-            f"Runtime updated to version {event.new_version}",
+            f"Đã cập nhật dữ liệu lên bản {event.new_version}",
             3000,
         )
 
@@ -1798,7 +1815,7 @@ class MainWindow(QMainWindow):
             self._update_waiting_status()
         else:
             self.statusBar().showMessage(
-                f"Workspace {workspace_id} not available"
+                "Chưa mở được trang này."
             )
 
     def _go_home(self) -> None:
@@ -1891,16 +1908,16 @@ class MainWindow(QMainWindow):
     def closeEvent(self, event) -> None:
         if self._transaction is not None and self._transaction.is_editing:
             msg = QMessageBox(self)
-            msg.setWindowTitle("Unsaved Changes")
+            msg.setWindowTitle("Chưa kết thúc sửa")
             msg.setText(
-                "You are still editing.\nPlease finish editing before closing."
+                "Bạn vẫn đang sửa.\nHãy kết thúc sửa trước khi đóng."
             )
-            msg.setInformativeText("What would you like to do?")
+            msg.setInformativeText("Bạn muốn làm gì?")
             finish_btn = msg.addButton(
-                "Finish Editing",
+                "Kết thúc sửa",
                 QMessageBox.ActionRole,
             )
-            stay_btn = msg.addButton("Stay", QMessageBox.ActionRole)
+            stay_btn = msg.addButton("Ở lại", QMessageBox.ActionRole)
             msg.setDefaultButton(finish_btn)
             msg.exec()
 

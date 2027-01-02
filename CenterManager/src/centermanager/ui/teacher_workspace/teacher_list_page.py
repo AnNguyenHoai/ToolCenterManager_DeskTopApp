@@ -6,9 +6,9 @@ Now with collaboration support.
 import logging
 from typing import Optional, List
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QMessageBox, QMenu, QHeaderView
+    QWidget, QVBoxLayout, QMessageBox, QMenu
 )
 from PySide6.QtGui import QAction
 
@@ -18,11 +18,12 @@ from centermanager.services.teacher_service import TeacherService
 from centermanager.services.teacher_assignment_service import TeacherAssignmentService
 from centermanager.services.teacher_document_service import TeacherDocumentService
 from centermanager.services.teacher_timeline_service import TeacherTimelineService
-from centermanager.ui.design_system.foundation import ButtonVariant, Toolbar
+from centermanager.ui.design_system.foundation import Button, ButtonVariant, Toolbar
+from centermanager.ui.design_system.page import HeadBar
 from centermanager.ui.page_loading import Read, at_once, load_rows, refresh_page, show_change
 from centermanager.ui.shared.row_actions import RowAction, add_row_actions
 from centermanager.ui.shared import (
-    BulkActionBar, DataTable, LoadingWidget, SearchToolbar, TableDensity
+    BulkActionBar, DataTable, LoadingWidget, SearchToolbar
 )
 from centermanager.ui.teacher_workspace.teacher_form_dialog import TeacherFormDialog
 from centermanager.ui.edit_access import restrict, server_mode
@@ -30,6 +31,7 @@ from centermanager.ui.remote_errors import show_not_loaded, shown_by_main_window
 from centermanager.platform.collaboration import CollaborationManager
 from centermanager.platform.notification import NotificationService
 from centermanager.ui.background_action import in_background, opening
+from centermanager.ui.words import teacher_state_text
 
 
 logger = logging.getLogger(__name__)
@@ -73,12 +75,17 @@ class TeacherListPage(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
 
+        self.head_bar = HeadBar()
+        self.add_btn = self.head_bar.add(Button("Thêm giáo viên"))
+        self.add_btn.clicked.connect(self.show_add_dialog)
+        self.refresh_action = self.head_bar.more.add("Tải lại", lambda: refresh_page(self))
+
         toolbar = Toolbar(self)
         self.search_bar = SearchToolbar(
-            placeholder="Search by code, name, phone, email...",
+            placeholder="Tìm theo mã, tên, điện thoại, email",
             filters=[
-                {"key": "status", "label": "Status", "options": ["Active", "Inactive", "Archived"]},
-                {"key": "assignment", "label": "Assignment", "options": ["Has Classes", "No Classes"]},
+                {"key": "status", "label": "Tình trạng", "all": "Mọi tình trạng", "options": ["Đang dạy", "Tạm ngưng", "Đã lưu trữ"]},
+                {"key": "assignment", "label": "Lớp", "all": "Có lớp hay không", "options": ["Đang có lớp", "Chưa có lớp"]},
             ],
             parent=toolbar,
         )
@@ -88,21 +95,14 @@ class TeacherListPage(QWidget):
         self.assignment_filter = self.search_bar.filter_controls["assignment"]
         status_control = self.status_filter
         previous = status_control.blockSignals(True)
-        self.search_bar.set_filter_value("status", "Active")
+        self.search_bar.set_filter_value("status", "Đang dạy")
         status_control.blockSignals(previous)
         toolbar.add_widget(self.search_bar, align="start")
-
-        self.refresh_btn = toolbar.add_action(
-            "Refresh", lambda: refresh_page(self), variant=ButtonVariant.SECONDARY
-        )
-        self.add_btn = toolbar.add_action(
-            "Add Teacher", self.show_add_dialog, variant=ButtonVariant.PRIMARY
-        )
 
         self.bulk_bar = BulkActionBar(toolbar)
         self.bulk_archive_btn = self.bulk_bar.add_action(
             "archive",
-            "Archive selected",
+            "Lưu trữ người đã chọn",
             self._bulk_archive,
             variant=ButtonVariant.DANGER,
         )
@@ -113,22 +113,19 @@ class TeacherListPage(QWidget):
         layout.addWidget(toolbar)
 
         columns = [
-            {"key": "teacher_code", "label": "Code", "sortable": True},
-            {"key": "full_name", "label": "Name", "sortable": True},
-            {"key": "phone", "label": "Phone", "sortable": True},
+            {"key": "full_name", "label": "Họ tên", "sortable": True, "strong": True},
+            {"key": "teacher_code", "label": "Mã", "sortable": True},
+            {"key": "phone", "label": "Điện thoại", "sortable": True},
             {"key": "email", "label": "Email", "sortable": True},
-            {"key": "status", "label": "Status", "sortable": True},
-            {"key": "classes", "label": "Assigned Classes", "sortable": False},
+            {"key": "status", "label": "Tình trạng", "sortable": True},
+            {"key": "classes", "label": "Lớp đang dạy", "sortable": False},
         ]
         self.data_table = DataTable(
             columns,
             page_size=20,
-            density=TableDensity.COMPACT,
-            empty_title="No teachers found",
-            empty_message="Teacher records matching the current view will appear here.",
+            empty_title="Chưa có giáo viên nào",
+            empty_message="Thử bỏ bớt bộ lọc, hoặc bấm “Thêm giáo viên”.",
         )
-        self.data_table.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
-        self.data_table.table.horizontalHeader().setStretchLastSection(False)
         self.data_table.sort_requested.connect(self._on_sort)
         self.data_table.selection_changed.connect(self._on_selection_changed)
         self.data_table.row_double_clicked.connect(self._on_row_double_clicked)
@@ -168,7 +165,7 @@ class TeacherListPage(QWidget):
                 self._clear_selection()
                 show_not_loaded(self.data_table)
             else:
-                QMessageBox.critical(self, "Error", "Failed to load teachers.")
+                QMessageBox.critical(self, "Lỗi", "Chưa tải được danh sách giáo viên.")
         finally:
             self.loading.setVisible(False)
 
@@ -207,13 +204,13 @@ class TeacherListPage(QWidget):
     def _populate_table(self) -> None:
         data = []
         for t in self._filtered:
-            classes = ", ".join([c.name for c in t.assigned_classes]) if t.assigned_classes else "-"
+            classes = ", ".join([c.name for c in t.assigned_classes]) if t.assigned_classes else "—"
             data.append({
                 "teacher_code": t.teacher_code,
                 "full_name": t.full_name,
-                "phone": t.phone or "-",
-                "email": t.email or "-",
-                "status": "ARCHIVED" if t.deleted_at is not None else (t.status or "-"),
+                "phone": t.phone or "—",
+                "email": t.email or "—",
+                "status": teacher_state_text("ARCHIVED" if t.deleted_at is not None else t.status),
                 "classes": classes,
                 "_id": t.id,
             })
@@ -224,13 +221,13 @@ class TeacherListPage(QWidget):
 
     def _on_toolbar_filters_changed(self, filters) -> None:
         status_map = {
-            "Active": "ACTIVE",
-            "Inactive": "INACTIVE",
-            "Archived": "ARCHIVED",
+            "Đang dạy": "ACTIVE",
+            "Tạm ngưng": "INACTIVE",
+            "Đã lưu trữ": "ARCHIVED",
         }
         assignment_map = {
-            "Has Classes": "ASSIGNED",
-            "No Classes": "UNASSIGNED",
+            "Đang có lớp": "ASSIGNED",
+            "Chưa có lớp": "UNASSIGNED",
         }
         previous_status = self._status_filter
         status_label = filters.get("status", "")
@@ -269,7 +266,7 @@ class TeacherListPage(QWidget):
         count = len(self._selected_ids)
         can_archive = self._status_filter != "ARCHIVED"
         self.bulk_bar.setVisible(count > 0 and can_archive)
-        self.bulk_count_label.setText(f"{count} selected")
+        self.bulk_count_label.setText(f"{count} người đã chọn")
 
     def _clear_selection(self) -> None:
         self.data_table.clear_selection()
@@ -281,11 +278,11 @@ class TeacherListPage(QWidget):
         if not self._selected_ids:
             return
         if not self._collaboration_manager.ensure_write():
-            self._notification_service.notify("You must be in WRITE mode to archive teachers.", "warning")
+            self._notification_service.notify("Bấm “Bắt đầu sửa” trước khi lưu trữ.", "warning")
             return
         reply = QMessageBox.question(
-            self, "Confirm Archive",
-            f"Archive {len(self._selected_ids)} teachers?",
+            self, "Lưu trữ giáo viên",
+            f"Lưu trữ {len(self._selected_ids)} giáo viên đã chọn?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
         )
         if reply == QMessageBox.StandardButton.Yes:
@@ -298,7 +295,7 @@ class TeacherListPage(QWidget):
             except Exception as e:
                 logger.exception("Bulk archive failed")
                 if not shown_by_main_window(e):
-                    QMessageBox.critical(self, "Error", "Failed to archive teachers.")
+                    QMessageBox.critical(self, "Lỗi", "Chưa lưu trữ được giáo viên.")
                     if server_mode():
                         # Those before the refused one are archived.
                         show_change(self, self.refresh)
@@ -315,22 +312,22 @@ class TeacherListPage(QWidget):
         teacher = self._filtered[data_index]
         menu = QMenu(self)
         add_row_actions(menu, [
-            RowAction("View Teacher", lambda: self.teacher_selected.emit(teacher.id), main=True),
+            RowAction("Mở hồ sơ", lambda: self.teacher_selected.emit(teacher.id), main=True),
         ])
 
         if teacher.deleted_at is not None:
-            restore_action = QAction("Restore Teacher", self)
+            restore_action = QAction("Khôi phục", self)
             restrict(restore_action, "TeacherService.restore_teacher")
             restore_action.triggered.connect(lambda: self._restore_teacher(teacher.id))
             menu.addAction(restore_action)
         else:
-            edit_action = QAction("Edit Teacher", self)
+            edit_action = QAction("Sửa giáo viên", self)
             restrict(edit_action, "TeacherService.update_teacher")
             edit_action.triggered.connect(lambda: self._edit_teacher(teacher.id))
             menu.addAction(edit_action)
 
             menu.addSeparator()
-            archive_action = QAction("Archive Teacher", self)
+            archive_action = QAction("Lưu trữ", self)
             restrict(archive_action, "TeacherService.delete_teacher")
             archive_action.triggered.connect(lambda: self._archive_teacher(teacher.id))
             menu.addAction(archive_action)
@@ -341,13 +338,13 @@ class TeacherListPage(QWidget):
     def _restore_teacher(self, teacher_id: int) -> None:
         if not self._collaboration_manager.ensure_write():
             self._notification_service.notify(
-                "You must be in WRITE mode to restore a teacher.", "warning"
+                "Bấm “Bắt đầu sửa” trước khi khôi phục.", "warning"
             )
             return
         reply = QMessageBox.question(
             self,
-            "Confirm Restore",
-            "Restore this teacher? The teacher will return to the current teacher list.",
+            "Khôi phục giáo viên",
+            "Khôi phục giáo viên này? Giáo viên sẽ trở lại danh sách.",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
         )
         if reply != QMessageBox.StandardButton.Yes:
@@ -356,21 +353,21 @@ class TeacherListPage(QWidget):
             yield lambda: self._teacher_service.restore_teacher(teacher_id)
             show_change(self, self.refresh)
             self.teacher_changed.emit()
-            self._notification_service.notify("Teacher restored successfully.", "success")
+            self._notification_service.notify("Đã khôi phục giáo viên.", "success")
         except Exception as exc:
             logger.exception("Restore teacher failed")
             if not shown_by_main_window(exc):
-                QMessageBox.critical(self, "Error", "Failed to restore teacher.")
+                QMessageBox.critical(self, "Lỗi", "Chưa khôi phục được giáo viên.")
 
     @in_background()
     def _edit_teacher(self, teacher_id: int) -> None:
         if not self._collaboration_manager.ensure_write():
-            self._notification_service.notify("You must be in WRITE mode to edit.", "warning")
+            self._notification_service.notify("Bấm “Bắt đầu sửa” trước khi sửa.", "warning")
             return
         dialog = yield opening(
             lambda: TeacherFormDialog(self._teacher_service, teacher_id=teacher_id, parent=self),
             lambda: at_once(Read(self._teacher_service, "get_teacher", teacher_id)),
-            title="Edit Teacher", size=(450, 480),
+            title="Sửa giáo viên", size=(450, 480),
         )
         if dialog.exec() == TeacherFormDialog.DialogCode.Accepted:
             show_change(self, self.refresh)
@@ -379,11 +376,11 @@ class TeacherListPage(QWidget):
     @in_background("Đang lưu trữ…", done="Đã lưu trữ")
     def _archive_teacher(self, teacher_id: int) -> None:
         if not self._collaboration_manager.ensure_write():
-            self._notification_service.notify("You must be in WRITE mode to archive.", "warning")
+            self._notification_service.notify("Bấm “Bắt đầu sửa” trước khi lưu trữ.", "warning")
             return
         reply = QMessageBox.question(
-            self, "Confirm Archive",
-            "Archive this teacher?",
+            self, "Lưu trữ giáo viên",
+            "Lưu trữ giáo viên này?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
         )
         if reply == QMessageBox.StandardButton.Yes:
@@ -394,11 +391,11 @@ class TeacherListPage(QWidget):
             except Exception as e:
                 logger.exception("Archive failed")
                 if not shown_by_main_window(e):
-                    QMessageBox.critical(self, "Error", "Failed to archive teacher.")
+                    QMessageBox.critical(self, "Lỗi", "Chưa lưu trữ được giáo viên.")
 
     def show_add_dialog(self) -> None:
         if not self._collaboration_manager.ensure_write():
-            self._notification_service.notify("You must be in WRITE mode to add a teacher.", "warning")
+            self._notification_service.notify("Bấm “Bắt đầu sửa” trước khi thêm giáo viên.", "warning")
             return
         dialog = TeacherFormDialog(self._teacher_service, parent=self)
         if dialog.exec() == TeacherFormDialog.DialogCode.Accepted:

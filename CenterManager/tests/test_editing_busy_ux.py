@@ -54,8 +54,8 @@ def test_edit_operation_paints_busy_state_and_blocks_reentry(monkeypatch):
     # routine Start/Finish Editing busy state is now owned by the fixed header.
     top_bar = SimpleNamespace(
         _editing_operation_id=None,
-        start_edit_button=_ButtonStub("Start editing"),
-        finish_edit_button=_ButtonStub("Finish editing"),
+        start_edit_button=_ButtonStub("Bắt đầu sửa"),
+        finish_edit_button=_ButtonStub("Kết thúc sửa"),
         cancel_edit_button=_ButtonStub("Cancel request"),
         begin_operation=lambda operation_id, message: started.append(
             (operation_id, message)
@@ -103,11 +103,11 @@ def test_waiting_start_button_remains_disabled_after_busy_operation(monkeypatch)
     monkeypatch.setattr(shell_module.QApplication, "restoreOverrideCursor", lambda *args: None)
     monkeypatch.setattr(shell_module.QApplication, "processEvents", lambda *args: None)
 
-    start_button = _ButtonStub("Start editing")
+    start_button = _ButtonStub("Bắt đầu sửa")
     top_bar = SimpleNamespace(
         _editing_operation_id=None,
         start_edit_button=start_button,
-        finish_edit_button=_ButtonStub("Finish editing"),
+        finish_edit_button=_ButtonStub("Kết thúc sửa"),
         cancel_edit_button=_ButtonStub("Cancel request"),
         begin_operation=lambda operation_id, message: True,
         finish_operation=lambda operation_id: True,
@@ -115,7 +115,7 @@ def test_waiting_start_button_remains_disabled_after_busy_operation(monkeypatch)
     )
 
     def project_waiting_state():
-        start_button._text = "Waiting..."
+        start_button._text = "Đang chờ…"
         start_button.setEnabled(False)
 
     shell_module.ApplicationTopBar._run_edit_operation(

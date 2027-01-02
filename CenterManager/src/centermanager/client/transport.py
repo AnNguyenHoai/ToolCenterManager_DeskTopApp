@@ -5,6 +5,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from centermanager.client.progress import report_progress
 
 # A server that does not even accept the connection is not going to answer.
 _CONNECT_TIMEOUT = 5.0
@@ -126,8 +127,11 @@ class HTTPTransport:
                 response.read()
                 return response
             with save_to.open("wb") as file:
+                size = response.headers.get("content-length", "")
                 for block in response.iter_bytes():
                     file.write(block)
+                    if size.isdecimal():
+                        report_progress(response.num_bytes_downloaded, int(size))
         return response
 
     def close(self) -> None:

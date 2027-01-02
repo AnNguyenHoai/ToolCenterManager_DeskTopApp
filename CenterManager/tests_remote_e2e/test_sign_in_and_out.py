@@ -18,6 +18,7 @@ from centermanager.core.current_user import get_current_user
 from centermanager.models.user import User
 from centermanager.ui.change_password_dialog import ChangePasswordDialog
 from centermanager.ui.edit_access import server_mode
+from centermanager.ui.home.home_page import HomePage
 from centermanager.ui.remote_login_dialog import (
     LOADING_TEXT,
     NO_SERVER_TEXT,
@@ -35,6 +36,11 @@ LOGIN, LOGOUT = "/api/v1/auth/login", "/api/v1/auth/logout"
 OPENING = {LOGIN, "/api/v1/auth/me", "/api/v1/rpc/manifest"}
 HOME = "HomeDashboardService.get_workspace_summaries"
 BACKUP = "BackupStatusService.get_status"
+SESSIONS_TO_DO = {
+    "ClassService.list_classes", "SessionService.get_sessions_for_classes",
+    "ClassService.get_contract_alerts",
+}
+DEBTS_TO_DO = {"OutstandingService.get_outstanding_page"}
 
 
 def _fill(dialog, username: str = "admin", password: str = PASSWORD) -> None:
@@ -107,14 +113,26 @@ def test_the_window_stays_alive_while_the_server_thinks(link) -> None:
     assert len(angles) > 10, "the spinner stands still"
 
 
-@pytest.mark.parametrize("username, extra", (
-    ("admin", {BACKUP}), ("manager", set()), ("teacher", set()), ("finance", set()),
+@pytest.mark.parametrize("username, extra, to_do", (
+    ("admin", {BACKUP}, SESSIONS_TO_DO | DEBTS_TO_DO), ("manager", set(), SESSIONS_TO_DO | DEBTS_TO_DO),
+    ("teacher", set(), SESSIONS_TO_DO), ("finance", set(), DEBTS_TO_DO),
 ))
-def test_home_is_there_after_five_calls_at_most(app, username, extra) -> None:
+def test_home_is_there_after_five_calls_at_most(app, monkeypatch, username, extra, to_do) -> None:
+    sent_until_home: list[str] = []
+    load = HomePage.load_to_do
+
+    def load_to_do(home) -> None:
+        assert home.isVisible() and home._cards, "what is to be done follows Home"
+        sent_until_home.extend(app.transport.sent)
+        load(home)
+
+    monkeypatch.setattr(HomePage, "load_to_do", load_to_do)
+
     def work(app) -> None:
         sent = app.transport.sent
-        assert len(sent) == len(set(sent)) <= 5
-        assert set(sent) == OPENING | {HOME} | extra
+        assert len(sent) == len(set(sent)) and len(sent_until_home) <= 5
+        assert OPENING | {HOME} <= set(sent_until_home) <= OPENING | {HOME} | extra
+        assert set(sent) == OPENING | {HOME} | extra | to_do
         assert app.window.visible_page() is app.window.home_page and app.window.home_page._cards
         if username == "finance":
             return
