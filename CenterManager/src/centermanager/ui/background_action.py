@@ -53,6 +53,8 @@ logger = logging.getLogger(__name__)
 
 # What is done sooner than this shows no sign of waiting, which would flicker.
 SHOW_WAITING_AFTER_MS = 120
+# A new window is on the screen only so long after it was asked for.
+_WINDOW_TAKES_MS = 20
 READING_TEXT = "Đang tải…"
 
 _backend: Optional[RemoteBackend] = None
@@ -352,7 +354,7 @@ class _StandIn(QDialog):
         self._timer.setSingleShot(True)
         self._timer.setTimerType(Qt.TimerType.PreciseTimer)
         self._timer.timeout.connect(self.show)
-        self._timer.start(SHOW_WAITING_AFTER_MS)
+        self._timer.start(SHOW_WAITING_AFTER_MS - _WINDOW_TAKES_MS)
 
     def leave_soon(self) -> None:
         """Queued, so the dialog is there before its stand-in goes."""

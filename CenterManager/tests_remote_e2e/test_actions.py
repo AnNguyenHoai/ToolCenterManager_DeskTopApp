@@ -115,7 +115,7 @@ def _student_record(app: DesktopApp, watch: Watch, ids) -> None:
     app.settle()
     watch.opens(
         "Hồ sơ: mở ghi chú để sửa", lambda: page.notes_widget._edit_note(ids.note), NoteEditDialog)
-    watch.does("Hồ sơ: xóa ghi chú", button(page.notes_widget, "Delete").click)
+    watch.does("Hồ sơ: xóa ghi chú", button(page.notes_widget, "✕").click)
 
     def assess(dialog) -> None:
         dialog.rating_widget.set_value(4)

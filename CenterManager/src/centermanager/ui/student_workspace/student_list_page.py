@@ -491,7 +491,7 @@ class StudentListPage(WorkspaceBase):
         )
         return dialog.exec() == QDialog.DialogCode.Accepted
 
-    @in_background("Đang xóa…", done="Đã xóa")
+    @in_background("Đang xóa…")
     def _bulk_delete(self) -> None:
         if not self._selected_ids or not self._require_write_action("delete"):
             return
@@ -678,7 +678,7 @@ class StudentListPage(WorkspaceBase):
         if dialog.exec() == QDialog.DialogCode.Accepted:
             show_change(self, self.refresh)
 
-    @in_background("Đang xóa…", done="Đã xóa")
+    @in_background("Đang xóa…")
     def _delete_student(self, student_id: int) -> None:
         if not self._require_write_action("delete"):
             return

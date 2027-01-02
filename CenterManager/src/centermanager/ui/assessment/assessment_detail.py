@@ -124,8 +124,7 @@ class AssessmentDetailDialog(QDialog):
             title="Edit Assessment", size=(500, 520),
         )
         if dialog.exec() == AssessmentDialog.DialogCode.Accepted:
-            self._load_data()
-            # Notify parent to refresh workspace (via signal later)
+            # The page behind reads it again.
             self.accept()  # close detail, workspace will refresh
 
     @in_background("Đang xóa…")

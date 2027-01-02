@@ -93,7 +93,8 @@ def test_the_second_page_with_a_filter_and_a_selected_row_stays(
         page.search_bar.setText("Zebra")
         _wait(lambda: data_table.total_rows == 46)
         data_table._next_page()
-        _wait(lambda: data_table.current_page == 2)
+        app.settle()
+        assert data_table.current_page == 2
         table.selectRow(5)
         chosen = table.item(5, 0).data(Qt.ItemDataRole.UserRole)
         somebody_else.edits("student")  # no longer a zebra
@@ -130,6 +131,7 @@ def test_attendance_being_entered_keeps_every_letter(app, somebody_else, databas
         app.answer(SessionDetailDialog, enter)
         app.start_action()
         page.schedule_widget._open_session_detail(database.ids.session)
+        app.settle()  # the dialog opens when its data is there; until it is closed
         somebody_else.wait()
         _wait(lambda: page_reads in app.transport.sent)  # when the dialog is closed
 

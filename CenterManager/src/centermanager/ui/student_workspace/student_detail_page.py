@@ -558,7 +558,7 @@ class StudentDetailPage(QWidget):
             self._on_data_changed()
             self._feedback.success("Parent saved", key="student-parent")
 
-    @in_background("Đang xóa…", done="Đã xóa")
+    @in_background("Đang xóa…")
     def _on_delete_parent(self, parent_id: int) -> None:
         if not self._require_write("change"):
             return
