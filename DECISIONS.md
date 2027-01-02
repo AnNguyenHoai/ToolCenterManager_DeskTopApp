@@ -229,3 +229,9 @@
 - **Bối cảnh:** TECH-106 chọn gọi server ngay trên luồng giao diện cho đơn giản. Khi dùng thật qua Internet, mỗi lần mở trang cửa sổ đứng hình theo số lần gọi × độ trễ.
 - **Quyết định:** mỗi trang khai báo các lần đọc; luồng nền đọc gộp một lượt; code hiện có của trang lấy kết quả có sẵn. Trang chưa có gì thay đổi thì không đọc lại. Hộp thoại ghi ở luồng nền. Không viết lại các trang.
 - **Đổi lại:** trang đã mở có thể cũ hơn server vài giây, như hiện nay khi đứng yên ở một trang. Quy tắc không ghi đè nhau (D-017) không đổi.
+
+## D-031 — Giao diện mới, toàn bộ tiếng Việt
+- **Ngày:** 2027-01-02 · **Trạng thái:** ACCEPTED (PO)
+- **Quyết định:** một menu bên trái, bỏ khung trên đầu và cột menu thứ hai; một bộ màu, nút và bảng; mọi chữ hiển thị bằng tiếng Việt. Quy chuẩn và hình mẫu: `CenterManager/docs/design/ui-2027/`.
+- **Phát hành:** làm hết mọi trang rồi phát hành một lần trong `rc4`, cùng #142. Lỗi nặng của `rc3` thì sửa và phát hành riêng, không chờ.
+- **Font:** Segoe UI có sẵn trên Windows, không đóng gói thêm font (Reviewer chọn).

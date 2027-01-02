@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Bấm thử: chuyển trang và lưu</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+button{cursor:pointer}
+@keyframes run{from{transform:translateX(-100%)}to{transform:translateX(340%)}}
+@keyframes show{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion: reduce){.run,.show{animation:none!important}}
+</style>
+</helmet>
+<div style="display: flex; min-height: 768px; background: #ffffff; font-family: Inter, system-ui, sans-serif; color: #1a1a1a">
+<nav aria-label="Menu thử" style="width: 216px; flex: none; box-sizing: border-box; background: #0d47a1; padding: 18px 10px; display: flex; flex-direction: column; gap: 4px">
+<span style="color: #ffffff; font-size: 16px; font-weight: 700; padding: 0 12px 14px">AnTechKids</span>
+<sc-for list="{{items}}" as="item" hint-placeholder-count="3">
+<button type="button" onClick="{{item.go}}" style="height: 42px; padding: 0 12px; border: 0; border-radius: 8px; text-align: left; font: 500 14px Inter, sans-serif; color: {{item.color}}; background: {{item.bg}}">{{item.label}}</button>
+</sc-for>
+</nav>
+<main style="flex: 1; min-width: 0; position: relative; display: flex; flex-direction: column">
+<div style="height: 3px; overflow: hidden; background: {{track}}"><sc-if value="{{loading}}" hint-placeholder-val="{{ false }}"><div class="run" style="width: 30%; height: 3px; background: #f57c00; animation: run .9s linear infinite"></div></sc-if></div>
+<div style="padding: 20px 28px; display: flex; flex-direction: column; gap: 18px; flex: 1">
+<div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap">
+<h1 style="margin: 0; font-size: 24px; font-weight: 700; line-height: 1.2; flex: 1">{{title}}</h1>
+<button type="button" onClick="{{save}}" disabled="{{saving}}" style="height: 38px; min-width: 120px; padding: 0 16px; border: 0; border-radius: 8px; background: {{saveBg}}; color: #ffffff; font: 600 14px Inter, sans-serif">{{saveText}}</button>
+</div>
+<sc-if value="{{skeleton}}" hint-placeholder-val="{{ false }}">
+<div aria-label="Đang tải" style="display: flex; flex-direction: column; gap: 12px">
+<sc-for list="{{bars}}" as="bar" hint-placeholder-count="7"><div style="height: 42px; border-radius: 8px; background: #edf1f5"></div></sc-for>
+</div>
+</sc-if>
+<sc-if value="{{ready}}" hint-placeholder-val="{{ true }}">
+<div class="show" style="display: flex; flex-direction: column; border: 1px solid #dfe4ea; border-radius: 10px; overflow: hidden; animation: show .15s ease-out">
+<sc-for list="{{rows}}" as="row" hint-placeholder-count="7">
+<div style="display: flex; align-items: center; height: 46px; padding: 0 16px; border-bottom: 1px solid #e9edf2; font-size: 14px"><span style="flex: 2; font-weight: 600">{{row.a}}</span><span style="flex: 2">{{row.b}}</span><span style="flex: 1; text-align: right">{{row.c}}</span></div>
+</sc-for>
+</div>
+</sc-if>
+<p style="margin: auto 0 0; max-width: 760px; font-size: 14px; line-height: 1.55; color: #37414c">Lần đầu mở một trang: khung xám hiện ngay, dữ liệu vào sau 0,4 giây. Mở lại trang đã xem: hiện tức thì. Bấm “Lưu” để xem nút khi đang lưu.</p>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"wait":{"editor":"range","default":400,"min":100,"max":2000,"step":100,"unit":"ms"},"$preview":{"width":1366,"height":768}}'>
+class Component extends DCLogic {
+state = { page: 'lop', seen: { lop: true }, loading: false, saving: 0 };
+componentWillUnmount() { clearTimeout(this.t); clearTimeout(this.s); }
+go(id) {
+clearTimeout(this.t);
+if (this.state.seen[id]) { this.setState({ page: id, loading: false }); return; }
+this.setState({ page: id, loading: true });
+this.t = setTimeout(() => this.setState((s) => ({ loading: false, seen: { ...s.seen, [id]: true } })), this.props.wait ?? 400);
+}
+save() {
+if (this.state.saving === 1) return;
+clearTimeout(this.s);
+this.setState({ saving: 1 });
+this.s = setTimeout(() => { this.setState({ saving: 2 }); this.s = setTimeout(() => this.setState({ saving: 0 }), 1400); }, 900);
+}
+renderVals() {
+const data = {
+lop: ['Lớp học', [['K1 Robotics', 'Thứ 7, Chủ nhật', '6 em'], ['K3 Scratch', 'Thứ 7', '8 em'], ['K1 Python', 'Chủ nhật', '9 em'], ['K2 Python', 'Thứ 5', '7 em'], ['K2 Scratch', 'Thứ 6', '8 em'], ['K4 Python', 'Chủ nhật', '9 em']]],
+hs: ['Học sinh', [['Nguyễn Bảo An', 'K1 Robotics', 'Hết hợp đồng'], ['Trần Gia Bình', 'K1 Robotics', '21 buổi'], ['Phạm Minh Châu', 'K3 Scratch', 'Còn 3 buổi'], ['Lê Khánh Duy', 'K3 Scratch', '12 buổi'], ['Hoàng Anh Đức', 'K1 Python', '18 buổi'], ['Vũ Ngọc Hà', 'K2 Python', '9 buổi']]],
+no: ['Công nợ', [['Nguyễn Bảo An', 'K1 Robotics', '1.200.000'], ['Tạ Hải Phong', 'K2 Python', '1.200.000'], ['Cao Đức Thịnh', 'K1 Python', '1.100.000'], ['Mai Tuấn Kiệt', 'K2 Scratch', '900.000'], ['Bùi Khôi Nguyên', 'K4 Python', '800.000']]]
+};
+const s = this.state, d = data[s.page];
+return {
+title: d[0], rows: d[1].map(([a, b, c]) => ({ a, b, c })), bars: [1, 2, 3, 4, 5, 6],
+loading: s.loading, skeleton: s.loading, ready: !s.loading, track: s.loading ? '#fbe3cb' : 'transparent',
+items: [['lop', 'Lớp học'], ['hs', 'Học sinh'], ['no', 'Công nợ']].map(([id, label]) => ({ label, go: () => this.go(id), color: id === s.page ? '#0d47a1' : '#ffffff', bg: id === s.page ? '#ffffff' : 'transparent' })),
+save: () => this.save(), saving: s.saving === 1, saveText: ['Lưu', 'Đang lưu…', 'Đã lưu'][s.saving], saveBg: ['#1565c0', '#4d6788', '#1f6b25'][s.saving]
+};
+}
+}
+</script>
+</body>
+</html>

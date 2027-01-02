@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Trang lớp</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#1565c0}a:hover{color:#0d47a1}
+.t{border-collapse:separate;border-spacing:0;overflow:clip;border:1px solid #dfe4ea;border-radius:10px;font-size:14px}
+.t th,.t td{text-align:left;padding:0 14px;height:42px;border-bottom:1px solid #e9edf2;font-weight:400;color:#1a1a1a}
+.t thead th{height:36px;background:#f5f7fa;color:#4d5763;font-size:12px;font-weight:600}
+.t tbody tr:last-child th,.t tbody tr:last-child td{border-bottom:0}
+.t tbody tr:hover th,.t tbody tr:hover td{background:#f3f8fe}
+</style>
+</helmet>
+<div style="display: flex; min-height: 768px; background: #ffffff; font-family: Inter, system-ui, sans-serif; color: #1a1a1a">
+<dc-import name="Menu" active="lop" sub="Danh sách lớp" hint-size="216px,768px"></dc-import>
+<main style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 14px; padding: 18px 24px 20px">
+<header style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap">
+<a href="#" aria-label="Quay lại danh sách lớp" style="width: 36px; height: 36px; border: 1px solid #c9d1da; border-radius: 8px; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="#1a1a1a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg></a>
+<h1 style="margin: 0; font-size: 24px; font-weight: 700; line-height: 1.2">K1 Robotics</h1>
+<span style="padding: 3px 10px; border-radius: 12px; background: #e3f1e5; color: #1f6023; font-size: 12px; font-weight: 600">Đang học</span>
+<span style="flex: 1"></span>
+<button type="button" style="height: 38px; padding: 0 16px; border: 1px solid #c9d1da; border-radius: 8px; background: #ffffff; font: 500 14px Inter, sans-serif; color: #1a1a1a">Sửa lớp</button>
+<button type="button" style="height: 38px; padding: 0 16px; border: 0; border-radius: 8px; background: #1565c0; font: 600 14px Inter, sans-serif; color: #ffffff">Thêm buổi học</button>
+</header>
+<div style="display: flex; flex-wrap: wrap; gap: 8px 32px; font-size: 14px; color: #1a1a1a">
+<span><span style="color: #5a6572">Giáo viên</span>&nbsp; Lê Minh Quân</span>
+<span><span style="color: #5a6572">Lịch</span>&nbsp; Thứ 7, Chủ nhật · 18:00–19:30</span>
+<span><span style="color: #5a6572">Sĩ số</span>&nbsp; 6 / 10 em</span>
+<span style="display: flex; align-items: center; gap: 8px"><span style="color: #5a6572">Đã dạy</span> 27 / 96 buổi <span aria-hidden="true" style="width: 96px; height: 6px; border-radius: 3px; background: #dbe4ee; display: flex"><span style="width: 28%; border-radius: 3px; background: #1565c0"></span></span></span>
+</div>
+<div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 9px 9px 9px 14px; border-radius: 10px; background: #fff0dc; font-size: 14px">
+<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M9 2 1.5 15.5h15zM9 7.2v4M9 13.3v.2" fill="none" stroke="#a84300" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+<span style="flex: 1 1 320px"><strong style="font-weight: 600">3 em đã hết hợp đồng ở buổi 24</strong> nên không có trong điểm danh buổi 25 tới 27.</span>
+<button type="button" style="height: 34px; padding: 0 14px; border: 0; border-radius: 8px; background: #a84300; font: 600 13px Inter, sans-serif; color: #ffffff">Gia hạn hợp đồng</button>
+</div>
+<div style="display: flex; gap: 26px; border-bottom: 1px solid #dfe4ea; font-size: 14px">
+<a href="#" style="padding: 8px 2px 10px; font-weight: 600; color: #1565c0; text-decoration: none; border-bottom: 3px solid #1565c0; margin-bottom: -1px">Buổi học</a>
+<a href="#" style="padding: 8px 2px 10px; color: #37414c; text-decoration: none">Học sinh (6)</a>
+<a href="#" style="padding: 8px 2px 10px; color: #37414c; text-decoration: none">Thông tin lớp</a>
+</div>
+<div style="overflow-x: auto">
+<table class="t" style="width: 100%; min-width: 820px">
+<thead><tr><th scope="col" style="width: 8%">Buổi</th><th scope="col" style="width: 15%">Ngày</th><th scope="col" style="width: 12%">Giờ</th><th scope="col" style="width: 30%">Tiêu đề</th><th scope="col" style="width: 12%">Điểm danh</th><th scope="col" style="width: 13%">Trạng thái</th><th scope="col" style="width: 10%"><br></th></tr></thead>
+<tbody>
+<tr><th scope="row">29</th><td>T7, 09/01/2027</td><td>18:00</td><td>Robot tránh vật cản</td><td><br></td><td><span style="color: #4d5763">Đã lên lịch</span></td><td><a href="#">Mở</a></td></tr>
+<tr><th scope="row" style="font-weight: 600">28</th><td style="font-weight: 600">Hôm nay, 02/01</td><td style="font-weight: 600">18:00</td><td style="font-weight: 600">Cảm biến siêu âm</td><td>0 / 3 em</td><td><span style="padding: 3px 9px; border-radius: 11px; background: #dcebfb; color: #0d47a1; font-size: 12px; font-weight: 600">Chờ điểm danh</span></td><td><button type="button" style="height: 32px; padding: 0 12px; border: 0; border-radius: 7px; background: #1565c0; font: 600 13px Inter, sans-serif; color: #ffffff; white-space: nowrap">Điểm danh</button></td></tr>
+<tr><th scope="row">27</th><td>CN, 27/12/2026</td><td>20:00</td><td>Dò đường nâng cao</td><td>3 / 3 em</td><td><span style="color: #1f6023">Đã hoàn thành</span></td><td><a href="#">Mở</a></td></tr>
+<tr><th scope="row">26</th><td>CN, 27/12/2026</td><td>18:00</td><td>Dò đường cơ bản</td><td>3 / 3 em</td><td><span style="color: #1f6023">Đã hoàn thành</span></td><td><a href="#">Mở</a></td></tr>
+<tr><th scope="row">25</th><td>T7, 26/12/2026</td><td>18:00</td><td>Cảm biến hồng ngoại</td><td>3 / 3 em</td><td><span style="color: #1f6023">Đã hoàn thành</span></td><td><a href="#">Mở</a></td></tr>
+<tr><th scope="row">24</th><td>CN, 20/12/2026</td><td>18:00</td><td>Động cơ và tốc độ</td><td>6 / 6 em</td><td><span style="color: #1f6023">Đã hoàn thành</span></td><td><a href="#">Mở</a></td></tr>
+<tr><th scope="row">23</th><td>T7, 19/12/2026</td><td>18:00</td><td>Lắp khung xe</td><td>5 / 6 em</td><td><span style="color: #1f6023">Đã hoàn thành</span></td><td><a href="#">Mở</a></td></tr>
+<tr><th scope="row">22</th><td>CN, 13/12/2026</td><td>18:00</td><td>Ôn tập mạch điện</td><td>6 / 6 em</td><td><span style="color: #1f6023">Đã hoàn thành</span></td><td><a href="#">Mở</a></td></tr>
+</tbody>
+</table>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1366,"height":768}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

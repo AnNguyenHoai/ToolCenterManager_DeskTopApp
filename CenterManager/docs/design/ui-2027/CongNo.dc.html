@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Công nợ</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#1565c0}a:hover{color:#0d47a1}
+.t{border-collapse:separate;border-spacing:0;overflow:clip;border:1px solid #dfe4ea;border-radius:10px;font-size:14px;font-variant-numeric:tabular-nums}
+.t th,.t td{text-align:left;padding:0 14px;height:42px;border-bottom:1px solid #e9edf2;font-weight:400;color:#1a1a1a}
+.t thead th{height:36px;background:#f5f7fa;color:#4d5763;font-size:12px;font-weight:600}
+.t tfoot th,.t tfoot td{background:#f5f7fa;font-weight:600;border-bottom:0}
+.t tbody tr:hover th,.t tbody tr:hover td{background:#f3f8fe}
+</style>
+</helmet>
+<div style="display: flex; min-height: 768px; background: #ffffff; font-family: Inter, system-ui, sans-serif; color: #1a1a1a">
+<dc-import name="Menu" active="tc" sub="Công nợ" hint-size="216px,768px"></dc-import>
+<main style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 16px; padding: 18px 24px 20px">
+<header style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
+<h1 style="margin: 0; font-size: 24px; font-weight: 700; line-height: 1.2">Công nợ học phí</h1>
+<span style="font-size: 14px; color: #5a6572">Tính đến hôm nay, 02/01/2027</span>
+<span style="flex: 1"></span>
+<button type="button" style="height: 38px; padding: 0 14px; border: 1px solid #c9d1da; border-radius: 8px; background: #ffffff; font: 500 14px Inter, sans-serif; color: #1a1a1a">Xuất CSV</button>
+<button type="button" style="height: 38px; padding: 0 16px; border: 0; border-radius: 8px; background: #1565c0; font: 600 14px Inter, sans-serif; color: #ffffff">Ghi thu học phí</button>
+</header>
+<div style="display: flex; flex-wrap: wrap; gap: 14px 48px; align-items: flex-end; padding: 2px 0">
+<div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 13px; color: #4d5763">Tổng còn nợ</span><span style="font-size: 32px; font-weight: 700; color: #b3261e; line-height: 1.15">6.200.000 đ</span></div>
+<div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 13px; color: #4d5763">Số em còn nợ</span><span style="font-size: 22px; font-weight: 600; line-height: 1.4">7 em</span></div>
+<div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 13px; color: #4d5763">Trong đó đã kết thúc khóa</span><span style="font-size: 22px; font-weight: 600; line-height: 1.4">2 em · 1.500.000 đ</span></div>
+<div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 13px; color: #4d5763">Phụ huynh trả trước</span><span style="font-size: 22px; font-weight: 600; line-height: 1.4">18.400.000 đ</span></div>
+</div>
+<div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center">
+<div style="display: flex; border: 1px solid #c9d1da; border-radius: 8px; overflow: hidden">
+<button type="button" aria-pressed="true" style="height: 36px; padding: 0 14px; border: 0; background: #0d47a1; color: #ffffff; font: 600 13px Inter, sans-serif">Còn nợ</button>
+<button type="button" aria-pressed="false" style="height: 36px; padding: 0 14px; border: 0; border-left: 1px solid #c9d1da; background: #ffffff; color: #1a1a1a; font: 500 13px Inter, sans-serif">Trả trước</button>
+<button type="button" aria-pressed="false" style="height: 36px; padding: 0 14px; border: 0; border-left: 1px solid #c9d1da; background: #ffffff; color: #1a1a1a; font: 500 13px Inter, sans-serif">Tất cả</button>
+</div>
+<input aria-label="Tìm học sinh" placeholder="Tìm học sinh" style="flex: 1 1 200px; max-width: 280px; height: 38px; box-sizing: border-box; padding: 0 14px; border: 1px solid #aeb8c3; border-radius: 8px; font: 400 14px Inter, sans-serif">
+<select aria-label="Lớp" style="height: 38px; padding: 0 12px; border: 1px solid #c9d1da; border-radius: 8px; background: #ffffff; font: 400 14px Inter, sans-serif"><option>Mọi lớp</option><option>K1 Robotics</option></select>
+<select aria-label="Ghi danh" style="height: 38px; padding: 0 12px; border: 1px solid #c9d1da; border-radius: 8px; background: #ffffff; font: 400 14px Inter, sans-serif"><option>Đang học và đã kết thúc</option><option>Đang học</option><option>Đã hoàn thành</option><option>Đã nghỉ</option></select>
+</div>
+<div style="overflow-x: auto">
+<table class="t" style="width: 100%; min-width: 880px">
+<thead><tr><th scope="col" style="width: 20%">Học sinh</th><th scope="col" style="width: 15%">Lớp</th><th scope="col" style="width: 14%">Ghi danh</th><th scope="col" style="width: 12%; text-align: right">Đã học</th><th scope="col" style="width: 13%; text-align: right">Học phí</th><th scope="col" style="width: 13%; text-align: right">Đã đóng</th><th scope="col" style="width: 13%; text-align: right">Còn nợ</th></tr></thead>
+<tbody>
+<tr><th scope="row"><a href="HoSo.dc.html" style="font-weight: 600; text-decoration: none">Nguyễn Bảo An</a></th><td>K1 Robotics</td><td>Đang học</td><td style="text-align: right">24 buổi</td><td style="text-align: right">2.400.000</td><td style="text-align: right">1.200.000</td><td style="text-align: right; color: #b3261e; font-weight: 600">1.200.000</td></tr>
+<tr><th scope="row"><a href="HoSo.dc.html" style="font-weight: 600; text-decoration: none">Tạ Hải Phong</a></th><td>K2 Python</td><td>Đang học</td><td style="text-align: right">15 buổi</td><td style="text-align: right">1.500.000</td><td style="text-align: right">300.000</td><td style="text-align: right; color: #b3261e; font-weight: 600">1.200.000</td></tr>
+<tr><th scope="row"><a href="HoSo.dc.html" style="font-weight: 600; text-decoration: none">Cao Đức Thịnh</a></th><td>K1 Python</td><td>Đang học</td><td style="text-align: right">11 buổi</td><td style="text-align: right">1.100.000</td><td style="text-align: right">0</td><td style="text-align: right; color: #b3261e; font-weight: 600">1.100.000</td></tr>
+<tr><th scope="row"><a href="HoSo.dc.html" style="font-weight: 600; text-decoration: none">Mai Tuấn Kiệt</a></th><td>K2 Scratch</td><td><span style="padding: 3px 9px; border-radius: 11px; background: #e8ecf1; color: #37414c; font-size: 12px; font-weight: 600">Đã hoàn thành</span></td><td style="text-align: right">24 buổi</td><td style="text-align: right">2.400.000</td><td style="text-align: right">1.500.000</td><td style="text-align: right; color: #b3261e; font-weight: 600">900.000</td></tr>
+<tr><th scope="row"><a href="HoSo.dc.html" style="font-weight: 600; text-decoration: none">Bùi Khôi Nguyên</a></th><td>K4 Python</td><td>Đang học</td><td style="text-align: right">12 buổi</td><td style="text-align: right">1.200.000</td><td style="text-align: right">400.000</td><td style="text-align: right; color: #b3261e; font-weight: 600">800.000</td></tr>
+<tr><th scope="row"><a href="HoSo.dc.html" style="font-weight: 600; text-decoration: none">Phan Gia Hân</a></th><td>K1 Python</td><td><span style="padding: 3px 9px; border-radius: 11px; background: #e8ecf1; color: #37414c; font-size: 12px; font-weight: 600">Đã nghỉ</span></td><td style="text-align: right">6 buổi</td><td style="text-align: right">600.000</td><td style="text-align: right">0</td><td style="text-align: right; color: #b3261e; font-weight: 600">600.000</td></tr>
+<tr><th scope="row"><a href="HoSo.dc.html" style="font-weight: 600; text-decoration: none">Lê Khánh Duy</a></th><td>K3 Scratch</td><td>Đang học</td><td style="text-align: right">12 buổi</td><td style="text-align: right">1.200.000</td><td style="text-align: right">800.000</td><td style="text-align: right; color: #b3261e; font-weight: 600">400.000</td></tr>
+</tbody>
+<tfoot><tr><th scope="row">Tổng 7 em</th><td><br></td><td><br></td><td><br></td><td style="text-align: right">10.400.000</td><td style="text-align: right">4.200.000</td><td style="text-align: right; color: #b3261e">6.200.000</td></tr></tfoot>
+</table>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1366,"height":768}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Danh sách học sinh</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#1565c0}a:hover{color:#0d47a1}
+.t{border-collapse:separate;border-spacing:0;overflow:clip;border:1px solid #dfe4ea;border-radius:10px;font-size:14px}
+.t th,.t td{text-align:left;padding:0 14px;height:42px;border-bottom:1px solid #e9edf2;font-weight:400;color:#1a1a1a}
+.t thead th{height:36px;background:#f5f7fa;color:#4d5763;font-size:12px;font-weight:600}
+.t tbody tr:last-child th,.t tbody tr:last-child td{border-bottom:0}
+.t tbody tr:hover th,.t tbody tr:hover td{background:#f3f8fe}
+</style>
+</helmet>
+<div style="display: flex; min-height: 768px; background: #ffffff; font-family: Inter, system-ui, sans-serif; color: #1a1a1a">
+<dc-import name="Menu" active="hs" sub="Danh sách" hint-size="216px,768px"></dc-import>
+<main style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 14px; padding: 18px 24px 20px">
+<header style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
+<h1 style="margin: 0; font-size: 24px; font-weight: 700; line-height: 1.2">Học sinh</h1>
+<span style="font-size: 14px; color: #5a6572">47 em đang học</span>
+<span style="flex: 1"></span>
+<button type="button" style="height: 38px; padding: 0 14px; border: 1px solid #c9d1da; border-radius: 8px; background: #ffffff; font: 500 14px Inter, sans-serif; color: #1a1a1a">Nhập / Xuất file</button>
+<button type="button" style="height: 38px; padding: 0 16px; border: 0; border-radius: 8px; background: #1565c0; font: 600 14px Inter, sans-serif; color: #ffffff">Thêm học sinh</button>
+</header>
+<div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center">
+<input aria-label="Tìm học sinh" placeholder="Tìm theo tên, mã, số điện thoại phụ huynh" style="flex: 1 1 320px; max-width: 420px; height: 38px; box-sizing: border-box; padding: 0 14px; border: 1px solid #aeb8c3; border-radius: 8px; font: 400 14px Inter, sans-serif">
+<select aria-label="Tình trạng" style="height: 38px; padding: 0 12px; border: 1px solid #c9d1da; border-radius: 8px; background: #ffffff; font: 400 14px Inter, sans-serif"><option>Đang học</option><option>Đã nghỉ</option><option>Tất cả</option></select>
+<select aria-label="Lớp" style="height: 38px; padding: 0 12px; border: 1px solid #c9d1da; border-radius: 8px; background: #ffffff; font: 400 14px Inter, sans-serif"><option>Mọi lớp</option><option>K1 Robotics</option><option>K3 Scratch</option></select>
+<select aria-label="Học phí" style="height: 38px; padding: 0 12px; border: 1px solid #c9d1da; border-radius: 8px; background: #ffffff; font: 400 14px Inter, sans-serif"><option>Mọi tình trạng học phí</option><option>Còn nợ</option><option>Hết hợp đồng</option></select>
+</div>
+<div style="overflow-x: auto">
+<table class="t" style="width: 100%; min-width: 860px">
+<thead><tr><th scope="col" style="width: 22%">Họ tên</th><th scope="col" style="width: 11%">Mã</th><th scope="col" style="width: 18%">Lớp</th><th scope="col" style="width: 17%">Buổi còn lại</th><th scope="col" style="width: 15%; text-align: right">Học phí</th><th scope="col" style="width: 17%">Phụ huynh</th></tr></thead>
+<tbody>
+<tr><th scope="row"><a href="HoSo.dc.html" style="font-weight: 600; text-decoration: none">Nguyễn Bảo An</a></th><td>HS0012</td><td>K1 Robotics</td><td><span style="padding: 3px 9px; border-radius: 11px; background: #fff0dc; color: #8f3900; font-size: 12px; font-weight: 600">Hết hợp đồng</span></td><td style="text-align: right; color: #b3261e; font-weight: 600">Nợ 1.200.000</td><td>0900 000 012</td></tr>
+<tr><th scope="row"><a href="HoSo.dc.html" style="font-weight: 600; text-decoration: none">Trần Gia Bình</a></th><td>HS0015</td><td>K1 Robotics</td><td>21 buổi</td><td style="text-align: right">Trả trước 2.100.000</td><td>0900 000 015</td></tr>
+<tr><th scope="row"><a href="HoSo.dc.html" style="font-weight: 600; text-decoration: none">Phạm Minh Châu</a></th><td>HS0018</td><td>K3 Scratch</td><td><span style="padding: 3px 9px; border-radius: 11px; background: #fff0dc; color: #8f3900; font-size: 12px; font-weight: 600">Còn 3 buổi</span></td><td style="text-align: right">Trả trước 300.000</td><td>0900 000 018</td></tr>
+<tr><th scope="row"><a href="HoSo.dc.html" style="font-weight: 600; text-decoration: none">Lê Khánh Duy</a></th><td>HS0021</td><td>K3 Scratch, K1 Python</td><td>12 buổi</td><td style="text-align: right; color: #b3261e; font-weight: 600">Nợ 400.000</td><td>0900 000 021</td></tr>
+<tr><th scope="row"><a href="HoSo.dc.html" style="font-weight: 600; text-decoration: none">Hoàng Anh Đức</a></th><td>HS0024</td><td>K1 Python</td><td>18 buổi</td><td style="text-align: right">Đã đủ</td><td>0900 000 024</td></tr>
+<tr><th scope="row"><a href="HoSo.dc.html" style="font-weight: 600; text-decoration: none">Vũ Ngọc Hà</a></th><td>HS0027</td><td>K2 Python</td><td>9 buổi</td><td style="text-align: right">Trả trước 900.000</td><td>0900 000 027</td></tr>
+<tr><th scope="row"><a href="HoSo.dc.html" style="font-weight: 600; text-decoration: none">Đỗ Quang Huy</a></th><td>HS0030</td><td>K2 Scratch</td><td>15 buổi</td><td style="text-align: right">Trả trước 1.500.000</td><td>0900 000 030</td></tr>
+<tr><th scope="row"><a href="HoSo.dc.html" style="font-weight: 600; text-decoration: none">Bùi Khôi Nguyên</a></th><td>HS0033</td><td>K4 Python</td><td>20 buổi</td><td style="text-align: right; color: #b3261e; font-weight: 600">Nợ 800.000</td><td>0900 000 033</td></tr>
+<tr><th scope="row"><a href="HoSo.dc.html" style="font-weight: 600; text-decoration: none">Đặng Mai Linh</a></th><td>HS0036</td><td>K4 Python</td><td>20 buổi</td><td style="text-align: right">Đã đủ</td><td>0900 000 036</td></tr>
+<tr><th scope="row"><a href="HoSo.dc.html" style="font-weight: 600; text-decoration: none">Ngô Phúc Lâm</a></th><td>HS0039</td><td>K2 Scratch</td><td>7 buổi</td><td style="text-align: right">Trả trước 700.000</td><td>0900 000 039</td></tr>
+<tr><th scope="row"><a href="HoSo.dc.html" style="font-weight: 600; text-decoration: none">Lý Thảo My</a></th><td>HS0042</td><td>K1 Python</td><td>18 buổi</td><td style="text-align: right">Trả trước 1.800.000</td><td>0900 000 042</td></tr>
+</tbody>
+</table>
+</div>
+<div style="display: flex; align-items: center; gap: 12px; font-size: 13px; color: #4d5763">
+<span>1–11 trong 47 em</span><span style="flex: 1"></span>
+<button type="button" disabled style="height: 34px; padding: 0 12px; border: 1px solid #dfe4ea; border-radius: 8px; background: #f5f7fa; font: 500 13px Inter, sans-serif; color: #5a6572">Trước</button>
+<span>Trang 1 / 5</span>
+<button type="button" style="height: 34px; padding: 0 12px; border: 1px solid #c9d1da; border-radius: 8px; background: #ffffff; font: 500 13px Inter, sans-serif; color: #1a1a1a">Sau</button>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1366,"height":768}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

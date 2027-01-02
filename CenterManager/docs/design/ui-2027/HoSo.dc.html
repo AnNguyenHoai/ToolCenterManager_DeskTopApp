@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Hồ sơ học sinh</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#1565c0}a:hover{color:#0d47a1}
+.t{border-collapse:separate;border-spacing:0;overflow:clip;border:1px solid #dfe4ea;border-radius:10px;font-size:14px}
+.t th,.t td{text-align:left;padding:0 14px;height:42px;border-bottom:1px solid #e9edf2;font-weight:400;color:#1a1a1a}
+.t thead th{height:36px;background:#f5f7fa;color:#4d5763;font-size:12px;font-weight:600}
+.t tbody tr:last-child th,.t tbody tr:last-child td{border-bottom:0}
+</style>
+</helmet>
+<div style="display: flex; min-height: 768px; background: #ffffff; font-family: Inter, system-ui, sans-serif; color: #1a1a1a">
+<dc-import name="Menu" active="hs" sub="Danh sách" hint-size="216px,768px"></dc-import>
+<main style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 16px; padding: 18px 24px 20px">
+<header style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap">
+<a href="HocSinh.dc.html" aria-label="Quay lại danh sách học sinh" style="width: 36px; height: 36px; border: 1px solid #c9d1da; border-radius: 8px; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="#1a1a1a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg></a>
+<h1 style="margin: 0; font-size: 24px; font-weight: 700; line-height: 1.2">Nguyễn Bảo An</h1>
+<span style="font-size: 14px; color: #5a6572">HS0012</span>
+<span style="padding: 3px 10px; border-radius: 12px; background: #e3f1e5; color: #1f6023; font-size: 12px; font-weight: 600">Đang học</span>
+<span style="flex: 1"></span>
+<button type="button" style="height: 38px; padding: 0 14px; border: 1px solid #c9d1da; border-radius: 8px; background: #ffffff; font: 500 14px Inter, sans-serif; color: #1a1a1a">Xuất PDF</button>
+<button type="button" style="height: 38px; padding: 0 14px; border: 1px solid #c9d1da; border-radius: 8px; background: #ffffff; font: 500 14px Inter, sans-serif; color: #1a1a1a">Sửa hồ sơ</button>
+<button type="button" style="height: 38px; padding: 0 16px; border: 0; border-radius: 8px; background: #1565c0; font: 600 14px Inter, sans-serif; color: #ffffff">Thu học phí</button>
+</header>
+<div style="display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-start">
+<aside style="flex: 1 1 250px; max-width: 290px; display: flex; flex-direction: column; gap: 18px; background: #f5f7fa; border-radius: 10px; padding: 18px; box-sizing: border-box">
+<div style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 12px; color: #4d5763">Còn nợ học phí</span><span style="font-size: 26px; font-weight: 700; color: #b3261e">1.200.000 đ</span><span style="font-size: 12px; color: #4d5763">Tính đến 02/01/2027</span></div>
+<div style="display: flex; flex-direction: column; gap: 10px; font-size: 14px">
+<h2 style="margin: 0; font-size: 14px; font-weight: 600">Phụ huynh</h2>
+<span>Chị Nguyễn Thu Hương<br><a href="#">0900 000 012</a></span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px; font-size: 14px">
+<h2 style="margin: 0; font-size: 14px; font-weight: 600">Thông tin</h2>
+<span style="display: flex; justify-content: space-between"><span style="color: #4d5763">Ngày sinh</span>05/01/2016</span>
+<span style="display: flex; justify-content: space-between"><span style="color: #4d5763">Tuổi</span>10</span>
+<span style="display: flex; justify-content: space-between"><span style="color: #4d5763">Trình độ</span>Robotics 1</span>
+<span style="display: flex; justify-content: space-between"><span style="color: #4d5763">Vào học</span>06/2026</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px; font-size: 14px">
+<h2 style="margin: 0; font-size: 14px; font-weight: 600">Ghi chú</h2>
+<span style="line-height: 1.5">Thích lắp ráp, cần ngồi gần bảng.</span>
+</div>
+</aside>
+<section style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; gap: 26px; border-bottom: 1px solid #dfe4ea; font-size: 14px; flex-wrap: wrap">
+<a href="#" style="padding: 4px 2px 10px; font-weight: 600; color: #1565c0; text-decoration: none; border-bottom: 3px solid #1565c0; margin-bottom: -1px">Lớp và hợp đồng</a>
+<a href="#" style="padding: 4px 2px 10px; color: #37414c; text-decoration: none">Học phí</a>
+<a href="#" style="padding: 4px 2px 10px; color: #37414c; text-decoration: none">Điểm danh</a>
+<a href="#" style="padding: 4px 2px 10px; color: #37414c; text-decoration: none">Đánh giá</a>
+<a href="#" style="padding: 4px 2px 10px; color: #37414c; text-decoration: none">Tài liệu</a>
+</div>
+<div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 9px 9px 9px 14px; border-radius: 10px; background: #fff0dc; font-size: 14px">
+<span style="flex: 1 1 300px"><strong style="font-weight: 600">Hết hợp đồng K1 Robotics ở buổi 24.</strong> Lớp đã dạy tới buổi 27.</span>
+<button type="button" style="height: 34px; padding: 0 14px; border: 0; border-radius: 8px; background: #a84300; font: 600 13px Inter, sans-serif; color: #ffffff">Gia hạn</button>
+</div>
+<div style="overflow-x: auto">
+<table class="t" style="width: 100%; min-width: 640px">
+<thead><tr><th scope="col" style="width: 24%">Lớp</th><th scope="col" style="width: 16%">Buổi</th><th scope="col" style="width: 20%">Tình trạng</th><th scope="col" style="width: 20%; text-align: right">Đã đóng</th><th scope="col" style="width: 20%; text-align: right">Còn lại</th></tr></thead>
+<tbody>
+<tr><th scope="row" style="font-weight: 600">K1 Robotics</th><td>1–24</td><td style="color: #8f3900">Đã hết buổi</td><td style="text-align: right">1.200.000</td><td style="text-align: right; color: #b3261e; font-weight: 600">Nợ 1.200.000</td></tr>
+<tr><th scope="row" style="font-weight: 600">K2 Scratch</th><td>1–24</td><td style="color: #4d5763">Đã hoàn thành</td><td style="text-align: right">2.400.000</td><td style="text-align: right">Đã đủ</td></tr>
+</tbody>
+</table>
+</div>
+<div style="display: flex; align-items: center"><h2 style="margin: 0; font-size: 16px; font-weight: 600; flex: 1">Điểm danh gần đây</h2><a href="#" style="font-size: 14px">Xem tất cả</a></div>
+<div style="overflow-x: auto">
+<table class="t" style="width: 100%; min-width: 640px">
+<thead><tr><th scope="col" style="width: 20%">Ngày</th><th scope="col" style="width: 24%">Lớp</th><th scope="col" style="width: 12%">Buổi</th><th scope="col" style="width: 20%">Điểm danh</th><th scope="col" style="width: 24%">Ghi chú</th></tr></thead>
+<tbody>
+<tr><th scope="row">20/12/2026</th><td>K1 Robotics</td><td>24</td><td>Có mặt</td><td><br></td></tr>
+<tr><th scope="row">19/12/2026</th><td>K1 Robotics</td><td>23</td><td style="color: #b3261e">Vắng</td><td>Mẹ báo ốm</td></tr>
+<tr><th scope="row">13/12/2026</th><td>K1 Robotics</td><td>22</td><td>Có mặt</td><td><br></td></tr>
+<tr><th scope="row">12/12/2026</th><td>K1 Robotics</td><td>21</td><td>Đi muộn</td><td>18:15</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1366,"height":768}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
