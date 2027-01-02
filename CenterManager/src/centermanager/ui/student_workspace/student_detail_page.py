@@ -9,7 +9,7 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QEvent, Qt, Signal
 from PySide6.QtWidgets import (
     QDialog, QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea, QSizePolicy, QStackedWidget,
     QVBoxLayout, QWidget,
@@ -69,6 +69,34 @@ logger = logging.getLogger(__name__)
 ATTENDANCE_METHOD = "AttendanceService.get_attendance_for_student"
 ASIDE_WIDTH = 290
 _NARROW_ASIDE, _NARROW_PAGE = 228, 1000  # 1366 x 768 at 125 %
+
+
+class _Aside(QScrollArea):
+    """The column at the left; on a small screen as narrow as its content allows."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._narrow = False
+        self.setFixedWidth(ASIDE_WIDTH)
+
+    def set_narrow(self, narrow: bool) -> None:
+        self._narrow = narrow
+        self._fit()
+
+    def eventFilter(self, watched, event) -> bool:  # noqa: N802 - Qt
+        if watched is self.widget() and event.type() == QEvent.Type.LayoutRequest:
+            self._fit()  # Another student, or another font than the one we draw with.
+        return super().eventFilter(watched, event)
+
+    def _fit(self) -> None:
+        width = ASIDE_WIDTH
+        if self._narrow:
+            needed = (
+                self.widget().minimumSizeHint().width()
+                + self.verticalScrollBar().sizeHint().width()
+            )
+            width = min(ASIDE_WIDTH, max(_NARROW_ASIDE, needed))
+        self.setFixedWidth(width)
 
 
 class StudentDetailPage(QWidget):
@@ -265,7 +293,7 @@ class StudentDetailPage(QWidget):
 
     def resizeEvent(self, event) -> None:  # noqa: N802 - Qt
         super().resizeEvent(event)
-        self.aside.setFixedWidth(_NARROW_ASIDE if self.width() < _NARROW_PAGE else ASIDE_WIDTH)
+        self.aside.set_narrow(self.width() < _NARROW_PAGE)
 
     def _create_aside(self) -> QWidget:
         """Balance, parents, facts and notes: in sight beside every tab."""
@@ -315,12 +343,11 @@ class StudentDetailPage(QWidget):
         layout.addWidget(self.notes_widget)
         layout.addStretch()
 
-        scroll = QScrollArea()
+        scroll = _Aside()
         scroll.setObjectName("StudentAside")
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        scroll.setFixedWidth(ASIDE_WIDTH)
         content.setObjectName("StudentAsideContent")
         scroll.setStyleSheet(
             f"""QScrollArea#StudentAside, QWidget#StudentAsideContent {{
