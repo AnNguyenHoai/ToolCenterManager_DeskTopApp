@@ -12,9 +12,11 @@ from PySide6.QtWidgets import (
 from centermanager.core.capabilities import Capability
 from centermanager.models.document import Document
 from centermanager.services.student_document_service import StudentDocumentService
+from centermanager.ui.background_action import in_background
 from centermanager.ui.design_system.tokens import COLORS, TYPOGRAPHY, SPACING, BORDER_RADIUS
 from centermanager.ui.edit_access import restrict, server_mode
 from centermanager.ui.file_transfer import SAVE_AS_LABEL, FileTransfer
+from centermanager.ui.page_loading import show_change
 from centermanager.ui.remote_errors import shown_by_main_window
 
 
@@ -188,7 +190,7 @@ class DocumentsWidget(QWidget):
 
         def uploaded(_document: Document) -> None:
             if self._student_id == student_id:
-                self._load_documents()
+                show_change(self, self._load_documents)
                 self.document_changed.emit()
 
         self.transfer.upload(
@@ -210,6 +212,7 @@ class DocumentsWidget(QWidget):
     def _save_document_as(self, document: Document) -> None:
         self.transfer.save_as(document.file_name, lambda: self._service.open_document(document.id))
 
+    @in_background("Đang xóa…", done="Đã xóa")
     def _delete_document(self, document_id: int) -> None:
         reply = QMessageBox.question(
             self,
@@ -219,8 +222,8 @@ class DocumentsWidget(QWidget):
         )
         if reply == QMessageBox.StandardButton.Yes:
             try:
-                self._service.delete_document(document_id)
-                self._load_documents()
+                yield lambda: self._service.delete_document(document_id)
+                show_change(self, self._load_documents)
                 self.document_changed.emit()
             except Exception as e:
                 if not shown_by_main_window(e):

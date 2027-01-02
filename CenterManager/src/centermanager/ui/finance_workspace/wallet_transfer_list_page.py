@@ -17,6 +17,7 @@ from centermanager.models.wallet_transfer import WalletTransfer
 from centermanager.platform.collaboration import CollaborationManager
 from centermanager.services.opening_balance import format_money
 from centermanager.services.wallet_transfer_service import WalletTransferService
+from centermanager.ui.background_action import in_background
 from centermanager.ui.design_system import PrimaryButton, SecondaryButton
 from centermanager.ui.design_system.tokens import COLORS, SPACING
 from centermanager.ui.edit_access import restrict
@@ -27,7 +28,7 @@ from centermanager.ui.finance_workspace.wallet_transfer_detail_dialog import (
 from centermanager.ui.finance_workspace.wallet_transfer_form_dialog import (
     WALLET_LABELS, WalletTransferFormDialog,
 )
-from centermanager.ui.page_loading import Read, refresh_page
+from centermanager.ui.page_loading import Read, load_rows, refresh_page, show_change
 from centermanager.ui.remote_errors import show_not_loaded, shown_by_main_window
 from centermanager.ui.shared import DataTable, TableDensity
 from centermanager.ui.shared.row_actions import RowAction, add_row_actions, run_main
@@ -225,16 +226,17 @@ class WalletTransferListPage(QWidget):
 
     def _on_status_changed(self, *_args) -> None:
         self._current_page = 1
-        self._load_page()
+        load_rows(self, self._load_page, self.data_table)
 
     def _on_sort(self, key: str, ascending: bool) -> None:
         self._sort_by, self._sort_ascending, self._current_page = key, ascending, 1
-        self._load_page()
+        load_rows(self, self._load_page, self.data_table)
 
     def _on_page_requested(self, page: int, page_size: int) -> None:
         self._current_page, self._page_size = page, page_size
-        self._load_page()
+        load_rows(self, self._load_page, self.data_table)
 
+    @in_background("Đang xuất…")
     def _export_csv(self) -> None:
         if self._period_start is None:
             self._notify("Chưa cấu hình kỳ tài chính.")
@@ -245,7 +247,7 @@ class WalletTransferListPage(QWidget):
         if not path:
             return
         try:
-            count = self._service.export_transfers_csv(
+            count = yield lambda: self._service.export_transfers_csv(
                 path, **self._filters(), sort_by=self._sort_by, ascending=self._sort_ascending
             )
             self._notify(f"Đã xuất {count} khoản chuyển ví.", "success")
@@ -331,13 +333,14 @@ class WalletTransferListPage(QWidget):
         )
         if dialog.exec() == WalletTransferFormDialog.DialogCode.Accepted:
             self._current_page = 1
-            self.refresh()
+            show_change(self, self.refresh)
 
     def _void_selected(self) -> None:
         transfer = self._selected()
         if transfer is not None:
             self._void(transfer)
 
+    @in_background("Đang hủy…", done="Đã hủy")
     def _void(self, transfer: WalletTransfer) -> None:
         if not self._ensure_write(Capability.FINANCE_EXPENSE_DELETE):
             return
@@ -353,13 +356,13 @@ class WalletTransferListPage(QWidget):
             QMessageBox.warning(self, "Thiếu lý do", "Vui lòng nhập lý do hủy.")
             return
         try:
-            self._service.void_transfer(transfer.id, reason.strip())
+            yield lambda: self._service.void_transfer(transfer.id, reason.strip())
         except Exception as exc:
             logger.exception("Void wallet transfer failed")
             if not shown_by_main_window(exc):
                 QMessageBox.critical(self, "Chưa hủy được", str(exc))
         # Also after a refusal: somebody else may have voided it already.
-        self.refresh()
+        show_change(self, self.refresh)
 
     def set_write_enabled(self, enabled: bool) -> None:
         self._write_enabled = bool(enabled)

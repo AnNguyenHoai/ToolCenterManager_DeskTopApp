@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
 
 from centermanager.core.based_on import based_on
 from centermanager.services.permission_service import PermissionService, RoleLifecycleError
+from centermanager.ui.background_action import in_background
 from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
 from centermanager.ui.unsaved_line import UnsavedLine, found
 
@@ -119,6 +120,7 @@ class RoleFormDialog(QDialog):
             self.permissions_layout.addWidget(group)
         self.permissions_layout.addStretch()
 
+    @in_background("Đang lưu…", done="Đã lưu", button="save_btn")
     def _save(self):
         name = self.name_edit.text().strip()
         display_name = self.display_name_edit.text().strip()
@@ -131,9 +133,9 @@ class RoleFormDialog(QDialog):
         try:
             if self._is_edit:
                 with based_on(self._role):
-                    self._service.update_role(self._role_id, display_name, description, permissions)
+                    yield lambda: self._service.update_role(self._role_id, display_name, description, permissions)
             else:
-                self._service.create_role(name, display_name, description, permissions)
+                yield lambda: self._service.create_role(name, display_name, description, permissions)
             self.accept()
         except (ValueError, RoleLifecycleError) as exc:
             QMessageBox.warning(self, "Role", str(exc))

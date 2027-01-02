@@ -2,7 +2,8 @@
 """Enter one transfer between the Cash and the Bank wallet (FEAT-014)."""
 import logging
 from datetime import date
-from typing import Optional
+from collections.abc import Generator
+from typing import Any, Optional
 from uuid import uuid4
 
 from PySide6.QtCore import QDate, QRegularExpression
@@ -18,6 +19,7 @@ from centermanager.services.opening_balance import format_money
 from centermanager.services.wallet_transfer_service import (
     WalletTransferService, WalletTransferValidationError,
 )
+from centermanager.ui.background_action import in_background
 from centermanager.ui.finance_workspace.financial_settlement_page import MoneyLineEdit
 from centermanager.ui.unsaved_line import UnsavedLine
 
@@ -104,6 +106,7 @@ class WalletTransferFormDialog(QDialog):
     def _show_target(self, *_args) -> None:
         self.to_label.setText(WALLET_LABELS[self._target_wallet()])
 
+    @in_background("Đang lưu…", done="Đã lưu")
     def _save(self) -> None:
         self.unsaved_line.clear()
         try:
@@ -117,10 +120,10 @@ class WalletTransferFormDialog(QDialog):
                 "amount": amount,
                 "note": self.note_edit.toPlainText().strip() or None,
             }
-            if content != self._sent and not self._accepts_balance(content):
+            if content != self._sent and not (yield from self._accepts_balance(content)):
                 return
             self._sent = content
-            self._service.create_transfer(**content, idempotency_key=self._submission_key)
+            yield lambda: self._service.create_transfer(**content, idempotency_key=self._submission_key)
             self.accept()
         except WalletTransferValidationError as exc:
             QMessageBox.warning(self, "Chưa lưu được", str(exc))
@@ -129,9 +132,9 @@ class WalletTransferFormDialog(QDialog):
             if not self.unsaved_line.explain(exc):
                 QMessageBox.critical(self, "Lỗi", str(exc))
 
-    def _accepts_balance(self, content: dict) -> bool:
+    def _accepts_balance(self, content: dict) -> Generator[Any, Any, bool]:
         """Ask before the source wallet goes below zero; an unknown balance is no zero."""
-        expected = self._service.get_expected_balance(
+        expected = yield lambda: self._service.get_expected_balance(
             content["from_wallet"], content["transfer_date"]
         )
         if expected is None or expected >= content["amount"]:

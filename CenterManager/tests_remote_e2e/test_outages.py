@@ -101,12 +101,11 @@ def test_lost_answer_to_a_save_is_not_sent_again(server, database, link) -> None
     def save(dialog) -> None:
         dialog.full_name_edit.setText("Answer Lost")
         network.lose_answer_to("create_student")
+        app.answer(QMessageBox, reload)
         app.start_action()
         dialog.save_btn.click()
-        assert app.transport.sent == [CREATE]
+        assert app.transport.sent.count(CREATE) == 1  # "Tải lại" may be reading already
         assert dialog.unsaved_line.text() == OUTCOME_UNKNOWN_TEXT
-        app.answer(QMessageBox, reload)
-        app.settle()
         dialog.reject()
 
     def work(app) -> None:

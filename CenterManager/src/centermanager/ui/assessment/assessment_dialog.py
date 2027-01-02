@@ -16,6 +16,7 @@ from centermanager.core.clock import get_clock
 from centermanager.models.assessment import Assessment, AssessmentType
 from centermanager.services.assessment_service import AssessmentService, AssessmentValidationError
 from centermanager.ui.assessment.rating_widget import RatingWidget
+from centermanager.ui.background_action import in_background
 from centermanager.ui.optional_date import OptionalDateEdit
 from centermanager.ui.save_errors import save_error_text
 from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
@@ -139,6 +140,7 @@ class AssessmentDialog(QDialog):
         self.next_goal_edit.setPlainText(assessment.next_goal or "")
         self.comment_edit.setPlainText(assessment.teacher_comment or "")
 
+    @in_background("Đang lưu…", button="save_btn")
     def _save(self) -> None:
         self.unsaved_line.clear()
         assessment_date = self.date_edit.value()
@@ -152,7 +154,7 @@ class AssessmentDialog(QDialog):
         try:
             if self._is_edit:
                 with based_on(self._assessment):
-                    self._service.update_assessment(
+                    yield lambda: self._service.update_assessment(
                         assessment_id=self._assessment_id,
                         assessment_date=assessment_date,
                         assessment_type=assessment_type,
@@ -163,7 +165,7 @@ class AssessmentDialog(QDialog):
                         teacher_comment=teacher_comment,
                     )
             else:
-                self._service.create_assessment(
+                yield lambda: self._service.create_assessment(
                     student_id=self._student_id,
                     assessment_date=assessment_date,
                     assessment_type=assessment_type,

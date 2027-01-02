@@ -107,6 +107,9 @@ REQUESTS = {
     "20 notes": lambda app: write_notes(app, 20),
 }
 
+# Without the screens: only what the server then holds matters.
+BY_ITSELF = {"class", "expense", "teacher", "20 notes"}
+
 
 def use(app: DesktopApp) -> None:
     while True:
@@ -115,7 +118,12 @@ def use(app: DesktopApp) -> None:
         if request == "close":
             return
         name, _, argument = request.partition(" > ")
-        REQUESTS[name](app, *([argument] if argument else []))
+        arguments = [argument] if argument else []
+        if name in BY_ITSELF:
+            with app.calls_of_the_test():
+                REQUESTS[name](app, *arguments)
+        else:
+            REQUESTS[name](app, *arguments)
 
 
 DesktopApp(server_url).run(username, password, use)

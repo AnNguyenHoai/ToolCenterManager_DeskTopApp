@@ -24,10 +24,11 @@ def use(app: DesktopApp) -> None:
         if sys.stdin.readline().strip() != "work":
             break
         backend = app.window._backend
-        app.window._student_note_service.create_note(
-            int(student_id), "General", f"Written by {username}"
-        )
-        user = backend.fetch_user()
+        with app.calls_of_the_test():
+            app.window._student_note_service.create_note(
+                int(student_id), "General", f"Written by {username}"
+            )
+            user = backend.fetch_user()
         tokens.add(app.refresh_token)
         print(json.dumps({
             "user": user.username,

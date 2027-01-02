@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import re
 from decimal import Decimal
-from typing import Optional
+from collections.abc import Generator
+from typing import Any, Optional
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
@@ -23,6 +24,7 @@ from centermanager.services.enrollment_service import (
 from centermanager.services.enrollment_transfer_service import EnrollmentTransferError
 from centermanager.services.permission_service import PermissionDeniedError
 from centermanager.services.tuition_adjustment_service import TuitionAdjustmentValidationError
+from centermanager.ui.background_action import in_background, opening
 from centermanager.ui.design_system.feedback import ConfirmationDialog, FeedbackController
 from centermanager.ui.design_system.form_detail import EditStateBanner
 from centermanager.ui.design_system.foundation import (
@@ -36,8 +38,9 @@ from centermanager.ui.edit_access import restrict
 from centermanager.ui.record_navigation import RecordNavigator
 from centermanager.ui.former_student import (
     FOR_MANAGER_TEXT, FOR_MANAGER_TITLE, ask_existing_enrollment_action, ask_restore_reason,
-    may_enroll_former_student,
+    may_enroll_former_student, reads_before_asking,
 )
+from centermanager.ui.page_loading import show_change
 from centermanager.ui.save_errors import already_recorded_text
 from centermanager.ui.submission_keys import SubmissionKeys
 
@@ -357,35 +360,45 @@ class EnrollmentWidget(QWidget):
         suffix = "ongoing" if current and end_date is None else "duration"
         return f"{days} day(s) {suffix}"
 
+    @in_background()
     def _renew(self, enrollment) -> None:
         if not self._require_write():
             return
-        dialog = ContractRenewalDialog(
-            self._class_service, enrollment.class_id, self,
-            student_ids=[enrollment.student_id], only=True,
+        dialog = yield opening(
+            lambda: ContractRenewalDialog(
+                self._class_service, enrollment.class_id, self,
+                student_ids=[enrollment.student_id], only=True,
+            ),
+            lambda: ContractRenewalDialog.reads(self._class_service, enrollment.class_id, only=[enrollment.student_id]),
+            title="Gia hạn hợp đồng", size=(1040, 480),
         )
         renewed = []
         dialog.renewed.connect(lambda: renewed.append(True))
         dialog.exec()
         if renewed:
-            self.refresh()
+            show_change(self, self.refresh)
             self.enrollment_changed.emit()
             self._feedback.success("Đã gia hạn hợp đồng", key="student-enrollment")
 
+    @in_background()
     def _transfer(self, enrollment) -> None:
         if not self._require_write():
             return
 
-        dialog = EnrollmentTransferDialog(
-            self._transfer_service,
-            self._class_service,
-            enrollment,
-            parent=self,
+        dialog = yield opening(
+            lambda: EnrollmentTransferDialog(
+                self._transfer_service,
+                self._class_service,
+                enrollment,
+                parent=self,
+            ),
+            lambda: EnrollmentTransferDialog.reads(self._class_service, enrollment),
+            title="Transfer student", size=(520, 480),
         )
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
 
-        self.refresh()
+        show_change(self, self.refresh)
         self.enrollment_changed.emit()
         self._feedback.success(
             "Student transferred to target class",
@@ -450,11 +463,12 @@ class EnrollmentWidget(QWidget):
                 return labels[label]
             problem = f"{INVOICE_CHOICE_MISSING}\n"
 
+    @in_background("Đang hoàn tiền…")
     def _refund(self, enrollment) -> None:
         if not self._require_write():
             return
         try:
-            preview = self._adjustment_service.preview(enrollment.id)
+            preview = yield lambda: self._adjustment_service.preview(enrollment.id)
             available = Decimal(preview["refundable_amount"])
         except TuitionAdjustmentValidationError as exc:
             self._feedback.warning(str(exc), title="Refund unavailable", key="student-enrollment")
@@ -474,7 +488,7 @@ class EnrollmentWidget(QWidget):
         wallet_label = "Refund from wallet:"
         if preview["credit_balance"] > 0:
             try:
-                chosen = self._adjustment_service.preview(enrollment.id, amount=amount)
+                chosen = yield lambda: self._adjustment_service.preview(enrollment.id, amount=amount)
             except TuitionAdjustmentValidationError as exc:
                 self._feedback.warning(str(exc), title="Refund unavailable", key="student-enrollment")
                 return
@@ -493,7 +507,7 @@ class EnrollmentWidget(QWidget):
         command = ("ui-refund", enrollment.id, amount, str(wallet), invoice_status, reason.strip())
         key, effective_date = self._submission_keys.begin(*command)
         try:
-            recorded = self._adjustment_service.refund(
+            recorded = yield lambda: self._adjustment_service.refund(
                 enrollment.id,
                 amount,
                 str(wallet),
@@ -511,6 +525,7 @@ class EnrollmentWidget(QWidget):
         except Exception as exc:
             self._feedback.system_error(exc, message="The tuition refund could not be recorded.", key="student-enrollment")
 
+    @in_background("Đang lưu…")
     def _credit_adjustment(self, enrollment) -> None:
         if not self._require_write():
             return
@@ -525,7 +540,7 @@ class EnrollmentWidget(QWidget):
         command = ("ui-credit", enrollment.id, amount, reason.strip())
         key, effective_date = self._submission_keys.begin(*command)
         try:
-            recorded = self._adjustment_service.credit_adjustment(
+            recorded = yield lambda: self._adjustment_service.credit_adjustment(
                 enrollment.id,
                 amount,
                 effective_date,
@@ -541,6 +556,7 @@ class EnrollmentWidget(QWidget):
         except Exception as exc:
             self._feedback.system_error(exc, message="The tuition credit could not be recorded.", key="student-enrollment")
 
+    @in_background("Đang lưu…")
     def _freeze(self, enrollment) -> None:
         if not self._require_write():
             return
@@ -560,8 +576,8 @@ class EnrollmentWidget(QWidget):
         if not ok:
             return
         try:
-            self._enrollment_service.freeze(enrollment.id, start, reason)
-            self.refresh()
+            yield lambda: self._enrollment_service.freeze(enrollment.id, start, reason)
+            show_change(self, self.refresh)
             self.enrollment_changed.emit()
             self._feedback.success("Tuition paused", key="student-enrollment")
         except EnrollmentError as exc:
@@ -569,6 +585,7 @@ class EnrollmentWidget(QWidget):
         except Exception as exc:
             self._feedback.system_error(exc, message="Tuition could not be paused.", key="student-enrollment")
 
+    @in_background("Đang lưu…")
     def _resume(self, enrollment, freeze) -> None:
         if not self._require_write() or freeze is None:
             return
@@ -587,8 +604,8 @@ class EnrollmentWidget(QWidget):
         if not ok:
             return
         try:
-            self._enrollment_service.resume(enrollment.id, end, reason)
-            self.refresh()
+            yield lambda: self._enrollment_service.resume(enrollment.id, end, reason)
+            show_change(self, self.refresh)
             self.enrollment_changed.emit()
             self._feedback.success("Tuition resumed", key="student-enrollment")
         except EnrollmentError as exc:
@@ -596,6 +613,7 @@ class EnrollmentWidget(QWidget):
         except Exception as exc:
             self._feedback.system_error(exc, message="Tuition could not be resumed.", key="student-enrollment")
 
+    @in_background("Đang ghi danh…")
     def _enroll_selected(self) -> None:
         if not self._require_write() or self._student_id is None:
             return
@@ -604,23 +622,36 @@ class EnrollmentWidget(QWidget):
             self._feedback.info("Select a class before enrolling the student.", key="student-enrollment")
             return
         try:
-            former = self._class_service.get_latest_restorable_enrollment(
+            former = yield lambda: self._class_service.get_latest_restorable_enrollment(
                 int(class_id), self._student_id
             )
-            action = "new" if former is None else self._ask_about(former)
+            if former is None:
+                action = "new"
+            elif may_enroll_former_student():
+                action = yield opening(
+                    lambda: self._ask_about(former),
+                    lambda: reads_before_asking(self._class_service, former),
+                    title=None,
+                )
+            else:
+                action = self._ask_about(former)
         except Exception as exc:
             self._feedback.system_error(exc, message="The earlier enrollments of this class could not be checked.", key="student-enrollment")
             return
         if action == "restore":
-            self._restore(former)
+            yield from self._restore(former)
         if action != "new":
             return
-        pricing = EnrollmentPricingDialog(
-            self._enrollment_service, int(class_id), parent=self, student_ids=[self._student_id]
+        pricing = yield opening(
+            lambda: EnrollmentPricingDialog(
+                self._enrollment_service, int(class_id), parent=self, student_ids=[self._student_id]
+            ),
+            lambda: EnrollmentPricingDialog.reads(self._enrollment_service, int(class_id), [self._student_id]),
+            title="Enrollment tuition terms", size=(480, 460),
         )
         # Terms that could not be saved are offered again as the user left them.
         while pricing.exec() == QDialog.DialogCode.Accepted:
-            if not self._enroll_with(pricing, int(class_id)):
+            if not (yield from self._enroll_with(pricing, int(class_id))):
                 return
 
     def _ask_about(self, former) -> str:
@@ -635,7 +666,7 @@ class EnrollmentWidget(QWidget):
         )
         return "cancel"
 
-    def _restore(self, former) -> None:
+    def _restore(self, former) -> Generator:
         reason = ask_restore_reason(self, self._unsaved_restore_reasons.pop(former.id, ""))
         if reason is None:
             return
@@ -643,10 +674,10 @@ class EnrollmentWidget(QWidget):
         if not self._feedback.begin_operation(operation_id, "Restoring enrollment…"):
             return
         try:
-            self._class_service.restore_student(
+            yield lambda: self._class_service.restore_student(
                 former.class_id, former.student_id, former.id, reason=reason
             )
-            self.refresh()
+            show_change(self, self.refresh)
             self.enrollment_changed.emit()
             self._feedback.finish_operation(operation_id)
             self._feedback.success("Enrollment restored", key="student-enrollment")
@@ -668,14 +699,18 @@ class EnrollmentWidget(QWidget):
             title=FOR_MANAGER_TITLE, key="student-enrollment",
         )
 
-    def _enroll_with(self, pricing: EnrollmentPricingDialog, class_id: int) -> bool:
+    def _enroll_with(
+        self, pricing: EnrollmentPricingDialog, class_id: int
+    ) -> Generator[Any, Any, bool]:
         """Save the accepted terms; True asks to open them again."""
         operation_id = "student-enrollment-create"
         if not self._feedback.begin_operation(operation_id, "Enrolling student…"):
             return False
         try:
-            self._enrollment_service.enroll(self._student_id, class_id, **pricing.enrollment_kwargs())
-            self.refresh()
+            yield lambda: self._enrollment_service.enroll(
+                self._student_id, class_id, **pricing.enrollment_kwargs()
+            )
+            show_change(self, self.refresh)
             self.enrollment_changed.emit()
             self._feedback.finish_operation(operation_id)
             self._feedback.success("Student enrolled", key="student-enrollment")
@@ -691,6 +726,7 @@ class EnrollmentWidget(QWidget):
             return pricing.unsaved_line.explain(exc)
         return False
 
+    @in_background("Đang lưu…")
     def _transition(self, enrollment_id: int, action: str) -> None:
         if not self._require_write():
             return
@@ -709,12 +745,12 @@ class EnrollmentWidget(QWidget):
             return
         try:
             if action == "complete":
-                self._enrollment_service.complete(enrollment_id)
+                yield lambda: self._enrollment_service.complete(enrollment_id)
                 success_text = "Enrollment completed"
             else:
-                self._enrollment_service.withdraw(enrollment_id)
+                yield lambda: self._enrollment_service.withdraw(enrollment_id)
                 success_text = "Enrollment withdrawn"
-            self.refresh()
+            show_change(self, self.refresh)
             self.enrollment_changed.emit()
             self._feedback.finish_operation(operation_id)
             self._feedback.success(success_text, key="student-enrollment")

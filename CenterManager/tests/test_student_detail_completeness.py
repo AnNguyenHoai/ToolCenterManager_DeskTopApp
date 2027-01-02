@@ -8,7 +8,7 @@ def test_detail_has_single_authoritative_refresh_path():
     assert "def refresh_current_student" in DETAIL
     assert "self.load_student(self._current_student_id)" in DETAIL
     changed = DETAIL[DETAIL.index("def _on_data_changed"):DETAIL.index("def _export_pdf")]
-    assert "self.refresh_current_student()" in changed
+    assert "show_change(self, self.refresh_current_student)" in changed
 
 
 def test_load_refreshes_all_detail_surfaces():

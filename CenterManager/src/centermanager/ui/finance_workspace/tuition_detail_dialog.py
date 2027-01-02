@@ -5,7 +5,8 @@ from __future__ import annotations
 import logging
 from datetime import date
 from decimal import Decimal
-from typing import Optional
+from collections.abc import Generator
+from typing import Any, Optional
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
@@ -23,6 +24,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from centermanager.client.read_ahead import Read
 from centermanager.dto.outstanding_dto import (
     BALANCE_STATE_NO_TUITION_CONFIGURED,
     BALANCE_STATE_OWED,
@@ -34,8 +36,10 @@ from centermanager.services.tuition_detail_service import (
     TuitionDetailReadModel,
     TuitionDetailService,
 )
+from centermanager.ui.background_action import opening
 from centermanager.ui.design_system.foundation import Tabs
 from centermanager.ui.design_system.tokens import COLORS, FONT_FAMILY, FONT_WEIGHTS, SPACING, TYPOGRAPHY
+from centermanager.ui.page_loading import at_once
 from centermanager.ui.record_navigation import RecordNavigator
 from centermanager.ui.remote_errors import shown_by_main_window
 from centermanager.ui.shared.row_actions import RowAction, offer_row_actions
@@ -302,11 +306,20 @@ def open_tuition_detail(
     *,
     as_of_date: Optional[date],
     can_open_student: bool,
-) -> Optional[TuitionDetailDialog]:
-    """Show the dialog until it is closed; None if it could not be read, which is reported."""
+) -> Generator[Any, Any, Optional[TuitionDetailDialog]]:
+    """Show the dialog until it is closed; None if it could not be read, which is reported.
+
+    Steps of a handler ``in_background``: ``yield from`` them.
+    """
     try:
-        detail = service.get_detail(enrollment_id, as_of_date=as_of_date)
-        dialog = TuitionDetailDialog(detail, parent, can_open_student=can_open_student)
+        dialog = yield opening(
+            lambda: TuitionDetailDialog(
+                service.get_detail(enrollment_id, as_of_date=as_of_date), parent,
+                can_open_student=can_open_student,
+            ),
+            lambda: at_once(Read(service, "get_detail", enrollment_id, as_of_date=as_of_date)),
+            title="Chi tiết học phí", size=(900, 640),
+        )
         dialog.exec()
     except TuitionDetailNotFoundError:
         QMessageBox.warning(parent, "Không mở được chi tiết học phí", ENROLLMENT_GONE_TEXT)

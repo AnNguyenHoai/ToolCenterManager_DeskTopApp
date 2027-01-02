@@ -6,7 +6,7 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QCombo
                                QSpinBox, QLineEdit, QPushButton, QMessageBox)
 from centermanager.core.clock import get_clock
 from centermanager.core.data_areas import DataArea
-from centermanager.ui.page_loading import Read, refresh_page
+from centermanager.ui.page_loading import Read, load_rows, refresh_page
 from centermanager.ui.record_navigation import RecordNavigator
 from centermanager.ui.shared import DataTable, TableDensity
 from centermanager.ui.shared.row_actions import RowAction, offer_row_actions
@@ -66,7 +66,9 @@ class StudentOverviewPage(QWidget):
         offer_row_actions(self.table, self._row_actions)
         layout.addWidget(self.table)
         for control in (self.year, self.month):
-            control.valueChanged.connect(self.refresh)
+            control.valueChanged.connect(
+                lambda _value: load_rows(self, self.refresh, self.table)
+            )
         self.status.currentIndexChanged.connect(self._render)
         self.search.textChanged.connect(self._render)
 

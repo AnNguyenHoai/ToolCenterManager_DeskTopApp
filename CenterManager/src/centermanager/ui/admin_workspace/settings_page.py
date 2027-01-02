@@ -22,6 +22,7 @@ from centermanager.platform.collaboration import CollaborationManager
 from centermanager.platform.notification import NotificationService
 from centermanager.ui.admin_workspace.access import can_write, notify
 from centermanager.services.configuration_service import ConfigurationValidationError
+from centermanager.ui.background_action import in_background
 from centermanager.ui.backup_status_line import may_see_backups, settings_text
 from centermanager.ui.edit_access import server_mode
 from centermanager.ui.page_loading import Read
@@ -346,6 +347,7 @@ class SettingsPage(QWidget):
             }
         return settings
 
+    @in_background("Đang lưu…")
     def _save_settings(self) -> None:
         if not can_write(self._collaboration_manager):
             notify(self._notification_service, "You must be in WRITE mode to save settings.", "warning")
@@ -353,7 +355,7 @@ class SettingsPage(QWidget):
         self.unsaved_line.clear()
         try:
             with based_on(self._version):
-                result = self._configuration_service.save(self._collect_settings())
+                result = yield lambda: self._configuration_service.save(self._collect_settings())
             self._version = result.get("version")
             self._dirty = False
             self.status_label.setText("All changes saved")

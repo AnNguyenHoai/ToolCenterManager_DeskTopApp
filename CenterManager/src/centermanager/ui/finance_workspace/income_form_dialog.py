@@ -3,6 +3,7 @@
 import logging
 from uuid import uuid4
 from datetime import date
+from collections.abc import Generator, Iterator
 from typing import Optional
 
 from PySide6.QtCore import QDate
@@ -21,6 +22,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from centermanager.client.read_ahead import Read
 from centermanager.core.based_on import based_on
 from centermanager.core.clock import get_clock
 from centermanager.core.current_user import get_current_user
@@ -31,6 +33,7 @@ from centermanager.services.class_service import ClassService
 from centermanager.services.income_service import IncomeService, IncomeValidationError
 from centermanager.services.tuition_adjustment_service import TuitionAdjustmentValidationError
 from centermanager.services.student_service import StudentService
+from centermanager.ui.background_action import in_background
 from centermanager.ui.design_system.components import AutoClearDoubleSpinBox
 from centermanager.ui.edit_access import server_mode
 from centermanager.ui.finance_workspace.tuition_enrollment_picker import TuitionEnrollmentPicker
@@ -42,6 +45,33 @@ logger = logging.getLogger(__name__)
 
 
 class IncomeFormDialog(QDialog):
+    @staticmethod
+    def reads(
+        income_service, attachment_service, income_id: Optional[int] = None
+    ) -> Iterator[list[Read]]:
+        """What the constructor reads."""
+        reads = [
+            Read(income_service, "list_student_choices", include_archived=income_id is not None),
+            Read(income_service, "list_class_choices"),
+        ]
+        if income_id is None:
+            reads.append(Read(
+                income_service, "search_tuition_enrollment_choices", "", mode="ACTIVE", limit=20
+            ))
+            yield reads
+            return
+        reads.append(Read(income_service, "get_income", income_id))
+        if attachment_service is not None:
+            reads.append(Read(attachment_service, "list_attachments", "INCOME", income_id))
+        income = (yield reads)[2]
+        if income is not None and income.student_id and income.class_id and (
+            income.income_type == "Tuition"
+        ):
+            yield [Read(
+                income_service, "list_tuition_enrollments",
+                int(income.student_id), int(income.class_id),
+            )]
+
     def __init__(
         self,
         income_service: IncomeService,
@@ -370,6 +400,8 @@ class IncomeFormDialog(QDialog):
         if not is_tuition:
             self.enrollment_combo.clear()
             return
+        if self._is_edit and self._income is None:
+            return  # Read once, when the saved payment is shown.
         if not self._is_edit:
             # Create Tuition uses the search-first Enrollment picker and must not
             # issue legacy Student/Class combo attribution queries in parallel.
@@ -491,7 +523,7 @@ class IncomeFormDialog(QDialog):
             close_unloaded(self)
 
     def _show_income(self, income: Income) -> None:
-        self._income = income
+        self._income = None
         self._persisted_identity = (
             income.student_id, income.class_id,
             getattr(income, "enrollment_id", None), income.income_type,
@@ -518,7 +550,6 @@ class IncomeFormDialog(QDialog):
             self.type_combo.addItem(income.income_type)
             type_index = self.type_combo.count() - 1
         self.type_combo.setCurrentIndex(type_index)
-        self._reload_enrollments()
 
         self._is_refund = income.amount < 0
         if self._is_refund:
@@ -565,6 +596,7 @@ class IncomeFormDialog(QDialog):
 
         self.received_by_edit.setText(income.received_by or "")
         self.note_edit.setText(income.note or "")
+        self._income = income
         self._on_source_changed(self.source_combo.currentIndex())
         self._lock_identity_fields()
         enrollment_id = self._persisted_identity[2]
@@ -655,7 +687,8 @@ class IncomeFormDialog(QDialog):
             and amount == 0 and credit_checked and credit_visible
         )
 
-    def _save(self) -> None:
+    @in_background("Đang lưu…", done="Đã lưu", button="save_btn")
+    def _save(self) -> Generator:
         # FIN-04: if cash was committed, retry only failed vouchers. Never
         # re-quote an already covered month or create a second ledger entry.
         if not self._is_edit and self._saved_income_id is not None:
@@ -723,7 +756,9 @@ class IncomeFormDialog(QDialog):
                 }
                 if changed:
                     with based_on(self._income):
-                        self._income_service.update_income(income_id=self._income_id, **changed)
+                        yield lambda: self._income_service.update_income(
+                            income_id=self._income_id, **changed
+                        )
             else:
                 student_id, class_id, enrollment_id, income_type, create_note = (
                     self._create_identity_payload()
@@ -745,7 +780,7 @@ class IncomeFormDialog(QDialog):
                         )
                     if is_credit_only:
                         # No Income, wallet movement or imaginary receipt.
-                        credit = self._income_service.create_tuition_credit_only(
+                        credit = yield lambda: self._income_service.create_tuition_credit_only(
                             student_id=int(student_id),
                             class_id=int(class_id),
                             enrollment_id=int(enrollment_id),
@@ -760,7 +795,7 @@ class IncomeFormDialog(QDialog):
                             )
                         self.accept()
                         return
-                    created = self._income_service.create_tuition_payment_with_credit(
+                    created = yield lambda: self._income_service.create_tuition_payment_with_credit(
                         student_id=int(student_id),
                         class_id=int(class_id),
                         enrollment_id=int(enrollment_id),
@@ -776,7 +811,7 @@ class IncomeFormDialog(QDialog):
                         idempotency_key=self._submission_key,
                     )
                 else:
-                    created = self._income_service.create_income(
+                    created = yield lambda: self._income_service.create_income(
                         student_id=student_id,
                         class_id=class_id,
                         enrollment_id=enrollment_id,

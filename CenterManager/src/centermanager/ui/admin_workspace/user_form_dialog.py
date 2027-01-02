@@ -17,6 +17,7 @@ from centermanager.models.role import RoleDefinitions
 from centermanager.models.user import User
 from centermanager.services.permission_service import PermissionService
 from centermanager.ui.admin_workspace.temporary_password_dialog import TemporaryPasswordDialog
+from centermanager.ui.background_action import in_background
 from centermanager.ui.edit_access import server_mode
 from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
 from centermanager.ui.unsaved_line import UnsavedLine, found
@@ -153,6 +154,7 @@ class UserFormDialog(QDialog):
         role_index = self.role_combo.findData(user.role.name) if user.role else 0
         self.role_combo.setCurrentIndex(role_index)
 
+    @in_background("Đang lưu…", button="save_btn")
     def _save(self) -> None:
         username = self.username_edit.text().strip()
         full_name = self.full_name_edit.text().strip()
@@ -174,7 +176,7 @@ class UserFormDialog(QDialog):
         try:
             if self._is_edit:
                 with based_on(self._user):
-                    self._service.update_user(
+                    yield lambda: self._service.update_user(
                         user_id=self._user_id,
                         full_name=full_name,
                         email=email,
@@ -184,7 +186,7 @@ class UserFormDialog(QDialog):
                 QMessageBox.information(self, "Success", "User updated successfully.")
             else:
                 temp_password = self.temp_password_edit.text().strip() or None
-                user = self._service.create_user_with_temp_password(
+                user = yield lambda: self._service.create_user_with_temp_password(
                     username=username,
                     full_name=full_name,
                     email=email,

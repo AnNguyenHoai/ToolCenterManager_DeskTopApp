@@ -25,7 +25,7 @@ from centermanager.services.session_service import SessionService
 from centermanager.services.attendance_service import AttendanceService
 from centermanager.ui.design_system import SectionHeader, PrimaryButton, SecondaryButton
 from centermanager.ui.design_system.foundation import ButtonVariant, EmptyState, Toolbar
-from centermanager.ui.page_loading import Read
+from centermanager.ui.page_loading import Read, at_once, show_change
 from centermanager.ui.shared import EntityHeader
 from centermanager.ui.design_system.tokens import COLORS, SPACING
 from centermanager.ui.class_workspace.class_form_dialog import ClassFormDialog
@@ -39,6 +39,7 @@ from centermanager.ui.class_workspace.contract_alerts import alert_text
 from centermanager.ui.enrollment_transfer_dialog import EnrollmentTransferDialog
 from centermanager.platform.collaboration import CollaborationManager
 from centermanager.platform.notification import NotificationService
+from centermanager.ui.background_action import in_background, opening
 from centermanager.ui.record_navigation import RecordNavigator
 from centermanager.ui.shared.record_list import RecordList
 from centermanager.ui.shared.row_actions import RowAction
@@ -478,35 +479,46 @@ class ClassDetailPage(QWidget):
             if child.widget():
                 child.widget().deleteLater()
 
+    @in_background()
     def _on_edit(self) -> None:
         if self._current_class_id is None:
             return
         if not self._collaboration_manager.ensure_write():
             self._notification_service.notify("You must be in WRITE mode to edit.", "warning")
             return
-        dialog = ClassFormDialog(self._class_service, self._current_class_id, parent=self)
+        dialog = yield opening(
+            lambda: ClassFormDialog(self._class_service, self._current_class_id, parent=self),
+            lambda: at_once(Read(self._class_service, "get_class", self._current_class_id)),
+            title="Edit Class", size=(560, 620),
+        )
         if dialog.exec() == ClassFormDialog.DialogCode.Accepted:
-            self.load_class(self._current_class_id)
+            show_change(self, lambda: self.load_class(self._current_class_id))
             self.class_updated.emit()
 
+    @in_background()
     def _on_assign_teacher(self) -> None:
         if self._current_class_id is None:
             return
         if not self._collaboration_manager.ensure_write():
             self._notification_service.notify("You must be in WRITE mode to assign a teacher.", "warning")
             return
-        dialog = ClassAssignmentDialog(
-            self._class_service,
-            self._current_class_id,
-            self._collaboration_manager,
-            self._notification_service,
-            parent=self
+        dialog = yield opening(
+            lambda: ClassAssignmentDialog(
+                self._class_service,
+                self._current_class_id,
+                self._collaboration_manager,
+                self._notification_service,
+                parent=self
+            ),
+            lambda: ClassAssignmentDialog.reads(self._class_service, self._current_class_id),
+            title="Assign Teachers", size=(450, 400),
         )
         dialog.assignment_changed.connect(self._on_assignment_changed)
         if dialog.exec() == ClassAssignmentDialog.DialogCode.Accepted:
-            self.load_class(self._current_class_id)
+            show_change(self, lambda: self.load_class(self._current_class_id))
             self.class_updated.emit()
 
+    @in_background("Đang gỡ…", done="Đã gỡ")
     def _on_remove_teacher(self, teacher_id: int) -> None:
         if self._current_class_id is None:
             return
@@ -520,45 +532,56 @@ class ClassDetailPage(QWidget):
         )
         if reply == QMessageBox.StandardButton.Yes:
             try:
-                self._class_service.remove_teacher(self._current_class_id, teacher_id)
-                self.load_class(self._current_class_id)
+                yield lambda: self._class_service.remove_teacher(self._current_class_id, teacher_id)
+                show_change(self, lambda: self.load_class(self._current_class_id))
                 self.class_updated.emit()
             except Exception as e:
                 if not shown_by_main_window(e):
                     QMessageBox.critical(self, "Error", str(e))
 
+    @in_background()
     def _on_renew_contracts(self) -> None:
         if self._current_class_id is None:
             return
         if not self._collaboration_manager.ensure_write():
             self._notification_service.notify("You must be in WRITE mode to renew contracts.", "warning")
             return
-        dialog = ContractRenewalDialog(self._class_service, self._current_class_id, self)
+        dialog = yield opening(
+            lambda: ContractRenewalDialog(self._class_service, self._current_class_id, self),
+            lambda: ContractRenewalDialog.reads(self._class_service, self._current_class_id),
+            title="Gia hạn hợp đồng", size=(1040, 480),
+        )
         renewed = []
         dialog.renewed.connect(lambda: renewed.append(True))
         dialog.exec()
         if renewed:
-            self.load_class(self._current_class_id)
+            show_change(self, lambda: self.load_class(self._current_class_id))
             self.class_updated.emit()
 
+    @in_background()
     def _on_enroll_student(self) -> None:
         if self._current_class_id is None:
             return
         if not self._collaboration_manager.ensure_write():
             self._notification_service.notify("You must be in WRITE mode to enroll a student.", "warning")
             return
-        dialog = ClassEnrollmentDialog(
-            self._class_service,
-            self._current_class_id,
-            self._collaboration_manager,
-            self._notification_service,
-            parent=self
+        dialog = yield opening(
+            lambda: ClassEnrollmentDialog(
+                self._class_service,
+                self._current_class_id,
+                self._collaboration_manager,
+                self._notification_service,
+                parent=self
+            ),
+            lambda: ClassEnrollmentDialog.reads(self._class_service, self._current_class_id),
+            title="Manage Students", size=(450, 400),
         )
         dialog.enrollment_changed.connect(self._on_enrollment_changed)
         if dialog.exec() == ClassEnrollmentDialog.DialogCode.Accepted:
-            self.load_class(self._current_class_id)
+            show_change(self, lambda: self.load_class(self._current_class_id))
             self.class_updated.emit()
 
+    @in_background()
     def _on_transfer_student(self, student_id: int) -> None:
         if self._current_class_id is None:
             return
@@ -570,7 +593,7 @@ class ClassDetailPage(QWidget):
             return
 
         try:
-            enrollment = self._class_service.get_active_enrollment(
+            enrollment = yield lambda: self._class_service.get_active_enrollment(
                 self._current_class_id,
                 student_id,
             )
@@ -592,16 +615,20 @@ class ClassDetailPage(QWidget):
                 )
                 return
 
-            dialog = EnrollmentTransferDialog(
-                self._transfer_service,
-                self._class_service,
-                enrollment,
-                parent=self,
+            dialog = yield opening(
+                lambda: EnrollmentTransferDialog(
+                    self._transfer_service,
+                    self._class_service,
+                    enrollment,
+                    parent=self,
+                ),
+                lambda: EnrollmentTransferDialog.reads(self._class_service, enrollment),
+                title="Transfer student", size=(520, 480),
             )
             if dialog.exec() != QDialog.DialogCode.Accepted:
                 return
 
-            self.load_class(self._current_class_id)
+            show_change(self, lambda: self.load_class(self._current_class_id))
             self.class_updated.emit()
             self._notification_service.notify(
                 "Student transferred to target class.",
@@ -612,6 +639,7 @@ class ClassDetailPage(QWidget):
             if not shown_by_main_window(exc):
                 QMessageBox.critical(self, "Transfer failed", str(exc))
 
+    @in_background("Đang rút…", done="Đã rút khỏi lớp")
     def _on_withdraw_student(self, student_id: int) -> None:
         if self._current_class_id is None:
             return
@@ -651,12 +679,12 @@ class ClassDetailPage(QWidget):
             return
 
         try:
-            self._class_service.withdraw_student(
+            yield lambda: self._class_service.withdraw_student(
                 self._current_class_id,
                 student_id,
                 reason=reason,
             )
-            self.load_class(self._current_class_id)
+            show_change(self, lambda: self.load_class(self._current_class_id))
             self.class_updated.emit()
         except Exception as e:
             if not shown_by_main_window(e):
@@ -676,29 +704,32 @@ class ClassDetailPage(QWidget):
                 write_guard=self._collaboration_manager.ensure_write, parent=self,
             )
             if dialog.exec() == SessionDetailDialog.DialogCode.Accepted:
-                self.schedule_widget.refresh()
-                if self._current_class_id:
-                    events = self._timeline_service.get_class_timeline(self._current_class_id)
-                    self.timeline_widget.set_events(events)
+                show_change(self, self._refresh_sessions)
                 self.class_updated.emit()
         except Exception as e:
             logger.exception("Error adding session")
             if not shown_by_main_window(e):
                 QMessageBox.critical(self, "Error", f"Could not add session: {str(e)}")
 
+    def _refresh_sessions(self) -> None:
+        self.schedule_widget.refresh()
+        if self._current_class_id:
+            events = self._timeline_service.get_class_timeline(self._current_class_id)
+            self.timeline_widget.set_events(events)
+
     def _on_assignment_changed(self, class_id: int) -> None:
         if self._current_class_id == class_id:
-            self.load_class(class_id)
+            show_change(self, lambda: self.load_class(class_id))
         self.class_updated.emit()
 
     def _on_enrollment_changed(self, class_id: int) -> None:
         if self._current_class_id == class_id:
-            self.load_class(class_id)
+            show_change(self, lambda: self.load_class(class_id))
         self.class_updated.emit()
 
     def _on_data_changed(self) -> None:
         if self._current_class_id:
-            self.load_class(self._current_class_id)
+            show_change(self, lambda: self.load_class(self._current_class_id))
             self.class_updated.emit()
 
     def set_write_enabled(self, enabled: bool) -> None:

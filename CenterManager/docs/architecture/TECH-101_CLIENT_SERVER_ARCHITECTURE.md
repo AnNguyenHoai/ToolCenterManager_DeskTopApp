@@ -305,9 +305,9 @@ Repo dev hiện **không có** `.github/workflows` → thêm lại ở TECH-102a
 - `concurrency` hủy run cũ cùng nhánh khi có push mới; `timeout-minutes` cho mọi job.
 - `windows-prototype-release.yml` (đóng gói client) được khôi phục từ repo gốc; chỉ chạy khi tag/chạy tay, không tốn phút mỗi push.
 
-### AD-15 — Mở trang mà cửa sổ không đứng hình (D-030)
+### AD-15 — Mở trang và thao tác mà cửa sổ không đứng hình (D-030)
 
-> TECH-115 (#142), phần (a). Chỉ ở chế độ client–server; app local vẫn đọc trực tiếp như cũ.
+> TECH-115 (#142). Chỉ ở chế độ client–server; app local vẫn đọc trực tiếp như cũ.
 
 - **Đường đi:** shell mở trang bằng `load_page(page, ...)` (`ui/page_loading.py`). Trang đích hiện ngay. `PageLoader` hỏi `page_reads()` của trang, lấy dữ liệu ở luồng nền, rồi chạy `refresh()` có sẵn của trang trên luồng giao diện. Trong lúc đó `RemoteServiceProxy` đưa kết quả đã có thay vì gọi server.
 - **Khai báo:** `page_reads()` là generator: `yield [Read(service, "method", ...)]` và nhận lại giá trị, nên lượt sau dùng được kết quả lượt trước (tối đa 2 chuyến tới server). Lượt đọc không khai báo vẫn đúng, chỉ là gọi trực tiếp và làm cửa sổ chờ; `tests_remote_e2e/test_page_loading.py` bắt lỗi này cho từng trang. Tham số dùng chung cho `page_reads()` và `refresh()` để một hàm dựng, không chép hai lần.
@@ -316,7 +316,15 @@ Repo dev hiện **không có** `.github/workflows` → thêm lại ở TECH-102a
 - **Trang không đổi thì không đọc lại**, khi đủ các điều kiện: không có `ServerDataChanged` thuộc `SHOWN_AREAS` của trang, máy này chưa ghi gì, chưa có lời gọi nào lỗi, `ChangePoller` đang được trả lời đều, cùng ngày, và chưa quá 5 phút. Nút "Refresh" luôn đọc. Trang có `ALWAYS_READ` hoặc không có `SHOWN_AREAS` luôn đọc.
 - **Người dùng thấy gì:** cùng đối tượng thì giữ nội dung và có vạch chạy ở mép trên; trang chưa có nội dung, hoặc học sinh, lớp, kỳ khác (`subject`), thì bị che bằng khung xám, nên không lúc nào có dữ liệu của người này dưới tên người kia. Dấu hiệu chờ chỉ hiện sau 120 ms. Nút ghi của trang khóa tới khi tải xong. Nội dung mới hiện dần trong 140 ms và theo "Animation effects" của Windows.
 - **Bấm sang trang khác** thì kết quả đang về bị bỏ; có lệnh ghi xen giữa thì đọc lại từ đầu; hộp thoại hay menu đang mở thì chờ nó đóng. Mất kết nối hoặc hết phiên được báo một lần, và phần còn lại của trang không gọi thêm.
-- **Vẫn gọi trên luồng giao diện:** tìm kiếm, lọc và lật trang bên trong một trang, đọc lại sau khi lưu, và mọi hộp thoại. Lưu ở luồng nền là phần (b) của #142.
+- **Tìm, lọc, sắp xếp, lật trang** trong một trang: `load_rows(self, fill, table)`, cũng dùng `page_reads()`. Dòng cũ ở lại, mờ hơn, dưới một vạch chạy; gõ tiếp thì kết quả đang về bị bỏ. Lọc mà không gọi server vẫn chạy thẳng. Người dùng đã sang trang khác trước khi ô tìm kiếm kịp gửi thì trang đang mở không bị đụng tới; danh sách được đọc lại với từ đã gõ khi mở lại.
+- **Sau khi lưu:** `show_change(self, refresh)` đọc lại trang đang mở ở luồng nền và giữ vị trí cuộn, dòng đang chọn. Nhiều lần gọi liền nhau chỉ đọc một lần. Nếu widget gọi nó thuộc trang đã rời đi (file gửi xong sau đó) thì trang đang mở giữ nguyên, kể cả nội dung đang nhập; trang kia đọc lại khi được mở.
+- **Thao tác ghi và hộp thoại** (`ui/background_action.py`): hàm xử lý vẫn là một đoạn mã, viết thành generator với `@in_background("Đang lưu…", done="Đã lưu")`, và `yield lambda: service.save(...)` cho mỗi lượt gọi. Ở chế độ server, lượt gọi chạy ở luồng nền; ở app local, hàm chạy thẳng từ đầu đến cuối như cũ.
+  - Trong lúc chờ, một lớp trong suốt nhận hết phím và chuột của cửa sổ: không bấm được hai lần, không sửa form, không đóng hộp thoại đang lưu. Sau 120 ms nút vừa bấm đổi thành "Đang …"; thao tác không có nút thì hiện dòng chữ ở mép trên. `locks=False` dành cho phần chỉ đọc mà người dùng được đi tiếp, và lần sau thay lần trước.
+  - Đoạn mã được `yield` có thể chạy lại nhiều lần (`Replay` trong `client/read_ahead.py`): mỗi lượt gọi được nhận theo thứ tự và chỉ gửi một lần, sau một lệnh ghi thì không có gì chạy lại. Vì vậy chỉ để lượt gọi trong đó, không hỏi người dùng, không đổi màn hình.
+  - `based_on` (D-017) được giữ qua lúc chờ. Lỗi, kể cả "chưa chắc đã lưu" (D-011) và hết phiên, được ném vào đúng chỗ `yield`, nên phần xử lý lỗi của form không đổi.
+  - `yield opening(build, reads, title=..., size=...)` mở một hộp thoại cần đọc trước: khung xám đứng thay cho tới khi đủ dữ liệu, rồi hộp thoại thật hiện với dữ liệu đó. Đóng khung xám là thôi mở.
+  - Đăng xuất hoặc đóng app khi đang ghi thì được hỏi như khi đang gửi file (COL-016); kết quả về sau đó không còn ai nhận.
+- **Canh gác:** `tests_server/test_no_direct_writes.py` đọc mã giao diện và báo mọi lượt ghi gọi thẳng trong hàm xử lý. Mọi test của `tests_remote_e2e` thất bại nếu luồng giao diện tự gửi một yêu cầu. `tests_remote_e2e/test_actions.py` đo phản hồi của từng loại thao tác ở độ trễ 150 ms.
 - **Kết nối:** client giữ kết nối rảnh 60 giây (`keepalive_expiry`), uvicorn 75 giây, để lần bấm sau không phải bắt tay TLS lại. Phía server phải giữ lâu hơn client: nếu server đóng trước, một yêu cầu gửi đúng lúc đó sẽ lỗi mạng (đo được với mặc định 5 giây của uvicorn). Vì vậy cập nhật server trước, rồi mới tới máy trạm.
 
 ## 4. Những gì bị gỡ sau cutover (TECH-112)

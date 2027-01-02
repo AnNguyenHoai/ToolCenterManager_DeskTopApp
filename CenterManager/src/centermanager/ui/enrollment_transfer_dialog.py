@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from decimal import Decimal
+from collections.abc import Generator, Iterator
 from typing import Optional
 
 from PySide6.QtWidgets import (
@@ -17,17 +18,27 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
+from centermanager.client.read_ahead import Read
 from centermanager.models.enrollment import Enrollment
 from centermanager.services.enrollment_transfer_service import (
     EnrollmentTransferError,
     EnrollmentTransferService,
 )
+from centermanager.ui.background_action import in_background
 from centermanager.ui.remote_errors import shown_by_main_window
 from centermanager.ui.unsaved_line import UnsavedLine
 
 
 class EnrollmentTransferDialog(QDialog):
     """One UI contract for transferring an ACTIVE Enrollment to another class."""
+
+    @staticmethod
+    def reads(class_service, source_enrollment: Enrollment) -> Iterator[list[Read]]:
+        """What the constructor reads."""
+        yield [
+            Read(class_service, "get_student_enrollments", int(source_enrollment.student_id)),
+            Read(class_service, "list_classes"),
+        ]
 
     def __init__(
         self,
@@ -56,7 +67,7 @@ class EnrollmentTransferDialog(QDialog):
         form.addRow("From class:", self.source_label)
 
         self.target_combo = QComboBox(self)
-        self.target_combo.currentIndexChanged.connect(self._refresh_preview)
+        self.target_combo.currentIndexChanged.connect(self._on_target_changed)
         form.addRow("To class:", self.target_combo)
 
         self.source_balance_label = QLabel("—")
@@ -167,6 +178,10 @@ class EnrollmentTransferDialog(QDialog):
         self.target_combo.blockSignals(False)
         self._refresh_preview()
 
+    @in_background(locks=False)
+    def _on_target_changed(self) -> Generator:
+        yield self._refresh_preview
+
     def _refresh_preview(self) -> None:
         target_class_id = self.target_combo.currentData()
         self._preview = None
@@ -219,6 +234,7 @@ class EnrollmentTransferDialog(QDialog):
             self.credit_input.setValue(available)
         self.transfer_button.setEnabled(True)
 
+    @in_background("Đang chuyển…")
     def _submit(self) -> None:
         self.unsaved_line.clear()
         target_class_id = self.target_combo.currentData()
@@ -240,7 +256,7 @@ class EnrollmentTransferDialog(QDialog):
         else:
             credit = dict(transferred_credit=self._chosen_credit())
         try:
-            self._transfer_service.transfer(
+            yield lambda: self._transfer_service.transfer(
                 int(self._source.id),
                 int(target_class_id),
                 reason=reason,
@@ -248,7 +264,7 @@ class EnrollmentTransferDialog(QDialog):
             )
         except EnrollmentTransferError as exc:
             QMessageBox.warning(self, "Transfer unavailable", str(exc))
-            self._refresh_preview()
+            yield self._refresh_preview
             return
         except Exception as exc:
             self.unsaved_line.explain(exc)

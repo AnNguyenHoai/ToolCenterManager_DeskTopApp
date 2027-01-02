@@ -75,11 +75,12 @@ def test_an_older_period_shows_the_same_debts(outstanding, view) -> None:
 def test_the_view_of_a_period_and_its_detail_stop_at_the_same_day(outstanding, monkeypatch) -> None:
     page = outstanding.page
     asked = []
-    monkeypatch.setattr(
-        outstanding_list_page, "open_tuition_detail",
-        lambda service, number, *_args, **kwargs: asked.append(
-            service.get_detail(number, as_of_date=kwargs["as_of_date"])),
-    )
+
+    def record(service, number, *_args, as_of_date, **_kwargs):
+        detail = yield lambda: service.get_detail(number, as_of_date=as_of_date)
+        asked.append(detail)
+
+    monkeypatch.setattr(outstanding_list_page, "open_tuition_detail", record)
     for period, day, lessons in (
         (NOVEMBER, date(2026, 11, 30), 2), (DECEMBER, TODAY, 3),
     ):

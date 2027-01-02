@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """ChangePasswordDialog - force password change independent of ORM persistence."""
 import logging
-from typing import Any
+from typing import Any, Optional
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
 )
 
 from centermanager.services.permission_service import AuthenticationError
+from centermanager.ui.background import run_in_background
 
 logger = logging.getLogger(__name__)
 
@@ -21,6 +22,7 @@ class ChangePasswordDialog(QDialog):
         super().__init__()
         self._user = user
         self._permission_service = permission_service
+        self._waiting = False
         self.setWindowTitle("Change Password")
         self.setMinimumWidth(400)
         self.setModal(True)
@@ -82,19 +84,61 @@ class ChangePasswordDialog(QDialog):
         if new_password == current:
             self._show_error("New password must be different from current password.")
             return
+        if hasattr(type(self._permission_service), "prepare_password_change"):
+            self._change_on_server(current, new_password)
+            return
         try:
-            updated_user = self._permission_service.change_password(
+            self._go_on_as(self._permission_service.change_password(
                 self._user.id, current, new_password
-            )
-            self._user = updated_user
-            logger.info("Password changed for user %s", updated_user.username)
-            self.password_changed.emit(updated_user)
-            self.accept()
-        except AuthenticationError as exc:
-            self._show_error(str(exc))
+            ))
         except Exception as exc:
-            logger.exception("Error changing password")
-            QMessageBox.critical(self, "Error", f"Could not change password: {exc}")
+            self._show_failure(exc)
+
+    def _change_on_server(self, current: str, new_password: str) -> None:
+        """It takes several calls, which would freeze the window."""
+        service, user_id = self._permission_service, self._user.id
+        text = self.save_btn.text()
+        self._set_waiting("Đang đổi…")
+
+        def changed(session) -> None:
+            self._set_waiting(None, text)
+            # Here and not in the other thread: the current user belongs to one thread.
+            self._go_on_as(service.use_session(session))
+
+        def failed(error: Exception) -> None:
+            self._set_waiting(None, text)
+            self._show_failure(error)
+
+        run_in_background(
+            self, lambda: service.prepare_password_change(user_id, current, new_password),
+            changed, failed, name="change-password",
+        )
+
+    def _set_waiting(self, waiting_text: Optional[str], text: str = "") -> None:
+        self._waiting = waiting_text is not None
+        self.save_btn.setText(waiting_text or text)
+        for widget in (
+            self.save_btn, self.current_password_edit, self.new_password_edit,
+            self.confirm_password_edit,
+        ):
+            widget.setEnabled(not self._waiting)
+
+    def reject(self) -> None:
+        if not self._waiting:  # What became of the change would be unknown.
+            super().reject()
+
+    def _go_on_as(self, user) -> None:
+        self._user = user
+        logger.info("Password changed for user %s", user.username)
+        self.password_changed.emit(user)
+        self.accept()
+
+    def _show_failure(self, error: Exception) -> None:
+        if isinstance(error, AuthenticationError):
+            self._show_error(str(error))
+            return
+        logger.error("Error changing password", exc_info=error)
+        QMessageBox.critical(self, "Error", f"Could not change password: {error}")
 
     def _show_error(self, message: str) -> None:
         self.error_label.setText(message)

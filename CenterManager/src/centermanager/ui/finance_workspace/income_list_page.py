@@ -35,6 +35,7 @@ from centermanager.platform.collaboration import CollaborationManager
 from centermanager.services.class_service import ClassService
 from centermanager.services.income_service import IncomeService
 from centermanager.services.student_service import StudentService
+from centermanager.ui.background_action import in_background, opening
 from centermanager.ui.design_system import (
     PrimaryButton,
     SecondaryButton,
@@ -48,7 +49,7 @@ from centermanager.ui.finance_workspace.action_state import (
 )
 from centermanager.ui.finance_workspace.income_detail_dialog import IncomeDetailDialog
 from centermanager.ui.finance_workspace.income_form_dialog import IncomeFormDialog
-from centermanager.ui.page_loading import Read, refresh_page
+from centermanager.ui.page_loading import Read, at_once, load_rows, refresh_page, show_change
 from centermanager.ui.record_navigation import RecordNavigator
 from centermanager.ui.remote_errors import show_not_loaded, shown_by_main_window
 from centermanager.ui.shared import DataTable, FilterSummaryBar, LoadingWidget, SearchToolbar, TableDensity
@@ -356,12 +357,12 @@ class IncomeListPage(QWidget):
 
     def _apply_debounced_search(self) -> None:
         self._current_page = 1
-        self._load_page()
+        load_rows(self, self._load_page, self.data_table)
 
     def _filters_changed(self, *_args) -> None:
         self._search_debounce.stop()
         self._current_page = 1
-        self._load_page()
+        load_rows(self, self._load_page, self.data_table)
 
     def _page_request(self, filters: dict) -> dict:
         return dict(
@@ -453,7 +454,7 @@ class IncomeListPage(QWidget):
     def _on_page_requested(self, page: int, page_size: int) -> None:
         self._current_page = page
         self._page_size = page_size
-        self._load_page()
+        load_rows(self, self._load_page, self.data_table)
 
     def _on_sort(self, key: str, ascending: bool) -> None:
         getters = {
@@ -470,10 +471,13 @@ class IncomeListPage(QWidget):
         self._sort_by = key
         self._sort_ascending = ascending
         self._current_page = 1
-        if not self._load_page():
-            return
-        self._incomes.sort(key=getter, reverse=not ascending)
-        self._populate_table()
+
+        def fill() -> None:
+            if self._load_page():
+                self._incomes.sort(key=getter, reverse=not ascending)
+                self._populate_table()
+
+        load_rows(self, fill, self.data_table)
 
     def _on_row_double_clicked(self, row: int) -> None:
         if 0 <= row < len(self._incomes):
@@ -549,48 +553,69 @@ class IncomeListPage(QWidget):
             for capability in (Capability.FINANCE_INCOME_CREATE, Capability.FINANCE_INCOME_UPDATE)
         )
 
+    @in_background()
     def _show_voucher_dialog(self, income_id: int) -> None:
         from centermanager.ui.finance_workspace.voucher_attachment_widget import VoucherAttachmentDialog
         can_modify = self._can_attach_voucher()
         if can_modify and self._collaboration_manager is not None and not self._collaboration_manager.ensure_write():
             can_modify = False
-        VoucherAttachmentDialog(
-            self._attachment_service, "INCOME", income_id,
-            title="Chứng từ khoản thu", can_modify=can_modify, parent=self,
-        ).exec()
+        (yield opening(
+            lambda: VoucherAttachmentDialog(
+                self._attachment_service, "INCOME", income_id,
+                title="Chứng từ khoản thu", can_modify=can_modify, parent=self,
+            ),
+            lambda: at_once(Read(self._attachment_service, "list_attachments", "INCOME", income_id)),
+            title="Chứng từ khoản thu", size=(460, 260),
+        )).exec()
 
+    @in_background()
     def _show_add_dialog(self) -> None:
         if not self._ensure_action(Capability.FINANCE_INCOME_CREATE, "add"):
             return
-        dialog = IncomeFormDialog(
-            self._income_service,
-            self._student_service,
-            self._class_service,
-            initial_payment_date=self._default_transaction_date(),
-            parent=self,
-            attachment_service=self._attachment_service,
+        dialog = yield opening(
+            lambda: IncomeFormDialog(
+                self._income_service,
+                self._student_service,
+                self._class_service,
+                initial_payment_date=self._default_transaction_date(),
+                parent=self,
+                attachment_service=self._attachment_service,
+            ),
+            lambda: IncomeFormDialog.reads(self._income_service, self._attachment_service),
+            title="Thêm khoản thu", size=(620, 760),
         )
         if dialog.exec() == IncomeFormDialog.DialogCode.Accepted:
             self._current_page = 1
-            self.refresh()
+            show_change(self, self.refresh)
 
+    @in_background()
     def _show_edit_dialog(self, income_id: int) -> None:
         if not self._ensure_action(Capability.FINANCE_INCOME_UPDATE, "edit"):
             return
-        dialog = IncomeFormDialog(
-            self._income_service,
-            self._student_service,
-            self._class_service,
-            income_id=income_id,
-            parent=self,
-            attachment_service=self._attachment_service,
+        dialog = yield opening(
+            lambda: IncomeFormDialog(
+                self._income_service,
+                self._student_service,
+                self._class_service,
+                income_id=income_id,
+                parent=self,
+                attachment_service=self._attachment_service,
+            ),
+            lambda: IncomeFormDialog.reads(self._income_service, self._attachment_service, income_id),
+            title="Sửa khoản thu", size=(620, 640),
         )
         if dialog.exec() == IncomeFormDialog.DialogCode.Accepted:
-            self.refresh()
+            show_change(self, self.refresh)
 
+    @in_background()
     def _show_detail_dialog(self, income_id: int) -> None:
-        IncomeDetailDialog(self._income_service, income_id, parent=self).exec()
+        (yield opening(
+            lambda: IncomeDetailDialog(self._income_service, income_id, parent=self),
+            lambda: at_once(Read(self._income_service, "get_income", income_id)),
+            title="Chi tiết thu nhập", size=(520, 560),
+        )).exec()
 
+    @in_background("Đang hủy…", done="Đã hủy")
     def _void_income(self, income_id: int) -> None:
         if not self._ensure_action(Capability.FINANCE_INCOME_DELETE, "void"):
             return
@@ -606,13 +631,14 @@ class IncomeListPage(QWidget):
             QMessageBox.warning(self, "Thiếu lý do", "Vui lòng nhập lý do void.")
             return
         try:
-            self._income_service.void_income(income_id, reason)
-            self.refresh()
+            yield lambda: self._income_service.void_income(income_id, reason)
+            show_change(self, self.refresh)
         except Exception as exc:
             logger.exception("Void income failed")
             if not shown_by_main_window(exc):
                 QMessageBox.critical(self, "Lỗi", str(exc))
 
+    @in_background("Đang xóa…", done="Đã xóa")
     def _delete_income(self, income_id: int) -> None:
         if not self._ensure_action(Capability.FINANCE_INCOME_DELETE, "delete"):
             return
@@ -625,8 +651,8 @@ class IncomeListPage(QWidget):
         if reply != QMessageBox.StandardButton.Yes:
             return
         try:
-            self._income_service.delete_income(income_id)
-            self.refresh()
+            yield lambda: self._income_service.delete_income(income_id)
+            show_change(self, self.refresh)
         except Exception as exc:
             logger.exception("Delete income failed")
             if not shown_by_main_window(exc):
@@ -663,6 +689,7 @@ class IncomeListPage(QWidget):
             if not shown_by_main_window(exc):
                 QMessageBox.critical(self, "Lỗi xuất chứng từ", str(exc))
 
+    @in_background("Đang xuất…")
     def _export_csv(self) -> None:
         if self._period_configured is False:
             self._notify("Finance period is not configured.")
@@ -684,7 +711,7 @@ class IncomeListPage(QWidget):
             filename += ".csv"
 
         try:
-            csv_text = self._income_service.export_incomes_csv(
+            csv_text = yield lambda: self._income_service.export_incomes_csv(
                 **kwargs,
                 finance_period_start=self._period_start,
                 sort_by=self._sort_by,
@@ -727,7 +754,7 @@ class IncomeListPage(QWidget):
                 widget.blockSignals(False)
 
         self._current_page = 1
-        self._load_page()
+        load_rows(self, self._load_page, self.data_table)
 
     def _apply_action_state(self) -> None:
         self.add_btn.setEnabled(self._can(Capability.FINANCE_INCOME_CREATE))

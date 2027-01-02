@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
 )
 
+from centermanager.ui.background_action import in_background
 from centermanager.ui.edit_access import server_mode
 from centermanager.ui.unsaved_line import UnsavedLine, found
 
@@ -63,11 +64,12 @@ class SavingDialog(QDialog):
     def _reload(self) -> None:
         self.show_entry(found(self._read()))
 
+    @in_background("Đang lưu…", done="Đã lưu")
     def accept(self) -> None:
         if self._save is not None:
             self.unsaved_line.clear()
             try:
-                self._save()
+                yield self._save
             except Exception as exc:
                 logger.exception("Could not save the content of %s", type(self).__name__)
                 if not self.unsaved_line.explain(exc):

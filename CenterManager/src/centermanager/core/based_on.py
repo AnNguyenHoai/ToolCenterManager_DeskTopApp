@@ -54,6 +54,20 @@ def based_on_nothing() -> Iterator[None]:
         _rows.reset(token)
 
 
+def set_aside() -> tuple[object, ...] | None:
+    """Leave the current block for a while; ``take_up`` goes on in it.
+
+    For an action that waits for the server while other code runs on its thread.
+    """
+    rows = _rows.get()
+    _rows.set(None)
+    return rows
+
+
+def take_up(rows: tuple[object, ...] | None) -> None:
+    _rows.set(rows)
+
+
 def stated_versions() -> list[RowVersion] | None:
     """The versions the current block names, or None outside a block."""
     rows = _rows.get()
@@ -71,4 +85,4 @@ def _version(row: object) -> RowVersion:
     return RowVersion(type(row).__tablename__, loaded["id"], loaded["updated_at"])
 
 
-__all__ = ["RowVersion", "based_on", "based_on_nothing", "stated_versions"]
+__all__ = ["RowVersion", "based_on", "based_on_nothing", "set_aside", "stated_versions", "take_up"]

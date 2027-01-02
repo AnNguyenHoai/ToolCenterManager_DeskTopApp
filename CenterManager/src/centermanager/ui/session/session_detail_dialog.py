@@ -7,7 +7,7 @@ in the database, so nothing here may pass them to the service.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Generator, Iterator
 from datetime import time
 from typing import Any, Dict, List, Optional
 
@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
 )
 
 from centermanager.client import WriteOutcomeUnknown
+from centermanager.client.read_ahead import Read
 from centermanager.core.based_on import based_on
 from centermanager.core.capabilities import Capability
 from centermanager.core.clock import get_clock
@@ -27,6 +28,7 @@ from centermanager.services.attendance_service import AttendanceService
 from centermanager.services.class_service import ClassService
 from centermanager.services.exceptions import ConcurrentModificationError
 from centermanager.services.session_service import SessionNotFoundError, SessionService
+from centermanager.ui.background_action import in_background
 from centermanager.ui.design_system.components import PrimaryButton, SecondaryButton
 from centermanager.ui.design_system.tokens import COLORS, SPACING, STATES
 from centermanager.ui.edit_access import can, holds, restrict
@@ -233,6 +235,14 @@ class SessionDetailDialog(QDialog):
         self._shown_info = self._entered_info()
         self._refresh_access()
 
+    @staticmethod
+    def reads(session_service, attendance_service, session_id: int) -> Iterator[list[Read]]:
+        """What the constructor reads for an existing session."""
+        yield [
+            Read(session_service, "get_session", session_id),
+            Read(attendance_service, "get_session_sheet", session_id),
+        ]
+
     def _load(self) -> None:
         self.setWindowTitle("Buổi học")
         self.setMinimumSize(720, 480)
@@ -405,6 +415,7 @@ class SessionDetailDialog(QDialog):
 
     # ---- Saving ----
 
+    @in_background("Đang lưu…", done="Đã lưu")
     def _save(self, *, complete: bool = False) -> None:
         self.unsaved_line.clear()
         self.result_label.hide()
@@ -416,23 +427,24 @@ class SessionDetailDialog(QDialog):
         if not self._still_may_write(refusal):
             return
         if self._is_new:
-            self._create()
+            yield from self._create()
             return
-        if complete and not self._confirm_completion():
+        if complete and not (yield from self._confirm_completion()):
             return
         moved = "scheduled_date" in self._changed_info()
         saved: List[str] = []
         # Each part that is saved becomes the new starting point, so that pressing the
         # button again after a failure sends only the rest.
         done = (
-            self._save_info(saved, complete) and self._save_sheet(saved, complete)
-            and (not complete or self._complete(saved))
+            (yield from self._save_info(saved, complete))
+            and (yield from self._save_sheet(saved, complete))
+            and (not complete or (yield from self._complete(saved)))
         )
         if saved or (complete and done):
             self.session_updated.emit()
         if done:
             if moved and not complete:  # the completion has read the sheet again already
-                self._read_sheet_again()
+                yield from self._read_sheet_again()
             sentences = [f"Đã lưu {' và '.join(saved)}."] if saved else []
             if complete:
                 sentences.append("Đã hoàn thành buổi học.")
@@ -445,10 +457,12 @@ class SessionDetailDialog(QDialog):
         QMessageBox.warning(self, title, "Bấm “Start Editing” ở cửa sổ chính rồi mở lại buổi học.")
         return False
 
-    def _create(self) -> None:
+    # The steps of the handlers; ``yield from`` them.
+
+    def _create(self) -> Generator:
         title, scheduled, start, end, _actual = self._entered_info()
         try:
-            self._session_service.create_session(
+            yield lambda: self._session_service.create_session(
                 class_id=self._class_id, title=title, scheduled_date=scheduled,
                 start_time=start, end_time=end,
             )
@@ -459,16 +473,18 @@ class SessionDetailDialog(QDialog):
         self.session_updated.emit()
         self.accept()
 
-    def _update(self, **changes: Any) -> Session:
+    def _update(self, **changes: Any) -> Generator[Any, Any, Session]:
         with based_on(self._session):
-            return self._session_service.update_session(session_id=self._session_id, **changes)
+            return (yield lambda: self._session_service.update_session(
+                session_id=self._session_id, **changes
+            ))
 
-    def _save_info(self, saved: List[str], complete: bool) -> bool:
+    def _save_info(self, saved: List[str], complete: bool) -> Generator[Any, Any, bool]:
         changed = self._changed_info()
         if not changed:
             return True
         try:
-            session = self._update(**changed)
+            session = yield from self._update(**changed)
         except Exception as exc:
             logger.exception("Could not save session %s", self._session_id)
             left = [_SHEET] if self.attendance_widget.has_unsaved_input() else []
@@ -478,11 +494,11 @@ class SessionDetailDialog(QDialog):
         self._show_session(session)
         return True
 
-    def _save_sheet(self, saved: List[str], complete: bool) -> bool:
+    def _save_sheet(self, saved: List[str], complete: bool) -> Generator[Any, Any, bool]:
         if not self.attendance_widget.has_unsaved_input():
             return True
         try:
-            self.attendance_widget.save()
+            yield from self.attendance_widget.save()
         except Exception as exc:
             logger.exception("Could not save the attendance of session %s", self._session_id)
             self._report(exc, _SHEET, "Chưa lưu điểm danh", saved, [_SHEET], complete)
@@ -490,22 +506,22 @@ class SessionDetailDialog(QDialog):
         saved.append(_SHEET)
         return True
 
-    def _complete(self, saved: List[str]) -> bool:
+    def _complete(self, saved: List[str]) -> Generator[Any, Any, bool]:
         try:
-            session = self._session_service.complete_scheduled_session(self._session_id)
+            session = yield lambda: self._session_service.complete_scheduled_session(self._session_id)
         except Exception as exc:
             logger.exception("Could not complete session %s", self._session_id)
             self._report(exc, None, "Chưa hoàn thành buổi", saved, [], True)
             return False
         self._show_session(session)
-        self._read_sheet_again()
+        yield from self._read_sheet_again()
         return True
 
-    def _confirm_completion(self) -> bool:
+    def _confirm_completion(self) -> Generator[Any, Any, bool]:
         """Ask with the session as it is stored now, before anything is saved."""
         title = "Chưa hoàn thành buổi"
         try:
-            current = self._session_service.get_session(self._session_id)
+            current = yield lambda: self._session_service.get_session(self._session_id)
         except Exception as exc:
             logger.exception("Could not read session %s before its completion", self._session_id)
             self._report(exc, None, title, [], [], True)
@@ -536,6 +552,7 @@ class SessionDetailDialog(QDialog):
             ),
         )
 
+    @in_background("Đang lưu…", done="Đã lưu")
     def _change_status(self, status: str) -> None:
         self.unsaved_line.clear()
         self.result_label.hide()
@@ -548,13 +565,13 @@ class SessionDetailDialog(QDialog):
         if not self._still_may_write(title) or not self._ask(title, question):
             return
         try:
-            session = self._update(status=status)
+            session = yield from self._update(status=status)
         except Exception as exc:
             logger.exception("Could not change the status of session %s", self._session_id)
             self._report(exc, None, "Chưa đổi trạng thái buổi", [])
             return
         self._show_session(session)
-        self._read_sheet_again()
+        yield from self._read_sheet_again()
         self.session_updated.emit()
         self._show_result(f"Đã chuyển buổi sang “{STATUS_LABELS[status]}”.")
 
@@ -565,18 +582,20 @@ class SessionDetailDialog(QDialog):
             QMessageBox.StandardButton.No,
         ) == QMessageBox.StandardButton.Yes
 
-    def _read_sheet_again(self) -> None:
+    def _read_sheet_again(self) -> Generator:
         """Another status can change the roster and who may edit it."""
         try:
-            self._show_sheet(self._attendance_service.get_session_sheet(self._session_id))
+            sheet = yield lambda: self._attendance_service.get_session_sheet(self._session_id)
+            self._show_sheet(sheet)
         except Exception:
             # The status was saved, so this is no failure of what the user asked for.
             logger.exception("Could not read the attendance sheet again")
             self.new_data_line.announce()
 
+    @in_background()
     def _on_roster_changed(self) -> None:
         self.session_updated.emit()
-        self._read_sheet_again()
+        yield from self._read_sheet_again()
 
     # ---- What happened ----
 

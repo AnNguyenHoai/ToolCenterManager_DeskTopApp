@@ -19,7 +19,8 @@ from centermanager.core.capabilities import Capability
 from centermanager.core.current_user import get_current_user
 from centermanager.events.event_bus import EventBus
 from centermanager.events.finance_events import FinanceDataChanged
-from centermanager.ui.page_loading import Read, load_page, together
+from centermanager.ui.background_action import in_background, opening
+from centermanager.ui.page_loading import Read, at_once, load_page, together
 from centermanager.ui.workspace_navigation import WorkspaceNavigation
 from centermanager.ui.workspace_header import WorkspaceHeader
 from centermanager.ui.edit_access import restrict, server_mode
@@ -401,6 +402,7 @@ class FinanceWorkspaceShell(QWidget):
             period_configured=period is not None,
         ))
 
+    @in_background()
     def _open_period_config(self) -> None:
         if self._finance_period_service is None or not self._can_manage_periods():
             return
@@ -420,11 +422,15 @@ class FinanceWorkspaceShell(QWidget):
 
         selected = self._selected_period()
         preserve_start = getattr(selected, "period_start", None)
-        dialog = FinancePeriodConfigDialog(
-            self._finance_period_service,
-            self._collaboration_manager,
-            self._notification_service,
-            parent=self,
+        dialog = yield opening(
+            lambda: FinancePeriodConfigDialog(
+                self._finance_period_service,
+                self._collaboration_manager,
+                self._notification_service,
+                parent=self,
+            ),
+            lambda: at_once(Read(self._finance_period_service, "list_period_configurations")),
+            title="Finance Period Configuration", size=(720, 420),
         )
         dialog.exec()
         if server_mode() and not dialog.may_have_changed:

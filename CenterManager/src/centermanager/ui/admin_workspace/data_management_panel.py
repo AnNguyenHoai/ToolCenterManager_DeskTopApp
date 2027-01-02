@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
 )
 
 from centermanager.services.admin_data_reset import AdminDataResetError
+from centermanager.ui.background_action import in_background
 
 
 class DataManagementPanel(QFrame):
@@ -112,9 +113,10 @@ class DataManagementPanel(QFrame):
         self._write_enabled = bool(enabled)
         self._refresh_reset_enabled()
 
+    @in_background("Đang kiểm tra…")
     def preview(self) -> None:
         try:
-            preview = self._service.preview(
+            preview = yield lambda: self._service.preview(
                 self._scope(), include_finance=self.include_finance.isChecked()
             )
         except AdminDataResetError as exc:
@@ -159,6 +161,7 @@ class DataManagementPanel(QFrame):
         self.confirmation.setPlaceholderText(preview.confirmation_phrase)
         self._refresh_reset_enabled()
 
+    @in_background("Đang xóa…")
     def reset(self) -> None:
         if self._last_preview is None:
             self.preview()
@@ -179,7 +182,7 @@ class DataManagementPanel(QFrame):
             return
 
         try:
-            result = self._service.reset(
+            result = yield lambda: self._service.reset(
                 self._scope(),
                 include_finance=self.include_finance.isChecked(),
                 reason=self.reason.text(),

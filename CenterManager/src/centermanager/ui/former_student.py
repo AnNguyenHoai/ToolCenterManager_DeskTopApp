@@ -7,10 +7,12 @@ a manager. EnrollmentService checks the permission again.
 """
 from __future__ import annotations
 
+from collections.abc import Iterator
 from typing import Optional
 
 from PySide6.QtWidgets import QInputDialog, QMessageBox, QWidget
 
+from centermanager.client.read_ahead import Read
 from centermanager.core.capabilities import Capability
 from centermanager.services.enrollment_service import EnrollmentError
 from centermanager.ui.edit_access import holds
@@ -43,6 +45,14 @@ def _restore_note(class_service, enrollment) -> tuple[str, bool]:
         f"(buổi {', '.join(map(str, waived))}).",
         True,
     )
+
+
+def reads_before_asking(class_service, enrollment) -> Iterator[list[Read]]:
+    """What ``ask_existing_enrollment_action`` reads."""
+    yield [Read(
+        class_service, "preview_restore_student",
+        enrollment.class_id, enrollment.student_id, enrollment.id,
+    )]
 
 
 def ask_existing_enrollment_action(parent: QWidget, class_service, enrollment) -> str:
@@ -92,6 +102,6 @@ def ask_restore_reason(parent: QWidget, entered: str = "") -> Optional[str]:
 
 
 __all__ = [
-    "FOR_MANAGER_TEXT", "FOR_MANAGER_TITLE", "ask_existing_enrollment_action",
+    "FOR_MANAGER_TEXT", "FOR_MANAGER_TITLE", "ask_existing_enrollment_action", "reads_before_asking",
     "ask_restore_reason", "may_enroll_former_student",
 ]

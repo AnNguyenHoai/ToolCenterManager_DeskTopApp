@@ -8,6 +8,7 @@ from typing import Optional
 
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QMessageBox, QPushButton, QWidget
 
+from centermanager.ui.background_action import in_background
 from centermanager.ui.design_system.tokens import RADIUS, SPACING, STATES, TYPOGRAPHY
 from centermanager.ui.remote_errors import shown_by_main_window
 from centermanager.ui.unsaved_line import RELOAD_QUESTION, unsaved_text
@@ -58,6 +59,7 @@ class NewDataLine(QFrame):
             self._label.setText(NEW_DATA_TEXT)
             self.show()
 
+    @in_background("Đang tải…", button="reload_button")
     def _ask_and_reload(self) -> None:
         if self._has_unsaved_input():
             answer = QMessageBox.question(
@@ -68,7 +70,7 @@ class NewDataLine(QFrame):
             if answer != QMessageBox.StandardButton.Yes:
                 return
         try:
-            self._reload()
+            yield self._reload
         except Exception as exc:
             logger.exception("Could not read the changed data again")
             self._label.setText(

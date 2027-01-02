@@ -19,7 +19,7 @@ from centermanager.services.teacher_assignment_service import TeacherAssignmentS
 from centermanager.services.teacher_document_service import TeacherDocumentService
 from centermanager.services.teacher_timeline_service import TeacherTimelineService
 from centermanager.ui.design_system.foundation import ButtonVariant, Toolbar
-from centermanager.ui.page_loading import Read, refresh_page
+from centermanager.ui.page_loading import Read, at_once, load_rows, refresh_page, show_change
 from centermanager.ui.shared.row_actions import RowAction, add_row_actions
 from centermanager.ui.shared import (
     BulkActionBar, DataTable, LoadingWidget, SearchToolbar, TableDensity
@@ -29,6 +29,7 @@ from centermanager.ui.edit_access import restrict, server_mode
 from centermanager.ui.remote_errors import show_not_loaded, shown_by_main_window
 from centermanager.platform.collaboration import CollaborationManager
 from centermanager.platform.notification import NotificationService
+from centermanager.ui.background_action import in_background, opening
 
 
 logger = logging.getLogger(__name__)
@@ -246,7 +247,7 @@ class TeacherListPage(QWidget):
             or self._status_filter in {"ARCHIVED", "ALL"}
         ) and previous_status != self._status_filter
         if dataset_scope_changed:
-            self.refresh()
+            load_rows(self, self.refresh, self.data_table)
         else:
             self._clear_selection()
             self._apply_filters_and_sort()
@@ -275,6 +276,7 @@ class TeacherListPage(QWidget):
         self._selected_ids = []
         self._update_bulk_bar()
 
+    @in_background("Đang lưu trữ…", done="Đã lưu trữ")
     def _bulk_archive(self) -> None:
         if not self._selected_ids:
             return
@@ -289,9 +291,9 @@ class TeacherListPage(QWidget):
         if reply == QMessageBox.StandardButton.Yes:
             try:
                 for tid in self._selected_ids:
-                    self._teacher_service.delete_teacher(tid)
+                    yield lambda: self._teacher_service.delete_teacher(tid)
                 self._clear_selection()
-                self.refresh()
+                show_change(self, self.refresh)
                 self.teacher_changed.emit()
             except Exception as e:
                 logger.exception("Bulk archive failed")
@@ -299,7 +301,7 @@ class TeacherListPage(QWidget):
                     QMessageBox.critical(self, "Error", "Failed to archive teachers.")
                     if server_mode():
                         # Those before the refused one are archived.
-                        self.refresh()
+                        show_change(self, self.refresh)
 
     def _on_row_double_clicked(self, row: int) -> None:
         data_index = self.data_table.data_index_for_visible_row(row)
@@ -335,6 +337,7 @@ class TeacherListPage(QWidget):
 
         menu.exec(pos)
 
+    @in_background("Đang khôi phục…")
     def _restore_teacher(self, teacher_id: int) -> None:
         if not self._collaboration_manager.ensure_write():
             self._notification_service.notify(
@@ -350,8 +353,8 @@ class TeacherListPage(QWidget):
         if reply != QMessageBox.StandardButton.Yes:
             return
         try:
-            self._teacher_service.restore_teacher(teacher_id)
-            self.refresh()
+            yield lambda: self._teacher_service.restore_teacher(teacher_id)
+            show_change(self, self.refresh)
             self.teacher_changed.emit()
             self._notification_service.notify("Teacher restored successfully.", "success")
         except Exception as exc:
@@ -359,15 +362,21 @@ class TeacherListPage(QWidget):
             if not shown_by_main_window(exc):
                 QMessageBox.critical(self, "Error", "Failed to restore teacher.")
 
+    @in_background()
     def _edit_teacher(self, teacher_id: int) -> None:
         if not self._collaboration_manager.ensure_write():
             self._notification_service.notify("You must be in WRITE mode to edit.", "warning")
             return
-        dialog = TeacherFormDialog(self._teacher_service, teacher_id=teacher_id, parent=self)
+        dialog = yield opening(
+            lambda: TeacherFormDialog(self._teacher_service, teacher_id=teacher_id, parent=self),
+            lambda: at_once(Read(self._teacher_service, "get_teacher", teacher_id)),
+            title="Edit Teacher", size=(450, 480),
+        )
         if dialog.exec() == TeacherFormDialog.DialogCode.Accepted:
-            self.refresh()
+            show_change(self, self.refresh)
             self.teacher_changed.emit()
 
+    @in_background("Đang lưu trữ…", done="Đã lưu trữ")
     def _archive_teacher(self, teacher_id: int) -> None:
         if not self._collaboration_manager.ensure_write():
             self._notification_service.notify("You must be in WRITE mode to archive.", "warning")
@@ -379,8 +388,8 @@ class TeacherListPage(QWidget):
         )
         if reply == QMessageBox.StandardButton.Yes:
             try:
-                self._teacher_service.delete_teacher(teacher_id)
-                self.refresh()
+                yield lambda: self._teacher_service.delete_teacher(teacher_id)
+                show_change(self, self.refresh)
                 self.teacher_changed.emit()
             except Exception as e:
                 logger.exception("Archive failed")
@@ -393,7 +402,7 @@ class TeacherListPage(QWidget):
             return
         dialog = TeacherFormDialog(self._teacher_service, parent=self)
         if dialog.exec() == TeacherFormDialog.DialogCode.Accepted:
-            self.refresh()
+            show_change(self, self.refresh)
             self.teacher_changed.emit()
 
     def set_write_enabled(self, enabled: bool) -> None:

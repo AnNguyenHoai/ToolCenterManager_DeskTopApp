@@ -17,6 +17,7 @@ from centermanager.core.based_on import based_on
 from centermanager.core.data_areas import DataArea
 from centermanager.models.employee_work_registration import EmployeeWorkRegistration
 from centermanager.models.employee_work_registration_period import EmployeeWorkRegistrationPeriod
+from centermanager.ui.background_action import in_background
 from centermanager.ui.employee_workspace.table_layout import (
     CENTER,
     LEFT,
@@ -26,7 +27,7 @@ from centermanager.ui.employee_workspace.table_layout import (
     set_employee_row,
 )
 from centermanager.ui.employee_workspace.saving_dialog import save_from_dialog
-from centermanager.ui.page_loading import Read
+from centermanager.ui.page_loading import Read, show_change
 from centermanager.ui.remote_errors import shown_by_main_window
 
 
@@ -231,22 +232,24 @@ class EmployeeWorkRegistrationDetailPage(QWidget):
         )
         self.refresh()
 
+    @in_background("Đang duyệt…", done="Đã duyệt")
     def _accept(self):
         if not self._write_enabled:
             return
         try:
-            self._rs.accept(self.registration.employee_id, self._week_start())
-            self._reload()
+            yield lambda: self._rs.accept(self.registration.employee_id, self._week_start())
+            show_change(self, self._reload)
         except Exception as exc:
             if not shown_by_main_window(exc):
                 QMessageBox.warning(self, "Accept Registration", str(exc))
 
+    @in_background("Đang mở lại…", done="Đã mở lại")
     def _reopen(self):
         if not self._write_enabled:
             return
         try:
-            self._rs.reopen(self.registration.employee_id, self._week_start())
-            self._reload()
+            yield lambda: self._rs.reopen(self.registration.employee_id, self._week_start())
+            show_change(self, self._reload)
         except Exception as exc:
             if not shown_by_main_window(exc):
                 QMessageBox.warning(self, "Reopen Registration", str(exc))
@@ -302,11 +305,12 @@ class EmployeeWorkRegistrationDetailPage(QWidget):
 
         try:
             if save_from_dialog(dialog, save, read):
-                self._reload()
+                show_change(self, self._reload)
         except Exception as exc:
             if not shown_by_main_window(exc):
                 QMessageBox.warning(self, "Edit Registration", str(exc))
 
+    @in_background("Đang xóa…", done="Đã xóa")
     def _delete_selected(self):
         block = self._selected_block()
         if block is None or not self.delete_btn.isEnabled():
@@ -326,8 +330,8 @@ class EmployeeWorkRegistrationDetailPage(QWidget):
         ) != QMessageBox.StandardButton.Yes:
             return
         try:
-            self._rs.delete(block.id)
-            refreshed = self._rs.list_for_employee(
+            yield lambda: self._rs.delete(block.id)
+            refreshed = yield lambda: self._rs.list_for_employee(
                 self.registration.employee_id,
                 self._week_start(),
             )

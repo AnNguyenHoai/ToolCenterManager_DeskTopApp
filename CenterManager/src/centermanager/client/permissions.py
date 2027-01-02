@@ -13,6 +13,7 @@ if TYPE_CHECKING:
     from centermanager.client.backend import PreparedSession, RemoteBackend
 
 _INVALID_CREDENTIALS = "Invalid username or password."
+_SIGN_IN_AGAIN = "Your password was changed. Please sign in again with the new password."
 
 
 class RemotePermissionService:
@@ -80,6 +81,26 @@ class RemotePermissionService:
 
     def change_password(self, user_id: int, current_password: str, new_password: str) -> User:
         """Change the signed-in user's password and keep that user signed in."""
+        username = self._send_new_password(user_id, current_password, new_password)
+        # The server ends every session of the user, including this one.
+        try:
+            return self._backend.login(username, new_password)
+        except Exception as exc:
+            self._backend.forget_session()
+            raise AuthenticationError(_SIGN_IN_AGAIN) from exc
+
+    def prepare_password_change(
+        self, user_id: int, current_password: str, new_password: str
+    ) -> PreparedSession:
+        """``change_password`` for another thread; ``use_session`` goes on with the result."""
+        username = self._send_new_password(user_id, current_password, new_password)
+        try:
+            return self._backend.prepare_session(username, new_password)
+        except Exception as exc:
+            raise AuthenticationError(_SIGN_IN_AGAIN) from exc
+
+    def _send_new_password(self, user_id: int, current_password: str, new_password: str) -> str:
+        """Change the password on the server; returns whose it is."""
         user = self._backend.user
         if user is None or user.id != user_id:
             raise AuthenticationError("You can only change your own password.")
@@ -96,11 +117,4 @@ class RemotePermissionService:
             )
         if response.status_code != 204:
             raise RemoteHTTPError(response.status_code, "Password change failed.")
-        # The server ends every session of the user, including this one.
-        try:
-            return self._backend.login(user.username, new_password)
-        except Exception as exc:
-            self._backend.forget_session()
-            raise AuthenticationError(
-                "Your password was changed. Please sign in again with the new password."
-            ) from exc
+        return user.username

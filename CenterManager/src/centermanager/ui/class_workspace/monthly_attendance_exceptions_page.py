@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
 from centermanager.core.clock import get_clock
 from centermanager.core.data_areas import DataArea
 from centermanager.services.monthly_attendance_exception_service import MonthlyAttendanceExceptionService
+from centermanager.ui.background_action import in_background
 from centermanager.ui.design_system.foundation import Tabs
 from centermanager.ui.page_loading import Read, refresh_page
 from centermanager.ui.record_navigation import RecordNavigator
@@ -177,10 +178,11 @@ class MonthlyAttendanceExceptionsPage(QWidget):
             actions += records.class_action(student["class_id"])
         return actions
 
+    @in_background()
     def _show_sessions_of(self, student: dict) -> None:
         year, month = self._shown_month
         try:
-            sessions = self._service.list_student_sessions(
+            sessions = yield lambda: self._service.list_student_sessions(
                 year=year, month=month,
                 class_id=student["class_id"], student_id=student["student_id"],
             )

@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
 
 from centermanager.core.clock import get_clock
 from centermanager.services.expense_service import ExpenseService, ExpenseValidationError
+from centermanager.ui.background_action import in_background
 from centermanager.ui.unsaved_line import UnsavedLine
 
 logger = logging.getLogger(__name__)
@@ -75,10 +76,11 @@ class ExpenseReimburseDialog(QDialog):
         self.confirm_btn.clicked.connect(self._confirm)
         self.cancel_btn.clicked.connect(self.reject)
 
+    @in_background("Đang lưu…", done="Đã lưu")
     def _confirm(self) -> None:
         self.unsaved_line.clear()
         try:
-            self._service.reimburse_expense(
+            yield lambda: self._service.reimburse_expense(
                 self._expense_id,
                 wallet=self.wallet_combo.currentData(),
                 reimbursement_date=self.date_edit.date().toPython(),

@@ -93,7 +93,7 @@ def test_zero_cash_path_never_calls_income_creation_or_creates_wallet_entry():
     assert "if is_credit_only:" in dialog
     assert "self.accept()\n                        return" in dialog
     assert dialog.index("if is_credit_only:") < dialog.index(
-        "created = self._income_service.create_tuition_payment_with_credit("
+        "created = yield lambda: self._income_service.create_tuition_payment_with_credit("
     )
     assert 'self._credit_only_command_key = f"tuition-credit-only:{uuid4()}"' in dialog
 

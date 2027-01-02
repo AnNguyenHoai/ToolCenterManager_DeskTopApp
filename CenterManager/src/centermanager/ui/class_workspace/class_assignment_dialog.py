@@ -2,6 +2,7 @@
 """
 ClassAssignmentDialog - assign teacher to class.
 """
+from collections.abc import Iterator
 from typing import Optional, List
 
 from PySide6.QtCore import Qt, Signal
@@ -10,11 +11,13 @@ from PySide6.QtWidgets import (
     QPushButton, QLabel, QMessageBox
 )
 
+from centermanager.client.read_ahead import Read
 from centermanager.services.class_service import ClassService
 from centermanager.platform.collaboration import CollaborationManager
 from centermanager.platform.notification import NotificationService
 from centermanager.core.current_user import get_current_user
 from centermanager.models.role import RoleDefinitions
+from centermanager.ui.background_action import in_background
 from centermanager.ui.edit_access import can, server_mode
 from centermanager.ui.remote_errors import shown_by_main_window
 from centermanager.ui.unsaved_line import UnsavedLine
@@ -22,6 +25,14 @@ from centermanager.ui.unsaved_line import UnsavedLine
 
 class ClassAssignmentDialog(QDialog):
     assignment_changed = Signal(int)
+    @staticmethod
+    def reads(class_service, class_id: int) -> Iterator[list[Read]]:
+        """What the constructor reads."""
+        yield [
+            Read(class_service, "list_active_teachers"),
+            Read(class_service, "get_class_with_details", class_id),
+        ]
+
     def __init__(
         self,
         class_service: ClassService,
@@ -132,6 +143,7 @@ class ClassAssignmentDialog(QDialog):
                 item.setData(Qt.ItemDataRole.UserRole, t.id)
                 self.available_list.addItem(item)
 
+    @in_background("Đang phân công…", done="Đã phân công")
     def _assign_selected(self) -> None:
         if not self._ensure_assignment_write("assign a teacher"):
             return
@@ -144,7 +156,7 @@ class ClassAssignmentDialog(QDialog):
 
         self.unsaved_line.clear()
         try:
-            self._class_service.assign_teacher(self._class_id, teacher_id)
+            yield lambda: self._class_service.assign_teacher(self._class_id, teacher_id)
             self._assigned_ids.append(teacher_id)
             self._update_lists()
             self.assignment_changed.emit(self._class_id)
@@ -153,6 +165,7 @@ class ClassAssignmentDialog(QDialog):
             if not shown_by_main_window(e):
                 QMessageBox.warning(self, "Error", str(e))
 
+    @in_background("Đang gỡ…", done="Đã gỡ")
     def _unassign_selected(self) -> None:
         if not self._ensure_assignment_write("remove a teacher"):
             return
@@ -165,7 +178,7 @@ class ClassAssignmentDialog(QDialog):
 
         self.unsaved_line.clear()
         try:
-            self._class_service.remove_teacher(self._class_id, teacher_id)
+            yield lambda: self._class_service.remove_teacher(self._class_id, teacher_id)
             self._assigned_ids.remove(teacher_id)
             self._update_lists()
             self.assignment_changed.emit(self._class_id)

@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
 )
 
 from centermanager.core.clock import get_clock
+from centermanager.ui.background_action import in_background
 from centermanager.ui.edit_access import restrict
 from centermanager.ui.remote_errors import close_unloaded
 from centermanager.ui.unsaved_line import UnsavedLine
@@ -114,6 +115,7 @@ class FinancePeriodConfigDialog(QDialog):
             QMessageBox.critical(self, "Finance Period", str(exc))
         return True
 
+    @in_background("Đang lưu…")
     def _configure(self) -> None:
         if not self._ensure_write():
             return
@@ -121,12 +123,12 @@ class FinancePeriodConfigDialog(QDialog):
         try:
             qdate = self.effective_from.date()
             self.may_have_changed = True
-            self._service.configure(
+            yield lambda: self._service.configure(
                 duration_months=self.duration.value(),
                 effective_from=date(qdate.year(), qdate.month(), qdate.day()),
             )
             self._notify("Finance Period configuration updated.", "success")
-            self._reload()
+            yield self._reload
         except Exception as exc:
             if not self.unsaved_line.explain(exc, "Chưa áp dụng cấu hình mới"):
                 QMessageBox.warning(self, "Không thể cấu hình Finance Period", str(exc))
@@ -137,6 +139,7 @@ class FinancePeriodConfigDialog(QDialog):
             return None
         return self._periods[row]
 
+    @in_background("Đang lưu…")
     def _deactivate(self) -> None:
         if not self._ensure_write():
             return
@@ -154,9 +157,9 @@ class FinancePeriodConfigDialog(QDialog):
         self.unsaved_line.clear()
         try:
             self.may_have_changed = True
-            self._service.deactivate(period.id, effective_to=get_clock().today())
+            yield lambda: self._service.deactivate(period.id, effective_to=get_clock().today())
             self._notify("Finance Period configuration deactivated.", "success")
-            self._reload()
+            yield self._reload
         except Exception as exc:
             if not self.unsaved_line.explain(exc, "Chưa kết thúc cấu hình"):
                 QMessageBox.warning(self, "Không thể kết thúc Finance Period", str(exc))

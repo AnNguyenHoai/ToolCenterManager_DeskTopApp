@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from decimal import Decimal, InvalidOperation
+from collections.abc import Generator, Iterator
 from typing import Collection, Optional
 
 from PySide6.QtCore import Qt, Signal
@@ -12,11 +13,13 @@ from PySide6.QtWidgets import (
     QPushButton, QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout,
 )
 
+from centermanager.client.read_ahead import Read
 from centermanager.core.capabilities import Capability
 from centermanager.services.class_service import ClassNotFoundError
 from centermanager.services.enrollment_service import EnrollmentError
 from centermanager.services.permission_service import PermissionDeniedError
 from centermanager.services.tuition_discount_policy import TuitionDiscountPolicy
+from centermanager.ui.background_action import in_background
 from centermanager.ui.design_system.tokens import COLORS, SPACING
 from centermanager.ui.edit_access import can, holds
 from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
@@ -46,6 +49,13 @@ class ContractRenewalDialog(QDialog):
     """Every open contract of the class; those that ran out can be chosen."""
 
     renewed = Signal()
+
+    @staticmethod
+    def reads(
+        class_service, class_id: int, *, only: Optional[list[int]] = None
+    ) -> Iterator[list[Read]]:
+        """What the constructor reads."""
+        yield [Read(class_service, "preview_renewals", int(class_id), student_ids=only)]
 
     def __init__(
         self, class_service, class_id: int, parent=None, *, student_ids: Collection[int] = (),
@@ -115,7 +125,7 @@ class ContractRenewalDialog(QDialog):
         form.addRow("Giảm giá", discount)
         form.setRowVisible(discount, self._may_discount)
         self.discount_type.currentIndexChanged.connect(self._on_discount_type)
-        self.discount_value.editingFinished.connect(self._refresh)
+        self.discount_value.editingFinished.connect(self._on_terms_changed)
         self._on_discount_type()
         layout.addLayout(form)
 
@@ -147,7 +157,7 @@ class ContractRenewalDialog(QDialog):
         spin.setRange(0, 1000)
         spin.setSpecialValueText(unset)
         spin.setKeyboardTracking(False)  # one preview for a number, not one for each digit
-        spin.valueChanged.connect(self._refresh)
+        spin.valueChanged.connect(self._on_terms_changed)
         return spin
 
     def _on_discount_type(self) -> None:
@@ -155,7 +165,7 @@ class ContractRenewalDialog(QDialog):
         self.discount_value.setEnabled(enabled)
         self.discount_reason.setEnabled(enabled)
         if self._rows:
-            self._refresh()
+            self._on_terms_changed()
 
     def _terms(self) -> dict:
         """The chosen terms, without those left at their default."""
@@ -181,6 +191,10 @@ class ContractRenewalDialog(QDialog):
             self._class_id, student_ids=self._only, **self._terms()
         )
         self._show_rows()
+
+    @in_background(locks=False)
+    def _on_terms_changed(self) -> Generator:
+        yield self._refresh
 
     def _refresh(self) -> None:
         self.error_label.clear()
@@ -266,6 +280,7 @@ class ContractRenewalDialog(QDialog):
             return "Hãy nhập lý do giảm giá."
         return None
 
+    @in_background("Đang gia hạn…", done="Đã gia hạn")
     def _renew_chosen(self) -> None:
         self.unsaved_line.clear()
         self.error_label.clear()
@@ -273,7 +288,7 @@ class ContractRenewalDialog(QDialog):
         try:
             # A discount that is still being typed has not reached the preview yet.
             terms = self._terms()
-            self._load()
+            yield self._load
         except Exception as exc:
             self.unsaved_line.explain(exc, "Chưa gia hạn")
             if not shown_by_main_window(exc):
@@ -291,7 +306,7 @@ class ContractRenewalDialog(QDialog):
             student = row["student_id"]
             try:
                 # The start that the user has seen, whatever happens meanwhile.
-                new = self._service.renew_student(
+                new = yield lambda: self._service.renew_student(
                     self._class_id, row["enrollment_id"],
                     **{**terms, "enrolled_from_session": row["terms"]["enrolled_from_session"]},
                 )
@@ -311,7 +326,7 @@ class ContractRenewalDialog(QDialog):
         if done:
             self.renewed.emit()
         if self.unsaved_line.isHidden():
-            self._refresh()
+            yield self._refresh
         else:
             self._show_results()
 

@@ -3,7 +3,8 @@
 ClassScheduleWidget - the sessions of a class and their status.
 """
 import logging
-from typing import Optional, List
+from collections.abc import Generator
+from typing import Any, Optional, List
 
 from PySide6.QtCore import Qt, Signal
 
@@ -20,7 +21,9 @@ from centermanager.services.class_service import ClassService
 from centermanager.services.attendance_service import AttendanceService
 from centermanager.ui.session.session_detail_dialog import SessionDetailDialog
 from centermanager.platform.collaboration import CollaborationManager
+from centermanager.ui.background_action import in_background, opening
 from centermanager.ui.edit_access import can
+from centermanager.ui.page_loading import show_change
 from centermanager.ui.shared.row_actions import RowAction, offer_row_actions
 from centermanager.ui.remote_errors import shown_by_main_window
 
@@ -85,7 +88,7 @@ class ClassScheduleWidget(QWidget):
 
         # Refresh button
         refresh_btn = QPushButton("🔄 Refresh Schedule")
-        refresh_btn.clicked.connect(self.refresh)
+        refresh_btn.clicked.connect(lambda: show_change(self, self.refresh))
         layout.addWidget(refresh_btn, alignment=Qt.AlignmentFlag.AlignRight)
 
     def set_class(self, class_id: int) -> None:
@@ -212,23 +215,33 @@ class ClassScheduleWidget(QWidget):
             return []
         return [RowAction("Xem buổi học", lambda: self._open_session_detail(session_id), main=True)]
 
+    @in_background()
     def _open_session_detail(self, session_id: int) -> None:
-        if self.show_session(session_id, editable=not self._historical_read_only):
+        if (yield from self.show_session(session_id, editable=not self._historical_read_only)):
             # The page of the class reads this list again together with the rest.
             self.session_updated.emit()
 
-    def show_session(self, session_id: int, *, editable: bool) -> bool:
-        """Open the window of a session; True if something was saved in it."""
+    def show_session(self, session_id: int, *, editable: bool) -> Generator[Any, Any, bool]:
+        """Open the window of a session; True if something was saved in it.
+
+        Steps of a handler ``in_background``: ``yield from`` them.
+        """
         saved = []
         try:
-            dialog = SessionDetailDialog(
-                self._session_service,
-                self._class_service,
-                self._attendance_service,
-                session_id,
-                # The live right to write; an archived class has none.
-                write_guard=self._collaboration_manager.ensure_write if editable else None,
-                parent=self,
+            dialog = yield opening(
+                lambda: SessionDetailDialog(
+                    self._session_service,
+                    self._class_service,
+                    self._attendance_service,
+                    session_id,
+                    # The live right to write; an archived class has none.
+                    write_guard=self._collaboration_manager.ensure_write if editable else None,
+                    parent=self,
+                ),
+                lambda: SessionDetailDialog.reads(
+                    self._session_service, self._attendance_service, session_id
+                ),
+                title="Buổi học", size=(920, 640),
             )
             if not dialog.is_loaded():  # The dialog has said why.
                 return False

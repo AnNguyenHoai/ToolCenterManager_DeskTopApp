@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping
+from collections.abc import Generator, Mapping
 from typing import TYPE_CHECKING, Any, Optional
 
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QWidget
 
 from centermanager.core.clock import get_clock
+from centermanager.ui.background_action import in_background
 from centermanager.ui.design_system.tokens import COLORS, SPACING, TYPOGRAPHY
 from centermanager.ui.edit_access import can, server_mode
 
@@ -80,13 +81,14 @@ class BackupWarningLine(QFrame):
         layout.addWidget(self.close_button)
         self.hide()
 
-    def check(self) -> None:
+    @in_background(locks=False)
+    def check(self) -> Generator:
         """Ask the server; done after each sign-in."""
         self.hide()
         if not may_see_backups():
             return
         try:
-            text = warning_text(self._service.get_status())
+            text = warning_text((yield lambda: self._service.get_status()))
         except Exception as exc:
             # The main window reports a lost connection; nothing else depends on this.
             logger.warning("The backup status was not read: %s", type(exc).__name__)

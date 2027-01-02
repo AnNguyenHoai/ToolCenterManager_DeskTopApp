@@ -10,7 +10,7 @@ import pytest
 
 from centermanager.client import Read, ReadAhead, ServerUnavailable, SessionExpired
 from centermanager.client.proxy import RemoteServiceProxy, RpcManifest, read_answer
-from centermanager.client.read_ahead import Answers, plan, using
+from centermanager.client.read_ahead import Answers, PlannedCall, Replay, plan, using
 from centermanager.client.transport import HTTPTransport, RemoteHTTPError
 from centermanager.wire import encode
 
@@ -142,3 +142,52 @@ def test_the_server_keeps_a_connection_longer_than_the_client(folder) -> None:
     dockerfile = (Path(__file__).resolve().parents[1] / folder / "Dockerfile").read_text()
     seconds = re.search(r'--timeout-keep-alive[", ]+(\d+)', dockerfile)
     assert seconds and int(seconds[1]) >= 60 + 10
+
+
+def _replayed(auth, code) -> tuple[object, int]:
+    """Run ``code`` as an action does: once more for each call that has no answer yet."""
+    answers = []
+    for runs in range(1, 10):
+        try:
+            with using(Replay(answers)):
+                return code(), runs
+        except PlannedCall as planned:
+            answers += _fetch(auth, [planned.call])
+    raise AssertionError("it never ends")
+
+
+def test_an_action_sends_each_call_once_however_often_its_code_runs(shop) -> None:
+    auth, books = shop
+    number = iter(range(100, 200))  # another argument in each run, like a key of its own
+
+    def code():
+        try:
+            books.find(13)
+        except RemoteHTTPError:
+            books.count(next(number))
+        return books.sell(1)[0]
+
+    assert _replayed(auth, code) == ("sell", 4)
+    assert [names for _, names in auth.sent] == [["find"], ["count"], ["sell"]]
+
+
+def test_an_action_that_goes_another_way_the_second_time_is_an_error(shop) -> None:
+    auth, books = shop
+    methods = iter(("find", "count"))
+    with pytest.raises(RuntimeError, match="count was called where find was before"):
+        _replayed(auth, lambda: getattr(books, next(methods))(1))
+    assert len(auth.sent) == 1
+
+
+def test_what_follows_a_write_is_not_repeated(shop) -> None:
+    """Its events must not be told twice, so the rest is sent as it comes."""
+    auth, books = shop
+    runs = []
+
+    def code():
+        books.sell(1)
+        runs.append("sold")
+        return books.find(1)[0]
+
+    assert _replayed(auth, code) == ("find", 2)
+    assert runs == ["sold"] and len(auth.sent) == 2

@@ -26,12 +26,14 @@ from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QApplication, QWidget
 from shiboken6 import isValid
 
-from centermanager.client.read_ahead import Answer, Answers, Read, plan, using
+from centermanager.client.read_ahead import Answers, Read, using
 from centermanager.core.clock import get_clock
 from centermanager.events.server_events import ServerDataChanged
-from centermanager.ui.background import run_in_background
-from centermanager.ui.design_system.motion import PageFade, RunningLine
+from centermanager.ui.background import action_is_waiting
+from centermanager.ui.background_action import fill_when_read
+from centermanager.ui.design_system.motion import DimmedRows, PageFade, RunningLine
 from centermanager.ui.design_system.tokens import COLORS, RADIUS, SPACING
+from centermanager.ui.read_rounds import read_in_rounds
 from centermanager.ui.view_state import ViewState
 
 if TYPE_CHECKING:
@@ -101,6 +103,7 @@ class _Loading:
     keeps_content: bool
     quietly: Optional[Quietly]
     part: Optional[QWidget] = None  # if only this much of the page is read
+    table: Optional[QWidget] = None  # if only its rows change: another search, order or page
     before: Optional[_Content] = None
     marks: Optional[_Marks] = None
     answers: Answers = field(default_factory=Answers)
@@ -109,6 +112,11 @@ class _Loading:
     @property
     def area(self) -> QWidget:
         return self.part or self.page
+
+    @property
+    def is_over(self) -> bool:
+        """Whether the page or the part of it to be filled is gone."""
+        return not (isValid(self.page) and isValid(self.area))
 
     def subject_now(self) -> Hashable:
         return self.subject() if callable(self.subject) else self.subject
@@ -197,12 +205,13 @@ class PageLoader(QObject):
         self._loading: Optional[_Loading] = None
         self._quietly: Optional[Quietly] = None
         self._covers: dict[QWidget, tuple[_Cover, _Loading]] = {}
-        self._line: Optional[RunningLine] = None
+        self._line: Optional[QWidget] = None
         self._fade: Optional[PageFade] = None
         self._locked = False
         self._stopped = False
         self._waiting_timer = QTimer(self)
         self._waiting_timer.setSingleShot(True)
+        self._waiting_timer.setTimerType(Qt.TimerType.PreciseTimer)
         self._waiting_timer.setInterval(SHOW_WAITING_AFTER_MS)
         self._waiting_timer.timeout.connect(self._show_waiting)
         event_bus.register(ServerDataChanged, self._on_changed)
@@ -212,7 +221,7 @@ class PageLoader(QObject):
     def load(
         self, page: QWidget, fill: Callable[[], None], *, subject: Any = SAME_SUBJECT,
         reads: Optional[PageReads] = None, always: bool = False,
-        part: Optional[QWidget] = None,
+        part: Optional[QWidget] = None, table: Optional[QWidget] = None,
     ) -> None:
         if self._stopped:
             return
@@ -228,16 +237,52 @@ class PageLoader(QObject):
                 return
         loading = _Loading(
             page, fill, reads or getattr(page, "page_reads", None), subject,
-            keeps_content=keeps_content, quietly=self._quietly, part=part, before=content,
+            keeps_content=keeps_content, quietly=self._quietly, part=part,
+            table=table, before=content,
         )
         self._loading = loading
         if loading.quietly is None:
             if not loading.keeps_content:
                 self._cover(loading)
-            self._lock(page)
+            if table is None or not keeps_content:
+                self._lock(page)
             self._waiting_timer.start()
         # Opening "Settings" passes through "Users": only the last page is read.
         QTimer.singleShot(0, self, lambda: self._start(loading))
+
+    def load_rows(self, widget: QWidget, fill, reads: PageReads, table: QWidget) -> None:
+        page, loading = self._window.visible_page(), self._loading
+        if not _is_part_of(widget, page):
+            self._read_when_opened(widget)
+        elif (
+            loading is not None and loading.page is page and loading.quietly is None
+            and loading.part is None and loading.table is None
+        ):
+            # All of the page is on its way, perhaps for another period: again with the filters.
+            self.load(
+                page, loading.fill, subject=loading.subject, reads=loading.reads, always=True,
+            )
+        else:
+            self.load(page, fill, reads=reads, always=True, table=table)
+            self._read_when_opened(widget)  # also if it is left at once
+
+    def show_change(self, widget: QWidget) -> None:
+        page = self._window.visible_page()
+        if self._stopped:
+            return
+        if _is_part_of(widget, page) or widget.isAncestorOf(page):
+            self._window.reload_current_page()
+        else:
+            self._read_when_opened(widget)
+
+    @staticmethod
+    def _read_when_opened(widget: Optional[QWidget]) -> None:
+        """The page of ``widget`` does not count as fresh, whatever it still shows."""
+        while widget is not None:
+            content: Optional[_Content] = getattr(widget, "_loaded_content", None)
+            if content is not None:
+                widget._loaded_content = replace(content, marks=None)
+            widget = widget.parentWidget()
 
     def is_loading(self, page: Optional[QWidget] = None) -> bool:
         loading = self._loading
@@ -294,7 +339,7 @@ class PageLoader(QObject):
     # ---- Reading ----
 
     def _is_current(self, loading: _Loading) -> bool:
-        return loading is self._loading and isValid(loading.page) and isValid(loading.area)
+        return loading is self._loading and not loading.is_over
 
     def _start(self, loading: _Loading) -> None:
         if not self._is_current(loading):
@@ -304,45 +349,11 @@ class PageLoader(QObject):
         if loading.before is not None:
             # Left before it is filled, the page may be set to something it does not show.
             loading.page._loaded_content = replace(loading.before, marks=None)
-        rounds = iter(()) if loading.reads is None else loading.reads()
-        self._next_round(loading, rounds, None)
-
-    def _next_round(self, loading: _Loading, rounds: Iterator, values: Optional[list]) -> None:
-        try:
-            reads = rounds.send(values) if values is not None else next(rounds)
-            calls = [plan(read) for read in reads]
-        except StopIteration:
-            self._fill(loading)
-            return
-        except Exception:
-            # The page then makes its calls itself, and reports what is wrong with them.
-            logger.exception("Could not read ahead for %s", type(loading.page).__name__)
-            self._fill(loading)
-            return
-        sent = [call for call in calls if call is not None]
-
-        def arrived(answers: list[Answer]) -> None:
-            if not self._is_current(loading):
-                return
-            self._backend.report(answers)
-            loading.answers.add(answers)
-            if loading.answers.broken is not None:
-                self._fill(loading)
-                return
-            by_call = {id(answer.call): answer.value for answer in answers}
-            self._next_round(loading, rounds, [by_call.get(id(call)) for call in calls])
-
-        def failed(_error: Exception) -> None:
-            if self._is_current(loading):
-                self._fill(loading)
-
-        if sent:
-            run_in_background(
-                self._window, lambda: self._reader.fetch(sent), arrived, failed,
-                name="page-loading",
-            )
-        else:
-            self._next_round(loading, rounds, [None] * len(calls))
+        read_in_rounds(
+            self._window, self._backend, self._reader, loading.reads, loading.answers,
+            is_current=lambda: self._is_current(loading), done=lambda: self._fill(loading),
+            name="page-loading",
+        )
 
     # ---- Filling the page ----
 
@@ -360,8 +371,9 @@ class PageLoader(QObject):
         if (
             QApplication.activeModalWidget() is not None
             or QApplication.activePopupWidget() is not None
+            or action_is_waiting()
         ):
-            # A menu or dialog speaks of the rows that are there now.
+            # A menu, dialog or action speaks of the rows that are there now.
             QTimer.singleShot(_LOOK_AGAIN_MS, self, lambda: self._fill(loading))
             return
         if (
@@ -371,9 +383,12 @@ class PageLoader(QObject):
             # Something was saved after the answers were asked for.
             self._start(loading)
             return
+        if self._asks_for_something_else(loading):
+            self._start(loading)  # The user has typed on, or chosen another filter.
+            return
         page = loading.page
         view = ViewState(page) if loading.keeps_content else None
-        self._fade = PageFade(loading.area) if quietly is None else None
+        self._fade = PageFade(loading.table or loading.area) if quietly is None else None
         self._loading = None
         self._end_waiting()
         # The labels of the old content are only gone, and the new ones in their places,
@@ -403,18 +418,28 @@ class PageLoader(QObject):
         for callback in loading.afterwards:
             callback()
 
+    @staticmethod
+    def _asks_for_something_else(loading: _Loading) -> bool:
+        if loading.table is None or loading.reads is None or loading.answers.broken is not None:
+            return False
+        try:
+            return not loading.answers.hold_all_of(loading.reads())
+        except Exception:
+            return False  # reported when the page reads it itself
+
     def _note_content(self, loading: _Loading, page: QWidget) -> None:
         subject = loading.subject_now()
         good = (
             not loading.answers.failed
             and self._backend.auth.failures == loading.marks.failures
         )
-        if good and loading.part is None:
+        partly = loading.part is not None or loading.table is not None
+        if good and not partly:
             page._loaded_content = _Content(subject, loading.marks, time.monotonic())
         elif good and loading.before is not None:
             # The rest of the page is as old as it was.
             page._loaded_content = replace(loading.before, subject=subject)
-        elif loading.keeps_content or loading.part is not None:
+        elif loading.keeps_content or partly:
             page._loaded_content = _Content(subject)
         else:
             # It may be filled in part, or still show what it did before.
@@ -501,6 +526,9 @@ class PageLoader(QObject):
         if known is not None:
             known[0].show_blocks()
             return
+        if loading.table is not None and isValid(loading.table):
+            self._line = DimmedRows(loading.table)
+            return
         page = loading.page
         self._line = RunningLine(page)
         self._line.setGeometry(0, 0, page.width(), RunningLine.HEIGHT)
@@ -530,6 +558,10 @@ class PageLoader(QObject):
             self._window._update_write_buttons()
 
 
+def _is_part_of(widget: QWidget, page: QWidget) -> bool:
+    return widget is page or page.isAncestorOf(widget)
+
+
 def _loader_of(widget: QWidget) -> Optional[PageLoader]:
     return getattr(widget.window(), "page_loader", None)
 
@@ -549,11 +581,26 @@ def load_page(
     fill = fill or page.refresh
     loader = _loader_of(page)
     if loader is None:
-        fill()
+        fill_when_read(page, fill, reads or getattr(page, "page_reads", None))
     else:
         loader.load(
             page, fill, subject=subject, reads=reads, always=always, part=part
         )
+
+
+def load_rows(widget: QWidget, fill: Callable[[], object], table: QWidget) -> None:
+    """After another search, filter, order or page number: ``fill`` the table again.
+
+    ``widget`` is a page or a part of it. Meanwhile the old rows stay, paler. If the user
+    has left the page, it is read when it is opened again, and the one in front stays.
+    The reads are those of its ``page_reads``, which has to follow the filters as they
+    are; going on typing drops what was on its way.
+    """
+    loader = _loader_of(widget)
+    if loader is None:
+        fill_when_read(widget, fill, widget.page_reads)
+    else:
+        loader.load_rows(widget, fill, widget.page_reads, table)
 
 
 def is_loading(page: QWidget) -> bool:
@@ -593,6 +640,20 @@ def refresh_page(page: QWidget) -> None:
     load_page(page, always=True)
 
 
+def show_change(widget: QWidget, refresh: Callable[[], object]) -> None:
+    """After something was saved: ``refresh`` ``widget``, which shows it.
+
+    In server mode the page in front is read again, whichever widget of it or workspace
+    around it asks; so several calls in a row cost one reading. For a widget of another
+    page, left while a file was sent, nothing is read before that page is opened.
+    """
+    loader = _loader_of(widget)
+    if loader is None:
+        fill_when_read(widget, refresh)
+    else:
+        loader.show_change(widget)
+
+
 def after_loading(widget: QWidget, callback: Callable[[], None]) -> None:
     """Call back when the page that is being loaded is filled; without one at once."""
     loader = _loader_of(widget)
@@ -604,6 +665,6 @@ def after_loading(widget: QWidget, callback: Callable[[], None]) -> None:
 
 __all__ = [
     "LONGEST_FRESH_SECONDS", "PageLoader", "Quietly", "Read", "SHOW_WAITING_AFTER_MS",
-    "after_loading", "at_once", "is_loading", "load_page", "reads_in_background", "refresh_page",
-    "together",
+    "after_loading", "at_once", "is_loading", "load_page", "load_rows", "reads_in_background",
+    "refresh_page", "show_change", "together",
 ]

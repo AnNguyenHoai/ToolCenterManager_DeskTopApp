@@ -17,7 +17,7 @@ from centermanager.core.data_areas import DataArea
 from centermanager.services.expense_service import ExpenseService
 from centermanager.ui.design_system import PrimaryButton, SecondaryButton
 from centermanager.ui.design_system.tokens import COLORS, SPACING
-from centermanager.ui.page_loading import Read, refresh_page
+from centermanager.ui.page_loading import Read, at_once, load_rows, refresh_page, show_change
 from centermanager.ui.shared import DataTable, FilterSummaryBar, LoadingWidget, SearchToolbar, TableDensity
 from centermanager.ui.shared.row_actions import RowAction, add_row_actions
 from centermanager.ui.edit_access import restrict, server_mode
@@ -30,6 +30,7 @@ from centermanager.ui.finance_workspace.expense_form_dialog import ExpenseFormDi
 from centermanager.ui.finance_workspace.expense_detail_dialog import ExpenseDetailDialog
 from centermanager.ui.finance_workspace.expense_reimburse_dialog import ExpenseReimburseDialog
 from centermanager.platform.collaboration import CollaborationManager
+from centermanager.ui.background_action import in_background, opening
 
 logger = logging.getLogger(__name__)
 
@@ -271,12 +272,12 @@ class ExpenseListPage(QWidget):
 
     def _apply_debounced_search(self) -> None:
         self._current_page = 1
-        self._load_page()
+        load_rows(self, self._load_page, self.data_table)
 
     def _filters_changed(self, *_args) -> None:
         self._search_debounce.stop()
         self._current_page = 1
-        self._load_page()
+        load_rows(self, self._load_page, self.data_table)
 
     def _apply_filters(self) -> None:
         self._filters_changed()
@@ -405,7 +406,7 @@ class ExpenseListPage(QWidget):
 
     def _on_page_requested(self, page: int, page_size: int) -> None:
         self._current_page, self._page_size = page, page_size
-        self._load_page()
+        load_rows(self, self._load_page, self.data_table)
 
     def _on_search(self, _text: str) -> None:
         self._filters_changed()
@@ -414,7 +415,7 @@ class ExpenseListPage(QWidget):
         if key not in {"payment_date", "category", "description", "amount", "payment_method", "paid_by", "status"}:
             return
         self._sort_by, self._sort_ascending, self._current_page = key, ascending, 1
-        self._load_page()
+        load_rows(self, self._load_page, self.data_table)
 
     def _export_zip(self) -> None:
         if self._period_configured is False:
@@ -443,6 +444,7 @@ class ExpenseListPage(QWidget):
             if not shown_by_main_window(exc):
                 QMessageBox.critical(self, "Lỗi xuất chứng từ", str(exc))
 
+    @in_background("Đang xuất…")
     def _export_csv(self) -> None:
         if self._period_configured is False:
             self._notify("Finance period is not configured.")
@@ -451,7 +453,7 @@ class ExpenseListPage(QWidget):
         if not path:
             return
         try:
-            count = self._service.export_expenses_csv(
+            count = yield lambda: self._service.export_expenses_csv(
                 path, **self._filter_kwargs(), finance_period_start=self._period_start,
                 sort_by=self._sort_by, ascending=self._sort_ascending,
             )
@@ -500,15 +502,20 @@ class ExpenseListPage(QWidget):
             for capability in (Capability.FINANCE_EXPENSE_CREATE, Capability.FINANCE_EXPENSE_UPDATE)
         )
 
+    @in_background()
     def _show_voucher_dialog(self, expense_id: int) -> None:
         from centermanager.ui.finance_workspace.voucher_attachment_widget import VoucherAttachmentDialog
         can_modify = self._can_attach_voucher()
         if can_modify and self._collaboration_manager is not None and not self._collaboration_manager.ensure_write():
             can_modify = False
-        VoucherAttachmentDialog(
-            self._attachment_service, "EXPENSE", expense_id,
-            title="Chứng từ khoản chi", can_modify=can_modify, parent=self,
-        ).exec()
+        (yield opening(
+            lambda: VoucherAttachmentDialog(
+                self._attachment_service, "EXPENSE", expense_id,
+                title="Chứng từ khoản chi", can_modify=can_modify, parent=self,
+            ),
+            lambda: at_once(Read(self._attachment_service, "list_attachments", "EXPENSE", expense_id)),
+            title="Chứng từ khoản chi", size=(460, 260),
+        )).exec()
 
     def _show_reimburse_dialog(self, exp) -> None:
         if not self._can_reimburse():
@@ -525,7 +532,7 @@ class ExpenseListPage(QWidget):
             parent=self,
         )
         if dialog.exec() == ExpenseReimburseDialog.DialogCode.Accepted:
-            self.refresh()
+            show_change(self, self.refresh)
 
     def _ensure_action(self, capability, action: str) -> bool:
         if not self._can(capability):
@@ -549,27 +556,38 @@ class ExpenseListPage(QWidget):
         )
         if dialog.exec() == ExpenseFormDialog.DialogCode.Accepted:
             self._current_page = 1
-            self.refresh()
+            show_change(self, self.refresh)
 
+    @in_background()
     def _show_edit_dialog(self, expense_id: int) -> None:
         if not self._ensure_action(Capability.FINANCE_EXPENSE_UPDATE, "edit"):
             return
-        dialog = ExpenseFormDialog(
-            self._service, expense_id=expense_id, parent=self,
-            attachment_service=self._attachment_service,
+        dialog = yield opening(
+            lambda: ExpenseFormDialog(
+                self._service, expense_id=expense_id, parent=self,
+                attachment_service=self._attachment_service,
+            ),
+            lambda: ExpenseFormDialog.reads(self._service, self._attachment_service, expense_id),
+            title="Edit Expense", size=(480, 600),
         )
-        if dialog.exec() == ExpenseFormDialog.DialogCode.Accepted: self.refresh()
+        if dialog.exec() == ExpenseFormDialog.DialogCode.Accepted: show_change(self, self.refresh)
 
+    @in_background()
     def _show_detail_dialog(self, expense_id: int) -> None:
-        ExpenseDetailDialog(self._service, expense_id, parent=self).exec()
+        (yield opening(
+            lambda: ExpenseDetailDialog(self._service, expense_id, parent=self),
+            lambda: at_once(Read(self._service, "get_expense", expense_id)),
+            title="Expense Detail", size=(450, 380),
+        )).exec()
 
+    @in_background("Đang xóa…", done="Đã xóa")
     def _delete_expense(self, expense_id: int) -> None:
         if not self._ensure_action(Capability.FINANCE_EXPENSE_DELETE, "delete"):
             return
         if QMessageBox.question(self, "Xác nhận xóa", "Bạn có chắc muốn xóa chi phí này?", QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes:
             try:
-                self._service.delete_expense(expense_id)
-                self.refresh()
+                yield lambda: self._service.delete_expense(expense_id)
+                show_change(self, self.refresh)
             except Exception as exc:
                 logger.exception("Delete expense failed")
                 if not shown_by_main_window(exc):
@@ -602,7 +620,7 @@ class ExpenseListPage(QWidget):
             self.date_from.blockSignals(False)
             self.date_to.blockSignals(False)
         self._current_page = 1
-        self._load_page()
+        load_rows(self, self._load_page, self.data_table)
 
     def _apply_action_state(self) -> None:
         self.add_btn.setEnabled(self._can(Capability.FINANCE_EXPENSE_CREATE))

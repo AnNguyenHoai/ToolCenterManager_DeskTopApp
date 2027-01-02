@@ -113,6 +113,30 @@ class RunningLine(QWidget):
         painter.end()
 
 
+class DimmedRows(QWidget):
+    """Lies over a table whose new rows are on their way: paler, with a running line.
+
+    The old rows can still be read and used; it lets every click through.
+    """
+
+    def __init__(self, table: QWidget) -> None:
+        super().__init__(table)
+        self.setObjectName("DimmedRows")
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.setGeometry(table.rect())
+        line = RunningLine(self)
+        line.setGeometry(0, 0, self.width(), RunningLine.HEIGHT)
+        self.show()
+        self.raise_()
+
+    def paintEvent(self, _event) -> None:
+        painter = QPainter(self)
+        paler = QColor(COLORS["surface_page"])
+        paler.setAlpha(130)
+        painter.fillRect(self.rect(), paler)
+        painter.end()
+
+
 class _FadingPicture(QLabel):
     """A picture above the window that lets every click and key through."""
 
@@ -177,5 +201,5 @@ class PageFade:
 
 
 __all__ = [
-    "FADE_MS", "PAGE_FADE_MS", "PageFade", "RunningLine", "Spinner", "animations_enabled", "fade_out",
+    "DimmedRows", "FADE_MS", "PAGE_FADE_MS", "PageFade", "RunningLine", "Spinner", "animations_enabled", "fade_out",
 ]

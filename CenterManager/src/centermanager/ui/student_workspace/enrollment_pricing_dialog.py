@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from decimal import Decimal
+from collections.abc import Generator, Iterator
 from typing import Collection
 
 from PySide6.QtWidgets import (
@@ -17,11 +18,13 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
+from centermanager.client.read_ahead import Read
 from centermanager.core.capabilities import Capability
 from centermanager.core.current_user import get_current_user
 from centermanager.services.authorization_service import AuthorizationService
 from centermanager.services.enrollment_service import EnrollmentValidationError
 from centermanager.services.tuition_discount_policy import TuitionDiscountPolicy
+from centermanager.ui.background_action import in_background
 from centermanager.ui.design_system.tokens import SPACING
 from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
 from centermanager.ui.unsaved_line import UnsavedLine
@@ -29,6 +32,16 @@ from centermanager.ui.unsaved_line import UnsavedLine
 
 class EnrollmentPricingDialog(QDialog):
     """Shows deterministic remaining-session pricing before an enrollment save."""
+
+    @staticmethod
+    def reads(
+        enrollment_service, class_id: int, student_ids: Collection[int] = ()
+    ) -> Iterator[list[Read]]:
+        """What the constructor reads."""
+        yield [Read(
+            enrollment_service, "preview_enrollment_pricing", int(class_id),
+            student_ids=[int(student_id) for student_id in student_ids],
+        )]
 
     def __init__(
         self, enrollment_service, class_id: int, parent=None, *, student_ids: Collection[int] = ()
@@ -55,7 +68,7 @@ class EnrollmentPricingDialog(QDialog):
         form = QFormLayout()
         self.start_session = QSpinBox(self)
         self.start_session.setMinimum(1)
-        self.start_session.valueChanged.connect(self._reload_preview)
+        self.start_session.valueChanged.connect(self._on_terms_changed)
         form.addRow("Start from session", self.start_session)
 
         self.session_range = QLabel("—", self)
@@ -79,18 +92,18 @@ class EnrollmentPricingDialog(QDialog):
         self.discount_enabled = QCheckBox("Apply manual enrollment discount", self)
         self.discount_enabled.setVisible(self._can_discount)
         self.discount_enabled.toggled.connect(self._update_discount_state)
-        self.discount_enabled.toggled.connect(self._reload_preview)
+        self.discount_enabled.toggled.connect(self._on_terms_changed)
         layout.addWidget(self.discount_enabled)
 
         discount_form = QFormLayout()
         self.discount_type = QComboBox(self)
         self.discount_type.addItem("Fixed amount", "FIXED")
         self.discount_type.addItem("Percentage", "PERCENT")
-        self.discount_type.currentIndexChanged.connect(self._reload_preview)
+        self.discount_type.currentIndexChanged.connect(self._on_terms_changed)
         discount_form.addRow("Discount type", self.discount_type)
         self.discount_value = QLineEdit(self)
         self.discount_value.setPlaceholderText("Amount or percent")
-        self.discount_value.textChanged.connect(self._reload_preview)
+        self.discount_value.textChanged.connect(self._on_terms_changed)
         discount_form.addRow("Discount value", self.discount_value)
         self.discount_reason = QLineEdit(self)
         self.discount_reason.setPlaceholderText("Required audit reason")
@@ -148,6 +161,13 @@ class EnrollmentPricingDialog(QDialog):
             else:
                 self.error_label.setText(str(exc))
             self.buttons.button(QDialogButtonBox.StandardButton.Ok).setEnabled(False)
+
+    @in_background(locks=False)
+    def _on_terms_changed(self) -> Generator:
+        # What is shown belongs to the terms before; it cannot be accepted any more.
+        self._preview = None
+        self.buttons.button(QDialogButtonBox.StandardButton.Ok).setEnabled(False)
+        yield self._reload_preview
 
     def _reload_preview(self) -> None:
         try:

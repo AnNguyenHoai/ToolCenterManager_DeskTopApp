@@ -126,6 +126,7 @@ def test_a_connection_lost_at_the_second_of_three_vouchers(
         page = app.open_finance("income")
         app.answer(IncomeFormDialog, fill)
         page._show_add_dialog()
+        app.settle()
 
     incomes, vouchers = count(Income), count(FinanceAttachment)
     app.run("admin", PASSWORD, add)

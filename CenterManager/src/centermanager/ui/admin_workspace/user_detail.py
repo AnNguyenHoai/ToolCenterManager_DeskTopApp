@@ -2,15 +2,22 @@
 """The profile of an account, to look at."""
 from __future__ import annotations
 
+from collections.abc import Generator
+
 from PySide6.QtWidgets import QMessageBox, QWidget
 
 from centermanager.services.permission_service import PermissionService
+from centermanager.ui.background_action import act
 from centermanager.ui.remote_errors import shown_by_main_window
 
 
 def show_user_detail(service: PermissionService, user_id: int, parent: QWidget) -> None:
+    act(parent, lambda: _show(service, user_id, parent))
+
+
+def _show(service: PermissionService, user_id: int, parent: QWidget) -> Generator:
     try:
-        user = service.get_user(user_id)
+        user = yield lambda: service.get_user(user_id)
     except Exception as exc:
         if not shown_by_main_window(exc):
             raise

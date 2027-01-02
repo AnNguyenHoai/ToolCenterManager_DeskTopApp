@@ -7,14 +7,14 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from centermanager.client.auth import AuthClient, SessionExpired
-from centermanager.client.read_ahead import prepared_answer
+from centermanager.client.read_ahead import encoded_versions, prepared_answer
 from centermanager.client.transport import (
     WRITE_RESULT_LOST,
     RemoteHTTPError,
     ServerUnavailable,
     WriteOutcomeUnknown,
 )
-from centermanager.core.based_on import based_on_nothing, stated_versions
+from centermanager.core.based_on import based_on_nothing
 from centermanager.events.dispatcher import EventDispatcherProtocol
 from centermanager.events.event import Event
 from centermanager.wire import WireDecodeError, decode, decode_exception, encode
@@ -107,9 +107,11 @@ class RemoteServiceProxy:
             prepared = prepared_answer(
                 self._service_name, method_name, args, kwargs,
                 is_write=lambda: self._manifest().is_write(name),
+                may_send=lambda: self._observer is None or self._observer.may_send(),
             )
             if prepared is not None:
-                # Its outcome was reported when it arrived.
+                if not prepared.reported:
+                    report_outcome(self._observer, prepared.error)
                 if prepared.error is not None:
                     raise prepared.error
                 with based_on_nothing():
@@ -136,12 +138,9 @@ class RemoteServiceProxy:
                 "args": encode(tuple(args)),
                 "kwargs": encode(kwargs),
             }
-            versions = stated_versions() if writes else None
+            versions = encoded_versions() if writes else None
             if versions is not None:
-                body["based_on"] = [
-                    {"type": row.table, "id": row.id, "updated_at": row.updated_at.isoformat()}
-                    for row in versions
-                ]
+                body["based_on"] = versions
             response = self._auth.request("POST", "/api/v1/rpc", json=body, writes=writes)
             if response.status_code != 200:
                 raise remote_error(response)

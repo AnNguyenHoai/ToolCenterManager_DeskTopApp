@@ -5,7 +5,11 @@ page then fills itself the service proxies hand out those answers instead of ask
 server. The page calls its services as ever, with every wrapper in between, so a read
 that nobody named, or whose arguments have changed meanwhile, simply goes to the server.
 
-No Qt here: ``centermanager.ui.page_loading`` decides when which part runs.
+An action of the user, such as saving a form, names nothing: ``Replay`` finds out its
+next call, and once that is answered the same code runs again and gets the answer.
+
+No Qt here: ``centermanager.ui.page_loading`` and ``background_action`` decide when which
+part runs.
 """
 from __future__ import annotations
 
@@ -14,11 +18,12 @@ from collections import defaultdict
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import dataclass
-from typing import Any, Optional
+from dataclasses import dataclass, replace
+from typing import Any, Optional, Union
 
 from centermanager.client.auth import AuthClient, SessionExpired
 from centermanager.client.transport import RemoteHTTPError, ServerUnavailable, WriteOutcomeUnknown
+from centermanager.core.based_on import stated_versions
 from centermanager.wire import encode
 
 
@@ -49,6 +54,9 @@ class RemoteCall:
     args: object  # encoded
     kwargs: object  # encoded
     writes: bool
+    # Whether everything read before may be old after it.
+    changes_data: bool = False
+    based_on: Optional[list[dict]] = None  # encoded
 
     @property
     def key(self) -> tuple[str, str, str]:
@@ -59,10 +67,13 @@ class RemoteCall:
 
     @property
     def body(self) -> dict:
-        return {
+        body = {
             "service": self.service, "method": self.method,
             "args": self.args, "kwargs": self.kwargs,
         }
+        if self.based_on is not None:
+            body["based_on"] = self.based_on
+        return body
 
 
 @dataclass(frozen=True)
@@ -71,6 +82,7 @@ class Answer:
     value: Any = None
     events: object = None
     error: Optional[Exception] = None
+    reported: bool = True  # to the observer of its service
 
 
 class PlannedCall(BaseException):
@@ -104,6 +116,21 @@ class Answers:
                 if stops_everything(answer.error):
                     self.broken = answer.error
 
+    def hold_all_of(self, rounds: Iterator[list[Read]]) -> bool:
+        """Whether these are still the answers to what ``rounds`` would ask for now."""
+        values: Optional[list] = None
+        while True:
+            try:
+                wanted = next(rounds) if values is None else rounds.send(values)
+            except StopIteration:
+                return True
+            values = []
+            for call in map(plan, wanted):
+                waiting = self._waiting.get(call.key) if call is not None else None
+                if call is not None and not waiting:
+                    return False
+                values.append(waiting[0].value if waiting else None)
+
     def take(self, call: RemoteCall) -> Optional[Answer]:
         waiting = self._waiting.get(call.key)
         if waiting:
@@ -113,12 +140,38 @@ class Answers:
         return None
 
 
+class Replay:
+    """The answers so far of one piece of code that is run until it needs no more.
+
+    It raises PlannedCall for the first call that has no answer yet. Calls are known by
+    their order, so that a call is never sent twice, even if the code makes up a new
+    argument each time. After a write the rest goes to the server directly: what that
+    write has led to, such as its events, must not happen a second time.
+    """
+
+    def __init__(self, answers: Sequence[Answer]) -> None:
+        self._answers = list(answers)
+        self._written = False
+
+    def take(self, call: RemoteCall, may_send: Callable[[], bool]) -> Optional[Answer]:
+        if self._answers:
+            answer = self._answers.pop(0)
+            sent = answer.call
+            if (sent.service, sent.method) != (call.service, call.method):
+                raise RuntimeError(f"{call.method} was called where {sent.method} was before.")
+            self._written = sent.writes
+            return replace(answer, reported=False)
+        if self._written or not may_send():
+            return None
+        raise PlannedCall(call)
+
+
 _planning: ContextVar[bool] = ContextVar("read_ahead_planning", default=False)
-_answers: ContextVar[Optional[Answers]] = ContextVar("read_ahead_answers", default=None)
+_answers: ContextVar[Union[Answers, Replay, None]] = ContextVar("read_ahead_answers", default=None)
 
 
 @contextmanager
-def using(answers: Answers) -> Iterator[None]:
+def using(answers: Union[Answers, Replay]) -> Iterator[None]:
     """Let the calls of this thread take ``answers`` first."""
     token = _answers.set(answers)
     try:
@@ -127,16 +180,32 @@ def using(answers: Answers) -> Iterator[None]:
         _answers.reset(token)
 
 
+def encoded_versions() -> Optional[list[dict]]:
+    """What the current ``based_on`` block states, as the server wants it."""
+    versions = stated_versions()
+    return None if versions is None else [
+        {"type": row.table, "id": row.id, "updated_at": row.updated_at.isoformat()}
+        for row in versions
+    ]
+
+
 def prepared_answer(
-    service: str, method: str, args: tuple, kwargs: dict, *, is_write: Callable[[], bool]
+    service: str, method: str, args: tuple, kwargs: dict, *, is_write: Callable[[], bool],
+    may_send: Callable[[], bool] = lambda: True,
 ) -> Optional[Answer]:
     """For the proxies: the answer that is here already, or None to ask the server."""
     planning, answers = _planning.get(), _answers.get()
     if not planning and answers is None:
         return None
-    call = RemoteCall(service, method, encode(tuple(args)), encode(kwargs), is_write())
+    writes = is_write()
+    call = RemoteCall(
+        service, method, encode(tuple(args)), encode(kwargs), writes,
+        changes_data=writes, based_on=encoded_versions() if writes else None,
+    )
     if planning:
         raise PlannedCall(call)
+    if isinstance(answers, Replay):
+        return answers.take(call, may_send)
     return answers.take(call)
 
 
@@ -156,7 +225,7 @@ def plan(read: Read) -> Optional[RemoteCall]:
             raise ValueError(
                 f"{planned.call.service}.{planned.call.method} writes: a page must not read it ahead."
             ) from None
-        return planned.call
+        return replace(planned.call, changes_data=False, based_on=None)
     finally:
         _planning.reset(token)
     return None
@@ -196,12 +265,17 @@ class ReadAhead:
         return answers
 
     def _fetch_one(self, call: RemoteCall) -> Answer:
+        response = None
         try:
             response = self._auth.request(
-                "POST", "/api/v1/rpc", json=call.body, writes=call.writes, changes_data=False
+                "POST", "/api/v1/rpc", json=call.body, writes=call.writes,
+                changes_data=call.changes_data,
             )
             value, events = self._read_answer(response.status_code, _json(response))
         except Exception as exc:
+            if call.changes_data and response is not None and response.status_code == 200:
+                # The change is saved, only its answer is not readable.
+                exc = WriteOutcomeUnknown()
             return Answer(call, error=exc)
         return Answer(call, value, events)
 
@@ -239,6 +313,6 @@ def _json(response) -> object:
 
 
 __all__ = [
-    "Answer", "Answers", "Read", "ReadAhead", "RemoteCall", "plan", "prepared_answer",
-    "stops_everything", "using",
+    "Answer", "Answers", "PlannedCall", "Read", "ReadAhead", "RemoteCall", "Replay",
+    "encoded_versions", "plan", "prepared_answer", "stops_everything", "using",
 ]

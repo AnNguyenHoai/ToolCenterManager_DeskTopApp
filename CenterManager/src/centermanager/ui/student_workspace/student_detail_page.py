@@ -35,11 +35,12 @@ from centermanager.services.student_service import StudentService
 from centermanager.services.student_summary_service import StudentSummaryService
 from centermanager.services.timeline_service import TimelineService
 from centermanager.ui.assessment import AssessmentSection
+from centermanager.ui.background_action import in_background, opening
 from centermanager.ui.design_system.feedback import ConfirmationDialog, FeedbackController
 from centermanager.ui.design_system.form_detail import DetailSection, EditStateBanner
 from centermanager.ui.design_system.foundation import Button, ButtonVariant, EmptyState, ErrorState, Tabs, Toolbar
 from centermanager.ui.design_system.tokens import SPACING
-from centermanager.ui.page_loading import Read, is_loading, load_page, together
+from centermanager.ui.page_loading import Read, at_once, is_loading, load_page, show_change, together
 from centermanager.ui.parents import ParentCard, ParentDialog
 from centermanager.ui.student_workspace.documents_widget import DocumentsWidget
 from centermanager.ui.student_workspace.enrollment_widget import EnrollmentWidget
@@ -539,19 +540,25 @@ class StudentDetailPage(QWidget):
             self._on_data_changed()
             self._feedback.success("Parent saved", key="student-parent")
 
+    @in_background()
     def _on_edit_parent(self, parent_id: int) -> None:
         if not self._require_write("change") or self._current_student_id is None:
             return
-        dialog = ParentDialog(
-            self._parent_service,
-            self._current_student_id,
-            parent_id=parent_id,
-            parent_widget=self,
+        dialog = yield opening(
+            lambda: ParentDialog(
+                self._parent_service,
+                self._current_student_id,
+                parent_id=parent_id,
+                parent_widget=self,
+            ),
+            lambda: at_once(Read(self._parent_service, "get_parents_for_student", self._current_student_id)),
+            title="Edit Parent", size=(400, 360),
         )
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self._on_data_changed()
             self._feedback.success("Parent saved", key="student-parent")
 
+    @in_background("Đang xóa…")
     def _on_delete_parent(self, parent_id: int) -> None:
         if not self._require_write("change"):
             return
@@ -565,7 +572,7 @@ class StudentDetailPage(QWidget):
         if confirm.exec() != QDialog.DialogCode.Accepted:
             return
         try:
-            self._parent_service.delete_parent(parent_id)
+            yield lambda: self._parent_service.delete_parent(parent_id)
             self._on_data_changed()
             self._feedback.deleted(message="Parent deleted", key="student-parent")
         except Exception as exc:
@@ -589,24 +596,30 @@ class StudentDetailPage(QWidget):
         if self._require_write("upload a document") and self._current_student_id is not None:
             self.documents_widget._on_upload()
 
+    @in_background()
     def _on_edit_clicked(self) -> None:
         if not self._require_write("edit") or self._current_student_id is None:
             return
-        dialog = StudentFormDialog(
-            self._student_service,
-            student_id=self._current_student_id,
-            parent=self,
-            feedback_controller=self._feedback,
+        dialog = yield opening(
+            lambda: StudentFormDialog(
+                self._student_service,
+                student_id=self._current_student_id,
+                parent=self,
+                feedback_controller=self._feedback,
+            ),
+            lambda: at_once(Read(self._student_service, "get_student", self._current_student_id)),
+            title="Edit Student", size=(640, 620),
         )
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self._on_data_changed()
 
+    @in_background()
     def _on_upload_photo(self) -> None:
         if not self._require_write("upload a photo") or self._current_student_id is None:
             return
         from centermanager.ui.student_workspace.profile_image_dialog import ProfileImageDialog
         try:
-            student = self._student_service.get_student(self._current_student_id)
+            student = yield lambda: self._student_service.get_student(self._current_student_id)
             dialog = ProfileImageDialog(self._student_service, student, parent=self)
             dialog.photo_changed.connect(self._on_photo_changed)
             dialog.exec()
@@ -621,7 +634,7 @@ class StudentDetailPage(QWidget):
     def _on_data_changed(self) -> None:
         if self._current_student_id is not None:
             try:
-                self.refresh_current_student()
+                show_change(self, self.refresh_current_student)
             except Exception:
                 logger.exception("Error refreshing student detail")
             self.student_updated.emit()

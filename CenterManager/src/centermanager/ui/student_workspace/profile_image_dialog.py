@@ -2,6 +2,7 @@
 """Dialog for uploading, previewing, and removing student profile image."""
 
 import logging
+from collections.abc import Generator
 from pathlib import Path
 from typing import Optional
 
@@ -18,6 +19,7 @@ from centermanager.core.stored_files import StoredFile, StoredFileNotFoundError
 from centermanager.models.student import Student
 from centermanager.services.student_service import StudentService
 from centermanager.ui.background import run_in_background
+from centermanager.ui.background_action import in_background
 from centermanager.ui.edit_access import restrict, server_mode
 from centermanager.ui.file_transfer import (
     FileTransfer,
@@ -224,7 +226,8 @@ class ProfileImageDialog(QDialog):
 
         self.transfer.run("Đang tải lên ảnh…", send, done, failed, orphaned=closed)
 
-    def _on_remove(self) -> None:
+    @in_background("Đang gỡ…")
+    def _on_remove(self) -> Generator:
         if not self._student.profile_image_path:
             QMessageBox.information(self, "Info", "No image to remove.")
             return
@@ -239,7 +242,7 @@ class ProfileImageDialog(QDialog):
             return
         self.transfer.clear()
         try:
-            self._service.set_profile_image(self._student.id, None)
+            yield lambda: self._service.set_profile_image(self._student.id, None)
         except Exception as exc:
             logger.exception("Failed to remove image")
             if shown_by_main_window(exc):

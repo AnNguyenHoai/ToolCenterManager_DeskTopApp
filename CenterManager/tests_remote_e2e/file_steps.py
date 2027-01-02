@@ -46,6 +46,7 @@ def _vouchers(app: DesktopApp, page_id: str, record_id: int, act) -> None:
 
     app.answer(VoucherAttachmentDialog, use)
     app.open_finance(page_id)._show_voucher_dialog(record_id)
+    app.settle()
 
 
 def add_voucher(app: DesktopApp, page_id: str, record_id: int) -> None:

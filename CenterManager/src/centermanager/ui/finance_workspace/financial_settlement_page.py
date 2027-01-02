@@ -33,6 +33,7 @@ from centermanager.models.financial_settlement import FinancialSettlement
 from centermanager.services.exceptions import ConcurrentModificationError
 from centermanager.services.financial_settlement_service import FinancialSettlementService
 from centermanager.services.opening_balance import MANUAL, WAITING
+from centermanager.ui.background_action import in_background
 from centermanager.ui.design_system.tokens import (
     COLORS,
     FONT_FAMILY,
@@ -763,18 +764,20 @@ class FinancialSettlementPage(QWidget):
             self._unsaved = payload
             self._outdated = isinstance(exc, ConcurrentModificationError)
 
+    @in_background("Đang lưu…", done="Đã lưu nháp")
     def _save_draft(self) -> None:
         self._forget_unsaved()
         payload = None
         try:
             payload = self._request_payload()
             with based_on(self._version):
-                self._version = self._settlement_service.save_draft(**payload)
+                self._version = yield lambda: self._settlement_service.save_draft(**payload)
         except Exception as exc:
             self._write_failed(exc, None, payload)
             return
         self.settlement_changed.emit()
 
+    @in_background("Đang chốt…", done="Đã chốt sổ")
     def _confirm(self) -> None:
         self._forget_unsaved()
         payload = None
@@ -797,12 +800,13 @@ class FinancialSettlementPage(QWidget):
             if answer != QMessageBox.StandardButton.Yes:
                 return
             with based_on(self._version):
-                self._version = self._settlement_service.confirm(**payload)
+                self._version = yield lambda: self._settlement_service.confirm(**payload)
         except Exception as exc:
             self._write_failed(exc, "Chưa chốt sổ", payload)
             return
         self.settlement_changed.emit()
 
+    @in_background("Đang mở lại…", done="Đã mở lại")
     def _reopen(self) -> None:
         reason, accepted = QInputDialog.getText(
             self,
@@ -813,7 +817,7 @@ class FinancialSettlementPage(QWidget):
             return
         self._forget_unsaved()
         try:
-            self._settlement_service.reopen(
+            yield lambda: self._settlement_service.reopen(
                 target_date=self._target_date,
                 reason=reason,
             )

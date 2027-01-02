@@ -21,6 +21,7 @@ from centermanager.client import (
     WriteOutcomeUnknown,
 )
 from centermanager.services.exceptions import ConcurrentModificationError
+from centermanager.ui.background_action import in_background
 from centermanager.ui.design_system.tokens import RADIUS, SPACING, STATES, TYPOGRAPHY
 from centermanager.ui.remote_errors import UPGRADE_REQUIRED, shown_by_main_window
 from centermanager.ui.save_errors import OUTCOME_UNKNOWN_TEXT
@@ -83,7 +84,8 @@ class UnsavedLine(QFrame):
 
         ``reload`` fills the form again from the service, for a form that edits a row
         that somebody else may change. It reads before it changes the form and raises
-        if it cannot read, so that the entered content is never lost for nothing.
+        if it cannot read, so that the entered content is never lost for nothing. It may
+        be started again for each call that it makes.
         """
         super().__init__(parent)
         self._instead_of = instead_of
@@ -146,6 +148,7 @@ class UnsavedLine(QFrame):
         self._keep_readable()
         self.show()
 
+    @in_background("Đang tải…", button="reload_button")
     def _ask_and_reload(self) -> None:
         answer = QMessageBox.question(
             self, RELOAD_LABEL, RELOAD_QUESTION,
@@ -155,7 +158,7 @@ class UnsavedLine(QFrame):
         if answer != QMessageBox.StandardButton.Yes:
             return
         try:
-            self._reload()
+            yield self._reload
         except Exception as exc:
             logger.exception("Could not read the changed data again")
             self._show(
