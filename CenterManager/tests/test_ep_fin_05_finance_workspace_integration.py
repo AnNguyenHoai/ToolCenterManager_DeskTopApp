@@ -14,7 +14,7 @@ def test_finance_workspace_owns_single_canonical_period_selector():
     dashboard = _source(FINANCE_ROOT / "finance_dashboard_page.py")
     settlement = _source(FINANCE_ROOT / "financial_settlement_page.py")
 
-    assert "self.period_combo = QComboBox()" in shell
+    assert "self.period_combo = Select(parent=self)" in shell
     assert "self.month_combo" not in shell
     assert "self.year_combo" not in shell
     assert "list_resolved_periods" in shell
@@ -76,8 +76,8 @@ def test_settlement_uses_workspace_target_date_for_preview_and_writes():
     assert "self._target_date = target_date" in settlement
     assert "get_preview(target_date=self._target_date)" in settlement
     assert '"target_date": self._target_date' in settlement
-    assert "Save Draft" in settlement
-    assert "Confirm Settlement" in settlement
+    assert '"Lưu nháp"' in settlement
+    assert '"Chốt sổ"' in settlement
 
 
 def test_student_workspace_finance_tab_is_read_only():
@@ -86,6 +86,6 @@ def test_student_workspace_finance_tab_is_read_only():
     assert "Collect Tuition" not in student_finance
     assert "CollectTuitionDialog" not in student_finance
     assert "create_income(" not in student_finance
-    assert "Finance → Income" in student_finance
-    assert "Payment History" in student_finance
-    assert "Total Paid" in student_finance
+    assert "Tài chính, mục Thu" in student_finance
+    assert "Các lần thu" in student_finance
+    assert "Đã thu" in student_finance

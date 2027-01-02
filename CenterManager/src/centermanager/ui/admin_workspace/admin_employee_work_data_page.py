@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from PySide6.QtCore import QSignalBlocker, Qt
+from PySide6.QtCore import QSignalBlocker
 from PySide6.QtWidgets import (
     QComboBox, QHBoxLayout, QLabel, QInputDialog, QMessageBox, QPushButton,
     QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
@@ -9,10 +9,11 @@ from centermanager.models.employee_work_registration_period import EmployeeWorkR
 from centermanager.models.role import RoleDefinitions
 from centermanager.services.employee_admin_management_service import (
     EmployeeAdminManagementAccessDeniedError,
-    EmployeeAdminManagementService,
     EmployeeAdminManagementValidationError,
 )
 from centermanager.core.current_user import get_current_user
+from centermanager.ui.design_system.desktop import set_role
+from centermanager.ui.words import EMPLOYEE_STATES, choice_text, work_state_text
 from centermanager.ui.background_action import in_background
 from centermanager.ui.page_loading import show_change
 
@@ -44,12 +45,12 @@ class AdminEmployeeWorkDataPage(QWidget):
         root = QVBoxLayout(self)
         root.setContentsMargins(28, 24, 28, 24)
         root.setSpacing(16)
-        title = QLabel("Employee & Work Registration Management")
-        title.setStyleSheet("font-size:24px;font-weight:700;")
+        title = QLabel("Nhân viên và đăng ký ca làm")
+        set_role(title, "pageTitle")
         root.addWidget(title)
-        hint = QLabel("Admin can override closed registration periods and remove employee or registration data. Every destructive or override action requires a reason and is audited.")
+        hint = QLabel("Quản trị viên mở lại được kỳ đã đóng và xóa được dữ liệu nhân viên, đăng ký. Mỗi việc đều cần lý do và được ghi nhật ký.")
         hint.setWordWrap(True)
-        hint.setStyleSheet("color:#68737d;")
+        set_role(hint, "quiet")
         root.addWidget(hint)
         self._build_employee_section(root)
         self._build_period_section(root)
@@ -57,16 +58,16 @@ class AdminEmployeeWorkDataPage(QWidget):
 
     def _build_employee_section(self, root):
         header = QHBoxLayout()
-        label = QLabel("Employees")
-        label.setStyleSheet("font-size:18px;font-weight:700;")
+        label = QLabel("Nhân viên")
+        set_role(label, "sectionTitle")
         header.addWidget(label); header.addStretch()
-        self.employee_refresh_btn = QPushButton("Refresh")
-        self.employee_delete_btn = QPushButton("Delete Employee")
-        self.employee_delete_btn.setToolTip("Hard-delete only an employee with no operational history.")
+        self.employee_refresh_btn = QPushButton("Tải lại")
+        self.employee_delete_btn = QPushButton("Xóa nhân viên")
+        self.employee_delete_btn.setToolTip("Chỉ xóa được nhân viên chưa có lịch làm hay chấm công.")
         header.addWidget(self.employee_refresh_btn); header.addWidget(self.employee_delete_btn)
         root.addLayout(header)
         self.employee_table = QTableWidget(0, 5)
-        self.employee_table.setHorizontalHeaderLabels(["Code", "Name", "Position", "Status", "Account"])
+        self.employee_table.setHorizontalHeaderLabels(["Mã", "Họ tên", "Chức vụ", "Tình trạng", "Tài khoản"])
         self.employee_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.employee_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.employee_table.verticalHeader().setVisible(False)
@@ -77,30 +78,31 @@ class AdminEmployeeWorkDataPage(QWidget):
 
     def _build_period_section(self, root):
         header = QHBoxLayout()
-        label = QLabel("Registration Period Override")
-        label.setStyleSheet("font-size:18px;font-weight:700;")
-        header.addWidget(label); header.addStretch(); header.addWidget(QLabel("Year:"))
+        label = QLabel("Mở lại kỳ đăng ký")
+        set_role(label, "sectionTitle")
+        header.addWidget(label); header.addStretch(); header.addWidget(QLabel("Năm"))
         self.year = QSpinBox(); self.year.setRange(2000, 2100); header.addWidget(self.year)
-        header.addWidget(QLabel("Month:"))
+        header.addWidget(QLabel("Tháng"))
         self.month = QComboBox()
         for value in range(1, 13): self.month.addItem(f"{value:02d}", value)
         header.addWidget(self.month)
-        self.period_refresh_btn = QPushButton("Load Period")
-        self.reopen_period_btn = QPushButton("Re-open Closed Period")
+        self.period_refresh_btn = QPushButton("Xem kỳ")
+        self.reopen_period_btn = QPushButton("Mở lại kỳ đã đóng")
         header.addWidget(self.period_refresh_btn); header.addWidget(self.reopen_period_btn)
         root.addLayout(header)
-        self.period_status = QLabel("Period: -")
-        self.period_status.setStyleSheet("font-weight:600;")
+        self.period_status = QLabel("Kỳ: —")
+        set_role(self.period_status, "strong")
+        self._shown_period_status = None
         root.addWidget(self.period_status)
         self.registration_table = QTableWidget(0, 5)
-        self.registration_table.setHorizontalHeaderLabels(["Employee", "Code", "Status", "Blocks", "Registration ID"])
+        self.registration_table.setHorizontalHeaderLabels(["Nhân viên", "Mã", "Tình trạng", "Số ca", "Số đăng ký"])
         self.registration_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.registration_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.registration_table.verticalHeader().setVisible(False)
         root.addWidget(self.registration_table, 1)
         actions = QHBoxLayout(); actions.addStretch()
-        self.registration_delete_btn = QPushButton("Delete Registration")
-        self.registration_delete_btn.setToolTip("Delete the selected registration aggregate. Audit history is retained.")
+        self.registration_delete_btn = QPushButton("Xóa đăng ký")
+        self.registration_delete_btn.setToolTip("Xóa đăng ký đã chọn. Nhật ký vẫn còn.")
         actions.addWidget(self.registration_delete_btn); root.addLayout(actions)
         self.period_refresh_btn.clicked.connect(self.refresh_period)
         self.month.currentIndexChanged.connect(self.refresh_period)
@@ -120,7 +122,7 @@ class AdminEmployeeWorkDataPage(QWidget):
         self.reopen_period_btn.setEnabled(self._write_enabled and self._is_admin() and self._period_is_closed())
 
     def _period_is_closed(self):
-        return self.period_status.text().endswith(f"• {EmployeeWorkRegistrationPeriod.STATUS_CLOSED}")
+        return self._shown_period_status == EmployeeWorkRegistrationPeriod.STATUS_CLOSED
 
     def _selected_employee(self):
         rows = self.employee_table.selectionModel().selectedRows()
@@ -152,12 +154,12 @@ class AdminEmployeeWorkDataPage(QWidget):
             self.employee_table.setRowCount(0)
             for employee in self._employees:
                 row = self.employee_table.rowCount(); self.employee_table.insertRow(row)
-                values = [employee.employee_code or "-", employee.full_name or "-", employee.position or "-", (employee.employment_status or "-").replace("_", " "), employee.user.username if employee.user else "NOT LINKED"]
+                values = [employee.employee_code or "-", employee.full_name or "-", employee.position or "-", choice_text(EMPLOYEE_STATES, employee.employment_status), employee.user.username if employee.user else "Chưa có"]
                 for column, value in enumerate(values): self.employee_table.setItem(row, column, QTableWidgetItem(str(value)))
             self._update_employee_actions()
         except Exception as exc:
             self._employees = []; self.employee_table.setRowCount(0)
-            QMessageBox.warning(self, "Employees", f"Could not load employees.\n\n{exc}")
+            QMessageBox.warning(self, "Nhân viên", f"Chưa tải được nhân viên.\n\n{exc}")
 
     def _set_default_period(self):
         year, month = self._registration_service.next_month()
@@ -172,19 +174,20 @@ class AdminEmployeeWorkDataPage(QWidget):
         try:
             period = self._registration_service.get_period(year, month)
             status = getattr(period, "status", EmployeeWorkRegistrationPeriod.STATUS_OPEN)
-            self.period_status.setText(f"Period: {month:02d}/{year} • {status}")
+            self._shown_period_status = status
+            self.period_status.setText(f"Kỳ: {month:02d}/{year} · {work_state_text(status)}")
             self.reopen_period_btn.setEnabled(self._write_enabled and self._is_admin() and status == EmployeeWorkRegistrationPeriod.STATUS_CLOSED)
             self._registrations = self._registration_service.list_all(year, month)
             self.registration_table.setRowCount(0)
             for registration in self._registrations:
                 row = self.registration_table.rowCount(); self.registration_table.insertRow(row)
                 employee = getattr(registration, "employee", None)
-                values = [getattr(employee, "full_name", "-") or "-", getattr(employee, "employee_code", "-") or "-", registration.status, str(len(registration.blocks)), str(registration.id)]
+                values = [getattr(employee, "full_name", "-") or "-", getattr(employee, "employee_code", "-") or "-", work_state_text(registration.status), str(len(registration.blocks)), str(registration.id)]
                 for column, value in enumerate(values): self.registration_table.setItem(row, column, QTableWidgetItem(str(value)))
             self._update_registration_actions()
         except Exception as exc:
             self._registrations = []; self.registration_table.setRowCount(0); self.reopen_period_btn.setEnabled(False)
-            QMessageBox.warning(self, "Registration Period", f"Could not load registration period.\n\n{exc}")
+            QMessageBox.warning(self, "Kỳ đăng ký", f"Chưa tải được kỳ đăng ký.\n\n{exc}")
 
     @staticmethod
     def _ask_reason(parent, title, prompt):
@@ -197,50 +200,50 @@ class AdminEmployeeWorkDataPage(QWidget):
         if not self._write_enabled or not self._is_admin(): return
         employee = self._selected_employee()
         if employee is None: return
-        reason = self._ask_reason(self, "Delete Employee", "Reason for deleting this employee:")
+        reason = self._ask_reason(self, "Xóa nhân viên", "Lý do xóa nhân viên này:")
         if not reason: return
-        confirm = QMessageBox.question(self, "Confirm Employee Deletion", f"Delete employee {employee.employee_code} — {employee.full_name}?\n\nEmployees with operational history cannot be hard-deleted.", QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+        confirm = QMessageBox.question(self, "Xóa nhân viên", f"Xóa nhân viên {employee.employee_code} — {employee.full_name}?\n\nNhân viên đã có lịch làm hay chấm công thì không xóa được.", QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
         if confirm != QMessageBox.StandardButton.Yes: return
         try:
             yield lambda: self._admin_service.delete_employee(employee.id, reason=reason)
-            show_change(self, self.refresh_employees); self._notify("Employee deleted.", "success")
+            show_change(self, self.refresh_employees); self._notify("Đã xóa nhân viên.", "success")
         except (EmployeeAdminManagementAccessDeniedError, EmployeeAdminManagementValidationError) as exc:
-            QMessageBox.warning(self, "Delete Employee", str(exc))
+            QMessageBox.warning(self, "Xóa nhân viên", str(exc))
         except Exception as exc:
-            QMessageBox.critical(self, "Delete Employee", f"Could not delete employee.\n\n{exc}")
+            QMessageBox.critical(self, "Xóa nhân viên", f"Chưa xóa được nhân viên.\n\n{exc}")
 
     @in_background("Đang mở lại…")
     def reopen_period(self):
         if not self._write_enabled or not self._is_admin(): return
         year, month = self.year.value(), self.month.currentData()
-        reason = self._ask_reason(self, "Re-open Registration Period", "Reason for reopening this closed period:")
+        reason = self._ask_reason(self, "Mở lại kỳ đăng ký", "Lý do mở lại kỳ đã đóng:")
         if not reason: return
-        confirm = QMessageBox.question(self, "Confirm Period Re-open", f"Re-open the {month:02d}/{year} registration period?\n\nRegistrations keep their workflow status; DRAFT registrations become editable again when the period is OPEN.", QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+        confirm = QMessageBox.question(self, "Mở lại kỳ đăng ký", f"Mở lại kỳ {month:02d}/{year}?\n\nTình trạng của từng đăng ký giữ nguyên; bản nháp sửa lại được khi kỳ đang mở.", QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
         if confirm != QMessageBox.StandardButton.Yes: return
         try:
             yield lambda: self._admin_service.reopen_period(year, month, reason=reason)
-            show_change(self, self.refresh_period); self._notify("Registration period reopened.", "success")
+            show_change(self, self.refresh_period); self._notify("Đã mở lại kỳ đăng ký.", "success")
         except (EmployeeAdminManagementAccessDeniedError, EmployeeAdminManagementValidationError) as exc:
-            QMessageBox.warning(self, "Re-open Registration Period", str(exc))
+            QMessageBox.warning(self, "Mở lại kỳ đăng ký", str(exc))
         except Exception as exc:
-            QMessageBox.critical(self, "Re-open Registration Period", f"Could not reopen period.\n\n{exc}")
+            QMessageBox.critical(self, "Mở lại kỳ đăng ký", f"Chưa mở lại được kỳ đăng ký.\n\n{exc}")
 
     @in_background("Đang xóa…")
     def delete_selected_registration(self):
         if not self._write_enabled or not self._is_admin(): return
         registration = self._selected_registration()
         if registration is None: return
-        reason = self._ask_reason(self, "Delete Registration", "Reason for deleting this registration:")
+        reason = self._ask_reason(self, "Xóa đăng ký", "Lý do xóa đăng ký này:")
         if not reason: return
-        confirm = QMessageBox.question(self, "Confirm Registration Deletion", f"Delete registration #{registration.id}?\n\nThe registration blocks will also be removed, but audit history is retained.", QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+        confirm = QMessageBox.question(self, "Xóa đăng ký", f"Xóa đăng ký số {registration.id}?\n\nCác ca trong đăng ký cũng bị xóa. Nhật ký vẫn còn.", QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
         if confirm != QMessageBox.StandardButton.Yes: return
         try:
             yield lambda: self._admin_service.delete_registration(registration.id, reason=reason)
-            show_change(self, self.refresh_period); self._notify("Registration deleted.", "success")
+            show_change(self, self.refresh_period); self._notify("Đã xóa đăng ký.", "success")
         except (EmployeeAdminManagementAccessDeniedError, EmployeeAdminManagementValidationError) as exc:
-            QMessageBox.warning(self, "Delete Registration", str(exc))
+            QMessageBox.warning(self, "Xóa đăng ký", str(exc))
         except Exception as exc:
-            QMessageBox.critical(self, "Delete Registration", f"Could not delete registration.\n\n{exc}")
+            QMessageBox.critical(self, "Xóa đăng ký", f"Chưa xóa được đăng ký.\n\n{exc}")
 
     def _notify(self, message, level="info"):
         if self._notification_service is not None: self._notification_service.notify(message, level)

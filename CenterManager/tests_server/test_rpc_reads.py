@@ -164,6 +164,7 @@ EXPECTED_CAPABILITY = {
         "StudentAnalyticsService.get_recent_students",
         "StudentDocumentService.get_documents_for_student",
         "StudentOverviewService.list_rows",
+        "StudentOverviewService.list_student_page",
         "EnrollmentService.get_student_history",
         "EnrollmentService.preview_enrollment_pricing",
         "EnrollmentTransferService.preview",
@@ -323,6 +324,9 @@ PARITY_CASES = {
     "StudentDocumentService.get_documents_for_student": lambda i: ((i.student,), {}),
     "StudentOverviewService.list_rows": lambda i: (
         (), {"year": i.lesson_day.year, "month": i.lesson_day.month, "as_of_date": TODAY}
+    ),
+    "StudentOverviewService.list_student_page": lambda i: (
+        (), {"status": "ACTIVE", "sort_by": "sessions_left", "per_page": 500}
     ),
     "StudentExportService.list_rows": lambda i: (
         (), {"status": "ACTIVE", "enrollment_status": "enrolled", "sort_by": "full_name"}
@@ -982,6 +986,20 @@ def test_student_overview_withholds_debt_without_finance_view(env) -> None:
     assert limited == [{**row, "debt": None} for row in full]
 
 
+def test_the_student_list_withholds_amounts_without_finance_view(env) -> None:
+    name = "StudentOverviewService.list_student_page"
+    full = env.result("all_reads", name, per_page=500)
+    limited = env.result("without_finance_view", name, per_page=500)
+
+    assert any(row["debt"] > 0 for row in full["rows"])
+    assert [row["classes"] for row in limited["rows"]] == [row["classes"] for row in full["rows"]]
+    assert {(row["debt"], row["prepaid"]) for row in limited["rows"]} == {(None, None)}
+    # A filter or an order by amount would tell who owes.
+    for request in ({"tuition": "OWED"}, {"tuition": "PREPAID"}, {"sort_by": "tuition"}):
+        assert env.rpc("without_finance_view", name, **request).status_code == 403, request
+        assert env.rpc("all_reads", name, **request).status_code == 200, request
+
+
 def test_home_summaries_are_scoped_to_each_caller(env) -> None:
     name = "HomeDashboardService.get_workspace_summaries"
 
@@ -1034,6 +1052,17 @@ def _check_student_page(env) -> None:
     assert (len(items), total) == (20, BULK_STUDENTS)
     rows, _ = _all_pages(env, name, 20, search_text="HS-BULK")
     assert len({row.id for row in rows}) == BULK_STUDENTS
+
+
+def _check_student_list(env) -> None:
+    name = "StudentOverviewService.list_student_page"
+    answer = env.result("all_reads", name, search_text="HS-BULK")
+    assert (len(answer["rows"]), answer["total"]) == (20, BULK_STUDENTS)
+    seen = []
+    while len(seen) < BULK_STUDENTS:
+        page = len(seen) // 20 + 1
+        seen += env.result("all_reads", name, search_text="HS-BULK", page=page)["rows"]
+    assert [row["student_id"] for row in seen] == answer["matching_ids"]
 
 
 def _check_incomes(env) -> None:
@@ -1151,6 +1180,7 @@ def _check_audit_log(env) -> None:
 LIMIT_CHECKS = {
     "AuditService.search_logs_page": _check_audit_log,
     "StudentService.search_students_page": _check_student_page,
+    "StudentOverviewService.list_student_page": _check_student_list,
     "IncomeService.list_incomes": _check_incomes,
     "IncomeService.search_tuition_enrollment_choices": _check_tuition_choices,
     "ExpenseService.list_expenses": _check_expenses,

@@ -9,7 +9,7 @@ from typing import Optional
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
-    QFrame, QScrollArea, QSizePolicy
+    QFrame
 )
 
 from centermanager.client.read_ahead import Read
@@ -19,8 +19,11 @@ from centermanager.ui.assessment.rating_widget import RatingWidget
 from centermanager.ui.assessment.assessment_dialog import AssessmentDialog
 from centermanager.ui.assessment.assessment_detail import AssessmentDetailDialog
 from centermanager.ui.background_action import in_background, opening
+from centermanager.ui.design_system.desktop import set_role
+from centermanager.ui.design_system.tokens import SPACING
 from centermanager.ui.edit_access import restrict
 from centermanager.ui.page_loading import at_once, show_change
+from centermanager.ui.words import ASSESSMENT_TYPES, choice_text
 
 logger = logging.getLogger(__name__)
 
@@ -42,22 +45,13 @@ class AssessmentSection(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(8)
 
-        # Header with add button
         header = QHBoxLayout()
-        title = QLabel("📊 Assessment")
-        title.setStyleSheet("font-size: 16px; font-weight: bold;")
-        header.addWidget(title)
+        header.addWidget(set_role(QLabel("Đánh giá"), "sectionTitle"))
         header.addStretch()
-        self.add_btn = QPushButton("+ Add Assessment")
+        self.add_btn = QPushButton("Thêm đánh giá")
         self.add_btn.clicked.connect(self._on_add)
         header.addWidget(self.add_btn)
         layout.addLayout(header)
-
-        # Divider
-        line = QFrame()
-        line.setFrameShape(QFrame.Shape.HLine)
-        line.setFrameShadow(QFrame.Shadow.Sunken)
-        layout.addWidget(line)
 
         # Content area (latest + history)
         self.content = QWidget()
@@ -71,24 +65,13 @@ class AssessmentSection(QWidget):
 
     def _show_empty(self) -> None:
         self._clear_content()
-        empty_widget = QWidget()
-        empty_layout = QVBoxLayout(empty_widget)
-        empty_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        empty_layout.setSpacing(4)
-        icon = QLabel("📊")
-        icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        icon.setStyleSheet("font-size: 28px;")
-        msg = QLabel("No assessments.\nStart tracking student progress.")
-        msg.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        msg.setStyleSheet("color: #999; font-size: 14px;")
-        empty_layout.addWidget(icon)
-        empty_layout.addWidget(msg)
-        self.content_layout.addWidget(empty_widget)
+        self.content_layout.addWidget(set_role(QLabel("Chưa có đánh giá nào."), "quiet"))
 
     def _clear_content(self) -> None:
         while self.content_layout.count():
             item = self.content_layout.takeAt(0)
             if item.widget():
+                item.widget().hide()  # It is only deleted by the next round of events.
                 item.widget().deleteLater()
 
     def set_student(self, student_id: int) -> None:
@@ -124,8 +107,7 @@ class AssessmentSection(QWidget):
 
         # Show history (if more than 1 assessment)
         if len(self._history) > 1:
-            history_label = QLabel("History")
-            history_label.setStyleSheet("font-weight: bold; font-size: 14px; margin-top: 8px;")
+            history_label = set_role(QLabel("Các lần trước"), "strong")
             self.content_layout.addWidget(history_label)
             for assessment in self._history:
                 if assessment.id == self._latest.id:
@@ -136,86 +118,53 @@ class AssessmentSection(QWidget):
         self.content_layout.addStretch()
 
     def _create_latest_card(self, assessment: Assessment) -> QWidget:
-        card = QFrame()
-        card.setFrameStyle(QFrame.Shape.Box | QFrame.Shadow.Plain)
-        card.setStyleSheet("""
-            QFrame {
-                border: 1px solid #ddd;
-                border-radius: 6px;
-                background: #fafafa;
-                padding: 8px 12px;
-            }
-        """)
+        card = set_role(QFrame(), "card")
         layout = QVBoxLayout(card)
+        layout.setContentsMargins(SPACING["lg"], SPACING["md"], SPACING["lg"], SPACING["md"])
+        layout.setSpacing(SPACING["sm"])
+        layout.addLayout(self._head_line(assessment, newest=True))
 
-        # Header: type + date + click to view
-        header = QHBoxLayout()
-        type_label = QLabel(assessment.assessment_type or "Assessment")
-        type_label.setStyleSheet("font-weight: bold; font-size: 14px;")
-        header.addWidget(type_label)
-        date_str = assessment.assessment_date.strftime("%d/%m/%Y") if assessment.assessment_date else ""
-        date_label = QLabel(date_str)
-        date_label.setStyleSheet("color: #666; font-size: 12px;")
-        header.addWidget(date_label)
-        header.addStretch()
-        view_btn = QPushButton("View")
-        view_btn.setFixedWidth(60)
-        view_btn.clicked.connect(lambda: self._on_view(assessment.id))
-        header.addWidget(view_btn)
-        layout.addLayout(header)
-
-        # Score
         if assessment.overall_score is not None:
             rating = RatingWidget()
             rating.set_value(assessment.overall_score)
-            rating.setEnabled(False)
+            rating.show_only()
             layout.addWidget(rating)
 
-        # Strengths, improvements, next_goal (shortened)
-        if assessment.strengths:
-            layout.addWidget(self._create_label("Strengths:", assessment.strengths[:100] + "..." if len(assessment.strengths) > 100 else assessment.strengths))
-        if assessment.improvements:
-            layout.addWidget(self._create_label("Improvements:", assessment.improvements[:100] + "..." if len(assessment.improvements) > 100 else assessment.improvements))
-        if assessment.next_goal:
-            layout.addWidget(self._create_label("Next Goal:", assessment.next_goal[:100] + "..." if len(assessment.next_goal) > 100 else assessment.next_goal))
-
+        for title, text in (
+            ("Điểm mạnh", assessment.strengths), ("Cần cải thiện", assessment.improvements),
+            ("Mục tiêu tiếp theo", assessment.next_goal),
+        ):
+            if text:
+                layout.addWidget(set_role(QLabel(title), "quiet"))
+                label = QLabel(text if len(text) <= 100 else text[:100] + "…")
+                label.setTextFormat(Qt.TextFormat.PlainText)
+                label.setWordWrap(True)
+                layout.addWidget(label)
         return card
 
     def _create_history_item(self, assessment: Assessment) -> QWidget:
         item = QWidget()
-        layout = QHBoxLayout(item)
-        layout.setContentsMargins(4, 2, 4, 2)
-        date_str = assessment.assessment_date.strftime("%d/%m/%Y") if assessment.assessment_date else ""
-        date_label = QLabel(date_str)
-        date_label.setStyleSheet("font-size: 12px; color: #555;")
-        layout.addWidget(date_label)
-        type_label = QLabel(assessment.assessment_type or "")
-        type_label.setStyleSheet("font-size: 13px;")
-        layout.addWidget(type_label)
-        if assessment.overall_score is not None:
-            stars = "★" * assessment.overall_score + "☆" * (5 - assessment.overall_score)
-            score_label = QLabel(stars)
-            score_label.setStyleSheet("color: #f5b342; font-size: 12px;")
-            layout.addWidget(score_label)
-        layout.addStretch()
-        view_btn = QPushButton("View")
-        view_btn.setFixedWidth(50)
-        view_btn.clicked.connect(lambda: self._on_view(assessment.id))
-        layout.addWidget(view_btn)
+        item.setLayout(self._head_line(assessment))
         return item
 
-    def _create_label(self, title: str, text: str) -> QWidget:
-        w = QWidget()
-        layout = QVBoxLayout(w)
-        layout.setContentsMargins(0, 2, 0, 2)
-        title_label = QLabel(title)
-        title_label.setStyleSheet("font-weight: 500; font-size: 12px; color: #666;")
-        text_label = QLabel(text)
-        text_label.setWordWrap(True)
-        text_label.setStyleSheet("font-size: 13px;")
-        layout.addWidget(title_label)
-        layout.addWidget(text_label)
-        return w
+    def _head_line(self, assessment: Assessment, newest: bool = False) -> QHBoxLayout:
+        """Kind, day and score of one assessment, and the button that opens it."""
+        line = QHBoxLayout()
+        line.setContentsMargins(0, 0, 0, 0)
+        line.setSpacing(SPACING["md"])
+        kind = choice_text(ASSESSMENT_TYPES, assessment.assessment_type) or "Đánh giá"
+        line.addWidget(set_role(QLabel(kind), "strong"))
+        if assessment.assessment_date:
+            line.addWidget(set_role(QLabel(f"{assessment.assessment_date:%d/%m/%Y}"), "quiet"))
+        if newest:
+            line.addWidget(set_role(QLabel("Mới nhất"), "quiet"))
+        elif assessment.overall_score is not None:
+            line.addWidget(QLabel(f"{assessment.overall_score}/5 sao"))
+        line.addStretch()
+        view_btn = set_role(QPushButton("Xem"), "link")
+        view_btn.clicked.connect(lambda: self._on_view(assessment.id))
+        line.addWidget(view_btn)
+        return line
 
     def _on_add(self) -> None:
         if self._student_id is None:
@@ -230,7 +179,7 @@ class AssessmentSection(QWidget):
         dialog = yield opening(
             lambda: AssessmentDetailDialog(self._service, assessment_id, parent=self),
             lambda: at_once(Read(self._service, "get_assessment", assessment_id)),
-            title="Assessment Details", size=(450, 420),
+            title="Đánh giá", size=(450, 420),
         )
         if dialog.exec() == AssessmentDetailDialog.DialogCode.Accepted:
             show_change(self, self._load_data)
@@ -241,6 +190,7 @@ class AssessmentSection(QWidget):
             self._load_data()
         else:
             self._show_empty()
+
     def set_write_enabled(self, enabled: bool) -> None:
         """Enable/disable write actions (Add button)."""
         self.add_btn.setEnabled(enabled)

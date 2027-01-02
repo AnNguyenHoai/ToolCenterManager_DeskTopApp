@@ -4,19 +4,20 @@ ReportListWidget - displays list of generated reports for a student.
 """
 import os
 import sys
+from pathlib import PurePath
 import subprocess
 from typing import Optional, List
-from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
-    QListWidget, QListWidgetItem, QMessageBox, QFrame
+    QMessageBox, QFrame
 )
 
 from centermanager.models.report import Report
 from centermanager.services.report_service import ReportService
-from centermanager.ui.design_system.tokens import COLORS, SPACING
+from centermanager.ui.design_system.desktop import ElidedLabel, set_role
+from centermanager.ui.design_system.tokens import SPACING
 from centermanager.ui.edit_access import restrict, server_mode
 
 STUDENT_REPORT_METHOD = "StudentReportService.get_student_report_data"
@@ -24,6 +25,12 @@ ON_REQUEST_TEXT = (
     "Ở chế độ server, báo cáo được tạo từ dữ liệu mới nhất mỗi khi bạn bấm Xuất.\n"
     "Máy chủ không lưu lịch sử báo cáo."
 )
+
+
+_EVENTS = {
+    "progress_50": "50% tiến độ", "progress_100": "Hoàn thành", "midterm": "Giữa kỳ",
+    "final": "Cuối kỳ", "monthly": "Hàng tháng", "daily": "Hàng ngày",
+}
 
 
 class ReportListWidget(QWidget):
@@ -45,35 +52,35 @@ class ReportListWidget(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(SPACING['sm'])
 
-        self.list_widget = QListWidget()
-        self.list_widget.setVerticalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
-        self.list_widget.setFrameShape(QFrame.Shape.NoFrame)
-        self.list_widget.setStyleSheet("""
-            QListWidget {
-                border: none;
-                background: transparent;
-            }
-            QListWidget::item {
-                padding: 0px;
-            }
-        """)
-        layout.addWidget(self.list_widget)
+        layout.addWidget(set_role(QLabel("Báo cáo PDF"), "sectionTitle"))
+        self.container = QWidget()
+        self.container_layout = QVBoxLayout(self.container)
+        self.container_layout.setContentsMargins(0, 0, 0, 0)
+        self.container_layout.setSpacing(SPACING['sm'])
+        layout.addWidget(self.container)
 
         # The server keeps no reports and makes none by itself (D-019).
         self.export_btn = QPushButton("Xuất báo cáo PDF")
         self.export_btn.clicked.connect(self.export_clicked.emit)
         restrict(self.export_btn, STUDENT_REPORT_METHOD)
         self.export_btn.setVisible(server_mode())
-        layout.addWidget(self.export_btn, alignment=Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(self.export_btn, alignment=Qt.AlignmentFlag.AlignLeft)
+
+    def _clear(self):
+        while self.container_layout.count():
+            widget = self.container_layout.takeAt(0).widget()
+            if widget is not None:
+                widget.hide()  # It is only deleted by the next round of events.
+                widget.hide()  # It is only deleted by the next round of events.
+                widget.deleteLater()
 
     def _show_empty(self):
-        self.list_widget.clear()
-        empty_item = QListWidgetItem(
-            ON_REQUEST_TEXT if server_mode() else "Chưa có báo cáo nào."
+        self._clear()
+        label = set_role(
+            QLabel(ON_REQUEST_TEXT if server_mode() else "Chưa có báo cáo nào."), "quiet"
         )
-        empty_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
-        empty_item.setFlags(Qt.ItemFlag.NoItemFlags)
-        self.list_widget.addItem(empty_item)
+        label.setWordWrap(True)
+        self.container_layout.addWidget(label)
 
     def set_student(self, student_id: int):
         self._student_id = student_id
@@ -90,69 +97,36 @@ class ReportListWidget(QWidget):
             self._show_empty()
 
     def _update_list(self):
-        self.list_widget.clear()
         if not self._reports:
             self._show_empty()
             return
-
+        self._clear()
         for report in self._reports:
-            item = QListWidgetItem()
-            widget = self._create_report_item(report)
-            item.setSizeHint(widget.sizeHint())
-            self.list_widget.addItem(item)
-            self.list_widget.setItemWidget(item, widget)
+            self.container_layout.addWidget(self._create_report_item(report))
 
     def _create_report_item(self, report: Report) -> QWidget:
-        widget = QWidget()
+        widget = set_role(QFrame(), "card")
         layout = QHBoxLayout(widget)
-        layout.setContentsMargins(0, 4, 0, 4)
-        layout.setSpacing(SPACING['sm'])
+        layout.setContentsMargins(SPACING["md"], SPACING["sm"], SPACING["md"], SPACING["sm"])
 
-        # Info
-        info_layout = QVBoxLayout()
-        info_layout.setSpacing(2)
+        # A path of this computer, so the separator may be either.
+        filename = PurePath(report.file_path.replace("\\", "/")).name or "Báo cáo"
+        layout.addWidget(set_role(ElidedLabel(filename, parent=widget), "strong"), 1)
+        about = [
+            {"manual": "Xuất tay", "automatic": "Tự động"}.get(report.report_type, report.report_type),
+            f"{report.generated_at:%d/%m/%Y %H:%M}", report.generated_by,
+            _EVENTS.get(report.trigger_event, report.trigger_event),
+        ]
+        layout.addWidget(set_role(QLabel(" · ".join(filter(None, about))), "quiet"))
 
-        # Report name from file path
-        path_parts = report.file_path.split("/")
-        filename = path_parts[-1] if path_parts else "Báo cáo"
-        name_label = QLabel(filename)
-        name_label.setStyleSheet("font-weight: bold; font-size: 13px;")
-        info_layout.addWidget(name_label)
-
-        # Metadata
-        type_map = {"manual": "📄 Thủ công", "automatic": "🤖 Tự động"}
-        type_display = type_map.get(report.report_type, report.report_type)
-        meta = f"{type_display} | {report.generated_at.strftime('%d/%m/%Y %H:%M')}"
-        if report.generated_by:
-            meta += f" | {report.generated_by}"
-        if report.trigger_event:
-            event_map = {
-                "progress_50": "50% tiến độ",
-                "progress_100": "Hoàn thành",
-                "midterm": "Giữa kỳ",
-                "final": "Cuối kỳ",
-                "monthly": "Hàng tháng",
-            }
-            meta += f" | {event_map.get(report.trigger_event, report.trigger_event)}"
-        meta_label = QLabel(meta)
-        meta_label.setStyleSheet(f"font-size: 11px; color: {COLORS['muted']};")
-        info_layout.addWidget(meta_label)
-
-        layout.addLayout(info_layout)
-        layout.addStretch()
-
-        # Open button
-        open_btn = QPushButton("📂 Mở")
-        open_btn.setFixedWidth(70)
+        open_btn = set_role(QPushButton("Mở"), "link")
         open_btn.clicked.connect(lambda: self._open_report(report.id))
         layout.addWidget(open_btn)
 
-        delete_btn = QPushButton("🗑️ Xóa")
-        delete_btn.setFixedWidth(70)
+        delete_btn = set_role(QPushButton("Xóa"), "link")
         delete_btn.setEnabled(self._write_enabled)
         delete_btn.clicked.connect(lambda: self._delete_report(report.id))
         layout.addWidget(delete_btn)
-
         return widget
 
     def _open_report(self, report_id: int):
@@ -172,7 +146,7 @@ class ReportListWidget(QWidget):
 
     def _delete_report(self, report_id: int):
         if not self._write_enabled:
-            QMessageBox.warning(self, "Read mode", "Start Editing before deleting a report.")
+            QMessageBox.warning(self, "Đang ở chế độ chỉ xem", "Bấm “Bắt đầu sửa” trước khi xóa báo cáo.")
             return
         if QMessageBox.question(
             self, "Xác nhận xóa", "Xóa báo cáo này?",

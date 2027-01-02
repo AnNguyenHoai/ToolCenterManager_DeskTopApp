@@ -204,7 +204,7 @@ def test_dashboard_ui_consumes_workspace_period_and_uses_period_keys():
     assert 'data.get("expense_period", 0)' in source
     assert 'data.get("revenue_by_method_period", {})' in source
     assert 'data.get("expense_by_method_period", {})' in source
-    assert "Selected Period" in source
+    assert "trong kỳ" in source
 
 
 def test_production_dashboard_adopts_finance_period_without_breaking_legacy_constructor():

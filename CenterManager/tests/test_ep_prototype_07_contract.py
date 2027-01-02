@@ -33,4 +33,4 @@ def test_student_attendance_remains_read_only():
 
 def test_assessment_dialog_imports_qwidget_for_constructor_annotation():
     source = _read("assessment/assessment_dialog.py")
-    assert "QMessageBox, QLabel, QWidget" in source
+    assert "QWidget" in source.split("from PySide6.QtWidgets import", 1)[1].split("from centermanager", 1)[0]

@@ -10,9 +10,7 @@ from typing import Optional
 
 from PySide6.QtWidgets import (
     QComboBox,
-    QDialog,
     QFormLayout,
-    QHBoxLayout,
     QLabel,
     QLineEdit,
     QMessageBox,
@@ -22,6 +20,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from centermanager.ui.design_system.foundation import AppDialog, button_row
 from centermanager.core.based_on import based_on
 from centermanager.core.clock import get_clock
 from centermanager.models.class_ import Class
@@ -32,6 +31,7 @@ from centermanager.ui.design_system.feedback import FeedbackController, Feedback
 from centermanager.ui.optional_date import OptionalDateEdit
 from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
 from centermanager.ui.unsaved_line import UnsavedLine
+from centermanager.ui.words import money_text, state_text
 
 
 logger = logging.getLogger(__name__)
@@ -59,12 +59,7 @@ def _unit_fee(course_fee: int, planned_sessions: int) -> Optional[Decimal]:
     return Decimal(course_fee) / Decimal(planned_sessions)
 
 
-def _format_vnd(value: Decimal | int) -> str:
-    rounded = Decimal(value).quantize(Decimal("1"))
-    return f"{int(rounded):,} VND".replace(",", ".")
-
-
-class ClassFormDialog(QDialog):
+class ClassFormDialog(AppDialog):
     def __init__(
         self,
         class_service: ClassService,
@@ -80,7 +75,7 @@ class ClassFormDialog(QDialog):
         self._loaded_course_fee: Optional[int] = None
         self._feedback = FeedbackController(self)
 
-        self.setWindowTitle("Edit Class" if self._is_edit else "Add Class")
+        self.setWindowTitle("Sửa lớp" if self._is_edit else "Thêm lớp")
         self.setMinimumWidth(520)
         self.setModal(True)
 
@@ -102,34 +97,34 @@ class ClassFormDialog(QDialog):
         form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
 
         self.name_edit = QLineEdit()
-        self.name_edit.setPlaceholderText("Class name")
-        form.addRow("Class Name *", self.name_edit)
+        self.name_edit.setPlaceholderText("Tên lớp")
+        form.addRow("Tên lớp *", self.name_edit)
 
         self.course_edit = QLineEdit()
-        self.course_edit.setPlaceholderText("Course name")
-        form.addRow("Course", self.course_edit)
+        self.course_edit.setPlaceholderText("Tên khóa học")
+        form.addRow("Khóa học", self.course_edit)
 
         self.start_date_edit = OptionalDateEdit(clearable=False)
         self.start_date_edit.set_value(get_clock().today())
-        form.addRow("Start Date *", self.start_date_edit)
+        form.addRow("Ngày khai giảng *", self.start_date_edit)
 
         self.duration_months_spin = QSpinBox()
         self.duration_months_spin.setRange(0, 60)
-        self.duration_months_spin.setSpecialValueText("Not set")
-        self.duration_months_spin.setSuffix(" months")
-        form.addRow("Course Duration *", self.duration_months_spin)
+        self.duration_months_spin.setSpecialValueText("Chưa nhập")
+        self.duration_months_spin.setSuffix(" tháng")
+        form.addRow("Thời lượng khóa *", self.duration_months_spin)
 
         self.sessions_per_week_spin = QSpinBox()
         self.sessions_per_week_spin.setRange(0, 14)
-        self.sessions_per_week_spin.setSpecialValueText("Not set")
-        self.sessions_per_week_spin.setSuffix(" sessions/week")
-        form.addRow("Sessions / Week *", self.sessions_per_week_spin)
+        self.sessions_per_week_spin.setSpecialValueText("Chưa nhập")
+        self.sessions_per_week_spin.setSuffix(" buổi/tuần")
+        form.addRow("Số buổi mỗi tuần *", self.sessions_per_week_spin)
 
         self.planned_sessions_spin = QSpinBox()
         self.planned_sessions_spin.setRange(0, 1000)
-        self.planned_sessions_spin.setSpecialValueText("Not set")
-        self.planned_sessions_spin.setSuffix(" sessions")
-        form.addRow("Planned Sessions *", self.planned_sessions_spin)
+        self.planned_sessions_spin.setSpecialValueText("Chưa nhập")
+        self.planned_sessions_spin.setSuffix(" buổi")
+        form.addRow("Tổng số buổi *", self.planned_sessions_spin)
         self.contracts_note = QLabel(
             "Hợp đồng đang có của học sinh không tự kéo dài theo. Khi các em học hết hợp đồng, "
             "hãy bấm \"Gia hạn hợp đồng\" ở trang lớp."
@@ -141,42 +136,37 @@ class ClassFormDialog(QDialog):
 
         self.course_fee_spin = QSpinBox()
         self.course_fee_spin.setRange(0, 99999999)
-        self.course_fee_spin.setSuffix(" VND")
+        self.course_fee_spin.setSuffix(" đ")
         self.course_fee_spin.setValue(0)
-        form.addRow("Course Fee *", self.course_fee_spin)
+        form.addRow("Học phí cả khóa *", self.course_fee_spin)
 
         self.unit_fee_value = QLabel("—")
-        form.addRow("Tuition / Session", self.unit_fee_value)
+        form.addRow("Học phí mỗi buổi", self.unit_fee_value)
 
         self.planned_end_value = QLabel("—")
-        form.addRow("Planned End", self.planned_end_value)
+        form.addRow("Dự kiến kết thúc", self.planned_end_value)
 
         self.course_summary = QLabel()
         self.course_summary.setWordWrap(True)
-        form.addRow("Course Summary", self.course_summary)
+        form.addRow("Tóm tắt", self.course_summary)
 
         self.capacity_spin = QSpinBox()
         self.capacity_spin.setRange(0, 999)
-        self.capacity_spin.setSpecialValueText("Unlimited")
-        form.addRow("Capacity", self.capacity_spin)
+        self.capacity_spin.setSpecialValueText("Không giới hạn")
+        form.addRow("Sĩ số tối đa", self.capacity_spin)
 
         self.status_combo = QComboBox()
-        self.status_combo.addItems(["ACTIVE", "INACTIVE"])
-        form.addRow("Status", self.status_combo)
+        for status in ("ACTIVE", "INACTIVE"):
+            self.status_combo.addItem(state_text(status), status)
+        form.addRow("Trạng thái", self.status_combo)
         layout.addLayout(form)
 
         self.unsaved_line = UnsavedLine(self, reload=self._reload)
         layout.addWidget(self.unsaved_line)
 
-        btn_layout = QHBoxLayout()
-        btn_layout.addStretch()
-        self.save_btn = QPushButton("Save")
-        self.save_btn.setFixedWidth(100)
-        self.cancel_btn = QPushButton("Cancel")
-        self.cancel_btn.setFixedWidth(100)
-        btn_layout.addWidget(self.save_btn)
-        btn_layout.addWidget(self.cancel_btn)
-        layout.addLayout(btn_layout)
+        self.save_btn = QPushButton("Lưu")
+        self.cancel_btn = QPushButton("Hủy")
+        layout.addLayout(button_row(self.cancel_btn, main=self.save_btn))
 
         self.start_date_edit.dateChanged.connect(self._refresh_course_preview)
         self.duration_months_spin.valueChanged.connect(self._refresh_course_preview)
@@ -194,7 +184,7 @@ class ClassFormDialog(QDialog):
             if shown_by_main_window(exc):
                 close_unloaded(self)
                 return
-            QMessageBox.critical(self, "Error", "Could not load class data.")
+            QMessageBox.critical(self, "Chưa mở được lớp", "Không tải được thông tin lớp.")
             self.reject()
 
     def _reload(self) -> None:
@@ -213,7 +203,7 @@ class ClassFormDialog(QDialog):
         self.start_date_edit.set_value(class_obj.start_date)
         self.capacity_spin.setValue(class_obj.capacity or 0)
         self.status_combo.setCurrentIndex(
-            max(self.status_combo.findText(class_obj.status or "ACTIVE"), 0)
+            max(self.status_combo.findData(class_obj.status or "ACTIVE"), 0)
         )
         self._refresh_course_preview()
 
@@ -247,7 +237,7 @@ class ClassFormDialog(QDialog):
         self._form.setRowVisible(self.contracts_note, bool(loaded) and planned > loaded)
 
         per_session = _unit_fee(fee, planned)
-        self.unit_fee_value.setText(_format_vnd(per_session) if per_session is not None else "—")
+        self.unit_fee_value.setText(money_text(per_session) if per_session is not None else "—")
 
         planned_end = _planned_end_date(start, duration)
         self.planned_end_value.setText(
@@ -256,17 +246,17 @@ class ClassFormDialog(QDialog):
 
         if duration > 0 and weekly > 0 and planned > 0:
             self.course_summary.setText(
-                f"{duration} months · {weekly} sessions/week · {planned} planned sessions · "
-                f"{_format_vnd(fee)} total"
+                f"{duration} tháng · {weekly} buổi/tuần · {planned} buổi · "
+                f"tổng {money_text(fee)}"
             )
         elif self._is_edit and not self._loaded_contract_complete:
             self.course_summary.setText(
-                "Legacy class: course contract is incomplete. Existing data is preserved until "
-                "duration, weekly frequency and planned sessions are explicitly provided."
+                "Lớp cũ chưa có đủ thông tin khóa học. Dữ liệu đang có được giữ nguyên tới khi nhập đủ "
+                "thời lượng, số buổi mỗi tuần và tổng số buổi."
             )
         else:
             self.course_summary.setText(
-                "Enter duration, weekly frequency and planned sessions to complete the course contract."
+                "Nhập thời lượng, số buổi mỗi tuần và tổng số buổi để đủ thông tin khóa học."
             )
 
     def _validate_form_contract(self) -> bool:
@@ -274,15 +264,15 @@ class ClassFormDialog(QDialog):
             return True
         if not self._course_contract_is_complete():
             self._feedback.warning(
-                "Duration, sessions per week and planned sessions must all be greater than zero.",
-                title="Incomplete course contract",
+                "Thời lượng, số buổi mỗi tuần và tổng số buổi đều phải lớn hơn 0.",
+                title="Chưa đủ thông tin khóa học",
                 key="class-validation",
             )
             return False
         if self.start_date_edit.is_empty():
             self._feedback.warning(
-                "Enter the start date of the course.",
-                title="Incomplete course contract",
+                "Hãy nhập ngày khai giảng.",
+                title="Chưa đủ thông tin khóa học",
                 key="class-validation",
             )
             return False
@@ -299,7 +289,7 @@ class ClassFormDialog(QDialog):
         course = self.course_edit.text().strip() or None
         start_date = self.start_date_edit.value()
         capacity = self.capacity_spin.value() or None
-        status = self.status_combo.currentText()
+        status = self.status_combo.currentData()
 
         kwargs = {
             "name": name,
@@ -332,7 +322,7 @@ class ClassFormDialog(QDialog):
         except ClassValidationError as exc:
             self._feedback.warning(
                 str(exc),
-                title="Check class details",
+                title="Cần xem lại thông tin lớp",
                 key="class-validation",
             )
         except ConcurrentModificationError as exc:
@@ -342,6 +332,6 @@ class ClassFormDialog(QDialog):
             self.unsaved_line.explain(exc)
             self._feedback.system_error(
                 exc,
-                message="We couldn't save the class. Please review the details and try again.",
+                message="Chưa lưu được lớp. Hãy xem lại thông tin rồi thử lại.",
                 key="class-save",
             )

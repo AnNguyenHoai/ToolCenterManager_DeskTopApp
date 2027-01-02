@@ -5,17 +5,41 @@ DiagnosticsPage - displays collaboration and system diagnostics.
 import logging
 from typing import Optional
 
-from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
-    QScrollArea, QFrame, QGridLayout, QSizePolicy
-)
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QFormLayout, QFrame, QLabel, QScrollArea, QVBoxLayout, QWidget
 
 from centermanager.platform.collaboration import CollaborationManager
-from centermanager.platform.health import CollaborationHealthChecker
-from centermanager.ui.design_system.tokens import COLORS, SPACING, TYPOGRAPHY
+from centermanager.ui.design_system.desktop import set_role
+from centermanager.ui.design_system.page import HeadBar
+from centermanager.ui.design_system.tokens import SPACING
+from centermanager.ui.edit_words import in_words
 
 logger = logging.getLogger(__name__)
+
+_HEALTH = {
+    "HEALTHY": ("Bình thường", "done"),
+    "WARNING": ("Cần chú ý", "attention"),
+    "UNKNOWN": ("Chưa rõ", "quiet"),
+}
+_SYNC = {"enabled": "Đang dùng", "disabled": "Chưa thiết lập"}
+_NAMES = {
+    "mode": "Chế độ", "session": "Mã phiên", "lock": "Đang khóa", "lock_stale": "Khóa đã quá hạn",
+    "has_lease": "Có hạn giữ quyền sửa", "error": "Lỗi",
+}
+
+
+def _value(value: object) -> str:
+    """A fact as the user reads it; a missing one is a dash."""
+    if value is None or value == "":
+        return "–"
+    if isinstance(value, bool):
+        return "Có" if value else "Không"
+    return in_words(str(value))
+
+
+def _get(part: object, name: str) -> object:
+    """Older parts of the platform answer with dictionaries, newer ones with objects."""
+    return part.get(name) if isinstance(part, dict) else getattr(part, name, None)
 
 
 class DiagnosticsPage(QWidget):
@@ -30,28 +54,19 @@ class DiagnosticsPage(QWidget):
         self.refresh()
 
     def _setup_ui(self) -> None:
+        self.head_bar = HeadBar(self)
+        self.head_bar.more.add("Tải lại", self.refresh)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(SPACING['lg'], SPACING['lg'], SPACING['lg'], SPACING['lg'])
-        layout.setSpacing(SPACING['md'])
+        layout.setContentsMargins(0, 0, 0, 0)
 
-        # Header
-        header = QLabel("🔍 Diagnostics")
-        header.setStyleSheet(f"font-size: {TYPOGRAPHY['page_title']}px; font-weight: 700;")
-        layout.addWidget(header)
-
-        # Refresh button
-        refresh_btn = QPushButton("🔄 Refresh")
-        refresh_btn.setFixedWidth(120)
-        refresh_btn.clicked.connect(self.refresh)
-        layout.addWidget(refresh_btn, alignment=Qt.AlignmentFlag.AlignRight)
-
-        # Scroll area
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         container = QWidget()
         self.container_layout = QVBoxLayout(container)
-        self.container_layout.setSpacing(SPACING['md'])
+        self.container_layout.setContentsMargins(0, 0, 0, 0)
+        self.container_layout.setSpacing(SPACING["md"])
+        self.container_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
         scroll.setWidget(container)
         layout.addWidget(scroll)
 
@@ -62,118 +77,86 @@ class DiagnosticsPage(QWidget):
             try:
                 health = self._collaboration_manager.get_health()
             except AttributeError:
-                health = {"status": "UNKNOWN", "details": {"error": "get_health not implemented"}}
-
-            self._add_section("Health Status", self._format_health(health))
-            self._add_section("Collaboration Mode", self._format_mode(diag))
-            self._add_section("Lock Status", self._format_lock(diag))
-            self._add_section("Session Info", self._format_session(diag))
-            self._add_section("Git Status", self._format_git(diag))
-            self._add_section("Heartbeat", self._format_heartbeat(diag))
-            self._add_section("Platform", self._format_platform(diag))
-
-        except Exception as e:
+                health = {"status": "UNKNOWN", "details": {}}
+            self._add_health(health)
+            self._add_parts(diag)
+        except Exception as exc:
             logger.exception("Failed to refresh diagnostics")
-            self._add_section("Error", f"<span style='color:red;'>Failed to load diagnostics: {e}</span>")
+            self._add_section("Chưa đọc được tình trạng", [("Lỗi", str(exc), "error")])
+
+    def _add_health(self, health: object) -> None:
+        status = _get(health, "status")
+        status = str(getattr(status, "value", status))
+        words, role = _HEALTH.get(status, ("Có lỗi", "error"))
+        details = _get(health, "details")
+        facts = [("Chung", words, role)]
+        if isinstance(details, dict):
+            facts += [(_NAMES.get(name, name), _value(fact)) for name, fact in details.items()]
+        elif details:
+            facts.append(("Chi tiết", str(details)))
+        self._add_section("Tình trạng", facts)
+
+    def _add_parts(self, diag: dict) -> None:
+        lock, session = diag.get("lock", {}), diag.get("session", {})
+        git, beat = diag.get("git", {}), diag.get("heartbeat", {})
+        self._add_section("Chế độ làm việc", [
+            ("Chế độ", _value(diag.get("mode"))), ("Người dùng", _value(diag.get("user"))),
+        ])
+        self._add_section("Quyền sửa", [
+            ("Đang khóa", _value(bool(_get(lock, "locked")))),
+            ("Người giữ", _value(_get(lock, "owner"))),
+            ("Mã phiên", _value(_get(lock, "session_id"))),
+            ("Bắt đầu lúc", _value(_get(lock, "started_at"))),
+            ("Tín hiệu gần nhất", _value(_get(lock, "last_heartbeat"))),
+            ("Đã quá hạn", _value(bool(_get(lock, "is_stale")))),
+        ])
+        self._add_section("Phiên sửa trên máy này", [
+            ("Đang sửa", _value(bool(_get(session, "active")))),
+            ("Người dùng", _value(_get(session, "owner"))),
+            ("Mã phiên", _value(_get(session, "session_id"))),
+        ])
+        state = _get(git, "state")
+        facts = [("Trạng thái", _SYNC.get(str(state), _value(state)))]
+        if state != "disabled":
+            facts += [
+                ("Tình trạng", _value(_get(git, "status"))),
+                ("Nhánh", _value(_get(git, "branch"))),
+                ("Bản dữ liệu", _value(_get(git, "commit"))),
+                ("Lỗi gần nhất", _value(_get(git, "last_error"))),
+            ]
+        self._add_section("Đồng bộ qua Git", facts)
+        self._add_section("Tín hiệu giữ phiên", [
+            ("Đang chạy", _value(bool(_get(beat, "is_running")))),
+            ("Số lần", _value(_get(beat, "heartbeat_count"))),
+            ("Lần gần nhất", _value(_get(beat, "last_heartbeat"))),
+            ("Người dùng", _value(_get(beat, "owner"))),
+        ])
+        self._add_section("Nền tảng", [
+            ("Phiên bản", _value(diag.get("platform_version", 0))),
+            ("Cách cài đặt", _value(diag.get("deployment_profile"))),
+        ])
 
     def _clear_container(self) -> None:
         while self.container_layout.count():
-            item = self.container_layout.takeAt(0)
-            if item.widget():
-                item.widget().deleteLater()
+            widget = self.container_layout.takeAt(0).widget()
+            if widget is not None:
+                widget.hide()
+                widget.deleteLater()
 
-    def _add_section(self, title: str, content: str) -> None:
-        widget = QWidget()
-        widget.setStyleSheet(f"""
-            QWidget {{
-                background: white;
-                border: 1px solid {COLORS['border_light']};
-                border-radius: 8px;
-                padding: {SPACING['md']}px;
-            }}
-        """)
-        layout = QVBoxLayout(widget)
-        title_label = QLabel(title)
-        title_label.setStyleSheet(f"font-weight: 600; font-size: {TYPOGRAPHY['body']}px;")
-        layout.addWidget(title_label)
-
-        content_label = QLabel(content)
-        content_label.setWordWrap(True)
-        content_label.setStyleSheet(f"font-size: {TYPOGRAPHY['body_small']}px; color: {COLORS['text_secondary']};")
-        layout.addWidget(content_label)
-
-        self.container_layout.addWidget(widget)
-
-    def _format_health(self, health) -> str:
-        """Format health status (supports both object and dict)."""
-        if isinstance(health, dict):
-            status = health.get("status", "UNKNOWN")
-            details = health.get("details", {})
-            emoji = "✅" if status == "HEALTHY" else "⚠️" if status == "WARNING" else "🚨"
-            return f"{emoji} Overall: {status}\nDetails: {details}"
-        else:
-            # Object with .status
-            status = health.status.value if hasattr(health.status, 'value') else str(health.status)
-            emoji = "✅" if status == "HEALTHY" else "⚠️" if status == "WARNING" else "🚨"
-            return f"{emoji} Overall: {status}\nDetails: {health.details}"
-
-    def _format_mode(self, diag: dict) -> str:
-        mode = diag.get("mode", "UNKNOWN")
-        user = diag.get("user", "Unknown")
-        return f"Mode: {mode}\nUser: {user}"
-
-    def _format_lock(self, diag: dict) -> str:
-        lock = diag.get("lock", {})
-        return (
-            f"Locked: {lock.get('locked', False)}\n"
-            f"Owner: {lock.get('owner', 'None')}\n"
-            f"Session ID: {lock.get('session_id', 'None')}\n"
-            f"Started: {lock.get('started_at', 'None')}\n"
-            f"Last Heartbeat: {lock.get('last_heartbeat', 'None')}\n"
-            f"Stale: {lock.get('is_stale', False)}"
-        )
-
-    def _format_session(self, diag: dict) -> str:
-        session = diag.get("session", {})
-        return (
-            f"Active: {session.get('active', False)}\n"
-            f"Owner: {session.get('owner', 'None')}\n"
-            f"Session ID: {session.get('session_id', 'None')}"
-        )
-
-    def _format_git(self, diag: dict) -> str:
-        git = diag.get("git", {})
-        if git.get("state") == "disabled":
-            return "Git synchronization not configured."
-        return (
-            f"State: {git.get('state', 'Unknown')}\n"
-            f"Status: {git.get('status', 'Unknown')}\n"
-            f"Branch: {git.get('branch', 'Unknown')}\n"
-            f"Commit: {git.get('commit', 'Unknown')}\n"
-            f"Last Error: {git.get('last_error', 'None')}"
-        )
-
-    def _format_heartbeat(self, diag: dict) -> str:
-        hb = diag.get("heartbeat", {})
-        if hasattr(hb, 'is_running'):
-            # It's a HeartbeatStatus object
-            return (
-                f"Running: {hb.is_running}\n"
-                f"Count: {hb.heartbeat_count}\n"
-                f"Last: {hb.last_heartbeat}\n"
-                f"Owner: {hb.owner}"
-            )
-        else:
-            # Fallback for dict
-            return (
-                f"Running: {hb.get('is_running', False)}\n"
-                f"Count: {hb.get('heartbeat_count', 0)}\n"
-                f"Last: {hb.get('last_heartbeat', 'None')}\n"
-                f"Owner: {hb.get('owner', 'None')}"
-            )
-
-    def _format_platform(self, diag: dict) -> str:
-        return (
-            f"Version: {diag.get('platform_version', 0)}\n"
-            f"Deployment: {diag.get('deployment_profile', 'Standalone')}"
-        )
+    def _add_section(self, title: str, facts: list) -> None:
+        card = set_role(QFrame(), "card")
+        layout = QVBoxLayout(card)
+        layout.addWidget(set_role(QLabel(title), "sectionTitle"))
+        form = QFormLayout()
+        form.setHorizontalSpacing(SPACING["xl"])
+        layout.addLayout(form)
+        for name, text, *role in facts:
+            value = QLabel(text)
+            value.setWordWrap(True)
+            value.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            if role:
+                set_role(value, role[0])
+            caption = set_role(QLabel(name), "quiet")
+            caption.setMinimumWidth(170)
+            form.addRow(caption, value)
+        self.container_layout.addWidget(card)

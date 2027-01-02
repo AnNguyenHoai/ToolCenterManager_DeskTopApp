@@ -94,7 +94,8 @@ def test_ep_prototype_05_teacher_detail_required_context():
         "name_label",
         "code_label",
         "status_badge",
-        "email_phone_label",
+        "phone_label",
+        "email_label",
         "professional_widget",
         "classes_widget",
         "documents_widget",
@@ -102,10 +103,10 @@ def test_ep_prototype_05_teacher_detail_required_context():
     ):
         assert required in setup_source
 
-    assert "Assigned Classes" in setup_source
+    assert "Lớp đang dạy" in setup_source
     assert "TeacherDocumentsWidget" in setup_source
     assert "TimelineWidget" in setup_source
-    assert "Manage Classes" in setup_source
+    assert "Phân công lớp" in setup_source
 
 
 def test_ep_prototype_05_teacher_detail_loads_selected_context():

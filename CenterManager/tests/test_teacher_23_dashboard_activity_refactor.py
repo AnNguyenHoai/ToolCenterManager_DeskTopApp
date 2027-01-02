@@ -38,7 +38,7 @@ def test_activity_card_keeps_teacher_context_from_event_relationship():
     start = DASHBOARD.index("def _refresh_recent_activities")
     body = DASHBOARD[start:]
     assert "ev.teacher.full_name" in body
-    assert "Teacher #{ev.teacher_id}" in body
+    assert "Giáo viên số {ev.teacher_id}" in body
 
 
 def test_recent_activity_eager_loads_teacher_before_service_session_closes():

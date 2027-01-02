@@ -114,7 +114,7 @@ def test_lost_answer_to_a_save_is_not_sent_again(server, database, link) -> None
         listing.add_btn.click()
         app.settle()
         assert app.transport.sent.count(CREATE) == 1
-        assert "StudentService.search_students_page" in app.transport.sent, "reloaded"
+        assert "StudentOverviewService.list_student_page" in app.transport.sent, "reloaded"
         assert not app.banner.isVisible()
 
     app.run("teacher", PASSWORD, work)

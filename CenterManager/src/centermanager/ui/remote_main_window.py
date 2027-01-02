@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from centermanager.ui.find_widgets import widgets_in
 from centermanager.client import sign_outs
 from centermanager.core.version import APPLICATION_VERSION
 from centermanager.models.permission import PermissionDefinitions
@@ -23,8 +24,9 @@ from centermanager.services.employee_service import EmployeeService
 from centermanager.ui.auto_refresh import AutoRefresh, has_unsaved_input
 from centermanager.ui.background_action import act_in_background
 from centermanager.ui.backup_status_line import BackupWarningLine
+from centermanager.ui.change_password_dialog import ChangePasswordDialog
 from centermanager.ui.design_system.foundation import Button, ButtonVariant, ComponentSize, EmptyState
-from centermanager.ui.design_system.tokens import COLORS, FONT_FAMILY, SPACING, TYPOGRAPHY
+from centermanager.ui.design_system.tokens import COLORS, SPACING
 from centermanager.ui.edit_access import NOT_PERMITTED_TEXT, can
 from centermanager.ui.main_window import MainWindow
 from centermanager.ui.new_data_line import NewDataLine
@@ -39,6 +41,8 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 SIGNING_OUT_TEXT = "Đang đăng xuất…"
+CONNECTED_TEXT = "Đã kết nối"
+NOT_CONNECTED_TEXT = "Mất kết nối"
 _LOOK_AGAIN_MS = 30
 
 
@@ -100,9 +104,8 @@ class ConnectionBanner(QFrame):
         layout.addWidget(self.sign_in_button)
         self.setStyleSheet(
             f"QFrame#ConnectionBanner {{ background: {COLORS['state_warning_bg']}; "
-            f"border-bottom: 1px solid {COLORS['state_warning']}; }}"
-            f"QFrame#ConnectionBanner QLabel {{ color: {COLORS['text_primary']}; "
-            f"font-family: {FONT_FAMILY}; font-size: {TYPOGRAPHY['body']}px; }}"
+            f"border: none; }}"
+            f"QFrame#ConnectionBanner QLabel {{ color: {COLORS['state_warning']}; }}"
         )
         self.hide()
 
@@ -146,6 +149,9 @@ class RemoteMainWindow(MainWindow):
         self.page_loader.already_filled(self.home_page)
         act_in_background(self._backend)
 
+    def _reads_to_do_later(self) -> bool:
+        return True  # Home is there after its first call (D-030).
+
     # ===== Composition =====
 
     def _runtime_version(self) -> str:
@@ -153,22 +159,26 @@ class RemoteMainWindow(MainWindow):
 
     def _setup_application_shell(self) -> None:
         super()._setup_application_shell()
-        self.app_top_bar.use_server_mode(APPLICATION_VERSION, self._server_name)
-        self.app_top_bar.sign_out_requested.connect(self.sign_out)
+        self.app_top_bar.use_server_mode()
+        foot = self.global_sidebar.foot
+        foot.use_server_mode(self._server_name)
+        foot.set_state(CONNECTED_TEXT)
+        foot.sign_out_requested.connect(self.sign_out)
+        foot.password_change_requested.connect(self.change_password)
         self.connection_banner = ConnectionBanner(self._shell_root)
         self.connection_banner.retry_requested.connect(self.reload_current_page)
         self.connection_banner.sign_in_requested.connect(self.ask_to_sign_in_again)
-        # Between the top bar and the workspace.
-        self._shell_root.layout().insertWidget(1, self.connection_banner)
+        # Above the page.
+        self._content_layout.insertWidget(1, self.connection_banner)
         # For the visible page if it holds unsaved input.
         self.new_data_line = NewDataLine(
             self._shell_root,
             has_unsaved_input=lambda: has_unsaved_input(self.visible_page()),
             reload=self._load_new_version,
         )
-        self._shell_root.layout().insertWidget(2, self.new_data_line)
+        self._content_layout.insertWidget(2, self.new_data_line)
         self.backup_warning_line = BackupWarningLine(self._backend, self._shell_root)
-        self._shell_root.layout().insertWidget(3, self.backup_warning_line)
+        self._content_layout.insertWidget(3, self.backup_warning_line)
 
     def _setup_student_workspace(self) -> None:
         if self._can_view_students():
@@ -228,25 +238,27 @@ class RemoteMainWindow(MainWindow):
         ) or self._permission_helper.has_permission(EmployeeService.VIEW_SELF)
 
     def _apply_menu_permissions(self) -> None:
-        super()._apply_menu_permissions()
         # The local app opens Student for every role; the server refuses some.
+        self.home_page.close_parts(
+            frozenset() if self._can_view_students() else frozenset({"student"})
+        )
+        super()._apply_menu_permissions()
         for item in ("student", "reports"):
             self.global_sidebar.set_item_visible(item, self._can_view_students())
 
     def _on_workspace_selected(self, workspace_id: str) -> None:
-        # Home shows its Student card to every role, also to those locked out.
+        # Neither the menu nor Home leads there without the right to it; a link may.
         if workspace_id == "student" and isinstance(
             self.student_workspace, LockedWorkspacePage
         ):
             self.global_sidebar.set_active("student")
             self.central_stack.setCurrentWidget(self.student_workspace)
-            self.statusBar().showMessage("Student Workspace")
             return
         super()._on_workspace_selected(workspace_id)
 
     @staticmethod
     def _can_view_students() -> bool:
-        return can("StudentService.search_students_page")
+        return can("StudentOverviewService.list_student_page")
 
     def _employee_start_page(self) -> str:
         view_all = self._permission_helper.has_permission(EmployeeService.VIEW_ALL)
@@ -279,11 +291,22 @@ class RemoteMainWindow(MainWindow):
         "file có thể chưa được gửi hoặc chưa được lưu, nội dung chưa lưu sẽ mất."
     )
 
+    def change_password(self) -> None:
+        """The user changes the own password; the session goes on with the new one."""
+        if self._leaving or self._signing_in or self._current_user is None:
+            return
+        dialog = ChangePasswordDialog(
+            self._current_user, self._permission_service, required=False, parent=self
+        )
+        if dialog.exec() == ChangePasswordDialog.DialogCode.Accepted:
+            self._current_user = self._backend.user
+            self.app_top_bar.notify_success("Đã đổi mật khẩu.")
+
     def _work_that_would_be_lost(self) -> list[str]:
         if self._leaving:
             return []  # asked already
         return super()._work_that_would_be_lost() + [
-            page.UNSAVED_INPUT_TEXT for page in self.findChildren(QWidget)
+            page.UNSAVED_INPUT_TEXT for page in widgets_in(self, QWidget)
             if hasattr(page, "UNSAVED_INPUT_TEXT") and has_unsaved_input(page)
         ]
 
@@ -325,9 +348,11 @@ class RemoteMainWindow(MainWindow):
 
     def show_connection_problem(self, text: str) -> None:
         self.connection_banner.show_problem(text)
+        self.global_sidebar.foot.set_state(NOT_CONNECTED_TEXT)
 
     def clear_connection_problem(self) -> None:
         self.connection_banner.hide()
+        self.global_sidebar.foot.set_state(CONNECTED_TEXT)
 
     def show_outcome_unknown(self, text: str) -> None:
         dialog = QMessageBox(self)
@@ -350,7 +375,7 @@ class RemoteMainWindow(MainWindow):
         self._signing_in = True
         try:
             dialog = RemoteLoginDialog(
-                self._permission_service, username=self._current_user.username
+                self._permission_service, username=self._current_user.username, parent=self
             )
             signed_in = dialog.exec() == RemoteLoginDialog.DialogCode.Accepted
         finally:
@@ -362,7 +387,7 @@ class RemoteMainWindow(MainWindow):
         # An administrator may have changed the role since the last sign-in.
         self._current_user = self._backend.user
         self._role_name = self._current_user.role.name if self._current_user.role else None
-        self.app_top_bar.role_label.setText(self._role_name or "User")
+        self.global_sidebar.foot.set_role_name(self._role_name or "")
         self._apply_menu_permissions()
         self._update_write_buttons()
         self.backup_warning_line.check()

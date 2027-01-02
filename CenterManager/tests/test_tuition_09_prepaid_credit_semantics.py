@@ -90,4 +90,4 @@ def test_read_model_and_ui_surface_canonical_prepaid_semantics():
     assert '"Balance State"' in service_source
     assert "BALANCE_STATE_PREPAID" in page_source
     assert "self.prepaid_kpi" in page_source
-    assert '"Trả trước / Dư"' in page_source
+    assert '"Trả trước"' in page_source

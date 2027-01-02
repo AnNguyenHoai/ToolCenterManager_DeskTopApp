@@ -216,8 +216,8 @@ def test_settlement_ui_and_migration_contracts_are_wired():
         "migrations/versions/1e10a021_financial_settlement.py"
     ).read_text(encoding="utf-8")
 
-    assert "Save Draft" in page_source
-    assert "Confirm Settlement" in page_source
+    assert '"Lưu nháp"' in page_source
+    assert '"Chốt sổ"' in page_source
     assert '"settlement"' in shell_source
     assert "FinancialSettlementPage" in shell_source
     assert 'revision = "1e10a021"' in migration_source

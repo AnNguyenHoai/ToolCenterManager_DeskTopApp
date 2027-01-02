@@ -3,11 +3,19 @@
 from __future__ import annotations
 
 from collections.abc import Generator
+from typing import Optional
 
-from PySide6.QtWidgets import QMessageBox, QWidget
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (
+    QDialogButtonBox, QFormLayout, QLabel, QMessageBox, QPlainTextEdit, QVBoxLayout, QWidget,
+)
 
+from centermanager.models.user import User
 from centermanager.services.permission_service import PermissionService
+from centermanager.ui.admin_workspace.admin_words import permission_text, role_text, user_state
 from centermanager.ui.background_action import act
+from centermanager.ui.design_system.desktop import set_role
+from centermanager.ui.design_system.foundation import AppDialog
 from centermanager.ui.remote_errors import shown_by_main_window
 
 
@@ -28,14 +36,41 @@ def _show(service: PermissionService, user_id: int, parent: QWidget) -> Generato
             "Tài khoản này không còn trong dữ liệu. Có thể người khác vừa xóa.",
         )
         return
-    role = user.role.display_name if user.role else "No role"
-    permissions = sorted(user.permissions)
-    details = (f"Username: {user.username}\nName: {user.full_name}\nEmail: {user.email or '-'}\nPhone: {user.phone or '-'}\n\n"
-               f"Role: {role}\nStatus: {'Locked' if user.is_locked else ('Active' if user.is_active else 'Inactive')}\n"
-               f"Last login: {user.last_login.strftime('%d/%m/%Y %H:%M') if user.last_login else '-'}\n"
-               f"Login attempts: {user.login_attempts}\nPassword change required: {'Yes' if user.force_password_change else 'No'}\n\n"
-               f"Permissions ({len(permissions)}):\n" + "\n".join(permissions or ['No permissions']))
-    QMessageBox.information(parent, "User Profile", details)
+    UserDetailDialog(user, parent).exec()
 
 
-__all__ = ["show_user_detail"]
+class UserDetailDialog(AppDialog):
+    def __init__(self, user: User, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("Tài khoản")
+        self.resize(460, 560)
+        layout = QVBoxLayout(self)
+        form = QFormLayout()
+        last_login = f"{user.last_login:%d/%m/%Y %H:%M}" if user.last_login else "—"
+        for name, value in (
+            ("Tên đăng nhập", user.username),
+            ("Họ tên", user.full_name),
+            ("Email", user.email or "—"),
+            ("Điện thoại", user.phone or "—"),
+            ("Vai trò", role_text(user.role)),
+            ("Tình trạng", user_state(user)),
+            ("Đăng nhập gần nhất", last_login),
+            ("Số lần nhập sai mật khẩu", str(user.login_attempts)),
+            ("Phải đổi mật khẩu", "Có" if user.force_password_change else "Không"),
+        ):
+            label = QLabel(value, self)
+            label.setTextFormat(Qt.TextFormat.PlainText)
+            label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            form.addRow(name, label)
+        layout.addLayout(form)
+        permissions = [permission_text(name) for name in sorted(user.permissions)]
+        layout.addWidget(set_role(QLabel(f"Quyền ({len(permissions)})", self), "strong"))
+        self.permissions = QPlainTextEdit("\n".join(permissions) or "Chưa có quyền nào", self)
+        self.permissions.setReadOnly(True)
+        layout.addWidget(self.permissions, 1)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+
+__all__ = ["UserDetailDialog", "show_user_detail"]

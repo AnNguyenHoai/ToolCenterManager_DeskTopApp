@@ -33,6 +33,8 @@ Nếu Windows không có nút "Run anyway", hoặc phần mềm diệt virus ch�
 2. Khi có dòng "Đã kết nối được máy chủ", bấm **Tiếp tục**. App nhớ địa chỉ này và không hỏi lại.
 3. Đăng nhập bằng tài khoản của bạn. Lần đầu app có thể yêu cầu đổi mật khẩu.
 
+![Trang đăng nhập](images/sign-in.png)
+
 | App báo | Cách xử lý |
 |---|---|
 | Địa chỉ không hợp lệ | Nhập lại tên máy chủ, ví dụ `app.example.com`. Không dùng `http://` |
@@ -53,9 +55,15 @@ Bấm **Đăng nhập** một lần rồi chờ. Trong lúc app báo "Đang đă
 | Đã đăng nhập quá nhiều lần liên tiếp | Đợi một phút rồi thử lại |
 | Không kết nối được tới máy chủ | Kiểm tra mạng rồi đăng nhập lại |
 
-**Đăng xuất:** bấm vào tên của bạn ở góc trên bên phải, chọn **Đăng xuất**. App quay về màn hình đăng nhập để người khác dùng tiếp. Nếu còn nội dung chưa lưu hoặc file đang gửi, app hỏi lại trước; chọn **Ở lại** để làm cho xong. Nên đăng xuất khi rời máy dùng chung.
+Đăng nhập xong, app mở Trang chủ. Phần **Việc cần làm** ở trên cùng: bấm vào một dòng để mở đúng lớp hoặc học sinh đó. Mỗi người chỉ thấy phần mình được xem. Hình dưới là dữ liệu giả.
 
-**Đổi máy chủ:** ở màn hình đăng nhập, bấm "Đổi máy chủ". Tên máy chủ đang dùng nằm ngay bên cạnh.
+![Trang chủ](images/home.png)
+
+**Đăng xuất:** bấm nút **Đăng xuất** ở cuối menu bên trái. Nút này luôn thấy, dù đang ở trang nào. App quay về màn hình đăng nhập để người khác dùng tiếp. Nếu còn nội dung chưa lưu hoặc file đang gửi, app hỏi lại trước; chọn **Ở lại** để làm cho xong. Nên đăng xuất khi rời máy dùng chung.
+
+**Đổi mật khẩu:** bấm vào tên của bạn ở cuối menu bên trái, chọn **Đổi mật khẩu**.
+
+**Đổi máy chủ:** ở trang đăng nhập, bấm "Đổi máy chủ". Tên máy chủ đang dùng nằm ngay phía trên.
 
 ## 5. Cập nhật
 
@@ -69,7 +77,7 @@ Nếu app đang mở, bộ cài sẽ yêu cầu đóng app. Hãy lưu việc đa
 
 ## Máy đang có app CenterManager cũ
 
-Hai app nằm ở hai thư mục riêng và mở cùng lúc được. Bộ cài không đọc hay sửa dữ liệu của app cũ. Hai app dùng hai nguồn dữ liệu khác nhau, nên chỉ nhập vào app mà quản trị viên yêu cầu. App dùng máy chủ có dòng "Máy chủ: …" ở đầu cửa sổ.
+Hai app nằm ở hai thư mục riêng và mở cùng lúc được. Bộ cài không đọc hay sửa dữ liệu của app cũ. Hai app dùng hai nguồn dữ liệu khác nhau, nên chỉ nhập vào app mà quản trị viên yêu cầu. Ở app dùng máy chủ, bấm vào tên của bạn ở cuối menu bên trái sẽ thấy dòng "Máy chủ: …".
 
 ## Bản ZIP
 

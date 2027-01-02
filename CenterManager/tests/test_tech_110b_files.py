@@ -187,7 +187,7 @@ def test_an_upload_that_fails_says_so_in_a_box(local, tmp_path) -> None:
     local.qtbot.addWidget(widget)
     widget.set_student(1, "HS001")
     widget.transfer.upload("x", lambda: (_ for _ in ()).throw(OSError("disk")), lambda _row: None)
-    assert local.boxes == [("Documents", "disk")] and widget.transfer.isHidden()
+    assert local.boxes == [("Tài liệu", "disk")] and widget.transfer.isHidden()
 
 
 def _photo(path: Path, color: str, size: int = 200) -> Path:
@@ -224,7 +224,7 @@ def test_the_photo_dialog_stores_the_chosen_file_itself(local, tmp_path, monkeyp
     dialog.photo_changed.connect(lambda: changes.append(1))
     dialog.upload_btn.click()
     assert (local.root / "HS001" / "profile.png").read_bytes() == chosen.read_bytes()
-    assert local.boxes == [("Success", "Profile image updated.")] and changes == [1]
+    assert local.boxes == [("Ảnh học sinh", "Đã đổi ảnh.")] and changes == [1]
     dialog.remove_btn.click()
     assert local.students.get_student(1).profile_image_path is None and changes == [1, 1]
 

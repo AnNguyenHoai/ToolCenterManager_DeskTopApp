@@ -142,8 +142,8 @@ def test_workspace_defaults_open_receivables_and_passes_view_to_csv():
     from pathlib import Path
     ui = (Path(__file__).resolve().parents[1] / "src" / "centermanager"
           / "ui" / "finance_workspace" / "outstanding_list_page.py").read_text(encoding="utf-8")
-    assert 'self.view_combo.addItem("Công nợ còn mở (tất cả kỳ)", OutstandingService.VIEW_OPEN_RECEIVABLES)' in ui
+    assert "VIEW_COURSE_BALANCES" in ui and "VIEW_OPEN_RECEIVABLES" in ui
     assert "view=self._view()" in ui
-    # The list of classes, the page of debts (read ahead, loaded, loaded again) and the CSV.
+    # The list of classes, the page of debts and its rows (read ahead, loaded, loaded again), the CSV.
     assert ui.count("view=self._view()") == 3
-    assert ui.count("**self._page_request()") == 3
+    assert ui.count("**self._page_request()") == 4

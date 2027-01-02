@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
 )
 
 from centermanager.client import WriteOutcomeUnknown
+from centermanager.client.progress import watch_progress
 from centermanager.core.private_files import private_files
 from centermanager.core.stored_files import (
     StorageFullError,
@@ -92,6 +93,7 @@ class FileTransfer(QFrame):
     """The line of one screen. Its buttons are locked while ``busy``."""
 
     busy_changed = Signal(bool)
+    _moved = Signal(object, object)  # bytes so far and in all, from the thread of a transfer
 
     def __init__(self, parent: Optional[QWidget] = None, *, title: str = "Tài liệu") -> None:
         super().__init__(parent)
@@ -103,9 +105,11 @@ class FileTransfer(QFrame):
         self._label.setObjectName("FileTransferText")
         self._label.setWordWrap(True)
         self._progress = QProgressBar(self)
-        self._progress.setRange(0, 0)  # the size of the rest is not known
         self._progress.setTextVisible(False)
         self._progress.setFixedSize(120, 8)
+        self._percent = QLabel(self)
+        self._percent.setObjectName("FileTransferText")
+        self._moved.connect(self._show_moved)
         self.retry_button = QPushButton(RETRY_LABEL, self)
         self.retry_button.setAutoDefault(False)
         self.retry_button.clicked.connect(self._try_again)
@@ -114,6 +118,7 @@ class FileTransfer(QFrame):
         layout.setSpacing(SPACING["sm"])
         layout.addWidget(self._label, 1)
         layout.addWidget(self._progress)
+        layout.addWidget(self._percent)
         layout.addWidget(self.retry_button)
         self.clear()
 
@@ -149,6 +154,7 @@ class FileTransfer(QFrame):
         )
         self._label.setText(text)
         self._progress.setVisible(self.busy)
+        self._percent.setVisible(self.busy)
         self.retry_button.setVisible(self._again is not None and not self.busy)
         self._keep_readable()
         self.show()
@@ -205,12 +211,33 @@ class FileTransfer(QFrame):
             else:
                 done(result)
 
+        def tell(moved: int, total: int) -> None:
+            try:
+                self._moved.emit(moved, total)
+            except RuntimeError:
+                pass  # The screen was closed; the transfer itself goes on.
+
+        def watched() -> Any:
+            with watch_progress(tell):
+                return work()
+
         self._set_busy(True)
+        self._show_moved(0, 0)
         self._show(text, "info")
         run_in_background(
-            self, work, lambda result: finish(None, result), lambda error: finish(error, None),
+            self, watched, lambda result: finish(None, result), lambda error: finish(error, None),
             started_by_user=text, orphaned=orphaned,
         )
+
+    def _show_moved(self, moved: int, total: int) -> None:
+        """The part that has moved; the bar only runs while nobody knows it.
+
+        That is so before the first byte, and after the last one until the answer is there.
+        """
+        known = 0 < moved < total
+        self._progress.setRange(0, 100 if known else 0)
+        self._progress.setValue(moved * 100 // total if known else 0)
+        self._percent.setText(f"{self._progress.value()}%" if known else "")
 
     def _set_busy(self, busy: bool) -> None:
         self.busy = busy
@@ -243,7 +270,7 @@ class FileTransfer(QFrame):
         proposed = windows_file_name(file_name)
         suffix = Path(proposed).suffix
         target, _ = QFileDialog.getSaveFileName(
-            self, "Lưu thành", proposed, f"File (*{suffix})" if suffix else ""
+            self, "Lưu thành", proposed, f"Tệp (*{suffix})" if suffix else ""
         )
         if target:
             self._save_to(Path(target), file_name, fetch)
@@ -275,7 +302,7 @@ class FileTransfer(QFrame):
             return
         proposed = windows_file_name(file_name)
         suffix = Path(proposed).suffix
-        chosen, _ = QFileDialog.getSaveFileName(self, title, proposed, f"File (*{suffix})")
+        chosen, _ = QFileDialog.getSaveFileName(self, title, proposed, f"Tệp (*{suffix})")
         if chosen:
             target = Path(chosen)
             if target.suffix.lower() != suffix.lower():

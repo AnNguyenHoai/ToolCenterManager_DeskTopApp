@@ -319,9 +319,9 @@ def test_class_ui_requires_explicit_reconcile_or_keep_separate_decision():
         ROOT / "src/centermanager/ui/class_workspace/class_enrollment_dialog.py"
     ).read_text(encoding="utf-8")
 
-    assert '"Repair legacy duplicates"' in source
-    assert '"Reconcile into active"' in source
-    assert '"Keep separate"' in source
+    assert '"Gộp ghi danh trùng cũ"' in source
+    assert '"Gộp vào ghi danh đang học"' in source
+    assert '"Giữ riêng"' in source
     assert "reconcile_legacy_enrollment_duplicate(" in source
     assert "mark_legacy_enrollment_legitimate(" in source
 
@@ -331,4 +331,4 @@ def test_student_history_surfaces_reconciled_lineage():
         ROOT / "src/centermanager/ui/student_workspace/enrollment_widget.py"
     ).read_text(encoding="utf-8")
 
-    assert "Reconciled into Enrollment #" in source
+    assert "Đã gộp vào ghi danh #" in source

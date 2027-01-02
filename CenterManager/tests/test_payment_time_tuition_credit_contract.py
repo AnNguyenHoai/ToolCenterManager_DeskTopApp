@@ -42,7 +42,7 @@ def test_income_form_exposes_optional_non_cash_tuition_credit_only_on_create():
         ROOT / "src" / "centermanager" / "ui" / "finance_workspace" / "income_form_dialog.py"
     ).read_text(encoding="utf-8")
 
-    assert "Có giảm giá / hỗ trợ học phí không phát sinh dòng tiền" in source
+    assert "Có giảm giá hoặc hỗ trợ học phí, không thu tiền phần này" in source
     assert "create_tuition_payment_with_credit" in source
     assert "not self._is_edit" in source
     assert "Số tiền thực nhận *" in source
@@ -54,6 +54,5 @@ def test_existing_settlement_projection_counts_credit_without_wallet_movement():
     ).read_text(encoding="utf-8")
 
     assert "TuitionAdjustment.KIND_CREDIT" in source
-    assert "paid" in source
     assert "non_cash_credit" in source
-    assert "paid\n            + non_cash_credit" in source
+    assert "money\n                + self._decimal(non_cash_credit.get(enrollment_id))" in source

@@ -15,11 +15,16 @@ from centermanager.models.income import Income
 from centermanager.ui.finance_workspace.action_state import PERIOD_CLOSED_TEXT
 from centermanager.ui.finance_workspace.expense_form_dialog import ExpenseFormDialog
 from centermanager.ui.finance_workspace.income_form_dialog import IncomeFormDialog
+from centermanager.ui.find_widgets import widgets_in
 from centermanager.ui.save_errors import OUTCOME_UNKNOWN_TEXT
-from desktop_app import DesktopApp
+from desktop_app import DesktopApp, button
 from test_rpc_reads import PASSWORD
 
 CREATE_INCOME = "IncomeService.create_income"
+READS_OF_THE_INCOME_PAGE = {
+    "FinancePeriodService.list_resolved_periods", "FinancePeriodService.is_period_closed",
+    "IncomeService.list_incomes", "IncomeService.sum_incomes",
+}
 TUITION, SPENT = Decimal("200000"), Decimal("50000")
 
 
@@ -49,11 +54,13 @@ def _spend(dialog) -> None:
 
 
 def _money(text: str) -> Decimal:
-    return Decimal(text.replace(",", "").replace("VND", "").replace("₫", "").strip())
+    return Decimal(text.replace(".", "").replace(",", ".").replace("đ", "").strip())
 
 
 def _debt(app, enrollment_id: int) -> Decimal:
     page = app.open_finance("outstanding")
+    button(page.balance_choice, "Tất cả").click()  # all, a paid contract too
+    app.settle()
     page._on_page_requested(1, 50)
     app.settle()
     return next(item for item in page._items if item.enrollment_id == enrollment_id).outstanding
@@ -65,12 +72,12 @@ def _cash_flow(app) -> tuple[Decimal, Decimal]:
     # The cards from before the last refresh wait here until they are deleted.
     QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
     texts = [
-        label.text() for label in page.findChildren(QLabel)
+        label.text() for label in widgets_in(page, QLabel)
         if label.text() and label.isVisible()
     ]
     return tuple(
         _money(texts[texts.index(title) + 1])
-        for title in ("Income Selected Period", "Paid Expense Selected Period")
+        for title in ("Thu trong kỳ", "Đã chi trong kỳ")
     )
 
 
@@ -111,25 +118,25 @@ def test_a_month_from_the_first_payment_to_the_closed_books(server, database) ->
         assert expected == wallet[2] + TUITION - SPENT
 
         page = app.open_finance("settlement")
-        assert page.opening_cash.text() == "1,000 ₫" and not page.opening_cash.isEnabled()
+        assert page.opening_cash.text() == "1.000 đ" and not page.opening_cash.isEnabled()
         page.actual_cash.setText(str(expected))
         page.actual_bank.setText(str(_money(page.expected_bank.text())))
         page.comment_edit.setPlainText("Counted by the accountant")
         page.save_btn.click()
         app.settle()
-        assert page.difference_cash.text() == "0 ₫" and not page.confirm_btn.isEnabled()
+        assert page.difference_cash.text() == "0 đ" and not page.confirm_btn.isEnabled()
 
     assert run("finance", keep_the_books).boxes == []
 
     def close_the_books(app) -> None:
         page = app.open_finance("settlement", month)
-        assert page.opening_cash.text() == "1,000 ₫" and page.difference_cash.text() == "0 ₫"
+        assert page.opening_cash.text() == "1.000 đ" and page.difference_cash.text() == "0 đ"
         assert page.comment_edit.toPlainText() == "Counted by the accountant"
         page.confirm_btn.click()
         app.settle()
-        assert page.status_label.text() == "CONFIRMED"
+        assert page.status_label.text() == "Đã chốt"
 
-    assert [title for title, _ in run("admin", close_the_books).boxes] == ["Confirm Settlement"]
+    assert [title for title, _ in run("admin", close_the_books).boxes] == ["Chốt sổ"]
 
     def pay_late(app) -> None:
         income = app.open_finance("income", month)
@@ -156,7 +163,7 @@ def test_a_month_from_the_first_payment_to_the_closed_books(server, database) ->
         page = app.open_finance("settlement", month)
         page.reopen_btn.click()  # the reason is asked with QInputDialog.getText
         app.settle()
-        assert page.status_label.text() == "DRAFT"
+        assert page.status_label.text() == "Chưa chốt"
 
     assert run("admin", reopen).boxes == []
 
@@ -199,7 +206,10 @@ def test_a_payment_whose_answer_was_lost_is_saved_once(
         app.answer(QMessageBox, answer_box)
         app.start_action()
         dialog.save_btn.click()
-        assert app.transport.sent == [CREATE_INCOME]
+        # "Tải lại" reads the page behind the form at once, in a thread of its own.
+        sent, *reads = app.transport.sent
+        assert sent == CREATE_INCOME
+        assert set(reads) <= (READS_OF_THE_INCOME_PAGE if reload_first else set())
         assert dialog.isVisible() and dialog.unsaved_line.text() == OUTCOME_UNKNOWN_TEXT
         assert asked == [OUTCOME_UNKNOWN_TEXT]
         dialog.save_btn.click()

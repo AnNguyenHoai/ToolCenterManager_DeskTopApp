@@ -27,24 +27,19 @@ def test_student_detail_remains_v2_reference_surface():
     source = _source("student_workspace/student_detail_page.py")
     profile = _source("student_workspace/profile_widget.py")
 
-    assert "toolbar = Toolbar(self)" in source
+    assert "self.head = PageHead(" in source
     assert "self.tab_widget = Tabs(" in source
-    assert "DetailSection(" in source
-    assert "self.profile_section = DetailSection(" in profile
-    assert "DetailRow(" in profile
+    assert "self.details_grid = QGridLayout()" in profile
 
 
 def test_class_detail_uses_shared_entity_header_and_canonical_toolbar():
     source = _source("class_workspace/class_detail_page.py")
 
-    assert "toolbar = Toolbar(self)" in source
-    assert 'self.entity_header = EntityHeader(' in source
-    assert 'icon="class"' in source
-    assert 'self.edit_btn = PrimaryButton("Edit")' in source
-    assert 'self.entity_header.add_action(self.edit_btn)' in source
-    assert '"Assigned Teachers"' in source
-    assert '"Enrolled Students"' in source
-    assert '"Timeline"' in source
+    assert "self.head = PageHead(" in source
+    assert 'self.edit_btn = self.head.add(Button("Sửa lớp"' in source
+    assert '"Giáo viên"' in source
+    assert '"Học sinh"' in source
+    assert '"Lịch sử"' in source
     assert "📚" not in source
     assert "✏️" not in source
 
@@ -52,12 +47,11 @@ def test_class_detail_uses_shared_entity_header_and_canonical_toolbar():
 def test_teacher_detail_uses_shared_entity_header_without_emoji_actions():
     source = _source("teacher_workspace/teacher_detail_page.py")
 
-    assert "toolbar = Toolbar(self)" in source
-    assert 'self.entity_header = EntityHeader(' in source
-    assert 'icon="teacher"' in source
-    assert 'self.edit_btn = PrimaryButton("Edit")' in source
-    assert 'self.restore_btn = PrimaryButton("Restore")' in source
-    assert "self.entity_header.set_identity(" in source
+    assert "self.head = PageHead(" in source
+    assert 'self.edit_btn = self.head.add(Button("Sửa"))' in source
+    assert 'self.restore_btn = self.head.add(Button("Khôi phục"))' in source
+    assert "self.head.set_title(teacher.full_name)" in source
+    assert "self.head.set_status(" in source
     assert "📚" not in source
     assert "↩" not in source
 
@@ -68,10 +62,9 @@ def test_employee_profile_uses_shared_entity_header_tabs_and_buttons():
         "class EmployeeListPage", 1
     )[0]
 
-    assert 'self.entity_header = EntityHeader(' in profile
-    assert 'icon="employee"' in profile
+    assert "self.head = PageHead(" in profile
     assert "self.tabs = Tabs(self)" in profile
-    assert 'self.entity_header.set_identity(' in profile
+    assert "self.head.set_title(" in profile and "self.head.set_status(" in profile
     assert 'variant=ButtonVariant.PRIMARY' in profile
     assert 'variant=ButtonVariant.SECONDARY' in profile
     assert "📄" not in profile
@@ -82,8 +75,8 @@ def test_finance_detail_dialogs_use_shared_read_only_detail_presentation():
     expense = _source("finance_workspace/expense_detail_dialog.py")
     tuition = _source("finance_workspace/tuition_detail_dialog.py")
 
-    assert 'detail_section = DetailSection(' in income
-    assert 'detail_section = DetailSection(' in expense
+    assert 'layout.addLayout(form)' in income
+    assert 'layout.addLayout(form)' in expense
     assert 'close_btn = Button(' in income
     assert 'close_btn = Button(' in expense
     assert "tabs = Tabs(self)" in tuition

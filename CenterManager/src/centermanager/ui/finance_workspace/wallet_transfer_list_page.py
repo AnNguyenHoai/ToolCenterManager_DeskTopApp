@@ -5,7 +5,7 @@ from datetime import date
 from typing import Optional
 
 from PySide6.QtWidgets import (
-    QComboBox, QFileDialog, QHBoxLayout, QInputDialog, QLabel, QMenu, QMessageBox,
+    QFileDialog, QInputDialog, QLabel, QMenu, QMessageBox,
     QVBoxLayout, QWidget,
 )
 
@@ -15,13 +15,16 @@ from centermanager.core.data_areas import DataArea
 from centermanager.core.wallet import Wallet
 from centermanager.models.wallet_transfer import WalletTransfer
 from centermanager.platform.collaboration import CollaborationManager
-from centermanager.services.opening_balance import format_money
 from centermanager.services.wallet_transfer_service import WalletTransferService
 from centermanager.ui.background_action import in_background
 from centermanager.ui.design_system import PrimaryButton, SecondaryButton
-from centermanager.ui.design_system.tokens import COLORS, SPACING
+from centermanager.ui.design_system.desktop import set_role
+from centermanager.ui.design_system.flow import FlowRow
+from centermanager.ui.design_system.page import HeadBar
+from centermanager.ui.design_system.tokens import SPACING
 from centermanager.ui.edit_access import restrict
 from centermanager.ui.finance_workspace.action_state import PERIOD_CLOSED_TEXT, can_mutate
+from centermanager.ui.finance_workspace.list_parts import choice_box
 from centermanager.ui.finance_workspace.wallet_transfer_detail_dialog import (
     WalletTransferDetailDialog,
 )
@@ -30,8 +33,9 @@ from centermanager.ui.finance_workspace.wallet_transfer_form_dialog import (
 )
 from centermanager.ui.page_loading import Read, load_rows, refresh_page, show_change
 from centermanager.ui.remote_errors import show_not_loaded, shown_by_main_window
-from centermanager.ui.shared import DataTable, TableDensity
+from centermanager.ui.shared import DataTable
 from centermanager.ui.shared.row_actions import RowAction, add_row_actions, run_main
+from centermanager.ui.words import amount_text, money_text
 
 logger = logging.getLogger(__name__)
 
@@ -69,60 +73,44 @@ class WalletTransferListPage(QWidget):
     def _setup_ui(self) -> None:
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(0)
+        layout.setSpacing(SPACING["md"])
 
-        toolbar = QWidget()
-        toolbar.setStyleSheet(
-            f"background: {COLORS['surface_page']}; padding: {SPACING['sm']}px {SPACING['md']}px; "
-            f"border-bottom: 1px solid {COLORS['border_default']};"
-        )
-        row = QHBoxLayout(toolbar)
-        row.setContentsMargins(0, 0, 0, 0)
-        row.addWidget(QLabel("Trạng thái:"))
-        self.status_combo = QComboBox()
-        for value, label in _STATUS_LABELS.items():
-            self.status_combo.addItem(label, value)
-        self.status_combo.addItem("Tất cả", None)
-        self.status_combo.currentIndexChanged.connect(self._on_status_changed)
-        row.addWidget(self.status_combo)
-        row.addStretch()
-        self.refresh_btn = SecondaryButton("Làm mới")
-        self.refresh_btn.clicked.connect(lambda: refresh_page(self))
-        row.addWidget(self.refresh_btn)
-        self.export_btn = SecondaryButton("Xuất CSV")
+        self.head_bar = HeadBar()
+        self.export_btn = self.head_bar.add(SecondaryButton("Xuất CSV"))
         self.export_btn.clicked.connect(self._export_csv)
         restrict(self.export_btn, "WalletTransferService.export_transfers_csv_text")
-        row.addWidget(self.export_btn)
-        self.void_btn = SecondaryButton("Hủy khoản đã chọn")
+        self.void_btn = self.head_bar.add(SecondaryButton("Hủy khoản đã chọn"))
         self.void_btn.clicked.connect(self._void_selected)
-        row.addWidget(self.void_btn)
-        self.add_btn = PrimaryButton("Thêm chuyển tiền")
+        self.add_btn = self.head_bar.add(PrimaryButton("Ghi chuyển tiền"))
         self.add_btn.clicked.connect(self._show_add_dialog)
-        row.addWidget(self.add_btn)
-        layout.addWidget(toolbar)
+        self.refresh_action = self.head_bar.more.add("Tải lại", lambda: refresh_page(self))
+
+        filters = FlowRow(self)
+        self.status_combo = filters.add(choice_box("Trạng thái", [
+            *((label, value) for value, label in _STATUS_LABELS.items()),
+            ("Mọi trạng thái", None),
+        ], self._on_status_changed, self))
+        layout.addWidget(filters)
 
         self.data_table = DataTable([
             {"key": "transfer_date", "label": "Ngày chuyển", "sortable": True},
             {"key": "from_wallet", "label": "Từ ví", "sortable": False},
             {"key": "to_wallet", "label": "Đến ví", "sortable": False},
-            {"key": "amount", "label": "Số tiền", "sortable": True},
+            {"key": "amount", "label": "Số tiền", "sortable": True, "align": "right"},
             {"key": "note", "label": "Ghi chú", "sortable": False},
             {"key": "created_by", "label": "Người ghi", "sortable": False},
             {"key": "status", "label": "Trạng thái", "sortable": False},
             {"key": "void_reason", "label": "Lý do hủy", "sortable": False},
-        ], page_size=self._page_size, density=TableDensity.COMPACT)
+        ], page_size=self._page_size, empty_title="Không có khoản chuyển nào")
         self.data_table.sort_requested.connect(self._on_sort)
         self.data_table.page_requested.connect(self._on_page_requested)
         self.data_table.selection_changed.connect(self._on_selection_changed)
         self.data_table.context_menu_requested.connect(self._on_context_menu)
         self.data_table.row_double_clicked.connect(self._on_row_double_clicked)
-        layout.addWidget(self.data_table)
+        layout.addWidget(self.data_table, 1)
 
-        self.totals_label = QLabel(self)
+        self.totals_label = set_role(QLabel(self), "quiet")
         self.totals_label.setWordWrap(True)
-        self.totals_label.setStyleSheet(
-            f"color: {COLORS['text_secondary']}; padding: {SPACING['sm']}px {SPACING['md']}px;"
-        )
         layout.addWidget(self.totals_label)
         self._apply_action_state()
 
@@ -195,9 +183,9 @@ class WalletTransferListPage(QWidget):
                 "transfer_date": item.transfer_date.strftime("%d/%m/%Y"),
                 "from_wallet": WALLET_LABELS[item.from_wallet],
                 "to_wallet": WALLET_LABELS[item.to_wallet],
-                "amount": format_money(item.amount),
+                "amount": amount_text(item.amount, exact=True),
                 "note": item.note or "",
-                "created_by": item.created_by or "-",
+                "created_by": item.created_by or "—",
                 "status": _STATUS_LABELS[item.status],
                 "void_reason": item.void_reason or "",
             } for item in items],
@@ -205,8 +193,8 @@ class WalletTransferListPage(QWidget):
         )
         self.totals_label.setText(
             "Khoản còn hiệu lực trong kỳ. "
-            f"Tiền mặt → Ngân hàng: {format_money(received[Wallet.BANK.value])} · "
-            f"Ngân hàng → Tiền mặt: {format_money(received[Wallet.CASH.value])}. "
+            f"Tiền mặt → Ngân hàng: {money_text(received[Wallet.BANK.value], exact=True)} · "
+            f"Ngân hàng → Tiền mặt: {money_text(received[Wallet.CASH.value], exact=True)}. "
             "Không tính vào thu hay chi."
         )
 
@@ -242,7 +230,7 @@ class WalletTransferListPage(QWidget):
             self._notify("Chưa cấu hình kỳ tài chính.")
             return
         path, _ = QFileDialog.getSaveFileName(
-            self, "Xuất chuyển ví", "wallet_transfers.csv", "CSV Files (*.csv)"
+            self, "Xuất chuyển ví", "wallet_transfers.csv", "Tệp CSV (*.csv)"
         )
         if not path:
             return
@@ -314,10 +302,10 @@ class WalletTransferListPage(QWidget):
 
     def _ensure_write(self, capability) -> bool:
         if not self._can(capability):
-            self._notify("Cần quyền ghi chi phí, phiên WRITE và kỳ tài chính chưa chốt.")
+            self._notify("Cần quyền ghi chi phí, đang ở chế độ sửa và kỳ tài chính chưa chốt.")
             return False
         if self._collaboration_manager is not None and not self._collaboration_manager.ensure_write():
-            self._notify("Cần lấy quyền WRITE trước khi chuyển tiền.")
+            self._notify("Bấm “Bắt đầu sửa” trước khi chuyển tiền.")
             return False
         return True
 
@@ -346,9 +334,9 @@ class WalletTransferListPage(QWidget):
             return
         reason, accepted = QInputDialog.getText(
             self, "Hủy khoản chuyển ví",
-            f"Hủy khoản {format_money(transfer.amount)} ngày {transfer.transfer_date:%d/%m/%Y}, "
+            f"Hủy khoản {money_text(transfer.amount, exact=True)} ngày {transfer.transfer_date:%d/%m/%Y}, "
             f"từ {WALLET_LABELS[transfer.from_wallet]} sang {WALLET_LABELS[transfer.to_wallet]}. "
-            "Khoản này vẫn còn trong danh sách với trạng thái Đã hủy.\n\nLý do hủy *:",
+            "Khoản này vẫn còn trong danh sách với trạng thái Đã hủy.\n\nLý do hủy:",
         )
         if not accepted:
             return

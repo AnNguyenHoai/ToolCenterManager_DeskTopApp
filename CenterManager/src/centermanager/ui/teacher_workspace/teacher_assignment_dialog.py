@@ -6,22 +6,24 @@ from typing import Optional, List
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QDialog, QWidget, QVBoxLayout, QHBoxLayout, QListWidget, QListWidgetItem,
+    QWidget, QVBoxLayout, QHBoxLayout, QListWidget, QListWidgetItem,
     QPushButton, QLabel, QMessageBox
 )
 
+from centermanager.ui.design_system.foundation import AppDialog
 from centermanager.services.teacher_assignment_service import TeacherAssignmentService
 from centermanager.platform.collaboration import CollaborationManager
 from centermanager.platform.notification import NotificationService
 from centermanager.core.current_user import get_current_user
 from centermanager.models.role import RoleDefinitions
 from centermanager.ui.background_action import in_background
+from centermanager.ui.design_system.desktop import set_role
 from centermanager.ui.edit_access import can, server_mode
 from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
 from centermanager.ui.unsaved_line import UnsavedLine
 
 
-class TeacherAssignmentDialog(QDialog):
+class TeacherAssignmentDialog(AppDialog):
     assignments_changed = Signal()
     def __init__(
         self,
@@ -41,7 +43,7 @@ class TeacherAssignmentDialog(QDialog):
         self._all_classes: List = []
         self._assigned_ids: List[int] = []
 
-        self.setWindowTitle("Manage Class Assignments")
+        self.setWindowTitle("Phân công lớp")
         self.setMinimumSize(400, 300)
         self.setModal(True)
 
@@ -53,23 +55,23 @@ class TeacherAssignmentDialog(QDialog):
         layout = QVBoxLayout(self)
 
         # Available classes
-        layout.addWidget(QLabel("Available Classes"))
+        layout.addWidget(set_role(QLabel("Lớp chưa phân công"), "strong"))
         self.available_list = QListWidget()
         self.available_list.setSelectionMode(QListWidget.SelectionMode.MultiSelection)
         layout.addWidget(self.available_list)
 
         # Buttons
         btn_layout = QHBoxLayout()
-        self.assign_btn = QPushButton("→ Assign")
+        self.assign_btn = QPushButton("Phân công")
         self.assign_btn.clicked.connect(self._assign_selected)
-        self.unassign_btn = QPushButton("← Unassign")
+        self.unassign_btn = QPushButton("Gỡ khỏi lớp")
         self.unassign_btn.clicked.connect(self._unassign_selected)
         btn_layout.addWidget(self.assign_btn)
         btn_layout.addWidget(self.unassign_btn)
         layout.addLayout(btn_layout)
 
         # Assigned classes
-        layout.addWidget(QLabel("Assigned Classes"))
+        layout.addWidget(set_role(QLabel("Lớp đang dạy"), "strong"))
         self.assigned_list = QListWidget()
         self.assigned_list.setSelectionMode(QListWidget.SelectionMode.MultiSelection)
         layout.addWidget(self.assigned_list)
@@ -78,9 +80,9 @@ class TeacherAssignmentDialog(QDialog):
         layout.addWidget(self.unsaved_line)
 
         # Done
-        done_btn = QPushButton("Done")
+        done_btn = QPushButton("Đóng")
         done_btn.clicked.connect(self.accept)
-        layout.addWidget(done_btn)
+        layout.addWidget(done_btn, 0, Qt.AlignmentFlag.AlignRight)
 
     def _can_manage_class_assignments(self) -> bool:
         if server_mode():
@@ -106,19 +108,19 @@ class TeacherAssignmentDialog(QDialog):
         self.unassign_btn.setEnabled(role_allowed)
 
         if not role_allowed:
-            message = "Only Admin or Manager accounts can manage teacher class assignments."
+            message = "Chỉ quản trị viên hoặc quản lý được phân công lớp."
             self.assign_btn.setToolTip(message)
             self.unassign_btn.setToolTip(message)
         elif not self._teacher_is_active:
             self.assign_btn.setToolTip(
-                "Inactive teachers cannot accept new class assignments."
+                "Giáo viên đang tạm ngưng không nhận thêm lớp."
             )
 
     def _ensure_write(self, action: str) -> bool:
         if self._collaboration_manager.ensure_write():
             return True
         self._notification_service.notify(
-            f"You must be in WRITE mode to {action}.", "warning"
+            f"Bấm “Bắt đầu sửa” trước khi {action}.", "warning"
         )
         return False
 
@@ -157,16 +159,16 @@ class TeacherAssignmentDialog(QDialog):
     def _assign_selected(self) -> None:
         if not self._can_manage_class_assignments():
             self._notification_service.notify(
-                "Only Admin or Manager accounts can assign classes.",
+                "Chỉ quản trị viên hoặc quản lý được phân công lớp.",
                 "warning",
             )
             return
         if not self._teacher_is_active:
             self._notification_service.notify(
-                "Inactive teachers cannot accept new class assignments.", "warning"
+                "Giáo viên đang tạm ngưng không nhận thêm lớp.", "warning"
             )
             return
-        if not self._ensure_write("assign classes"):
+        if not self._ensure_write("phân công lớp"):
             return
         changed, not_saved = False, set()
         self.unsaved_line.clear()
@@ -183,7 +185,7 @@ class TeacherAssignmentDialog(QDialog):
                         item.data(Qt.ItemDataRole.UserRole) for item in items
                     } - set(self._assigned_ids)
                     break
-                QMessageBox.warning(self, "Error", str(e))
+                QMessageBox.warning(self, "Chưa phân công được", str(e))
         self._update_lists(selected=not_saved)
         if changed:
             self.assignments_changed.emit()
@@ -192,11 +194,11 @@ class TeacherAssignmentDialog(QDialog):
     def _unassign_selected(self) -> None:
         if not self._can_manage_class_assignments():
             self._notification_service.notify(
-                "Only Admin or Manager accounts can unassign classes.",
+                "Chỉ quản trị viên hoặc quản lý được phân công lớp.",
                 "warning",
             )
             return
-        if not self._ensure_write("unassign classes"):
+        if not self._ensure_write("gỡ lớp"):
             return
         changed, not_saved = False, set()
         self.unsaved_line.clear()
@@ -213,7 +215,7 @@ class TeacherAssignmentDialog(QDialog):
                         item.data(Qt.ItemDataRole.UserRole) for item in items
                     } & set(self._assigned_ids)
                     break
-                QMessageBox.warning(self, "Error", str(e))
+                QMessageBox.warning(self, "Lỗi", str(e))
         self._update_lists(selected=not_saved)
         if changed:
             self.assignments_changed.emit()

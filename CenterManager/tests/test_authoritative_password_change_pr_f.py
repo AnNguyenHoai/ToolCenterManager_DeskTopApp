@@ -31,7 +31,7 @@ def test_password_flow_waits_for_authoritative_grant_and_fails_closed():
     assert "WriteTransactionState.WAITING" in source
     assert "WriteGranted" in source
     assert "self._transaction.on_write_granted()" in source
-    assert "Workspace access is blocked" in source
+    assert "chưa vào làm việc được" in source
 
 
 def test_password_flow_does_not_implement_direct_git_publication():
@@ -45,8 +45,8 @@ def test_password_flow_does_not_implement_direct_git_publication():
 def test_password_flow_rejects_stale_pre_handoff_credentials():
     source = read("ui/authoritative_password_change.py")
 
-    assert "credentials changed on another computer" in source
-    assert "sign in with the current password" in source
+    assert "Mật khẩu của tài khoản đã thay đổi ở máy khác" in source
+    assert "đăng nhập bằng mật khẩu hiện tại" in source
 
 
 def test_workspace_unlock_waits_until_transaction_returns_to_idle():
@@ -61,4 +61,4 @@ def test_password_flow_rejects_authorization_changes_during_handoff():
 
     assert 'getattr(fresh_user, "is_active", False)' in source
     assert 'getattr(fresh_user, "role_id", None) != self._role_id' in source
-    assert "permissions can be rebuilt safely" in source
+    assert "đăng nhập lại để nhận đúng quyền" in source

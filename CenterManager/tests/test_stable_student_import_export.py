@@ -37,25 +37,20 @@ def test_preview_rejects_wrong_headers_and_duplicate_codes(tmp_path):
     assert any("bị trùng trong file" in error for error in errors)
 
 
-def test_complete_export_uses_all_pages_and_rejects_count_drift():
-    students = [SimpleNamespace(id=i) for i in range(501)]
-    calls = []
-    class Service:
-        def search_students_page(self, **kwargs):
-            calls.append(kwargs)
-            start = (kwargs["page"] - 1) * kwargs["per_page"]
-            return students[start:start + kwargs["per_page"]], len(students)
+def test_complete_export_takes_every_student_found_not_only_the_page(monkeypatch):
+    exported = []
     page = SimpleNamespace(
-        _advanced_filter_active=False,
-        _advanced_filter_criteria=None,
-        _student_service=Service(), _sort_key="student_code", _sort_asc=False,
-        search_bar=SimpleNamespace(text=lambda: "HS"),
-        _toolbar_filter_values=lambda: SimpleNamespace(status="ACTIVE", enrollment_status=None, assessment_status=None),
+        _matching_ids=list(range(501)), _selected_ids=[], transfer=None,
+        _feedback=SimpleNamespace(
+            begin_operation=lambda *_a: True, finish_operation=lambda *_a: None,
+            success=lambda *_a, **_k: None,
+        ),
+        _export_service=SimpleNamespace(
+            list_rows=lambda student_ids: student_ids, export_excel=exported.append,
+        ),
     )
-    assert len(StudentListPage._students_matching_export_filters(page)) == 501
-    assert [v["page"] for v in calls] == [1, 2, 3]
-
-
+    StudentListPage.export_students(page)
+    assert exported == [list(range(501))]
 def test_active_export_filters_archived():
     source = (Path(__file__).resolve().parents[1] /
               "src/centermanager/services/student_export_service.py").read_text(encoding="utf-8")

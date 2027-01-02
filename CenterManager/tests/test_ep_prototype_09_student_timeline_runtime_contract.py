@@ -23,7 +23,7 @@ def test_timeline_empty_state_is_explicit():
     empty = ast.unparse(_method(cls, "_show_empty"))
     assert "if not events" in set_events
     assert "_show_empty" in set_events
-    assert "No activity yet" in empty
+    assert "Chưa có hoạt động nào." in empty
 
 
 def test_timeline_card_preserves_event_metadata_and_time_display():
@@ -33,5 +33,5 @@ def test_timeline_card_preserves_event_metadata_and_time_display():
     formatter = ast.unparse(_method(cls, "_format_time"))
     assert "_event.event_type" in setup
     assert "_event.created_at" in setup
-    assert "Today" in formatter
-    assert "Yesterday" in formatter
+    assert "Hôm nay" in formatter
+    assert "Hôm qua" in formatter

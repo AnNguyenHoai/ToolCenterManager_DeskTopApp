@@ -96,6 +96,7 @@ class StatisticGrid(QWidget):
             if item.widget():
                 # The new cards may stand elsewhere, so the old ones must not show through.
                 item.widget().hide()
+                item.widget().hide()  # It is only deleted by the next round of events.
                 item.widget().deleteLater()
         self._cards.clear()
 

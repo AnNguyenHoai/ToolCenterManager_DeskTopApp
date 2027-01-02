@@ -16,7 +16,7 @@ def test_shared_search_toolbar_has_compact_consistent_surface():
 
     assert 'self.setObjectName("SharedSearchToolbar")' in source
     assert 'self.search_input.setMaximumWidth(520)' in source
-    assert 'self.clear_btn.setAccessibleName("Clear search and filters")' in source
+    assert 'self.clear_btn.setAccessibleName("Xóa từ tìm và bộ lọc")' in source
 
 
 def test_student_list_remains_reference_for_shared_data_heavy_surface():
@@ -24,7 +24,7 @@ def test_student_list_remains_reference_for_shared_data_heavy_surface():
 
     assert "toolbar = Toolbar(self)" in source
     assert "self.search_bar = SearchToolbar(" in source
-    assert "density=TableDensity.COMPACT" in source
+    assert "self.data_table = DataTable(" in source
     assert "self.bulk_bar = BulkActionBar(toolbar)" in source
 
 
@@ -33,10 +33,10 @@ def test_class_list_uses_shared_toolbar_search_bulk_and_compact_table():
 
     assert "toolbar = Toolbar(self)" in source
     assert "self.search_bar = SearchToolbar(" in source
-    assert '"options": ["Active", "Inactive", "Archived"]' in source
-    assert 'self.search_bar.set_filter_value("status", "Active")' in source
+    assert '"options": list(_STATUS_FILTERS)' in source
+    assert 'self.search_bar.set_filter_value("status", state_text("ACTIVE"))' in source
     assert "self.bulk_bar = BulkActionBar(toolbar)" in source
-    assert "density=TableDensity.COMPACT" in source
+    assert "self.data_table = DataTable(" in source
     assert 'SecondaryButton("🔄 Refresh")' not in source
 
 
@@ -45,12 +45,12 @@ def test_teacher_list_uses_one_all_state_and_shared_controls():
 
     assert "toolbar = Toolbar(self)" in source
     assert "self.search_bar = SearchToolbar(" in source
-    assert '"options": ["Active", "Inactive", "Archived"]' in source
-    assert '"options": ["Has Classes", "No Classes"]' in source
+    assert '"options": ["Đang dạy", "Tạm ngưng", "Đã lưu trữ"]' in source
+    assert '"options": ["Đang có lớp", "Chưa có lớp"]' in source
     assert '"All Assignments"' not in source
     assert '"All Current"' not in source
     assert "self.bulk_bar = BulkActionBar(toolbar)" in source
-    assert "density=TableDensity.COMPACT" in source
+    assert "DataTable(" in source
 
 
 def test_employee_list_uses_shared_search_toolbar_and_compact_data_table():
@@ -61,7 +61,7 @@ def test_employee_list_uses_shared_search_toolbar_and_compact_data_table():
     assert "self.search_bar = SearchToolbar(" in employee_block
     assert "self.search = self.search_bar.search_input" in employee_block
     assert 'self.filter = self.search_bar.filter_controls["status"]' in employee_block
-    assert "density=TableDensity.COMPACT" in employee_block
+    assert "DataTable(" in employee_block
     assert 'title = QLabel("Employees")' not in employee_block.split("@staticmethod", 1)[0]
 
 
@@ -72,11 +72,10 @@ def test_finance_lists_use_shared_search_and_compact_tables_without_filter_rewri
         "finance_workspace/outstanding_list_page.py",
     ):
         source = _source(relative)
-        assert "SearchToolbar(" in source
-        assert "density=TableDensity.COMPACT" in source
-        assert "SearchBar(" not in source
-        assert "COLORS['surface_page']" in source
-        assert "COLORS['border_default']" in source
+        # FEAT-023: one wrapping row of filters, and the table of every page.
+        assert "FlowRow(self)" in source and "FinanceSearch(" in source
+        assert "DataTable(" in source
+        assert "SearchBar(" not in source and "setStyleSheet(" not in source
 
 
 def test_finance_action_labels_no_longer_depend_on_emoji_glyphs():
@@ -87,5 +86,5 @@ def test_finance_action_labels_no_longer_depend_on_emoji_glyphs():
     for source in (income, expense, outstanding):
         assert "🔄" not in source
         assert "⬇" not in source
-    assert 'PrimaryButton("Thêm thu nhập")' in income
-    assert 'PrimaryButton("Thêm chi phí")' in expense
+    assert 'PrimaryButton("Ghi khoản thu")' in income
+    assert 'PrimaryButton("Ghi khoản chi")' in expense

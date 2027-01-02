@@ -57,13 +57,7 @@ class VisualRegressionGallery(QWidget):
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
 
-        self.top_bar = ApplicationTopBar(
-            user_name="Nguyen Hoai An",
-            role_name="Administrator",
-            runtime_version="v1.0.0-rc1",
-            sync_status="idle",
-            parent=self,
-        )
+        self.top_bar = ApplicationTopBar(parent=self)
         root.addWidget(self.top_bar)
 
         self.header = WorkspaceHeader("Student Workspace", "Students", self)
@@ -150,8 +144,9 @@ def _semantic_snapshot(gallery: VisualRegressionGallery) -> dict[str, object]:
 
 
 def _sampled_color_count(image: QImage) -> int:
-    step_x = max(1, image.width() // 80)
-    step_y = max(1, image.height() // 45)
+    # Close enough together that a control moved by a pixel does not change the verdict.
+    step_x = max(1, image.width() // 320)
+    step_y = max(1, image.height() // 180)
     colors = {
         image.pixelColor(x, y).rgba()
         for x in range(0, image.width(), step_x)
@@ -180,7 +175,7 @@ def _emit_visual_artifact(gallery: VisualRegressionGallery, state: str) -> tuple
 
 def test_visual_baseline_is_token_aligned():
     baseline = json.loads(BASELINE_PATH.read_text(encoding="utf-8"))
-    assert baseline["geometry"]["top_bar_min_height"] == COMPONENT_METRICS["app_top_bar_height"]
+    assert baseline["geometry"]["edit_strip_height"] == COMPONENT_METRICS["edit_strip_height"]
     assert baseline["geometry"]["page_header_min_height"] == COMPONENT_METRICS["page_header_height"]
     assert baseline["viewport"] == {"width": 1280, "height": 720}
 
@@ -196,7 +191,7 @@ def test_visual_gallery_matches_baseline_and_emits_png(app, state):
 
     assert gallery.size().width() == baseline["viewport"]["width"]
     assert gallery.size().height() == baseline["viewport"]["height"]
-    assert gallery.top_bar.minimumHeight() == baseline["geometry"]["top_bar_min_height"]
+    assert gallery.top_bar.edit_strip.height() == baseline["geometry"]["edit_strip_height"]
     assert gallery.header.minimumHeight() == baseline["geometry"]["page_header_min_height"]
     assert gallery.header.page_title_label.text() == "Students"
     assert _semantic_snapshot(gallery) == baseline["states"][state]

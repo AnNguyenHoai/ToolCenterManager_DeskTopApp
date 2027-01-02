@@ -140,8 +140,8 @@ def test_ui_projects_freeze_resume_with_write_and_domain_state_guards():
     root = Path(__file__).resolve().parents[1]
     source = (root / "src/centermanager/ui/student_workspace/enrollment_widget.py").read_text(encoding="utf-8")
 
-    assert 'Button("Pause tuition"' in source
-    assert 'Button("Resume tuition"' in source
+    assert 'Button("Tạm dừng học phí"' in source
+    assert 'Button("Tính lại học phí"' in source
     assert "self._write_enabled and open_freeze is None" in source
     assert "self._write_enabled and open_freeze is not None" in source
     assert "self._enrollment_service.freeze(" in source

@@ -8,7 +8,7 @@ import time
 import pytest
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QDialog, QLabel, QLineEdit, QMessageBox, QPushButton
+from PySide6.QtWidgets import QDialog, QLabel, QLineEdit, QMessageBox, QPushButton
 from sqlalchemy import func, select, update
 
 import centermanager.remote_app as remote_app
@@ -18,6 +18,8 @@ from centermanager.core.current_user import get_current_user
 from centermanager.models.user import User
 from centermanager.ui.change_password_dialog import ChangePasswordDialog
 from centermanager.ui.edit_access import server_mode
+from centermanager.ui.find_widgets import top_level_widgets, widgets_in
+from centermanager.ui.home.home_page import HomePage
 from centermanager.ui.remote_login_dialog import (
     LOADING_TEXT,
     NO_SERVER_TEXT,
@@ -35,6 +37,11 @@ LOGIN, LOGOUT = "/api/v1/auth/login", "/api/v1/auth/logout"
 OPENING = {LOGIN, "/api/v1/auth/me", "/api/v1/rpc/manifest"}
 HOME = "HomeDashboardService.get_workspace_summaries"
 BACKUP = "BackupStatusService.get_status"
+SESSIONS_TO_DO = {
+    "ClassService.list_classes", "SessionService.get_sessions_for_classes",
+    "ClassService.get_contract_alerts",
+}
+DEBTS_TO_DO = {"OutstandingService.get_outstanding_page"}
 
 
 def _fill(dialog, username: str = "admin", password: str = PASSWORD) -> None:
@@ -91,8 +98,8 @@ def test_the_window_stays_alive_while_the_server_thinks(link) -> None:
         _fill(dialog)
         started = time.perf_counter()
         dialog.login_btn.click()
-        assert dialog.spinner.isVisible() and dialog.status_label.text() == SIGNING_IN_TEXT
-        assert dialog.status_label.isVisible()
+        assert dialog.spinner.isVisible() and dialog.login_btn.text() == SIGNING_IN_TEXT
+        assert dialog.login_btn.isVisible()
         assert not dialog.username_edit.isEnabled() and not dialog.password_edit.isEnabled()
         assert not dialog.login_btn.isEnabled() and not dialog.change_server_button.isEnabled()
         assert dialog.cancel_btn.isEnabled()
@@ -107,14 +114,26 @@ def test_the_window_stays_alive_while_the_server_thinks(link) -> None:
     assert len(angles) > 10, "the spinner stands still"
 
 
-@pytest.mark.parametrize("username, extra", (
-    ("admin", {BACKUP}), ("manager", set()), ("teacher", set()), ("finance", set()),
+@pytest.mark.parametrize("username, extra, to_do", (
+    ("admin", {BACKUP}, SESSIONS_TO_DO | DEBTS_TO_DO), ("manager", set(), SESSIONS_TO_DO | DEBTS_TO_DO),
+    ("teacher", set(), SESSIONS_TO_DO), ("finance", set(), DEBTS_TO_DO),
 ))
-def test_home_is_there_after_five_calls_at_most(app, username, extra) -> None:
+def test_home_is_there_after_five_calls_at_most(app, monkeypatch, username, extra, to_do) -> None:
+    sent_until_home: list[str] = []
+    load = HomePage.load_to_do
+
+    def load_to_do(home) -> None:
+        assert home.isVisible() and home._cards, "what is to be done follows Home"
+        sent_until_home.extend(app.transport.sent)
+        load(home)
+
+    monkeypatch.setattr(HomePage, "load_to_do", load_to_do)
+
     def work(app) -> None:
         sent = app.transport.sent
-        assert len(sent) == len(set(sent)) <= 5
-        assert set(sent) == OPENING | {HOME} | extra
+        assert len(sent) == len(set(sent)) and len(sent_until_home) <= 5
+        assert OPENING | {HOME} <= set(sent_until_home) <= OPENING | {HOME} | extra
+        assert set(sent) == OPENING | {HOME} | extra | to_do
         assert app.window.visible_page() is app.window.home_page and app.window.home_page._cards
         if username == "finance":
             return
@@ -147,11 +166,16 @@ def test_there_is_always_a_window_until_home_is_shown(app, monkeypatch) -> None:
     build = remote_app.create_main_window
 
     def create(*args, **kwargs):
-        dialog = next(w for w in QApplication.topLevelWidgets()
+        dialog = next(w for w in top_level_widgets()
                       if isinstance(w, RemoteLoginDialog) and w.isVisible())
         screen = dialog.waiting_screen
         assert screen.isVisible() and screen.spinner.isVisible()
-        seen.append([label.text() for label in screen.findChildren(QLabel) if label.isVisible()])
+        seen.append([label.text() for label in widgets_in(screen, QLabel)
+                     if label.isVisible() and label.text()])
+        # The name of the center stays beside the card (test_new_frame.py shows it at 1366);
+        # the screen of this test is too narrow for it.
+        assert any(label.text().startswith("ANTECHKIDS")
+                   for label in widgets_in(dialog.page.introduction, QLabel))
         window = build(*args, **kwargs)
         assert dialog.isVisible()
         return window
@@ -160,7 +184,7 @@ def test_there_is_always_a_window_until_home_is_shown(app, monkeypatch) -> None:
 
     def done(dialog, result) -> None:
         assert any(
-            w.isVisible() for w in QApplication.topLevelWidgets() if isinstance(w, RemoteMainWindow)
+            w.isVisible() for w in top_level_widgets() if isinstance(w, RemoteMainWindow)
         )
         close(dialog, result)
 
@@ -168,8 +192,8 @@ def test_there_is_always_a_window_until_home_is_shown(app, monkeypatch) -> None:
     monkeypatch.setattr(RemoteLoginDialog, "done", done)
     app.run("teacher", PASSWORD, _nothing)
     (texts,) = seen
-    assert texts[0] == "ANTECHKIDS" and texts[1].startswith("Xin chào, ")
-    assert texts[2] == LOADING_TEXT
+    assert texts[0].startswith("Xin chào, ")
+    assert texts[1] == LOADING_TEXT
 
 
 def test_an_error_while_the_window_is_built_is_not_swallowed(app, monkeypatch) -> None:
@@ -325,8 +349,8 @@ def _what_is_shown(app) -> dict:
     """What the signed-in user can see and press."""
     window = app.window
     shown = {
-        "user": window.app_top_bar.user_button.text(),
-        "role": window.app_top_bar.role_label.text(),
+        "user": window.global_sidebar.foot.user_label.text(),
+        "role": window.global_sidebar.foot.role_name,
         "menu": [n for n, item in window.global_sidebar._items.items() if not item.isHidden()],
         "home": [card.workspace_id for card in window.home_page._cards],
         "locked": [
@@ -338,7 +362,7 @@ def _what_is_shown(app) -> dict:
         page = shell.list_page
         shown[name] = (
             page.data_table.total_rows,
-            [(b.text(), b.isEnabled()) for b in page.findChildren(QPushButton) if b.text()],
+            [(b.text(), b.isEnabled()) for b in widgets_in(page, QPushButton) if b.text()],
         )
     return shown
 
@@ -374,7 +398,7 @@ def test_the_next_user_sees_nothing_of_the_one_before(server, database) -> None:
         assert not first["file"].exists()
         assert get_current_user().username == "teacher"
         assert [
-            type(w).__name__ for w in QApplication.topLevelWidgets()
+            type(w).__name__ for w in top_level_widgets()
             if isinstance(w, (RemoteMainWindow, QDialog)) and w.isVisible()
         ] == ["RemoteMainWindow"]
         sent = len(first["transport"].sent), first["transport"].asked_for_changes
@@ -390,7 +414,7 @@ def test_the_next_user_sees_nothing_of_the_one_before(server, database) -> None:
 
 def test_signing_out_twice_and_as_the_same_user(app) -> None:
     def leave(app) -> None:
-        app.window.app_top_bar.sign_out_action.trigger()
+        app.window.global_sidebar.foot.sign_out_button.click()
         app.sign_out()
 
     app.then_sign_in_as("manager", PASSWORD, leave)
@@ -407,7 +431,7 @@ def test_the_server_does_not_hear_the_sign_out(link) -> None:
     def leave(app) -> None:
         line.never_answer(LOGOUT)
         started = time.monotonic()
-        app.window.app_top_bar.sign_out_action.trigger()
+        app.window.global_sidebar.foot.sign_out_button.click()
         screen = app.window.waiting_screen
         assert screen.isVisible() and screen.step_label.text() == "Đang đăng xuất…"
         assert screen.geometry() == app.window.rect()
@@ -446,7 +470,7 @@ def test_closing_during_the_sign_out_ends_the_app(link) -> None:
 
     def leave_and_close(app) -> None:
         line.never_answer(LOGOUT)
-        app.window.app_top_bar.sign_out_action.trigger()
+        app.window.global_sidebar.foot.sign_out_button.click()
         app.window.close()
 
     app.run("manager", PASSWORD, leave_and_close)  # No second sign-in dialog opens.
@@ -470,7 +494,7 @@ def test_unsaved_input_is_asked_about(app, leave, button) -> None:
         window._on_workspace_selected("admin")
         window.admin_workspace.navigate_to("settings")
         app.settle()
-        edit = window.admin_workspace.settings_page.findChildren(QLineEdit)[0]
+        edit = widgets_in(window.admin_workspace.settings_page, QLineEdit)[0]
         edit.setText("Typed but not saved")
         app.answer(QMessageBox, press("Ở lại"))
         leave(window)

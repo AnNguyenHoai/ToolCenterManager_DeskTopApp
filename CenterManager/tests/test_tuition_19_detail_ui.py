@@ -31,7 +31,7 @@ def test_tuition_detail_renders_canonical_settlement_ledger_without_recalculatin
 def test_tuition_detail_explanation_matches_effective_settlement_scope():
     source = _dialog_source()
 
-    assert "thanh toán, hoàn tiền, điều chỉnh tín dụng và tín dụng chuyển lớp" in source
+    assert "thanh toán, hoàn tiền, giảm giá và phần chuyển lớp" in source
     assert "các khoản đã đóng chỉ gồm" not in source
     assert "Tuition Income ACTIVE được gắn đúng Enrollment" not in source
     assert 'tabs.addTab(self._payment_tab(), "Lịch sử thanh toán")' in source

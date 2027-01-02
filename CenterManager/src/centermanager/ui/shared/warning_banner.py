@@ -10,7 +10,6 @@ from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QSizePol
 from centermanager.ui.app_icon import AppIcon
 from centermanager.ui.design_system.tokens import (
     COLORS,
-    COMPONENT_METRICS,
     FONT_FAMILY,
     FONT_WEIGHTS,
     RADIUS,
@@ -35,7 +34,7 @@ class WarningBanner(QFrame):
         message: str,
         icon: str = "!",
         severity: str = "warning",
-        action_text: Optional[str] = "Open →",
+        action_text: Optional[str] = "Mở",
         action_data: Optional[object] = None,
         parent: Optional[QWidget] = None,
     ) -> None:
@@ -49,28 +48,26 @@ class WarningBanner(QFrame):
         self.setObjectName("SharedWarningBanner")
         self.setFrameShape(QFrame.Shape.NoFrame)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        self.setMinimumHeight(56)
+        self.setMinimumHeight(40)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(SPACING["md"], SPACING["sm"], SPACING["md"], SPACING["sm"])
+        layout.setContentsMargins(SPACING["md"], SPACING["xs"], SPACING["md"], SPACING["xs"])
         layout.setSpacing(SPACING["md"])
 
         if AppIcon.supports(icon):
             icon_label = AppIcon(
                 icon,
                 size=18,
-                color=COLORS["text_inverse"],
-                tile_color=fg,
-                tile_size=36,
+                color=fg,
                 parent=self,
             )
         else:
             icon_label = QLabel(icon or "!", self)
             icon_label.setObjectName("WarningIconTile")
             icon_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            icon_label.setFixedSize(36, 36)
+            icon_label.setFixedSize(24, 24)
         layout.addWidget(icon_label)
 
         self.message_label = QLabel(message, self)
@@ -90,7 +87,7 @@ class WarningBanner(QFrame):
             f"""
             QFrame#SharedWarningBanner {{
                 background: {bg};
-                border: {COMPONENT_METRICS['border_width']}px solid {fg};
+                border: 1px solid {bg};
                 border-radius: {RADIUS['lg']}px;
             }}
             QFrame#SharedWarningBanner:hover {{

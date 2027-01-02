@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 )
 from shiboken6 import isValid
 
+from centermanager.ui.find_widgets import widgets_in
 from centermanager.ui.shared.data_table import DataTable
 
 _KEY = Qt.ItemDataRole.UserRole
@@ -31,16 +32,16 @@ class ViewState:
         self._focus = QApplication.focusWidget()
         if self._focus is not None and not page.isAncestorOf(self._focus):
             self._focus = None
-        self._tables = [(table, table.current_page) for table in page.findChildren(DataTable)]
+        self._tables = [(table, table.current_page) for table in widgets_in(page, DataTable)]
         self._selections = []
-        for view in [*page.findChildren(QTableWidget), *page.findChildren(QListWidget)]:
+        for view in [*widgets_in(page, QTableWidget), *widgets_in(page, QListWidget)]:
             rows = {index.row() for index in view.selectedIndexes()}
             keys = {self._key(view, row) for row in rows} - {None}
             if keys:
                 self._selections.append((view, keys, self._key(view, view.currentRow())))
         self._scrolled = [
             (bar, bar.value())
-            for area in page.findChildren(QAbstractScrollArea)
+            for area in widgets_in(page, QAbstractScrollArea)
             for bar in (area.verticalScrollBar(), area.horizontalScrollBar())
             if bar.value()
         ]

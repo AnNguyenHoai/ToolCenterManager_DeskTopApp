@@ -30,6 +30,7 @@ from centermanager.client import HTTPTransport
 from centermanager.core.config import Config
 from centermanager.core.current_user import set_current_user
 from centermanager.ui import background_action
+from centermanager.ui.find_widgets import top_level_widgets, widgets_in
 from centermanager.ui.remote_login_dialog import RemoteLoginDialog
 from centermanager.ui.remote_main_window import RemoteMainWindow
 
@@ -85,7 +86,7 @@ class _LogText(logging.Handler):
 def button(parent, text: str) -> QPushButton:
     """The working button with this text."""
     found = [
-        item for item in parent.findChildren(QPushButton)
+        item for item in widgets_in(parent, QPushButton)
         if item.text() == text and item.isEnabled()
     ]
     assert found, f"No enabled button {text!r}"
@@ -164,7 +165,7 @@ class DesktopApp:
         self._uses.append(use)
 
     def sign_out(self) -> None:
-        self.window.app_top_bar.sign_out_action.trigger()
+        self.window.global_sidebar.foot.sign_out_button.click()
         until(lambda: not self.window.isVisible())
 
     def settle(self) -> None:
@@ -264,10 +265,15 @@ class DesktopApp:
         self.settle()
         return shell.content_stack.currentWidget()
 
-    def open_student(self, student_id: int):
+    def open_student(self, student_id: int, tab: str = ""):
+        """The profile of a student, with the tab of this name in front (``documents_tab``)."""
         self.window._on_workspace_selected("student")
         self.students.show_student(student_id)
         self.settle()
+        if tab:
+            detail = self.students.detail_page
+            detail.tab_widget.setCurrentWidget(getattr(detail, tab))
+            self.settle()
         return self.students.detail_page
 
     def open_class(self, class_id: int):
@@ -301,7 +307,7 @@ class DesktopApp:
 
         def work() -> int:
             self.window = next(
-                item for item in QApplication.topLevelWidgets()
+                item for item in top_level_widgets()
                 if isinstance(item, RemoteMainWindow) and item.isVisible()
             )
             # Until here the waiting screen of the sign-in was in front.

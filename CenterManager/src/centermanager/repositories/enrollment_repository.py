@@ -3,7 +3,7 @@ Enrollment repository - data access for Enrollment entity.
 """
 from datetime import date
 from decimal import Decimal
-from typing import Iterable, List, Optional, Tuple
+from typing import Collection, Iterable, List, Optional, Tuple
 
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import and_, case, desc, func, or_, select
@@ -389,6 +389,18 @@ class EnrollmentRepository(BaseRepository[Enrollment]):
             Enrollment.class_id.in_(class_ids),
             Enrollment.reconciled_into_enrollment_id.is_(None),
         ).all()
+
+    def list_of_students(self, student_ids: Collection[int]) -> List[Enrollment]:
+        """Every contract of these students that counts for tuition, ended ones included."""
+        return self._session.query(Enrollment).options(
+            joinedload(Enrollment.student),
+            joinedload(Enrollment.class_).lazyload(Class.teachers),
+            joinedload(Enrollment.freezes),
+        ).filter(
+            Enrollment.student_id.in_(student_ids),
+            Enrollment.class_id.isnot(None),
+            Enrollment.reconciled_into_enrollment_id.is_(None),
+        ).order_by(Enrollment.id).all()
 
     def get_by_class(self, class_id: int) -> List[Enrollment]:
         return self._session.query(Enrollment).options(

@@ -6,8 +6,9 @@ import logging
 from collections.abc import Iterator
 from typing import Optional
 
-from PySide6.QtWidgets import QDialog, QDialogButtonBox, QMessageBox, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QDialogButtonBox, QMessageBox, QVBoxLayout, QWidget
 
+from centermanager.ui.design_system.foundation import AppDialog
 from centermanager.client.read_ahead import Read
 from centermanager.core.invoice import invoice_label
 from centermanager.services.income_service import IncomeService
@@ -17,11 +18,12 @@ from centermanager.ui.record_navigation import RecordNavigator
 from centermanager.ui.remote_errors import close_unloaded, show_not_loaded, shown_by_main_window
 from centermanager.ui.shared import DataTable, TableDensity
 from centermanager.ui.shared.row_actions import RowAction, offer_row_actions
+from centermanager.ui.words import INCOME_TYPES, amount_text, choice_text, wallet_text
 
 logger = logging.getLogger(__name__)
 
 
-class StudentPaymentsDialog(QDialog):
+class StudentPaymentsDialog(AppDialog):
     def __init__(
         self, income_service: IncomeService, student_id: int, student_name: str,
         parent: Optional[QWidget] = None,
@@ -41,8 +43,8 @@ class StudentPaymentsDialog(QDialog):
                 {"key": "date", "label": "Ngày", "sortable": True},
                 {"key": "income_type", "label": "Loại", "sortable": True},
                 {"key": "class_name", "label": "Lớp"},
-                {"key": "amount", "label": "Số tiền", "sortable": True},
-                {"key": "payment_method", "label": "Wallet", "sortable": True},
+                {"key": "amount", "label": "Số tiền", "sortable": True, "align": "right"},
+                {"key": "payment_method", "label": "Hình thức", "sortable": True},
                 {"key": "invoice", "label": "Hóa đơn"},
             ],
             page_size=self._page_size, density=TableDensity.COMPACT,
@@ -83,10 +85,10 @@ class StudentPaymentsDialog(QDialog):
             [{
                 "_id": income.id,
                 "date": income.payment_date.strftime("%d/%m/%Y"),
-                "income_type": income.income_type,
-                "class_name": income.class_.name if income.class_ else "-",
-                "amount": f"{income.amount:,.0f}",
-                "payment_method": income.payment_method,
+                "income_type": choice_text(INCOME_TYPES, income.income_type),
+                "class_name": income.class_.name if income.class_ else "—",
+                "amount": amount_text(income.amount, exact=True),
+                "payment_method": wallet_text(income.payment_method),
                 "invoice": invoice_label(income.invoice_status),
             } for income in self._incomes],
             total, page=self._page, page_size=self._page_size,

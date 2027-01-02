@@ -103,7 +103,7 @@ def test_restore_without_selection_never_returns_silently(monkeypatch):
     page.restore_selected()
 
     assert warnings
-    assert "Select a validated backup" in warnings[0]
+    assert "Hãy chọn một bản sao lưu còn dùng được." in warnings[0]
     assert notifications.messages == []
 
 
@@ -138,7 +138,7 @@ def test_restore_selected_calls_service_and_surfaces_failure(monkeypatch, qapp):
         ("C:/uat/Backup/manual_A", "UAT restore A", "RESTORE manual_A")
     ]
     assert notifications.messages[-1] == (
-        "Restore failed: synthetic restore rejection",
+        "Chưa khôi phục được: synthetic restore rejection",
         "error",
     )
 
@@ -150,4 +150,4 @@ def test_create_backup_rejects_write_mode_with_visible_feedback():
 
     assert service.create_calls == []
     assert notifications.messages[-1][1] == "warning"
-    assert "Finish Editing before creating a backup" in notifications.messages[-1][0]
+    assert "Hãy bấm “Kết thúc sửa” trước khi sao lưu." in notifications.messages[-1][0]

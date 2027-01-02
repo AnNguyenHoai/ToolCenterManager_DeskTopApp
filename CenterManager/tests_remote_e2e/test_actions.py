@@ -47,7 +47,7 @@ ROUND_TRIP = 0.15
 
 def _type(page, text: str) -> None:
     """The user has typed this and stopped."""
-    page.search_bar.search_input.setText(text)
+    getattr(page.search_bar, "search_input", page.search_bar).setText(text)
     page._search_debounce.stop()
     page._search_debounce.timeout.emit()
 
@@ -104,18 +104,17 @@ def _students(app: DesktopApp, watch: Watch, ids) -> None:
 
 def _student_record(app: DesktopApp, watch: Watch, ids) -> None:
     page = app.open_student(ids.student)
-    quick = page.quick_actions
     watch.opens(
         "Hồ sơ: mở form phụ huynh", lambda: page._on_edit_parent(ids.parent), ParentDialog,
         _save(watch, "Hồ sơ: lưu phụ huynh", lambda f: f.phone_edit.setText("0911111111")),
     )
     app.answer(NoteDialog, _save(
         watch, "Hồ sơ: lưu ghi chú", lambda f: f.content_edit.setPlainText("Entered")))
-    quick.add_note_btn.click()
+    page.notes_widget.add_btn.click()
     app.settle()
     watch.opens(
         "Hồ sơ: mở ghi chú để sửa", lambda: page.notes_widget._edit_note(ids.note), NoteEditDialog)
-    watch.does("Hồ sơ: xóa ghi chú", button(page.notes_widget, "✕").click)
+    watch.does("Hồ sơ: xóa ghi chú", button(page.notes_widget, "Xóa").click)
 
     def assess(dialog) -> None:
         dialog.rating_widget.set_value(4)
@@ -123,7 +122,9 @@ def _student_record(app: DesktopApp, watch: Watch, ids) -> None:
             edit.setPlainText("Entered")
 
     app.answer(AssessmentDialog, _save(watch, "Hồ sơ: lưu đánh giá", assess))
-    quick.add_assessment_btn.click()
+    page.tab_widget.setCurrentWidget(page.assessment_tab)
+    app.settle()
+    page.assessment_section.add_btn.click()
     app.settle()
 
     page.tab_widget.setCurrentWidget(page.enrollment_tab)
@@ -137,12 +138,12 @@ def _student_record(app: DesktopApp, watch: Watch, ids) -> None:
         assert not dialog.isVisible()
 
     app.number_of = lambda _proposed, _least, most: most  # no lesson before it
-    watch.does("Ghi danh: tạm dừng học phí", button(enrollments, "Pause tuition").click)
-    watch.does("Ghi danh: học lại", button(enrollments, "Resume tuition").click)
-    watch.opens("Chuyển lớp: mở hộp thoại", button(enrollments, "Transfer class").click,
+    watch.does("Ghi danh: tạm dừng học phí", button(enrollments, "Tạm dừng học phí").click)
+    watch.does("Ghi danh: học lại", button(enrollments, "Tính lại học phí").click)
+    watch.opens("Chuyển lớp: mở hộp thoại", button(enrollments, "Chuyển lớp").click,
                 EnrollmentTransferDialog, transfer)
     app.answer(ConfirmationDialog, watch.confirms)
-    watch.does("Ghi danh: rút khỏi lớp", button(enrollments, "Withdraw").click)
+    watch.does("Ghi danh: rút khỏi lớp", button(enrollments, "Cho nghỉ").click)
 
 
 def _classes(app: DesktopApp, watch: Watch, ids) -> None:
@@ -157,7 +158,7 @@ def _classes(app: DesktopApp, watch: Watch, ids) -> None:
     month = app.open_classes("monthly_attendance").monthly_attendance_page
     month.year.setValue(ids.lesson_day.year)
     month.month.setValue(ids.lesson_day.month)
-    watch.does("Điểm danh tháng: xem tháng khác", button(month, "Làm mới").click)
+    watch.does("Điểm danh tháng: xem tháng khác", button(month.head_bar, "Xem").click)
 
     page = app.open_class(ids.target_class)
 
@@ -181,7 +182,9 @@ def _classes(app: DesktopApp, watch: Watch, ids) -> None:
         "Buổi học: mở cửa sổ", lambda: page.schedule_widget._open_session_detail(ids.due_session),
         SessionDetailDialog, teach,
     )
-    watch.does("Lớp: tải lại lịch học", button(page.schedule_widget, "🔄 Refresh Schedule").click)
+    watch.does("Lớp: tải lại lịch học", next(
+        action for action in page.head.more.actions_menu.actions() if action.text() == "Tải lại"
+    ).trigger)
 
 
 def _income_and_expense(app: DesktopApp, watch: Watch, ids) -> None:
@@ -192,7 +195,7 @@ def _income_and_expense(app: DesktopApp, watch: Watch, ids) -> None:
     watch.does("Khoản thu: sắp xếp", lambda: _sort(page, 0))
     watch.does(
         "Khoản thu: đổi số dòng mỗi trang", lambda: page.data_table.page_requested.emit(1, 100))
-    watch.does("Khoản thu: xuất CSV", page.export_btn.click)
+    watch.does("Khoản thu: xuất CSV", page.export_action.trigger)
 
     def pay(dialog) -> None:
         dialog.source_combo.setCurrentIndex(1)
@@ -209,7 +212,7 @@ def _income_and_expense(app: DesktopApp, watch: Watch, ids) -> None:
     page = app.open_finance("expense")
     watch.does("Khoản chi: tìm kiếm", lambda: _type(page, "pens"))
     watch.does("Khoản chi: bỏ lọc", page._clear_filters)
-    watch.does("Khoản chi: xuất CSV", page.export_btn.click)
+    watch.does("Khoản chi: xuất CSV", page.export_action.trigger)
 
     def spend(dialog) -> None:
         dialog.desc_edit.setPlainText("Whiteboard pens")
@@ -247,7 +250,7 @@ def _books(app: DesktopApp, watch: Watch, ids) -> None:
     watch.does("Tài chính: đổi kỳ", lambda: shell.period_combo.setCurrentIndex(
         (shell.period_combo.currentIndex() + 1) % shell.period_combo.count()))
     watch.opens(
-        "Tài chính: mở cấu hình kỳ", shell.period_config_btn.click, FinancePeriodConfigDialog)
+        "Tài chính: mở cấu hình kỳ", shell.period_config_action.trigger, FinancePeriodConfigDialog)
 
 
 def _staff(app: DesktopApp, watch: Watch, ids) -> None:
@@ -275,7 +278,7 @@ def _staff(app: DesktopApp, watch: Watch, ids) -> None:
     profile.phone.setText("0955555555")
     watch.does("Nhân viên: lưu hồ sơ", profile.save_btn.click)
     tabs = profile.tabs
-    tabs.setCurrentIndex(next(n for n in range(tabs.count()) if tabs.tabText(n) == "Schedule"))
+    tabs.setCurrentIndex(next(n for n in range(tabs.count()) if tabs.tabText(n) == "Lịch làm việc"))
     app.settle()
     schedule = profile._schedule_widget
     watch.does("Lịch làm: tuần sau", schedule.next_week.click)
@@ -293,7 +296,7 @@ def _staff(app: DesktopApp, watch: Watch, ids) -> None:
     page = employees.stack.currentWidget()
     page.table.selectRow(next(
         row for row in range(page.table.rowCount())
-        if page.table.item(row, 0) and "Submitted" in " ".join(
+        if page.table.item(row, 0) and "Đã gửi" in " ".join(
             page.table.item(row, column).text() for column in range(page.table.columnCount())
             if page.table.item(row, column))
     ))

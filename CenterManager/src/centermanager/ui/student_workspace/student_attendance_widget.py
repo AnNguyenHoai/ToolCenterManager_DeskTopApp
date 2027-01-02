@@ -9,11 +9,12 @@ from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
 from centermanager.models.session import session_title
 from centermanager.services.attendance_service import AttendanceService
+from centermanager.ui.attendance_labels import ATTENDANCE_LABELS
+from centermanager.ui.design_system.desktop import set_role
 from centermanager.ui.design_system.feedback import FeedbackController
-from centermanager.ui.design_system.foundation import Card
-from centermanager.ui.design_system.tokens import COLORS, FONT_WEIGHTS, SPACING, TYPOGRAPHY
+from centermanager.ui.design_system.tokens import SPACING
 from centermanager.ui.record_navigation import RecordNavigator
-from centermanager.ui.shared import DataTable, TableDensity
+from centermanager.ui.shared import DataTable
 from centermanager.ui.shared.row_actions import RowAction, offer_row_actions
 
 logger = logging.getLogger(__name__)
@@ -40,33 +41,22 @@ class StudentAttendanceWidget(QWidget):
 
     def _setup_ui(self) -> None:
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(SPACING["lg"], SPACING["lg"], SPACING["lg"], SPACING["lg"])
+        layout.setContentsMargins(0, SPACING["md"], 0, 0)
         layout.setSpacing(SPACING["md"])
-
-        summary = Card(
-            "Attendance summary",
-            "Attendance is read-only here and is recorded from class sessions.",
-            parent=self,
-        )
-        self.rate_label = QLabel("Attendance rate: —", summary)
-        self.rate_label.setStyleSheet(
-            f"color: {COLORS['text_primary']}; font-size: {TYPOGRAPHY['section_title']}px; "
-            f"font-weight: {FONT_WEIGHTS['semibold']};"
-        )
-        summary.add_widget(self.rate_label)
-        layout.addWidget(summary)
+        self.rate_label = set_role(QLabel("", self), "sectionTitle")
+        layout.addWidget(self.rate_label)
 
         self.data_table = DataTable(
             [
-                {"key": "date", "label": "Date", "sortable": True},
-                {"key": "class", "label": "Class", "sortable": True},
-                {"key": "session", "label": "Session", "sortable": False},
-                {"key": "status", "label": "Status", "sortable": True},
+                {"key": "date", "label": "Ngày", "sortable": True},
+                {"key": "class", "label": "Lớp", "sortable": True},
+                {"key": "session", "label": "Buổi", "sortable": False},
+                {"key": "status", "label": "Điểm danh", "sortable": True},
+                {"key": "note", "label": "Ghi chú", "sortable": False},
             ],
             page_size=20,
-            density=TableDensity.COMPACT,
-            empty_title="No attendance records",
-            empty_message="Attendance will appear after the student has recorded class sessions.",
+            empty_title="Chưa có buổi nào được điểm danh",
+            empty_message="Điểm danh được ghi trong từng buổi học của lớp.",
             sort_local_data=True,
             parent=self,
         )
@@ -89,7 +79,7 @@ class StudentAttendanceWidget(QWidget):
 
     def _show_empty(self) -> None:
         self.data_table.set_data([], 0)
-        self.rate_label.setText("Attendance rate: —")
+        self.rate_label.setText("Tỷ lệ có mặt: —")
 
     def set_student(self, student_id: int) -> None:
         self._student_id = student_id
@@ -111,8 +101,11 @@ class StudentAttendanceWidget(QWidget):
                         "_id": attendance.id,
                         "date": session.scheduled_date.strftime("%d/%m/%Y"),
                         "class": class_name,
-                        "session": f"#{session.session_number} - {session_title(session)}",
-                        "status": attendance.status,
+                        "session": f"{session.session_number} · {session_title(session)}",
+                        "status": ATTENDANCE_LABELS.get(attendance.status, attendance.status),
+                        "note": attendance.teacher_note or "",
+                        "_tones": {"status": "state_danger"}
+                        if attendance.status in ("Absent", "Excused") else {},
                         "_sort": {
                             "date": session.scheduled_date,
                             "class": session.class_.name if session.class_ else None,
@@ -124,21 +117,21 @@ class StudentAttendanceWidget(QWidget):
             self.data_table.set_data(rows, len(rows))
             if rows:
                 rate = self._attendance_service.get_attendance_rate_for_student(self._student_id)
-                self.rate_label.setText(f"Attendance rate: {rate:.1f}%")
+                self.rate_label.setText(f"Tỷ lệ có mặt: {rate:.1f}%")
             else:
-                self.rate_label.setText("Attendance rate: —")
+                self.rate_label.setText("Tỷ lệ có mặt: —")
             logger.info("Loaded %s attendance records for student %s", len(rows), self._student_id)
         except Exception as exc:
             logger.exception("Failed to load student attendance")
-            self.rate_label.setText("Attendance rate: unavailable")
+            self.rate_label.setText("Chưa tải được điểm danh")
             self.data_table.set_error(
-                "Attendance records could not be loaded.",
-                title="Unable to load attendance",
+                "Chưa tải được điểm danh của học sinh.",
+                title="Chưa tải được",
                 retry_callback=self._load_data,
             )
             self._feedback.system_error(
                 exc,
-                message="Attendance records could not be loaded.",
+                message="Chưa tải được điểm danh của học sinh.",
                 retry_action_id="student-attendance-refresh",
                 key="student-attendance-load",
             )

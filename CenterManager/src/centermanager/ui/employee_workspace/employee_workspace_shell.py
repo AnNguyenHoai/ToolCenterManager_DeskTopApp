@@ -14,6 +14,7 @@ from centermanager.core.clock import get_clock
 from centermanager.core.current_user import get_current_user
 from centermanager.core.data_areas import DataArea
 from centermanager.services.employee_service import EmployeeNotFoundError, EmployeeServiceError
+from centermanager.ui.design_system.desktop import set_role
 from centermanager.ui.background_action import in_background, opening
 from centermanager.ui.edit_access import server_mode
 from centermanager.ui.page_loading import (
@@ -21,6 +22,7 @@ from centermanager.ui.page_loading import (
 )
 from centermanager.ui.record_navigation import go_back, note_origin
 from centermanager.ui.remote_errors import NOT_LOADED_TITLE, shown_by_main_window
+from centermanager.ui.design_system.page import page_margins
 from centermanager.ui.workspace_header import WorkspaceHeader
 from centermanager.ui.workspace_navigation import WorkspaceNavigation
 from .employee_list_page import EMPLOYEE_GONE_TEXT, EmployeeListPage, EmployeeProfileDialog
@@ -47,45 +49,34 @@ class LazyEmployeeProfileDialog(EmployeeProfileDialog):
     def _build_schedule_tab(self):
         page = QWidget()
         layout = QVBoxLayout(page)
-        layout.setContentsMargins(8, 12, 8, 8)
-        title = QLabel("Expected working schedule")
-        title.setStyleSheet("font-size: 16px; font-weight: 700;")
-        hint = QLabel("Weekly rules and date-specific exceptions.")
-        hint.setStyleSheet("color: #68737d;")
-        layout.addWidget(title)
+        layout.setContentsMargins(0, 12, 0, 0)
+        hint = QLabel("Lịch lặp lại hằng tuần và những ngày làm khác lịch.")
+        set_role(hint, "quiet")
         layout.addWidget(hint)
-        placeholder = QLabel("Select the Schedule tab to load this employee's schedule.")
+        placeholder = QLabel("Đang tải…")
         placeholder.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(placeholder, 1)
         self._schedule_placeholder = placeholder
-        self.tabs.addTab(page, "Schedule")
+        self.tabs.addTab(page, "Lịch làm việc")
 
     def _build_working_time_tab(self):
         page = QWidget()
         layout = QVBoxLayout(page)
-        layout.setContentsMargins(8, 12, 8, 8)
-        title = QLabel("Actual working time")
-        title.setStyleSheet("font-size: 16px; font-weight: 700;")
-        hint = QLabel("Recorded attendance and approved working-time entries.")
-        hint.setStyleSheet("color: #68737d;")
-        layout.addWidget(title)
+        layout.setContentsMargins(0, 12, 0, 0)
+        hint = QLabel("Giờ đã chấm công và giờ làm đã ghi.")
+        set_role(hint, "quiet")
         layout.addWidget(hint)
-        placeholder = QLabel("Select the Attendance tab to load working-time records.")
+        placeholder = QLabel("Đang tải…")
         placeholder.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(placeholder, 1)
         self._working_time_placeholder = placeholder
-        self.tabs.addTab(page, "Attendance")
+        self.tabs.addTab(page, "Chấm công")
 
     def _show_employee(self):
         """Show identity and profile without touching operational tabs."""
         e = self.employee
-        self.header.setText(e.full_name or "Employee")
-        self.subheader.setText(
-            f"{e.employee_code or '-'}  •  {e.position or 'Position not set'}  •  "
-            f"{e.department or 'Department not set'}"
-        )
-        self.status_badge.setText((e.employment_status or "UNKNOWN").replace("_", " "))
-        self.code.setText(e.employee_code or "-")
+        self._show_identity()
+        self.code.setText(e.employee_code or "—")
         self.name.setText(e.full_name or "")
         self.dob.set_value(e.date_of_birth)
         self.gender.setText(e.gender or "")
@@ -94,7 +85,7 @@ class LazyEmployeeProfileDialog(EmployeeProfileDialog):
         self.address.setPlainText(e.address or "")
         self.department.setText(e.department or "")
         self.position.setText(e.position or "")
-        self.status.setCurrentText(e.employment_status or "ACTIVE")
+        self._choose_status(e.employment_status)
         self.hire.set_value(e.hire_date)
         self._loaded_payload = self._payload()
         self._apply_edit_state()
@@ -102,8 +93,8 @@ class LazyEmployeeProfileDialog(EmployeeProfileDialog):
     def _on_tab_changed(self, index):
         tab_text = self.tabs.tabText(index)
         missing = {
-            "Schedule": self._schedule_widget is None,
-            "Attendance": self._working_time_widget is None,
+            "Lịch làm việc": self._schedule_widget is None,
+            "Chấm công": self._working_time_widget is None,
         }.get(tab_text, False)
         if missing:
             load_page(
@@ -124,7 +115,7 @@ class LazyEmployeeProfileDialog(EmployeeProfileDialog):
         from centermanager.ui.employee_workspace.employee_working_time_widget import (
             working_time_reads,
         )
-        if tab_text == "Schedule":
+        if tab_text == "Lịch làm việc":
             if self._schedule_widget is not None:
                 yield from self._schedule_widget.page_reads()
             else:
@@ -132,16 +123,16 @@ class LazyEmployeeProfileDialog(EmployeeProfileDialog):
                     self.ss, self.employee.id, self.ss.next_week(),
                     editable=self._schedule_editable(),
                 )
-        elif tab_text == "Attendance":
+        elif tab_text == "Chấm công":
             if self._working_time_widget is not None:
                 yield from self._working_time_widget.page_reads()
             else:
                 yield working_time_reads(self.wts, self.employee.id, get_clock().today())
 
     def _ensure_tab(self, tab_text):
-        if tab_text == "Schedule":
+        if tab_text == "Lịch làm việc":
             self._ensure_schedule_widget()
-        elif tab_text == "Attendance":
+        elif tab_text == "Chấm công":
             self._ensure_working_time_widget()
 
     def _schedule_editable(self):
@@ -161,8 +152,8 @@ class LazyEmployeeProfileDialog(EmployeeProfileDialog):
                     raise
                 return
         widget = {
-            "Schedule": self._schedule_widget,
-            "Attendance": self._working_time_widget,
+            "Lịch làm việc": self._schedule_widget,
+            "Chấm công": self._working_time_widget,
         }.get(self.tabs.tabText(self.tabs.currentIndex()))
         if widget is not None:
             widget.refresh()
@@ -189,7 +180,7 @@ class LazyEmployeeProfileDialog(EmployeeProfileDialog):
         except Exception as exc:
             logger.exception("Failed to lazy-load employee schedule: employee_id=%s", self.employee.id)
             if self._schedule_placeholder is not None:
-                self._schedule_placeholder.setText(f"Could not load schedule.\n\n{exc}")
+                self._schedule_placeholder.setText(f"Chưa tải được lịch làm việc.\n\n{exc}")
 
     def _ensure_working_time_widget(self):
         if self._working_time_widget is not None:
@@ -211,7 +202,7 @@ class LazyEmployeeProfileDialog(EmployeeProfileDialog):
         except Exception as exc:
             logger.exception("Failed to lazy-load employee working time: employee_id=%s", self.employee.id)
             if self._working_time_placeholder is not None:
-                self._working_time_placeholder.setText(f"Could not load working time.\n\n{exc}")
+                self._working_time_placeholder.setText(f"Chưa tải được giờ làm.\n\n{exc}")
 
     def _apply_edit_state(self):
         super()._apply_edit_state()
@@ -238,30 +229,29 @@ class MyEmployeeProfilePage(QWidget):
 
     def _setup(self):
         root = QVBoxLayout(self)
-        root.setContentsMargins(28, 24, 28, 24)
+        root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(16)
-        self.title = QLabel("My Employee Profile")
-        self.title.setStyleSheet("font-size: 24px; font-weight: 700;")
+        self.title = QLabel("Hồ sơ của tôi")
+        set_role(self.title, "sectionTitle")
         root.addWidget(self.title)
-        self.summary = QLabel("Select My Profile to load your employee profile.")
-        self.summary.setStyleSheet("font-size: 14px;")
+        self.summary = QLabel("Đang tải…")
         root.addWidget(self.summary)
         form = QFormLayout()
         form.setVerticalSpacing(12)
         self.fields = {}
         for key, label in [
-            ("employee_code", "Employee Code"), ("full_name", "Full Name"),
-            ("phone", "Phone"), ("email", "Email"), ("department", "Department"),
-            ("position", "Position"), ("employment_status", "Status"), ("hire_date", "Hire Date"),
+            ("employee_code", "Mã"), ("full_name", "Họ tên"),
+            ("phone", "Điện thoại"), ("email", "Email"), ("department", "Bộ phận"),
+            ("position", "Chức vụ"), ("employment_status", "Tình trạng"), ("hire_date", "Ngày vào làm"),
         ]:
-            value = QLabel("-")
+            value = QLabel("—")
             value.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
             self.fields[key] = value
             form.addRow(f"{label}:", value)
         root.addLayout(form)
         self.cv_label = QLabel("CV: -")
         root.addWidget(self.cv_label)
-        self.edit_btn = QPushButton("Edit My Profile")
+        self.edit_btn = QPushButton("Sửa hồ sơ của tôi")
         self.edit_btn.clicked.connect(self.edit_profile)
         root.addWidget(self.edit_btn)
         root.addStretch()
@@ -278,9 +268,9 @@ class MyEmployeeProfilePage(QWidget):
         except EmployeeServiceError as exc:
             logger.warning("Current account has no linked employee: %s", exc)
             self.employee = None
-            self.summary.setText("No employee profile is linked to this account.")
+            self.summary.setText("Tài khoản này chưa gắn với hồ sơ nhân viên nào.")
             for field in self.fields.values():
-                field.setText("-")
+                field.setText("—")
             self.cv_label.setText("CV: -")
             self.edit_btn.setEnabled(False)
             return
@@ -294,21 +284,21 @@ class MyEmployeeProfilePage(QWidget):
                 self.cv_label.setText("CV: —")
                 self.edit_btn.setEnabled(False)
             return
-        self.title.setText(employee.full_name or "My Employee Profile")
+        self.title.setText(employee.full_name or "Hồ sơ của tôi")
         self.summary.setText(
-            f"{employee.employee_code}  •  {employee.position or 'Position not set'}  •  "
-            f"{employee.department or 'Department not set'}"
+            f"{employee.employee_code}  ·  {employee.position or 'Chưa có chức vụ'}  ·  "
+            f"{employee.department or 'Chưa có bộ phận'}"
         )
         for key, field in self.fields.items():
             value = getattr(employee, key, None)
-            field.setText(str(value) if value not in (None, "") else "-")
+            field.setText(str(value) if value not in (None, "") else "—")
         try:
             docs = self._documents.list_documents(employee.id)
             cv = next((d for d in docs if d.document_type == "CV"), None)
-            self.cv_label.setText(f"CV: {cv.original_filename}" if cv else "CV: Not uploaded")
+            self.cv_label.setText(f"CV: {cv.original_filename}" if cv else "CV: chưa có")
         except Exception:
             logger.exception("Failed to load current employee documents")
-            self.cv_label.setText("CV: Unable to load")
+            self.cv_label.setText("CV: chưa tải được")
         self.edit_btn.setEnabled(self._write_enabled)
 
     def set_write_enabled(self, enabled: bool) -> None:
@@ -327,7 +317,7 @@ class MyEmployeeProfilePage(QWidget):
                     editable=self._write_enabled,
                 ),
                 lambda: at_once(Read(self._documents, "list_documents", self.employee.id)),
-                title="My Employee Profile", size=(900, 620),
+                title="Hồ sơ của tôi", size=(900, 620),
             )
             if dialog.exec():
                 show_change(self, self.refresh)
@@ -335,7 +325,7 @@ class MyEmployeeProfilePage(QWidget):
             logger.exception("Failed to open self-service employee profile")
             if shown_by_main_window(exc):
                 return
-            QMessageBox.critical(self, "My Profile", f"Could not open profile.\n\nReason: {exc}")
+            QMessageBox.critical(self, "Hồ sơ của tôi", f"Chưa mở được hồ sơ.\n\n{exc}")
 
 
 class MyEmployeeSchedulePage(QWidget):
@@ -352,11 +342,11 @@ class MyEmployeeSchedulePage(QWidget):
 
     def _setup(self):
         self.root = QVBoxLayout(self)
-        self.root.setContentsMargins(28, 24, 28, 24)
-        self.title = QLabel("My Schedule")
-        self.title.setStyleSheet("font-size:24px;font-weight:700;")
+        self.root.setContentsMargins(0, 0, 0, 0)
+        self.title = QLabel("Lịch làm việc")
+        set_role(self.title, "sectionTitle")
         self.root.addWidget(self.title)
-        self.body = QLabel("Select Schedule to load your working schedule.")
+        self.body = QLabel("Đang tải…")
         self.root.addWidget(self.body)
         self.root.addStretch()
 
@@ -385,7 +375,7 @@ class MyEmployeeSchedulePage(QWidget):
             if self._widget is None:
                 self.body.setText(
                     NOT_LOADED_TITLE if shown_by_main_window(exc)
-                    else f"Could not load schedule.\n\n{exc}"
+                    else f"Chưa tải được lịch làm việc.\n\n{exc}"
                 )
             elif server_mode():
                 self._widget.show_week_not_loaded()
@@ -439,26 +429,25 @@ class EmployeeWorkspaceShell(QWidget):
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
-        self.header = WorkspaceHeader("Employee Workspace", "Employees" if self.management_mode else "My Profile")
-        self.header.back_home_clicked.connect(self.go_home.emit)
+        self.header = WorkspaceHeader("Nhân viên", "Danh sách" if self.management_mode else "Hồ sơ của tôi")
         root.addWidget(self.header)
         body = QHBoxLayout()
-        body.setContentsMargins(0, 0, 0, 0)
+        body.setContentsMargins(*page_margins())
         body.setSpacing(0)
         self.nav = WorkspaceNavigation(
-            "Employee Workspace",
+            "Nhân viên",
             self.capabilities.management_nav_items() if self.management_mode else self.capabilities.self_nav_items(),
+            self,
         )
         self.nav.page_selected.connect(self.navigate_to)
-        body.addWidget(self.nav)
         self.stack = QStackedWidget()
 
         if self.management_mode:
             self._management_placeholders = {}
             for page_id, text in (
-                ("employees", "Select Employees to load the employee list."),
-                ("registrations", "Select Work Registrations to load registrations."),
-                ("my_registration", "Select My Work Registration to load your registration."),
+                ("employees", "Đang tải…"),
+                ("registrations", "Đang tải…"),
+                ("my_registration", "Đang tải…"),
             ):
                 placeholder = self._placeholder(text)
                 self._management_placeholders[page_id] = placeholder
@@ -472,11 +461,11 @@ class EmployeeWorkspaceShell(QWidget):
             self.stack.addWidget(self.self_page)
             self._self_placeholders["profile"] = self.self_page
 
-            self.attendance_page = self._placeholder("Select Attendance to load your working time.")
+            self.attendance_page = self._placeholder("Đang tải…")
             self._self_placeholders["attendance"] = self.attendance_page
             self.stack.addWidget(self.attendance_page)
 
-            self.registration_page = self._placeholder("Select Work Registration to load your registration.")
+            self.registration_page = self._placeholder("Đang tải…")
             self._self_placeholders["registration"] = self.registration_page
             self.stack.addWidget(self.registration_page)
 
@@ -484,6 +473,7 @@ class EmployeeWorkspaceShell(QWidget):
             self._self_placeholders["schedule"] = self.schedule_page
             self.stack.addWidget(self.schedule_page)
 
+        self.header.follow(self.stack)
         body.addWidget(self.stack, 1)
         root.addLayout(body)
 
@@ -590,7 +580,7 @@ class EmployeeWorkspaceShell(QWidget):
             self.attendance_page = widget
         except Exception as exc:
             logger.exception("Failed to lazy-load self attendance")
-            self.attendance_page.setText(f"Could not load attendance.\n\n{exc}")
+            self.attendance_page.setText(f"Chưa tải được chấm công.\n\n{exc}")
             self._explain_missing_page(self.attendance_page, exc)
 
     def _wait_in_front(self, build, reads):
@@ -599,7 +589,7 @@ class EmployeeWorkspaceShell(QWidget):
         self._waiting_page = QWidget(self)
         self.stack.addWidget(self._waiting_page)
         self.stack.setCurrentWidget(self._waiting_page)
-        self.header.set_context("Employee Workspace", "Employee Profile")
+        self.header.set_context("Nhân viên", "Hồ sơ nhân viên")
         load_page(self._waiting_page, build, reads=reads)
 
     def _stop_waiting(self):
@@ -621,7 +611,7 @@ class EmployeeWorkspaceShell(QWidget):
         self.stack.addWidget(self.profile_page)
         self.stack.setCurrentWidget(self.profile_page)
         self._stop_waiting()
-        self.header.set_context("Employee Workspace", f"Employee Profile • {employee.employee_code}")
+        self.header.set_context("Nhân viên", f"Hồ sơ nhân viên · {employee.employee_code}")
 
     def _refresh_list_after_saving(self, profile_page):
         # The list is hidden then and is read again when the user goes back to
@@ -673,7 +663,7 @@ class EmployeeWorkspaceShell(QWidget):
             logger.exception("Could not open employee %s", employee_id)
             if not shown_by_main_window(exc):
                 QMessageBox.critical(
-                    self, "Employee Profile", f"Could not open profile.\n\nReason: {exc}"
+                    self, "Hồ sơ nhân viên", f"Chưa mở được hồ sơ.\n\n{exc}"
                 )
             return False
         show(employee)
@@ -706,8 +696,8 @@ class EmployeeWorkspaceShell(QWidget):
         self.stack.addWidget(self.registration_detail_page)
         self.stack.setCurrentWidget(self.registration_detail_page)
         employee = getattr(registration, "employee", None)
-        code = getattr(employee, "employee_code", "-")
-        self.header.set_context("Employee Workspace", f"Registration Detail • {code}")
+        code = getattr(employee, "employee_code", "—")
+        self.header.set_context("Nhân viên", f"Đăng ký ca làm · {code}")
 
     def close_registration_detail(self):
         if self.registration_detail_page is not None:
@@ -718,7 +708,7 @@ class EmployeeWorkspaceShell(QWidget):
         if self.registration_review_page is not None:
             self.stack.setCurrentWidget(self.registration_review_page)
             self.nav.set_active_page("registrations")
-            self.header.set_context("Employee Workspace", "Work Registrations")
+            self.header.set_context("Nhân viên", "Đăng ký ca làm")
             load_page(self.registration_review_page)
 
     def visible_page(self):
@@ -745,24 +735,24 @@ class EmployeeWorkspaceShell(QWidget):
     def _page_to_open(self, page_id):
         """The page in the menu of this user or what stands there until it is made."""
         allowed, page, title = {
-            "employees": (self.capabilities.management, self.list_page, "Employees"),
+            "employees": (self.capabilities.management, self.list_page, "Danh sách"),
             "registrations": (
                 self.capabilities.registration_all, self.registration_review_page,
-                "Work Registrations",
+                "Đăng ký ca làm",
             ),
             "my_registration": (
                 self.capabilities.registration_self, self.management_self_registration,
-                "My Work Registration",
+                "Đăng ký ca của tôi",
             ),
         }.get(page_id, (False, None, "")) if self.management_mode else {
             "attendance": (
-                self.capabilities.attendance_self, self.attendance_page, "Attendance"
+                self.capabilities.attendance_self, self.attendance_page, "Chấm công"
             ),
             "registration": (
-                self.capabilities.registration_self, self.registration_page, "Work Registration"
+                self.capabilities.registration_self, self.registration_page, "Đăng ký ca làm"
             ),
-            "schedule": (self.capabilities.schedule_self, self.schedule_page, "Schedule"),
-            "profile": (True, self.self_page, "My Profile"),
+            "schedule": (self.capabilities.schedule_self, self.schedule_page, "Lịch làm việc"),
+            "profile": (True, self.self_page, "Hồ sơ của tôi"),
         }.get(page_id, (False, None, ""))
         if allowed and page is None:
             page = self._management_placeholders[page_id]
@@ -805,7 +795,7 @@ class EmployeeWorkspaceShell(QWidget):
         self.stack.setCurrentWidget(page)
         self._stop_waiting()
         self.nav.set_active_page(page_id)
-        self.header.set_context("Employee Workspace", title)
+        self.header.set_context("Nhân viên", title)
         load_page(
             page, lambda: self._fill_page(page_id),
             reads=lambda: self._page_reads(page_id, page),
@@ -819,7 +809,7 @@ class EmployeeWorkspaceShell(QWidget):
                 if self.list_page is not None:
                     self.stack.setCurrentWidget(self.list_page)
                     self.nav.set_active_page("employees")
-                    self.header.set_context("Employee Workspace", "Employees")
+                    self.header.set_context("Nhân viên", "Danh sách")
                     if not created:
                         self.list_page.refresh()
                 return
@@ -829,7 +819,7 @@ class EmployeeWorkspaceShell(QWidget):
                 if self.registration_review_page is not None:
                     self.stack.setCurrentWidget(self.registration_review_page)
                     self.nav.set_active_page("registrations")
-                    self.header.set_context("Employee Workspace", "Work Registrations")
+                    self.header.set_context("Nhân viên", "Đăng ký ca làm")
                     if not created:
                         self.registration_review_page.refresh()
                 return
@@ -839,7 +829,7 @@ class EmployeeWorkspaceShell(QWidget):
                 if self.management_self_registration is not None and not isinstance(self.management_self_registration, QLabel):
                     self.stack.setCurrentWidget(self.management_self_registration)
                     self.nav.set_active_page("my_registration")
-                    self.header.set_context("Employee Workspace", "My Work Registration")
+                    self.header.set_context("Nhân viên", "Đăng ký ca của tôi")
                     if not created and hasattr(self.management_self_registration, "refresh"):
                         self.management_self_registration.refresh()
                 elif server_mode():
@@ -856,7 +846,7 @@ class EmployeeWorkspaceShell(QWidget):
             created = self._attendance_widget is None
             self._ensure_attendance_page()
             self.stack.setCurrentWidget(self.attendance_page)
-            self.header.set_context("Employee Workspace", "Attendance")
+            self.header.set_context("Nhân viên", "Chấm công")
             self.nav.set_active_page("attendance")
             if not created and hasattr(self.attendance_page, "refresh"):
                 self.attendance_page.refresh()
@@ -870,13 +860,13 @@ class EmployeeWorkspaceShell(QWidget):
             self._ensure_registration_page()
             if self.registration_page is not None and not isinstance(self.registration_page, QLabel):
                 self.stack.setCurrentWidget(self.registration_page)
-                self.header.set_context("Employee Workspace", "Work Registration")
+                self.header.set_context("Nhân viên", "Đăng ký ca làm")
                 self.nav.set_active_page("registration")
                 if not created and hasattr(self.registration_page, "refresh"):
                     self.registration_page.refresh()
             elif server_mode():
                 self.stack.setCurrentWidget(self._self_placeholders["registration"])
-                self.header.set_context("Employee Workspace", "Work Registration")
+                self.header.set_context("Nhân viên", "Đăng ký ca làm")
                 self.nav.set_active_page("registration")
             return
 
@@ -885,14 +875,14 @@ class EmployeeWorkspaceShell(QWidget):
                 logger.warning("Blocked schedule navigation without schedule.view.self")
                 return
             self.stack.setCurrentWidget(self.schedule_page)
-            self.header.set_context("Employee Workspace", "Schedule")
+            self.header.set_context("Nhân viên", "Lịch làm việc")
             self.nav.set_active_page("schedule")
             self.schedule_page.refresh()
             return
 
         if page_id == "profile":
             self.stack.setCurrentWidget(self.self_page)
-            self.header.set_context("Employee Workspace", "My Profile")
+            self.header.set_context("Nhân viên", "Hồ sơ của tôi")
             self.nav.set_active_page("profile")
             self.self_page.refresh()
             return

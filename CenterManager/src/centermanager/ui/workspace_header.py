@@ -1,33 +1,17 @@
 # -*- coding: utf-8 -*-
-"""WorkspaceHeader - production page header and breadcrumb context."""
+"""The head of a workspace page that does not have a ``PageHead`` of its own."""
 from __future__ import annotations
 
 from typing import Optional
 
-from PySide6.QtCore import Signal
-from PySide6.QtWidgets import QLabel, QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QStackedWidget, QWidget
 
-from centermanager.ui.application_shell import Breadcrumbs
-from centermanager.ui.design_system.tokens import (
-    COLORS,
-    COMPONENT_METRICS,
-    FONT_FAMILY,
-    FONT_WEIGHTS,
-    SPACING,
-    TYPOGRAPHY,
-)
+from centermanager.ui.design_system.page import PageHead
+from centermanager.ui.design_system.tokens import COMPONENT_METRICS, SPACING
 
 
-class WorkspaceHeader(QWidget):
-    """Shared page header for all workspace shells.
-
-    Existing ``set_context`` and ``home_btn`` contracts are preserved so
-    workspace navigation logic can migrate without behavioural changes.
-    UI-PROD-09 lets the header grow with desktop typography instead of clipping
-    it into a fixed-height prototype frame.
-    """
-
-    back_home_clicked = Signal()
+class WorkspaceHeader(PageHead):
+    """One line with the name of the open page."""
 
     def __init__(
         self,
@@ -35,52 +19,36 @@ class WorkspaceHeader(QWidget):
         current_page_label: str = "",
         parent: Optional[QWidget] = None,
     ) -> None:
-        super().__init__(parent)
-        self._workspace_name = workspace_name
-        self._current_page = current_page_label
-        self._setup_ui()
-
-    def _setup_ui(self) -> None:
-        self.setObjectName("WorkspacePageHeader")
-        self.setMinimumHeight(COMPONENT_METRICS["page_header_height"])
-        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        self.setStyleSheet(
-            f"""
-            QWidget#WorkspacePageHeader {{
-                background: {COLORS['surface_page']};
-                border: none;
-                border-bottom: {COMPONENT_METRICS['border_width']}px solid {COLORS['border_default']};
-            }}
-            """
-        )
-
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(SPACING["lg"], SPACING["sm"], SPACING["lg"], SPACING["sm"])
-        layout.setSpacing(SPACING["xs"])
-
-        self.breadcrumbs = Breadcrumbs(self._workspace_name, self._current_page, self)
-        self.breadcrumbs.home_clicked.connect(self.back_home_clicked.emit)
-        self.home_btn = self.breadcrumbs.home_button
-        layout.addWidget(self.breadcrumbs)
-
-        self.page_title_label = QLabel(self._current_page or self._workspace_name, self)
-        self.page_title_label.setAccessibleName("Current page")
-        self.page_title_label.setStyleSheet(
-            f"color: {COLORS['text_primary']}; font-family: {FONT_FAMILY}; "
-            f"font-size: {TYPOGRAPHY['page_title']}px; font-weight: {FONT_WEIGHTS['semibold']}; border: none;"
-        )
-        layout.addWidget(self.page_title_label)
-
-        # Legacy inspection-only alias; intentionally not part of the visible layout.
-        self.context_label = QLabel(f"{self._workspace_name} / {self._current_page}", self)
-        self.context_label.setVisible(False)
+        super().__init__(current_page_label or workspace_name, parent=parent)
+        side = COMPONENT_METRICS["page_margin"]
+        self.layout().setContentsMargins(side, SPACING["md"], side, SPACING["xs"])
+        self.setFixedHeight(COMPONENT_METRICS["page_header_height"])
+        self.page_title_label = self.title_label
 
     def set_context(self, workspace_name: str, page_label: str) -> None:
-        self._workspace_name = workspace_name
-        self._current_page = page_label
-        self.breadcrumbs.set_path(workspace_name, page_label)
-        self.page_title_label.setText(page_label or workspace_name)
-        self.context_label.setText(f"{workspace_name} / {page_label}")
+        self.set_title(page_label or workspace_name)
+
+    def follow(self, pages: QStackedWidget) -> None:
+        """Show what the page in front puts here (``head_bar``).
+
+        A page with a head of its own says so with ``HAS_OWN_HEAD``.
+        """
+        bars = {}
+
+        def show_bar(_index: int = -1) -> None:
+            page = pages.currentWidget()
+            # Looked up when the page comes in front: a shell may make its pages late.
+            bar = getattr(page, "head_bar", None)
+            if bar is not None and page not in bars:
+                bars[page] = bar
+                self._row.addWidget(bar, 1)
+            for other, shown in bars.items():
+                shown.setVisible(other is page)
+            self.bar.setVisible(bar is None)
+            self.setVisible(not getattr(page, "HAS_OWN_HEAD", False))
+
+        pages.currentChanged.connect(show_bar)
+        show_bar()
 
 
 __all__ = ["WorkspaceHeader"]

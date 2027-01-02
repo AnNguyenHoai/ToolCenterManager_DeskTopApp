@@ -22,37 +22,37 @@ def app():
 
 
 def test_header_shows_single_waiter_to_active_editor(app):
-    top = ApplicationTopBar(user_name="Holder")
+    top = ApplicationTopBar()
     top.set_mode("WRITE", "success")
     top.set_transaction_text("Editing")
     top.set_waiting_requests(1, "Hoàng Việt")
 
     assert not top.waiting_request_badge.isHidden()
-    assert top.waiting_request_badge.text() == "1 waiting"
-    assert "Hoàng Việt is waiting for editing access" in top.guidance_panel.label.text()
-    assert "Finish editing" in top.guidance_panel.label.text()
+    assert top.waiting_request_badge.text() == "1 người đang chờ"
+    assert "Hoàng Việt đang chờ được sửa" in top.guidance_label.text()
+    assert "Kết thúc sửa" in top.guidance_label.text()
 
 
 def test_header_summarizes_multiple_waiters_and_next_user(app):
-    top = ApplicationTopBar(user_name="Holder")
+    top = ApplicationTopBar()
     top.set_mode("WRITE", "success")
     top.set_transaction_text("Editing")
     top.set_waiting_requests(3, "Nguyễn An")
 
-    assert top.waiting_request_badge.text() == "3 waiting"
-    assert "3 users are waiting for editing access" in top.guidance_panel.label.text()
-    assert "Next: Nguyễn An" in top.guidance_panel.label.text()
+    assert top.waiting_request_badge.text() == "3 người đang chờ"
+    assert "3 người đang chờ được sửa" in top.guidance_label.text()
+    assert "tiếp theo là Nguyễn An" in top.guidance_label.text()
 
 
 def test_header_clears_waiter_notice_when_queue_is_empty(app):
-    top = ApplicationTopBar(user_name="Holder")
+    top = ApplicationTopBar()
     top.set_mode("WRITE", "success")
     top.set_transaction_text("Editing")
     top.set_waiting_requests(1, "User B")
     top.set_waiting_requests(0)
 
     assert top.waiting_request_badge.isHidden()
-    assert "After changing data" in top.guidance_panel.label.text()
+    assert "Sửa xong" in top.guidance_label.text()
 
 
 def test_main_window_projects_snapshot_queue_instead_of_discarding_it():

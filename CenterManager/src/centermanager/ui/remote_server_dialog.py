@@ -7,8 +7,6 @@ from typing import Optional
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QDialog,
-    QHBoxLayout,
     QLabel,
     QLineEdit,
     QPushButton,
@@ -25,6 +23,13 @@ from centermanager.client.server_address import (
 )
 from centermanager.core.version import APPLICATION_VERSION
 from centermanager.ui.background import run_in_background
+from centermanager.ui.design_system.desktop import set_role, use_app_style
+from centermanager.ui.design_system.foundation import AppDialog
+from centermanager.ui.design_system.tokens import SPACING
+from centermanager.ui.sign_in_page import (
+    FIELD_STYLE, LARGE_WINDOW_FLAGS, LARGE_WINDOW_MINIMUM, BusyButton, SignInPage, card_layout,
+    card_title,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -58,7 +63,7 @@ PROBLEM_TEXTS = {
 }
 
 
-class RemoteServerDialog(QDialog):
+class RemoteServerDialog(AppDialog):
     """Accepted only with an address where a CenterManager server has just answered."""
 
     def __init__(
@@ -73,40 +78,46 @@ class RemoteServerDialog(QDialog):
         # The check whose answer counts; closing the dialog drops it.
         self._check: Optional[object] = None
 
-        self.setWindowTitle("CenterManager - Máy chủ")
-        self.setMinimumWidth(460)
-        self.setWindowFlags(self.windowFlags() & ~Qt.WindowType.WindowContextHelpButtonHint)
+        use_app_style()
+        self.setWindowTitle("AnTechKids - Máy chủ")
+        self.setWindowFlags(LARGE_WINDOW_FLAGS)
+        self.setMinimumSize(*LARGE_WINDOW_MINIMUM)
+        self.page = SignInPage(self)
+        outside = QVBoxLayout(self)
+        outside.setContentsMargins(0, 0, 0, 0)
+        outside.addWidget(self.page)
 
-        layout = QVBoxLayout(self)
-        layout.setSpacing(12)
-        heading = QLabel("Địa chỉ máy chủ")
-        heading.setStyleSheet("font-size: 18px; font-weight: bold; color: #1976d2;")
-        layout.addWidget(heading)
-        hint = QLabel("Nhập địa chỉ do quản trị viên cung cấp. App chỉ hỏi một lần.")
+        content = QWidget(self.page.card)
+        layout = card_layout(content)
+        layout.addWidget(card_title("Địa chỉ máy chủ", content))
+        hint = set_role(
+            QLabel("Nhập địa chỉ do quản trị viên cung cấp. App chỉ hỏi một lần."), "quiet"
+        )
         hint.setWordWrap(True)
         layout.addWidget(hint)
+        layout.addSpacing(SPACING["xs"])
+        layout.addWidget(set_role(QLabel("Địa chỉ"), "strong"))
         self.address_edit = QLineEdit(address)
         self.address_edit.setPlaceholderText("app.example.com")
         self.address_edit.setAccessibleName("Địa chỉ máy chủ")
-        self.address_edit.setFixedHeight(32)
+        self.address_edit.setStyleSheet(FIELD_STYLE)
         layout.addWidget(self.address_edit)
         self.status_label = QLabel()
         self.status_label.setTextFormat(Qt.TextFormat.PlainText)
         self.status_label.setWordWrap(True)
         self.status_label.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
-        # Room for the longest text, so the dialog does not jump.
-        self.status_label.setMinimumHeight(self.fontMetrics().lineSpacing() * 3)
+        # Room for the longest text, so the card does not jump.
+        self.status_label.setMinimumHeight(self.fontMetrics().lineSpacing() * 4)
         layout.addWidget(self.status_label)
+        layout.addStretch()
 
-        buttons = QHBoxLayout()
-        self.check_button = QPushButton("Kiểm tra kết nối")
-        self.cancel_button = QPushButton("Hủy")
-        self.continue_button = QPushButton("Tiếp tục")
-        buttons.addWidget(self.check_button)
-        buttons.addStretch()
-        buttons.addWidget(self.continue_button)
-        buttons.addWidget(self.cancel_button)
-        layout.addLayout(buttons)
+        self.check_button = BusyButton("Kiểm tra kết nối", content)
+        self.continue_button = BusyButton("Tiếp tục", content)
+        self.cancel_button = set_role(QPushButton("Hủy", content), "link")
+        self.cancel_button.setAutoDefault(False)
+        for button in (self.check_button, self.continue_button, self.cancel_button):
+            layout.addWidget(button)
+        self.page.add(content)
 
         self.address_edit.textEdited.connect(self._address_edited)
         self.check_button.clicked.connect(self.check_connection)
@@ -161,13 +172,15 @@ class RemoteServerDialog(QDialog):
         self._show("", "")
 
     def _show(self, state: str, text: str) -> None:
-        color = {"problem": "#d32f2f", "ok": "#2e7d32"}.get(state, "#666")
-        self.status_label.setStyleSheet(f"color: {color};")
+        set_role(self.status_label, {"problem": "error", "ok": "done"}.get(state, "quiet"))
         self.status_label.setText(text)
         checking, checked = state == "checking", state == "ok"
         self.address_edit.setReadOnly(checking)
-        self.check_button.setEnabled(not checking)
+        self.check_button.set_busy("Đang kiểm tra…" if checking else None)
         self.continue_button.setEnabled(checked)
+        # One button at a time: the one for the next step.
+        self.check_button.setVisible(not checked)
+        self.continue_button.setVisible(checked)
         # Enter does the next step.
         self.check_button.setDefault(not checked)
         self.continue_button.setDefault(checked)

@@ -8,6 +8,7 @@ from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QStackedWidget,
 from centermanager.ui.edit_access import server_mode
 from centermanager.ui.page_loading import load_page, refresh_page
 from centermanager.ui.workspace_navigation import WorkspaceNavigation
+from centermanager.ui.design_system.page import page_margins
 from centermanager.ui.workspace_header import WorkspaceHeader
 from centermanager.ui.admin_workspace.user_list_page import UserListPage
 from centermanager.ui.admin_workspace.role_list_page import RoleListPage
@@ -84,29 +85,27 @@ class AdminWorkspaceShell(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
 
-        self.header = WorkspaceHeader("Admin Workspace", "Users")
-        self.header.back_home_clicked.connect(self.go_home.emit)
+        self.header = WorkspaceHeader("Quản trị", "Tài khoản")
         layout.addWidget(self.header)
 
         body = QHBoxLayout()
-        body.setContentsMargins(0, 0, 0, 0)
+        body.setContentsMargins(*page_margins())
         body.setSpacing(0)
 
         pages = [
-            {"id": "users", "icon": "👤", "label": "Users"},
-            {"id": "roles", "icon": "🛡️", "label": "Roles & Permissions"},
-            {"id": "audit", "icon": "📋", "label": "Audit Log"},
-            {"id": "settings", "icon": "⚙️", "label": "Settings"},
-            {"id": "operations", "icon": "🖥️", "label": "System Operations"},
-            {"id": "backup", "icon": "🗄️", "label": "Backup & Recovery"},
-            {"id": "git", "icon": "🔐", "label": "Git Config"},
-            {"id": "diagnostics", "icon": "🔍", "label": "Diagnostics"},
+            {"id": "users", "label": "Tài khoản"},
+            {"id": "roles", "label": "Vai trò và quyền"},
+            {"id": "audit", "label": "Nhật ký"},
+            {"id": "settings", "label": "Cài đặt"},
+            {"id": "operations", "label": "Vận hành hệ thống"},
+            {"id": "backup", "label": "Sao lưu và khôi phục"},
+            {"id": "git", "label": "Cấu hình Git"},
+            {"id": "diagnostics", "label": "Chẩn đoán"},
         ]
         if self._on_server:
             pages = [page for page in pages if page["id"] in _SERVER_PAGES]
-        self.nav = WorkspaceNavigation("Admin Workspace", pages)
+        self.nav = WorkspaceNavigation("Quản trị", pages, self)
         self.nav.page_selected.connect(self.navigate_to)
-        body.addWidget(self.nav)
 
         self.content_stack = QStackedWidget()
         self.content_stack.setFrameShape(QFrame.Shape.NoFrame)
@@ -138,6 +137,7 @@ class AdminWorkspaceShell(QWidget):
         if not self._on_server:
             self._add_local_pages()
 
+        self.header.follow(self.content_stack)
         body.addWidget(self.content_stack, 1)
         layout.addLayout(body)
 
@@ -188,49 +188,49 @@ class AdminWorkspaceShell(QWidget):
             return
         if not self._has_page_permission(page_id):
             self._notification_service.notify(
-                f"Permission denied for {page_id}.", "warning"
+                "Bạn không có quyền mở trang này.", "warning"
             )
             return
         if page_id == "users":
             self.content_stack.setCurrentWidget(self.users_page)
             self.nav.set_active_page("users")
-            self.header.set_context("Admin Workspace", "Users")
+            self.header.set_context("Quản trị", "Tài khoản")
             load_page(self.users_page)
         elif page_id == "roles":
             self.content_stack.setCurrentWidget(self.roles_page)
             self.nav.set_active_page("roles")
-            self.header.set_context("Admin Workspace", "Roles & Permissions")
+            self.header.set_context("Quản trị", "Vai trò và quyền")
             load_page(self.roles_page)
         elif page_id == "audit":
             self.content_stack.setCurrentWidget(self.audit_page)
             self.nav.set_active_page("audit")
-            self.header.set_context("Admin Workspace", "Audit Log")
+            self.header.set_context("Quản trị", "Nhật ký")
             load_page(self.audit_page)
         elif page_id == "settings":
             self.content_stack.setCurrentWidget(self.settings_page)
             self.nav.set_active_page("settings")
-            self.header.set_context("Admin Workspace", "Settings")
+            self.header.set_context("Quản trị", "Cài đặt")
             if self._on_server:
                 load_page(self.settings_page)
         elif page_id == "operations":
             self.content_stack.setCurrentWidget(self.system_operations_page)
             self.nav.set_active_page("operations")
-            self.header.set_context("Admin Workspace", "System Operations")
+            self.header.set_context("Quản trị", "Vận hành hệ thống")
             self.system_operations_page.refresh()
         elif page_id == "backup":
             self.content_stack.setCurrentWidget(self.backup_page)
             self.nav.set_active_page("backup")
-            self.header.set_context("Admin Workspace", "Backup & Recovery")
+            self.header.set_context("Quản trị", "Sao lưu và khôi phục")
             self.backup_page.refresh()
         elif page_id == "git":
             self.content_stack.setCurrentWidget(self.git_settings_page)
             self.nav.set_active_page("git")
-            self.header.set_context("Admin Workspace", "Git Config")
+            self.header.set_context("Quản trị", "Cấu hình Git")
             self.git_settings_page.refresh()
         elif page_id == "diagnostics":
             self.content_stack.setCurrentWidget(self.diagnostics_page)
             self.nav.set_active_page("diagnostics")
-            self.header.set_context("Admin Workspace", "Diagnostics")
+            self.header.set_context("Quản trị", "Chẩn đoán")
             self.diagnostics_page.refresh()
 
     def current_record(self):

@@ -182,11 +182,11 @@ def form(local, monkeypatch):
 
 
 def test_the_form_says_what_happens_to_the_account_and_waits_for_yes(local, form) -> None:
-    form.dialog.status.setCurrentText("TERMINATED")
+    form.dialog.status.setCurrentText("Đã nghỉ việc")
     form.answer = QMessageBox.StandardButton.No
     form.dialog.save()
     assert _status(local) == "ACTIVE" and _account(local).is_active is True
-    assert form.dialog.status.currentText() == "TERMINATED", "what was entered stays"
+    assert form.dialog.status.currentData() == "TERMINATED", "what was entered stays"
 
     form.answer = QMessageBox.StandardButton.Yes
     form.dialog.save()
@@ -202,7 +202,7 @@ def test_the_form_says_what_happens_to_the_account_and_waits_for_yes(local, form
 
 
 def test_the_form_asks_nothing_for_another_status(local, form) -> None:
-    form.dialog.status.setCurrentText("ON_LEAVE")
+    form.dialog.status.setCurrentText("Đang nghỉ phép")
     form.dialog.save()
     assert _status(local) == "ON_LEAVE" and _account(local).is_active is True
     assert form.asked == []

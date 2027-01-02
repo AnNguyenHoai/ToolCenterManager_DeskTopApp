@@ -24,10 +24,10 @@ from PySide6.QtGui import QCloseEvent, QImage
 from PySide6.QtPdf import QPdfDocument
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import (
+    QLabel,
     QApplication,
     QDialog,
     QFileDialog,
-    QInputDialog,
     QMessageBox,
     QPushButton,
 )
@@ -56,12 +56,14 @@ from centermanager.services.session_report_service import SessionReportService
 from centermanager.services.session_service import SessionService
 from centermanager.services.student_export_service import StudentExportService
 from centermanager.services.student_highlight_service import StudentHighlightService
+from centermanager.dto.student_filter_dto import StudentFilter
 from centermanager.services.student_import_service import IMPORT_HEADERS
 from centermanager.services.student_note_service import StudentNoteService
 from centermanager.services.student_service import StudentService
 from centermanager.services.timeline_service import TimelineService
 from centermanager.ui.edit_access import NOT_PERMITTED_TEXT, UNSUPPORTED_TEXT
 from centermanager.ui.file_transfer import RETRY_LABEL
+from centermanager.ui.student_workspace.student_list_page import EXPORT_SELECTED
 from centermanager.ui.students.student_import_dialog import StudentImportDialog
 from test_files import PDF
 
@@ -131,9 +133,7 @@ def _export_students(opened, monkeypatch, mode: int):
     page = opened.student.list_page
     opened.window._on_workspace_selected("student")
     opened.student.navigate_to("students")
-    monkeypatch.setattr(QInputDialog, "getItem", staticmethod(
-        lambda _parent, _title, _label, modes, *_args: (modes[mode], True)))
-    page.export_btn.click()
+    page.export_actions[mode].trigger()
     return page
 
 
@@ -165,16 +165,6 @@ def _local(factory, tmp_path) -> SimpleNamespace:
     )
 
 
-def _students_matching(local, selection: dict) -> list[Student]:
-    """The students as the local list page collects them."""
-    rows, total = [], 1
-    while len(rows) < total:
-        page, total = local.students.search_students_page(
-            page=len(rows) // 250 + 1, per_page=250, **selection)
-        rows += page
-    return rows
-
-
 def _cells(path: Path) -> list[tuple]:
     book = openpyxl.load_workbook(path)
     return [tuple(cell.value for cell in row) for row in book.active.iter_rows()]
@@ -194,9 +184,9 @@ def test_the_buttons_follow_the_permissions(open_as, role: str) -> None:
     buttons = {
         student.dashboard_page.import_btn: {"admin", "manager"},
         student.dashboard_page.export_btn: {"admin", "manager"},
-        student.list_page.import_btn: {"admin", "manager"},
-        student.list_page.export_btn: {"admin", "manager"},
-        page.quick_actions.export_pdf_btn: REPORT_ROLES,
+        student.list_page.import_action: {"admin", "manager"},
+        **dict.fromkeys(student.list_page.export_actions, {"admin", "manager"}),
+        page.export_pdf_btn: REPORT_ROLES,
         page.report_list_widget.export_btn: REPORT_ROLES,
     }
     if role in REPORT_ROLES:
@@ -208,7 +198,8 @@ def test_the_buttons_follow_the_permissions(open_as, role: str) -> None:
     assert not student.analytics_page.export_btn.isEnabled()
     assert student.analytics_page.export_btn.toolTip() == UNSUPPORTED_TEXT
     # The reports tab says that nothing is stored, and promises no automatic report.
-    assert "không lưu lịch sử" in page.report_list_widget.list_widget.item(0).text()
+    assert "không lưu lịch sử" in " ".join(
+        label.text() for label in page.report_list_widget.findChildren(QLabel))
 
 
 @pytest.mark.parametrize("role", ["admin", "manager", "finance"])
@@ -216,7 +207,7 @@ def test_the_finance_staff_may_export_vouchers(open_as, role: str) -> None:
     opened = open_as(role)
     for page_id in ("income", "expense"):
         page = opened.open_finance(page_id, opened.ids.lesson_day)
-        assert page.zip_export_btn.isEnabled()
+        assert page.zip_export_action.isEnabled()
 
 
 # --- The same content as in the local app -------------------------------------------------
@@ -232,7 +223,7 @@ def test_the_student_lists_equal_those_of_the_local_app(open_as, monkeypatch, tm
 
     opened.target = tmp_path / "all"  # the suffix is added
     page = _export_students(opened, monkeypatch, 0)
-    everybody = _students_matching(local, page._shown_selection())
+    everybody = [local.students.get_student(id_) for id_ in page._matching_ids]
     _until(lambda: _saved(page.transfer))
     assert re.fullmatch(r"students_\d{8}_\d{6}\.xlsx", opened.asked[0])
     expected = local.exports.export_excel(everybody, tmp_path / "local.xlsx")
@@ -242,8 +233,6 @@ def test_the_student_lists_equal_those_of_the_local_app(open_as, monkeypatch, tm
 
     opened.target = tmp_path / "active.xlsx"
     _export_students(opened, monkeypatch, 1)
-    monkeypatch.setattr(QInputDialog, "getItem", staticmethod(
-        lambda _parent, _title, _label, modes, *_args: (modes[2], True)))
     _until(lambda: _saved(page.transfer) and "active" in page.transfer.text())
     expected = local.exports.export_all_active(tmp_path / "local_active.xlsx")
     assert _cells(opened.target) == _cells(expected)
@@ -251,7 +240,7 @@ def test_the_student_lists_equal_those_of_the_local_app(open_as, monkeypatch, tm
     ids = [opened.ids.student, everybody[-1].id]
     page._selected_ids = set(ids)
     opened.target = tmp_path / "some.csv"
-    page.export_students()
+    page.export_students(EXPORT_SELECTED)
     _until(lambda: _saved(page.transfer) and "some" in page.transfer.text())
     chosen = [local.students.get_student(id_) for id_ in ids]
     expected = local.exports.export_csv(chosen, tmp_path / "local.csv")
@@ -270,6 +259,7 @@ def test_the_filtered_export_holds_what_the_filters_select(
     with opened.factory() as db:
         code = db.get(Student, opened.ids.student).student_code
     page.search_bar.setText(code)
+    _until(lambda: page.data_table.total_rows == 1)
     opened.target = tmp_path / "found.xlsx"
     _export_students(opened, monkeypatch, 0)
     _until(lambda: _saved(page.transfer))
@@ -277,8 +267,10 @@ def test_the_filtered_export_holds_what_the_filters_select(
 
     # An advanced filter selects students that the toolbar cannot describe.
     page.search_bar.setText("")
-    page._advanced_filter_active, page._advanced_filter_criteria = True, object()
-    page._filtered = [SimpleNamespace(id=opened.ids.student)]
+    with opened.factory.begin() as db:
+        db.get(Student, opened.ids.student).date_of_birth = date(1950, 1, 1)
+    page._set_more_filters(StudentFilter(age_min=60))
+    page.refresh()
     opened.target = tmp_path / "advanced.xlsx"
     _export_students(opened, monkeypatch, 0)
     _until(lambda: _saved(page.transfer) and "advanced" in page.transfer.text())
@@ -292,7 +284,7 @@ def test_the_student_report_equals_the_local_one_and_hides_tuition(
     opened = open_as(role)
     page = opened.open_student(opened.ids.student)
     opened.target = tmp_path / "report.pdf"
-    page.quick_actions.export_pdf_btn.click()
+    page.export_pdf_btn.click()
     _until(lambda: _saved(page.report_transfer))
     with opened.factory() as db:
         student = db.get(Student, opened.ids.student)
@@ -331,7 +323,7 @@ def test_the_report_holds_the_photo_and_survives_a_lost_one(open_as, tmp_path) -
     holds_picture = {}
     for name in ("without", "with"):
         opened.target = tmp_path / f"{name}.pdf"
-        page.quick_actions.export_pdf_btn.click()
+        page.export_pdf_btn.click()
         _until(lambda: _saved(page.report_transfer) and name in page.report_transfer.text())
         holds_picture[name] = b"/Subtype /Image" in opened.target.read_bytes()
         opened.on_request.clear()
@@ -400,7 +392,7 @@ def test_the_voucher_zip_holds_the_local_list_and_the_files(
         entity = opened.ids.expense
     opened.window._attachment_service.add_attachment(page_id.upper(), entity, voucher)
     opened.target = tmp_path / "vouchers.zip"
-    page.zip_export_btn.click()
+    page.zip_export_action.trigger()
     _until(lambda: _saved(page.transfer))
 
     with zipfile.ZipFile(opened.target) as archive:
@@ -440,20 +432,20 @@ def test_the_window_works_while_a_report_is_made(open_as, monkeypatch, tmp_path)
 
     monkeypatch.setattr(generator, "_build_pdf", slow)
     opened.target = tmp_path / "report.pdf"
-    page.quick_actions.export_pdf_btn.click()  # returns although nothing is made yet
+    page.export_pdf_btn.click()  # returns although nothing is made yet
     _until(lambda: threads)
     assert threads[0] is not threading.main_thread()
     line = page.report_transfer
     assert line.isVisible() and line.text() == "Đang tạo “report.pdf”…"
-    assert not page.quick_actions.export_pdf_btn.isEnabled()
+    assert not page.export_pdf_btn.isEnabled()
     assert not page.report_list_widget.export_btn.isEnabled()
     # Other work goes on meanwhile, and does not unlock the buttons.
     opened.window._student_service.get_student(opened.ids.student)
     page.refresh_current_student()
-    assert not page.quick_actions.export_pdf_btn.isEnabled() and not opened.target.exists()
+    assert not page.export_pdf_btn.isEnabled() and not opened.target.exists()
     go_on.set()
     _until(lambda: _saved(line))
-    assert page.quick_actions.export_pdf_btn.isEnabled()
+    assert page.export_pdf_btn.isEnabled()
     assert page.report_list_widget.export_btn.isEnabled()
 
 
@@ -463,18 +455,17 @@ def test_screens_and_exports_may_call_the_server_at_the_same_time(
     """The proxies, the sign-in and the observer are shared with the GUI thread."""
     opened = open_as()
     page = opened.open_student(opened.ids.student)
+    opened.student.list_page.refresh()
     list_page, lesson = opened.student.list_page, opened.class_.monthly_attendance_page
     student_service = opened.window._student_service
     expected = student_service.get_student(opened.ids.student).student_code
     opened.backend.auth._access_token = "expired"  # both sides have to renew the sign-in
     for round_ in range(5):
         opened.target = tmp_path / f"{round_}.pdf"
-        page.quick_actions.export_pdf_btn.click()
+        page.export_pdf_btn.click()
         opened.target = tmp_path / f"{round_}.csv"
         lesson.export_btn.click()
         opened.target = tmp_path / f"{round_}.xlsx"
-        monkeypatch.setattr(QInputDialog, "getItem", staticmethod(
-            lambda _p, _t, _l, modes, *_a: (modes[0], True)))
         list_page.export_students()
         lines = [page.report_transfer, lesson.transfer, list_page.transfer]
         while any(line.busy for line in lines):
@@ -493,7 +484,7 @@ def test_cancelling_the_choice_of_a_file_does_nothing(open_as, monkeypatch) -> N
     page = opened.open_student(opened.ids.student)
     monkeypatch.setattr(QFileDialog, "getSaveFileName", staticmethod(lambda *_a, **_k: ("", "")))
     opened.calls.clear()
-    page.quick_actions.export_pdf_btn.click()
+    page.export_pdf_btn.click()
     assert opened.calls == [] and not page.report_transfer.isVisible()
 
 
@@ -517,7 +508,7 @@ def test_a_failed_export_leaves_the_old_file_and_can_be_repeated(
     _until(lambda: "Chưa xuất được" in page.transfer.text())
     assert "máy chủ gặp lỗi" in page.transfer.text()
     assert opened.target.read_bytes() == b"the last export"
-    assert page.export_btn.isEnabled()
+    assert page.export_actions[0].isEnabled()
     opened.on_request.clear()
     assert page.transfer.retry_button.text() == RETRY_LABEL
     page.transfer.retry_button.click()
@@ -551,7 +542,7 @@ def test_a_missing_voucher_and_a_lost_connection_leave_no_zip(
         raise httpx.ReadError("the line broke")
 
     opened.on_request[f"{page_id}_vouchers"] = cut_off
-    page.zip_export_btn.click()
+    page.zip_export_action.trigger()
     _until(lambda: "mất kết nối" in page.transfer.text())
     assert page.transfer.retry_button.isVisible() and not opened.target.exists()
     assert list(tmp_path.iterdir()) == []
@@ -763,5 +754,5 @@ def test_the_list_shows_the_new_students_and_claims_no_success_when_unsure(
     assert opened.student.content_stack.currentWidget() is page
     page.search_bar.setText("HS7777")
     page.refresh()
-    assert [student.full_name for student in page._filtered] == ["Người Mới Tinh"]
-    assert said == ([] if lost else ["Student import completed"])
+    assert [row["full_name"] for row in page._rows] == ["Người Mới Tinh"]
+    assert said == ([] if lost else ["Đã nhập xong danh sách học sinh"])

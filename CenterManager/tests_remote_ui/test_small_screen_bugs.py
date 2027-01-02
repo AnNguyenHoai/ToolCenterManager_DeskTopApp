@@ -20,6 +20,7 @@ from centermanager.models.user import User
 from centermanager.ui.admin_workspace import role_list_page, user_list_page
 from centermanager.ui.class_workspace import class_list_page
 from centermanager.ui.parents.parent_dialog import ParentDialog
+from centermanager.ui.workspace_navigation import NavItem
 from test_buttons_by_role import _menu
 
 FIELDS = ("relation_type", "phone", "email", "occupation", "address", "notes")
@@ -64,7 +65,7 @@ def test_a_parent_is_stored_as_the_form_shows_it(desktop) -> None:
     assert stored(added) == (None, None, None, None, "5 Trần Phú", None)
 
     form = ParentDialog(service, window.ids.student, added)
-    form.relationship_combo.setCurrentText("Father")
+    form.relationship_combo.setCurrentText("Bố")
     for box, text in (
         (form.phone_edit, "0900000001"), (form.email_edit, "bo@example.com"),
         (form.occupation_edit, "Kế toán"), (form.address_edit, "12 Lê Lợi"),
@@ -98,10 +99,10 @@ def test_the_question_before_archiving_one_class(desktop, monkeypatch) -> None:
     _menu(
         monkeypatch, class_list_page,
         lambda: page.data_table.context_menu_requested.emit(QPoint(), row),
-    )["Archive Class"].trigger()
+    )["Lưu trữ lớp"].trigger()
     (title, text), = window.messages
-    assert title == "Confirm Archive" and "\\n" not in text
-    assert text.startswith(f"Archive this class?\n- {shown.name} ({shown.course})\n\n")
+    assert title == "Lưu trữ lớp" and "\\n" not in text
+    assert text.startswith(f"Lưu trữ lớp này?\n- {shown.name} ({shown.course})\n\n")
     with window.factory() as db:
         assert db.get(Class, window.ids.class_).deleted_at is not None
 
@@ -138,18 +139,18 @@ def test_deactivate_on_page_two_of_the_sorted_accounts(desktop, monkeypatch) -> 
     window = desktop("admin")
     _add_people(window)
     page = window.open_page("admin", "users")
-    _click(page.data_table, "Last Login")
-    _click(page.data_table, "Last Login")
+    _click(page.data_table, "Đăng nhập gần nhất")
+    _click(page.data_table, "Đăng nhập gần nhất")
     order = _newest_first(window, User, "last_login")
     page.data_table.next_btn.click()
     table = page.data_table.table
     assert [_key(table, row) for row in range(20)] == order[20:40]
-    username = table.item(3, 0).text()
+    full_name, username = (table.item(3, column).text() for column in (0, 1))
     _menu(
         monkeypatch, user_list_page,
         lambda: page.data_table.context_menu_requested.emit(QPoint(), 3),
-    )["Deactivate Account"].trigger()
-    assert window.messages[0][1].startswith(f"Deactivate {username} (")
+    )["Ngừng dùng tài khoản"].trigger()
+    assert window.messages[0][1].startswith(f"Ngừng dùng {username} ({full_name})")
     with window.factory() as db:
         assert [row.id for row in db.query(User) if row.username.lower().startswith("extra")
                 and not row.is_active] == [order[23]]
@@ -163,7 +164,7 @@ def test_delete_on_page_two_of_the_sorted_roles(desktop, monkeypatch) -> None:
     page = window.open_page("admin", "roles")
     page.search_bar.setText("extra")
     _until(lambda: page.data_table.total_rows == 50)
-    _click(page.data_table, "Description")
+    _click(page.data_table, "Mô tả")
     with window.factory() as db:
         rows = [row for row in db.query(Role) if row.name.startswith("extra_")]
         order = [row.id for row in sorted(
@@ -172,7 +173,7 @@ def test_delete_on_page_two_of_the_sorted_roles(desktop, monkeypatch) -> None:
     _menu(
         monkeypatch, role_list_page,
         lambda: page.data_table.context_menu_requested.emit(QPoint(), 6),
-    )["Delete"].trigger()
+    )["Xóa"].trigger()
     with window.factory() as db:
         left = {row.id for row in db.query(Role) if row.name.startswith("extra_")}
     assert {row for row in order} - left == {order[26]}
@@ -184,8 +185,8 @@ def test_a_selected_employee_stays_when_the_sorted_list_refreshes(desktop, monke
     window = desktop("admin")
     _add_people(window)
     page = window.open_page("employee", "employees")
-    _click(page.table, "Hire Date")
-    _click(page.table, "Hire Date")
+    _click(page.table, "Ngày vào làm")
+    _click(page.table, "Ngày vào làm")
     order = _newest_first(window, Employee, "hire_date")
     page.table.next_btn.click()
     page.table.table.selectRow(5)
@@ -199,7 +200,7 @@ def test_a_selected_employee_stays_when_the_sorted_list_refreshes(desktop, monke
     QTest.qWait(50)
     assert page.table.current_page == 2 and _key(page.table.table, 6) == chosen
     assert page._selected_employee_id == chosen
-    page.delete_btn.click()
+    page.delete_action.trigger()
     with window.factory() as db:
         assert db.get(Employee, chosen) is None
         assert db.query(Employee).filter(Employee.id.in_(order)).count() == len(order) - 1
@@ -208,11 +209,16 @@ def test_a_selected_employee_stays_when_the_sorted_list_refreshes(desktop, monke
 # --- BUG-015 and BUG-023 -----------------------------------------------------------------
 
 
-def test_the_sidebar_shows_the_ampersand(desktop) -> None:
+def test_the_menu_names_the_page_of_the_roles(desktop) -> None:
     window = desktop("admin")
     window.open_page("admin", "roles")
     button = next(
         item for item in window.window.admin_workspace.nav._buttons if item._page_id == "roles")
+    assert button.text() == button.accessibleName() == "Vai trò và quyền"
+
+
+def test_the_menu_shows_an_ampersand(qapp) -> None:
+    button = NavItem("x", "Roles & Permissions")
     assert button.text() == "Roles && Permissions"  # Qt draws one of them.
     assert button.accessibleName() == "Roles & Permissions"
 

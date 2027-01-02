@@ -25,6 +25,7 @@ from centermanager.client import (
     WriteOutcomeUnknown,
 )
 from centermanager.core.private_files import PrivateFiles
+from centermanager.client.progress import watch_progress
 from centermanager.core.stored_files import (
     MAX_UPLOAD_BYTES,
     FileTooLargeError,
@@ -293,6 +294,24 @@ def test_a_broken_download_is_an_outage_and_leaves_no_file(desk) -> None:
         desk.files.download("student_document", 1)
     assert [type(error) for error in desk.observer.told] == [ServerUnavailable]
     assert [path for path in desk.folder._folder.rglob("*")] == []
+
+
+def test_who_watches_a_transfer_hears_how_far_it_is(desk, tmp_path) -> None:
+    content, steps = PDF + b"x" * 300_000, []
+    with watch_progress(lambda moved, total: steps.append((moved, total))):
+        row = desk.files.upload(
+            "student_document", desk.env.ids.student, _file(tmp_path, "a.pdf", content), "a.pdf")
+        up, steps[:] = list(steps), []
+        file = desk.files.download("student_document", row.id)
+    assert len(up) > 2, "not only at the end"
+    for heard in (up, steps):
+        assert [moved for moved, _total in heard] == sorted(moved for moved, _total in heard)
+        assert heard[-1] == (len(content), len(content))
+    assert file.path.read_bytes() == content
+    assert [path for path in desk.folder._folder.rglob("*") if path.is_file()] == [file.path]
+    steps.clear()
+    desk.files.download("student_document", row.id)
+    assert steps == [], "nobody watches any more"
 
 
 def test_an_expired_token_is_renewed_and_the_file_is_sent_whole(desk, tmp_path) -> None:

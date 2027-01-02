@@ -33,6 +33,6 @@ def test_admin_workspace_has_admin_role_boundary_without_employee_work_page():
     ).read_text(encoding="utf-8")
     assert "user = get_current_user()" in source
     assert "user.is_admin" in source
-    assert "Permission denied for" in source
+    assert "Bạn không có quyền mở trang này." in source
     assert "AdminEmployeeWorkDataPage" not in source
     assert '"employee_work_data"' not in source

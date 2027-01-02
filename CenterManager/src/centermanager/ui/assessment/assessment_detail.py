@@ -5,12 +5,13 @@ Assessment detail dialog (read-only with Edit/Delete buttons).
 import logging
 from typing import Optional
 
-from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QDialog, QWidget, QVBoxLayout, QFormLayout, QLabel, QPushButton,
-    QHBoxLayout, QMessageBox
+    QWidget, QVBoxLayout, QFormLayout, QLabel, QPushButton,
+    QMessageBox
 )
 
+from centermanager.ui.design_system.desktop import set_role
+from centermanager.ui.design_system.foundation import AppDialog, button_row
 from centermanager.client.read_ahead import Read
 from centermanager.services.assessment_service import AssessmentService
 from centermanager.ui.assessment.rating_widget import RatingWidget
@@ -19,11 +20,12 @@ from centermanager.ui.edit_access import restrict
 from centermanager.ui.page_loading import at_once
 from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
 from centermanager.ui.unsaved_line import UnsavedLine
+from centermanager.ui.words import ASSESSMENT_TYPES, choice_text
 
 logger = logging.getLogger(__name__)
 
 
-class AssessmentDetailDialog(QDialog):
+class AssessmentDetailDialog(AppDialog):
     def __init__(
         self,
         assessment_service: AssessmentService,
@@ -33,7 +35,7 @@ class AssessmentDetailDialog(QDialog):
         super().__init__(parent)
         self._service = assessment_service
         self._assessment_id = assessment_id
-        self.setWindowTitle("Assessment Details")
+        self.setWindowTitle("Đánh giá")
         self.setMinimumWidth(450)
         self.setModal(True)
 
@@ -51,7 +53,7 @@ class AssessmentDetailDialog(QDialog):
         self.date_label = QLabel()
         self.type_label = QLabel()
         self.rating_widget = RatingWidget()
-        self.rating_widget.setEnabled(False)
+        self.rating_widget.show_only()
         self.strengths_label = QLabel()
         self.strengths_label.setWordWrap(True)
         self.improvements_label = QLabel()
@@ -61,13 +63,13 @@ class AssessmentDetailDialog(QDialog):
         self.comment_label = QLabel()
         self.comment_label.setWordWrap(True)
 
-        self.form.addRow("Date:", self.date_label)
-        self.form.addRow("Type:", self.type_label)
-        self.form.addRow("Score:", self.rating_widget)
-        self.form.addRow("Strengths:", self.strengths_label)
-        self.form.addRow("Improvements:", self.improvements_label)
-        self.form.addRow("Next Goal:", self.next_goal_label)
-        self.form.addRow("Comment:", self.comment_label)
+        self.form.addRow("Ngày", self.date_label)
+        self.form.addRow("Loại", self.type_label)
+        self.form.addRow("Điểm", self.rating_widget)
+        self.form.addRow("Điểm mạnh", self.strengths_label)
+        self.form.addRow("Cần cải thiện", self.improvements_label)
+        self.form.addRow("Mục tiêu tiếp theo", self.next_goal_label)
+        self.form.addRow("Nhận xét của giáo viên", self.comment_label)
 
         layout.addLayout(self.form)
 
@@ -75,16 +77,10 @@ class AssessmentDetailDialog(QDialog):
         layout.addWidget(self.unsaved_line)
 
         # Buttons
-        btn_layout = QHBoxLayout()
-        self.edit_btn = QPushButton("Edit")
-        self.delete_btn = QPushButton("Delete")
-        self.delete_btn.setStyleSheet("color: #d32f2f;")
-        self.close_btn = QPushButton("Close")
-        btn_layout.addStretch()
-        btn_layout.addWidget(self.edit_btn)
-        btn_layout.addWidget(self.delete_btn)
-        btn_layout.addWidget(self.close_btn)
-        layout.addLayout(btn_layout)
+        self.edit_btn = QPushButton("Sửa")
+        self.delete_btn = set_role(QPushButton("Xóa"), "danger")
+        self.close_btn = QPushButton("Đóng")
+        layout.addLayout(button_row(self.close_btn, main=self.edit_btn, left=(self.delete_btn,)))
 
         self.edit_btn.clicked.connect(self._on_edit)
         self.delete_btn.clicked.connect(self._on_delete)
@@ -95,19 +91,19 @@ class AssessmentDetailDialog(QDialog):
     def _load_data(self) -> None:
         try:
             assessment = self._service.get_assessment(self._assessment_id)
-            self.date_label.setText(assessment.assessment_date.strftime("%d/%m/%Y") if assessment.assessment_date else "-")
-            self.type_label.setText(assessment.assessment_type or "-")
+            self.date_label.setText(assessment.assessment_date.strftime("%d/%m/%Y") if assessment.assessment_date else "—")
+            self.type_label.setText(choice_text(ASSESSMENT_TYPES, assessment.assessment_type) or "—")
             self.rating_widget.set_value(assessment.overall_score or 0)
-            self.strengths_label.setText(assessment.strengths or "-")
-            self.improvements_label.setText(assessment.improvements or "-")
-            self.next_goal_label.setText(assessment.next_goal or "-")
-            self.comment_label.setText(assessment.teacher_comment or "-")
+            self.strengths_label.setText(assessment.strengths or "—")
+            self.improvements_label.setText(assessment.improvements or "—")
+            self.next_goal_label.setText(assessment.next_goal or "—")
+            self.comment_label.setText(assessment.teacher_comment or "—")
         except Exception as e:
             logger.exception("Error loading assessment")
             if shown_by_main_window(e):
                 close_unloaded(self)
                 return
-            QMessageBox.critical(self, "Error", "Could not load assessment data.")
+            QMessageBox.critical(self, "Lỗi", "Chưa tải được đánh giá.")
             self.reject()
 
     @in_background()
@@ -121,7 +117,7 @@ class AssessmentDetailDialog(QDialog):
                 parent=self
             ),
             lambda: at_once(Read(self._service, "get_assessment", self._assessment_id)),
-            title="Edit Assessment", size=(500, 520),
+            title="Sửa đánh giá", size=(500, 520),
         )
         if dialog.exec() == AssessmentDialog.DialogCode.Accepted:
             # The page behind reads it again.
@@ -131,18 +127,18 @@ class AssessmentDetailDialog(QDialog):
     def _on_delete(self) -> None:
         reply = QMessageBox.question(
             self,
-            "Confirm Delete",
-            "Delete this assessment?\nThis action cannot be undone.",
+            "Xóa đánh giá",
+            "Xóa đánh giá này?\nXóa rồi thì không lấy lại được.",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
         )
         if reply == QMessageBox.StandardButton.Yes:
             self.unsaved_line.clear()
             try:
                 yield lambda: self._service.delete_assessment(self._assessment_id)
-                QMessageBox.information(self, "Deleted", "Assessment deleted successfully.")
+                QMessageBox.information(self, "Đánh giá", "Đã xóa đánh giá.")
                 self.accept()  # close detail, workspace will refresh
             except Exception as e:
                 logger.exception("Error deleting assessment")
                 self.unsaved_line.explain(e, "Chưa xóa")
                 if not shown_by_main_window(e):
-                    QMessageBox.critical(self, "Error", "Could not delete assessment.")
+                    QMessageBox.critical(self, "Lỗi", "Chưa xóa được đánh giá.")

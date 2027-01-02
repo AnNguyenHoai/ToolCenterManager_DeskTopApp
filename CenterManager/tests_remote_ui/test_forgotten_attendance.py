@@ -45,7 +45,7 @@ def test_the_teacher_finds_and_marks_a_forgotten_session(forgotten, monkeypatch)
     window = forgotten("teacher")
     session_id = window.ids.session
     window.open_class(window.ids.class_)
-    assert _label(window, session_id).startswith("Completed · Thiếu điểm danh: ")
+    assert _label(window, session_id).startswith("Thiếu ")
     page = _page(window)
     count = len(page._sessions)
     row = next(n for n, item in enumerate(page._sessions) if item["session_id"] == session_id)
@@ -74,7 +74,7 @@ def test_the_teacher_finds_and_marks_a_forgotten_session(forgotten, monkeypatch)
     assert session_id not in {item["session_id"] for item in page._sessions}
     assert page.tabs.tabText(1) == f"Buổi thiếu điểm danh ({count - 1})"
     window.open_class(window.ids.class_)
-    assert _label(window, session_id) == "Completed"
+    assert _label(window, session_id) == "Đủ"
 
 
 def test_a_double_click_opens_the_session(forgotten, monkeypatch) -> None:

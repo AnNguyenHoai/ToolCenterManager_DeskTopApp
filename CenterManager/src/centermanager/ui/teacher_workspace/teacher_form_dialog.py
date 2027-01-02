@@ -7,11 +7,12 @@ from datetime import date
 from typing import Optional
 
 from PySide6.QtWidgets import (
-    QDialog, QVBoxLayout, QFormLayout, QLineEdit,
+    QVBoxLayout, QFormLayout, QLineEdit,
     QComboBox, QPlainTextEdit, QPushButton, QHBoxLayout,
     QMessageBox, QWidget
 )
 
+from centermanager.ui.design_system.foundation import AppDialog
 from centermanager.core.based_on import based_on
 from centermanager.core.clock import get_clock
 from centermanager.models.teacher import Teacher
@@ -21,11 +22,13 @@ from centermanager.ui.optional_date import OptionalDateEdit
 from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
 from centermanager.ui.unsaved_line import UnsavedLine
 
+from centermanager.ui.design_system.desktop import set_role
+from centermanager.ui.words import GENDERS
 
 logger = logging.getLogger(__name__)
 
 
-class TeacherFormDialog(QDialog):
+class TeacherFormDialog(AppDialog):
     def __init__(
         self,
         teacher_service: TeacherService,
@@ -38,7 +41,7 @@ class TeacherFormDialog(QDialog):
         self._is_edit = teacher_id is not None
         self._teacher: Optional[Teacher] = None
 
-        self.setWindowTitle("Edit Teacher" if self._is_edit else "Add Teacher")
+        self.setWindowTitle("Sửa giáo viên" if self._is_edit else "Thêm giáo viên")
         self.setMinimumWidth(450)
         self.setModal(True)
 
@@ -56,43 +59,41 @@ class TeacherFormDialog(QDialog):
 
         # Full Name
         self.full_name_edit = QLineEdit()
-        self.full_name_edit.setPlaceholderText("Enter full name")
-        form.addRow("Full Name *", self.full_name_edit)
+        form.addRow("Họ tên *", self.full_name_edit)
 
         # Gender
         self.gender_combo = QComboBox()
-        self.gender_combo.addItems(["", "Male", "Female", "Other"])
-        form.addRow("Gender", self.gender_combo)
+        for text, value in GENDERS:
+            self.gender_combo.addItem(text, value)
+        form.addRow("Giới tính", self.gender_combo)
 
         # Date of Birth
         self.dob_edit = OptionalDateEdit(suggest=lambda: date(2000, 1, 1))
-        form.addRow("Date of Birth", self.dob_edit)
+        form.addRow("Ngày sinh", self.dob_edit)
 
         # Phone
         self.phone_edit = QLineEdit()
-        self.phone_edit.setPlaceholderText("Phone number")
-        form.addRow("Phone", self.phone_edit)
+        form.addRow("Điện thoại", self.phone_edit)
 
         # Email
         self.email_edit = QLineEdit()
-        self.email_edit.setPlaceholderText("Email address")
         form.addRow("Email", self.email_edit)
 
         # Address
         self.address_edit = QPlainTextEdit()
-        self.address_edit.setPlaceholderText("Address (optional)")
         self.address_edit.setMaximumHeight(80)
-        form.addRow("Address", self.address_edit)
+        form.addRow("Địa chỉ", self.address_edit)
 
         # Join Date
         self.join_date_edit = OptionalDateEdit(clearable=False)
         self.join_date_edit.set_value(get_clock().today())
-        form.addRow("Join Date *", self.join_date_edit)
+        form.addRow("Ngày vào làm *", self.join_date_edit)
 
         # Status
         self.status_combo = QComboBox()
-        self.status_combo.addItems(["ACTIVE", "INACTIVE"])
-        form.addRow("Status", self.status_combo)
+        self.status_combo.addItem("Đang dạy", "ACTIVE")
+        self.status_combo.addItem("Tạm ngưng", "INACTIVE")
+        form.addRow("Tình trạng", self.status_combo)
 
         layout.addLayout(form)
 
@@ -101,12 +102,11 @@ class TeacherFormDialog(QDialog):
 
         btn_layout = QHBoxLayout()
         btn_layout.addStretch()
-        self.save_btn = QPushButton("Save")
-        self.save_btn.setFixedWidth(100)
-        self.cancel_btn = QPushButton("Cancel")
-        self.cancel_btn.setFixedWidth(100)
-        btn_layout.addWidget(self.save_btn)
+        self.save_btn = QPushButton("Lưu")
+        set_role(self.save_btn, "primary")
+        self.cancel_btn = QPushButton("Hủy")
         btn_layout.addWidget(self.cancel_btn)
+        btn_layout.addWidget(self.save_btn)
         layout.addLayout(btn_layout)
 
         self.save_btn.clicked.connect(self._save)
@@ -118,7 +118,7 @@ class TeacherFormDialog(QDialog):
         except Exception as e:
             logger.exception("Error loading teacher")
             if not shown_by_main_window(e):
-                QMessageBox.critical(self, "Error", "Could not load teacher data.")
+                QMessageBox.critical(self, "Lỗi", "Chưa tải được giáo viên.")
             close_unloaded(self)
 
     def _reload(self) -> None:
@@ -128,7 +128,7 @@ class TeacherFormDialog(QDialog):
         self._teacher = teacher
         self.full_name_edit.setText(teacher.full_name)
         self.gender_combo.setCurrentIndex(
-            max(self.gender_combo.findText(teacher.gender or ""), 0)
+            max(self.gender_combo.findData(teacher.gender or ""), 0)
         )
         self.dob_edit.set_value(teacher.date_of_birth)
         self.phone_edit.setText(teacher.phone or "")
@@ -136,20 +136,20 @@ class TeacherFormDialog(QDialog):
         self.address_edit.setPlainText(teacher.address or "")
         self.join_date_edit.set_value(teacher.join_date)
         self.status_combo.setCurrentIndex(
-            max(self.status_combo.findText(teacher.status or "ACTIVE"), 0)
+            max(self.status_combo.findData(teacher.status or "ACTIVE"), 0)
         )
 
     @in_background("Đang lưu…", done="Đã lưu", button="save_btn")
     def _save(self) -> None:
         self.unsaved_line.clear()
         full_name = self.full_name_edit.text().strip()
-        gender = self.gender_combo.currentText().strip() or None
+        gender = self.gender_combo.currentData() or None
         dob = self.dob_edit.value()
         phone = self.phone_edit.text().strip() or None
         email = self.email_edit.text().strip() or None
         address = self.address_edit.toPlainText().strip() or None
         join_date = self.join_date_edit.value()
-        status = self.status_combo.currentText()
+        status = self.status_combo.currentData()
 
         try:
             if self._is_edit:
@@ -178,8 +178,8 @@ class TeacherFormDialog(QDialog):
                 )
             self.accept()
         except TeacherValidationError as e:
-            QMessageBox.warning(self, "Validation Error", str(e))
+            QMessageBox.warning(self, "Chưa lưu", str(e))
         except Exception as e:
             logger.exception("Error saving teacher")
             if not self.unsaved_line.explain(e):
-                QMessageBox.critical(self, "Error", "An unexpected error occurred.")
+                QMessageBox.critical(self, "Lỗi", "Chưa lưu được. Hãy thử lại.")

@@ -7,19 +7,21 @@ from typing import Optional
 
 from PySide6.QtCore import QDate
 from PySide6.QtWidgets import (
-    QComboBox, QDateEdit, QDialog, QFormLayout, QHBoxLayout, QLabel,
+    QComboBox, QDateEdit, QFormLayout, QLabel,
     QMessageBox, QPushButton, QVBoxLayout, QWidget,
 )
 
+from centermanager.ui.design_system.foundation import AppDialog, button_row
 from centermanager.core.clock import get_clock
 from centermanager.services.expense_service import ExpenseService, ExpenseValidationError
 from centermanager.ui.background_action import in_background
 from centermanager.ui.unsaved_line import UnsavedLine
+from centermanager.ui.words import WALLETS, money_text
 
 logger = logging.getLogger(__name__)
 
 
-class ExpenseReimburseDialog(QDialog):
+class ExpenseReimburseDialog(AppDialog):
     """Choose the company wallet and date used to repay the employee."""
 
     def __init__(
@@ -33,14 +35,14 @@ class ExpenseReimburseDialog(QDialog):
         super().__init__(parent)
         self._service = expense_service
         self._expense_id = expense_id
-        self.setWindowTitle("Hoàn trả khoản chi TK cá nhân")
+        self.setWindowTitle("Hoàn trả khoản chi từ tài khoản cá nhân")
         self.setModal(True)
         self.setMinimumWidth(420)
 
         layout = QVBoxLayout(self)
         info = QLabel(
-            f"Công ty trả lại {amount:,.0f} VND cho người ứng tiền. Khoản chi sẽ chuyển sang "
-            "ĐÃ HOÀN TRẢ và được tính vào tiền chi của công ty theo ngày hoàn trả.",
+            f"Trung tâm trả lại {money_text(amount)} cho người ứng tiền. Khoản chi sẽ chuyển sang "
+            "“Đã hoàn trả” và được tính vào tiền chi theo ngày hoàn trả.",
             self,
         )
         info.setWordWrap(True)
@@ -48,9 +50,9 @@ class ExpenseReimburseDialog(QDialog):
 
         form = QFormLayout()
         self.wallet_combo = QComboBox(self)
-        self.wallet_combo.addItem("CASH CÔNG TY", "CASH")
-        self.wallet_combo.addItem("BANK CÔNG TY", "BANK")
-        form.addRow("Hoàn trả từ ví *", self.wallet_combo)
+        for text, value in WALLETS:
+            self.wallet_combo.addItem(text, value)
+        form.addRow("Trả từ *", self.wallet_combo)
 
         today = get_clock().today()
         self.date_edit = QDateEdit(self)
@@ -66,13 +68,9 @@ class ExpenseReimburseDialog(QDialog):
         self.unsaved_line = UnsavedLine(self)
         layout.addWidget(self.unsaved_line)
 
-        buttons = QHBoxLayout()
-        buttons.addStretch()
-        self.confirm_btn = QPushButton("Xác nhận hoàn trả", self)
+        self.confirm_btn = QPushButton("Hoàn trả", self)
         self.cancel_btn = QPushButton("Hủy", self)
-        buttons.addWidget(self.confirm_btn)
-        buttons.addWidget(self.cancel_btn)
-        layout.addLayout(buttons)
+        layout.addLayout(button_row(self.cancel_btn, main=self.confirm_btn))
         self.confirm_btn.clicked.connect(self._confirm)
         self.cancel_btn.clicked.connect(self.reject)
 

@@ -46,7 +46,7 @@ READ_BUT_NOT_SHOWN = {
     "finance.income": {A.ENROLLMENTS},
 }
 # Read only when the user has chosen the filter for it.
-READ_WITH_A_FILTER = {StudentListPage: {A.ENROLLMENTS}}
+READ_WITH_A_FILTER: dict = {}
 
 
 @pytest.fixture
@@ -114,7 +114,7 @@ def _every_page(desktop):
         teacher, employee = db.query(Teacher.id).first()[0], db.query(Employee.id).first()[0]
     desktop.open_teacher(teacher)
     yield "teacher.detail"
-    for tab in ("Overview", "Schedule", "Attendance"):
+    for tab in ("Hồ sơ", "Lịch làm việc", "Chấm công"):
         desktop.open_employee(employee, tab)
         yield f"employee.profile.{tab}"
 
@@ -175,7 +175,7 @@ def test_only_a_change_of_what_the_page_shows_calls_the_server(
     QTest.qWait(300)
     reloads = _reloads(window, monkeypatch)
     calls = len(window.transport.paths)
-    _others_change(window, *(EVERYTHING - {A.STUDENTS, A.ENROLLMENTS}))
+    _others_change(window, *(EVERYTHING - StudentListPage.SHOWN_AREAS))
     QTest.qWait(700)
     assert reloads == [] and len(window.transport.paths) == calls
     _others_change(window, A.STUDENTS)
@@ -296,11 +296,11 @@ def test_the_diagnostics_detail_stays(desktop, monkeypatch, no_pause) -> None:
     page = window.open_page("finance", "diagnostics")
     assert len(page._findings) >= 2
     page._show_detail(1)
-    detail = page.detail_label.text().split("As of")[0]
+    detail = page.detail_label.text().split("Tính tới")[0]
     reloads = _reloads(window, monkeypatch)
     _others_change(window, A.FINANCE)
     _wait(lambda: reloads)
-    assert page.detail_label.text().split("As of")[0] == detail
+    assert page.detail_label.text().split("Tính tới")[0] == detail
 
 
 # ----- When it has to wait -----

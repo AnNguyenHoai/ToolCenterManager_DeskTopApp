@@ -6,16 +6,16 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QComboBox, QDialog, QDialogButtonBox, QFileDialog, QInputDialog,
-    QFormLayout, QGroupBox, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QTabWidget,
-    QMessageBox, QPushButton, QTextEdit, QVBoxLayout, QWidget,
+    QComboBox, QDialogButtonBox, QFileDialog, QFrame, QInputDialog, QScrollArea,
+    QGroupBox, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QTextEdit,
+    QVBoxLayout, QWidget,
 )
 
 from centermanager.core.capabilities import Capability
 from centermanager.core.data_areas import DataArea
 from centermanager.models.employee import Employee
 from centermanager.services.employee_service import (
-    EmployeeAccessDeniedError, EmployeeNotFoundError, EmployeeServiceError,
+    EmployeeNotFoundError,
 )
 from centermanager.services.employee_admin_management_service import (
     EmployeeAdminManagementAccessDeniedError,
@@ -25,7 +25,10 @@ from centermanager.models.role import RoleDefinitions
 from centermanager.core.based_on import based_on
 from centermanager.core.current_user import get_current_user
 from centermanager.ui.background_action import in_background
-from centermanager.ui.design_system.foundation import Button, ButtonVariant, ComponentSize, Tabs, Toolbar
+from centermanager.ui.design_system.desktop import set_role
+from centermanager.ui.design_system.page import HeadBar, PageHead
+from centermanager.ui.design_system.tokens import SPACING
+from centermanager.ui.design_system.foundation import AppDialog, Button, ButtonVariant, ComponentSize, Tabs, Toolbar
 from centermanager.ui.edit_access import restrict, server_mode
 from centermanager.ui.file_transfer import SAVE_AS_LABEL, FileTransfer, opens_directly
 from centermanager.ui.new_data_line import NewDataLine
@@ -35,17 +38,18 @@ from centermanager.ui.remote_errors import (
     NOT_LOADED_TITLE, show_not_loaded, shown_by_main_window,
 )
 from centermanager.ui.record_navigation import RecordNavigator
-from centermanager.ui.shared import DataTable, EntityHeader, SearchToolbar, TableDensity
+from centermanager.ui.shared import DataTable, SearchToolbar
 from centermanager.ui.shared.row_actions import RowAction, offer_row_actions
 from centermanager.ui.shared.sorting import sorted_records
 from centermanager.ui.unsaved_line import UnsavedLine
+from centermanager.ui.words import EMPLOYEE_STATES, add_choices, choice_text, state_tone
 
 logger = logging.getLogger(__name__)
 
 EMPLOYEE_GONE_TEXT = "Hồ sơ nhân viên này không còn trong dữ liệu. Có thể người khác vừa xóa."
 
 
-class EmployeeProfileDialog(QDialog):
+class EmployeeProfileDialog(AppDialog):
     """Employee profile page.
 
     The class name is retained for backwards compatibility, but management
@@ -53,6 +57,7 @@ class EmployeeProfileDialog(QDialog):
     """
 
     SHOWN_AREAS = frozenset({DataArea.EMPLOYEES})
+    HAS_OWN_HEAD = True
     # For the question before the user closes the app or signs out.
     UNSAVED_INPUT_TEXT = "Hồ sơ nhân viên đã nhập nhưng chưa lưu"
 
@@ -76,34 +81,27 @@ class EmployeeProfileDialog(QDialog):
         if self.embedded:
             self.setWindowFlags(Qt.WindowType.Widget)
 
-        self.setWindowTitle("My Employee Profile" if self.self_mode else "Employee Profile")
-        self.setMinimumSize(900, 620)
+        self.setWindowTitle("Hồ sơ của tôi" if self.self_mode else "Hồ sơ nhân viên")
+        if not self.embedded:
+            self.setMinimumSize(900, 620)
         self._setup_ui()
         self._load()
 
     def _setup_ui(self):
         root = QVBoxLayout(self)
-        root.setContentsMargins(24, 20, 24, 20)
+        if self.embedded:
+            root.setContentsMargins(0, SPACING["xs"], 0, 0)
         root.setSpacing(14)
 
-        self.entity_header = EntityHeader(
-            icon="employee",
-            parent=self,
-        )
-        self.header = self.entity_header.title_label
-        self.subheader = self.entity_header.subtitle_label
-        self.status_badge = self.entity_header.status_label
-
+        self.head = PageHead("Nhân viên", back="Quay lại" if self.embedded else None, parent=self)
+        self.header = self.head.title_label
+        self.status_badge = self.head.status_badge
         if self.embedded:
-            self.back_btn = Button(
-                "Employees",
-                variant=ButtonVariant.GHOST,
-                size=ComponentSize.SMALL,
-                parent=self.entity_header,
-            )
-            self.back_btn.clicked.connect(self.back_requested.emit)
-            self.entity_header.add_action(self.back_btn)
-        root.addWidget(self.entity_header)
+            self.back_btn = self.head.back_button
+            self.head.back_clicked.connect(self.back_requested)
+        root.addWidget(self.head)
+        self.subheader = set_role(QLabel(self), "quiet")
+        root.addWidget(self.subheader)
 
         self.tabs = Tabs(self)
         root.addWidget(self.tabs, 1)
@@ -132,13 +130,13 @@ class EmployeeProfileDialog(QDialog):
             self.save_bar = QHBoxLayout()
             self.save_bar.addStretch()
             self.save_btn = Button(
-                "Save Changes",
+                "Lưu",
                 variant=ButtonVariant.PRIMARY,
                 size=ComponentSize.SMALL,
                 parent=self,
             )
             self.cancel_btn = Button(
-                "Reset",
+                "Bỏ thay đổi",
                 variant=ButtonVariant.SECONDARY,
                 size=ComponentSize.SMALL,
                 parent=self,
@@ -152,61 +150,64 @@ class EmployeeProfileDialog(QDialog):
     def _build_overview_tab(self):
         page = QWidget()
         root = QVBoxLayout(page)
-        root.setContentsMargins(8, 12, 8, 8)
+        root.setContentsMargins(0, 12, 0, 0)
         root.setSpacing(14)
 
-        personal = QGroupBox("Personal Information")
+        personal = QGroupBox("Thông tin cá nhân")
         grid = QGridLayout(personal)
         grid.setHorizontalSpacing(18)
         grid.setVerticalSpacing(10)
 
-        self.code = QLabel("-")
+        self.code = QLabel("—")
         self.name = QLineEdit()
         self.dob = OptionalDateEdit(suggest=lambda: date(2000, 1, 1))
         self.gender = QLineEdit()
         self.phone = QLineEdit()
         self.email = QLineEdit()
         self.address = QTextEdit()
-        self.address.setMinimumHeight(72)
+        self.address.setFixedHeight(72)
 
-        self._add_field(grid, 0, 0, "Employee Code", self.code, 1)
-        self._add_field(grid, 0, 2, "Full Name", self.name, 3)
-        self._add_field(grid, 1, 0, "Date of Birth", self.dob, 1)
-        self._add_field(grid, 1, 2, "Gender", self.gender, 3)
-        self._add_field(grid, 2, 0, "Phone", self.phone, 1)
+        self._add_field(grid, 0, 0, "Mã", self.code, 1)
+        self._add_field(grid, 0, 2, "Họ tên", self.name, 3)
+        self._add_field(grid, 1, 0, "Ngày sinh", self.dob, 1)
+        self._add_field(grid, 1, 2, "Giới tính", self.gender, 3)
+        self._add_field(grid, 2, 0, "Điện thoại", self.phone, 1)
         self._add_field(grid, 2, 2, "Email", self.email, 3)
-        self._add_field(grid, 3, 0, "Address", self.address, 1)
+        self._add_field(grid, 3, 0, "Địa chỉ", self.address, 1)
         grid.addWidget(self.address, 3, 1, 1, 5)
         grid.setColumnStretch(1, 1)
         grid.setColumnStretch(3, 1)
         grid.setColumnStretch(5, 1)
         root.addWidget(personal)
 
-        employment = QGroupBox("Employment Information")
+        employment = QGroupBox("Công việc")
         eg = QGridLayout(employment)
         eg.setHorizontalSpacing(18)
         eg.setVerticalSpacing(10)
         self.department = QLineEdit()
         self.position = QLineEdit()
         self.status = QComboBox()
-        self.status.addItems(sorted(Employee.VALID_STATUSES))
+        add_choices(self.status, EMPLOYEE_STATES)
         self.hire = OptionalDateEdit()
 
-        self._add_field(eg, 0, 0, "Department", self.department, 1)
-        self._add_field(eg, 0, 2, "Position", self.position, 3)
-        self._add_field(eg, 1, 0, "Status", self.status, 1)
-        self._add_field(eg, 1, 2, "Hire Date", self.hire, 3)
+        self._add_field(eg, 0, 0, "Bộ phận", self.department, 1)
+        self._add_field(eg, 0, 2, "Chức vụ", self.position, 3)
+        self._add_field(eg, 1, 0, "Tình trạng", self.status, 1)
+        self._add_field(eg, 1, 2, "Ngày vào làm", self.hire, 3)
         for col in (1, 3, 5):
             eg.setColumnStretch(col, 1)
         root.addWidget(employment)
 
         root.addStretch()
-        self.tabs.addTab(page, "Overview")
+        scroll = QScrollArea(self)  # the form is higher than a small screen
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setWidget(page)
+        self.tabs.addTab(scroll, "Hồ sơ")
 
     @staticmethod
     def _add_field(grid, row, label_col, label, widget, span=1):
         label_widget = QLabel(label)
-        label_widget.setStyleSheet("font-weight: 600;")
         grid.addWidget(label_widget, row, label_col, 1, 1)
         if span == 1:
             grid.addWidget(widget, row, label_col + 1, 1, 1)
@@ -216,29 +217,23 @@ class EmployeeProfileDialog(QDialog):
     def _build_schedule_tab(self):
         page = QWidget()
         layout = QVBoxLayout(page)
-        layout.setContentsMargins(8, 12, 8, 8)
-        title = QLabel("Expected working schedule")
-        title.setStyleSheet("font-size: 16px; font-weight: 700;")
-        hint = QLabel("Weekly rules and date-specific exceptions.")
-        hint.setStyleSheet("color: #68737d;")
-        layout.addWidget(title)
+        layout.setContentsMargins(0, 12, 0, 0)
+        hint = QLabel("Lịch lặp lại hằng tuần và những ngày làm khác lịch.")
+        set_role(hint, "quiet")
         layout.addWidget(hint)
         from centermanager.ui.employee_workspace.employee_schedule_widget import EmployeeScheduleWidget
         self.schedule_widget = EmployeeScheduleWidget(
             self.ss, self.employee, editable=self.editable and not self.self_mode, parent=page
         )
         layout.addWidget(self.schedule_widget, 1)
-        self.tabs.addTab(page, "Schedule")
+        self.tabs.addTab(page, "Lịch làm việc")
 
     def _build_working_time_tab(self):
         page = QWidget()
         layout = QVBoxLayout(page)
-        layout.setContentsMargins(8, 12, 8, 8)
-        title = QLabel("Actual working time")
-        title.setStyleSheet("font-size: 16px; font-weight: 700;")
-        hint = QLabel("Recorded attendance and approved working-time entries.")
-        hint.setStyleSheet("color: #68737d;")
-        layout.addWidget(title)
+        layout.setContentsMargins(0, 12, 0, 0)
+        hint = QLabel("Giờ đã chấm công và giờ làm đã ghi.")
+        set_role(hint, "quiet")
         layout.addWidget(hint)
         from centermanager.ui.employee_workspace.employee_working_time_widget import EmployeeWorkingTimeWidget
         self.working_time_widget = EmployeeWorkingTimeWidget(
@@ -249,20 +244,20 @@ class EmployeeProfileDialog(QDialog):
             parent=page,
         )
         layout.addWidget(self.working_time_widget, 1)
-        self.tabs.addTab(page, "Attendance")
+        self.tabs.addTab(page, "Chấm công")
 
     def _build_documents_tab(self):
         page = QWidget()
         layout = QVBoxLayout(page)
-        layout.setContentsMargins(8, 12, 8, 8)
+        layout.setContentsMargins(0, 12, 0, 0)
 
-        documents = QGroupBox("Documents")
+        documents = QWidget()
         documents_layout = QVBoxLayout(documents)
-        documents_layout.setContentsMargins(12, 14, 12, 12)
-        title = QLabel("Employee Documents")
-        title.setStyleSheet("font-size: 16px; font-weight: 700;")
-        hint = QLabel("CV and supporting documents are stored with this employee profile.")
-        hint.setStyleSheet("color: #68737d;")
+        documents_layout.setContentsMargins(0, 0, 0, 0)
+        title = QLabel("Tài liệu của nhân viên")
+        set_role(title, "sectionTitle")
+        hint = QLabel("CV và giấy tờ của nhân viên này.")
+        set_role(hint, "quiet")
         documents_layout.addWidget(title)
         documents_layout.addWidget(hint)
 
@@ -272,13 +267,13 @@ class EmployeeProfileDialog(QDialog):
 
         actions = QHBoxLayout()
         self.upload_btn = Button(
-            "Upload / Replace CV",
+            "Thêm hoặc thay CV",
             variant=ButtonVariant.SECONDARY,
             size=ComponentSize.SMALL,
             parent=documents,
         )
         self.open_btn = Button(
-            "Open Selected",
+            "Mở",
             variant=ButtonVariant.GHOST,
             size=ComponentSize.SMALL,
             parent=documents,
@@ -295,7 +290,7 @@ class EmployeeProfileDialog(QDialog):
         actions.addWidget(self.save_as_btn)
         actions.addStretch()
         documents_layout.addLayout(actions)
-        self.transfer = FileTransfer(self, title="Document")
+        self.transfer = FileTransfer(self, title="Tài liệu")
         self.transfer.busy_changed.connect(lambda _busy: self._set_file_buttons())
         documents_layout.addWidget(self.transfer)
         layout.addWidget(documents, 1)
@@ -303,7 +298,7 @@ class EmployeeProfileDialog(QDialog):
         self.open_btn.clicked.connect(self.open_selected)
         self.save_as_btn.clicked.connect(self.save_selected_as)
         self.docs.currentItemChanged.connect(lambda *_items: self._set_file_buttons())
-        self.tabs.addTab(page, "Documents")
+        self.tabs.addTab(page, "Tài liệu")
 
     def _load(self):
         self._show_employee()
@@ -316,16 +311,8 @@ class EmployeeProfileDialog(QDialog):
     def _show_employee(self):
         """Fill the form with ``employee`` as it is known here."""
         e = self.employee
-        self.entity_header.set_identity(
-            title=e.full_name or "Employee",
-            identifier=e.employee_code or "-",
-            subtitle=(
-                f"{e.position or 'Position not set'}  •  "
-                f"{e.department or 'Department not set'}"
-            ),
-            status=e.employment_status or "UNKNOWN",
-        )
-        self.code.setText(e.employee_code or "-")
+        self._show_identity()
+        self.code.setText(e.employee_code or "—")
         self.name.setText(e.full_name or "")
         self.dob.set_value(e.date_of_birth)
         self.gender.setText(e.gender or "")
@@ -334,7 +321,7 @@ class EmployeeProfileDialog(QDialog):
         self.address.setPlainText(e.address or "")
         self.department.setText(e.department or "")
         self.position.setText(e.position or "")
-        self.status.setCurrentText(e.employment_status or Employee.STATUS_ACTIVE)
+        self._choose_status(e.employment_status)
         self.hire.set_value(e.hire_date)
         self._loaded_payload = self._payload()
         self._apply_edit_state()
@@ -342,6 +329,20 @@ class EmployeeProfileDialog(QDialog):
             self.schedule_widget.employee = e
         if hasattr(self, "working_time_widget"):
             self.working_time_widget.employee = e
+
+    def _choose_status(self, status):
+        self.status.setCurrentIndex(self.status.findData(status or Employee.STATUS_ACTIVE))
+
+    def _show_identity(self):
+        e = self.employee
+        self.head.set_title(e.full_name or "Nhân viên")
+        self.head.set_status(
+            choice_text(EMPLOYEE_STATES, e.employment_status), state_tone(e.employment_status)
+        )
+        self.subheader.setText("  ·  ".join((
+            e.employee_code or "—", e.position or "Chưa có chức vụ",
+            e.department or "Chưa có bộ phận",
+        )))
 
     def _reload(self):
         self.employee = self.s.get_employee(self.employee.id)
@@ -386,7 +387,8 @@ class EmployeeProfileDialog(QDialog):
         try:
             for doc in self.ds.list_documents(self.employee.id):
                 item = QListWidgetItem()
-                item.setText(f"{doc.original_filename}\n{doc.document_type}")
+                kind = "CV" if doc.document_type == "CV" else "Tài liệu khác"
+                item.setText(f"{doc.original_filename}\n{kind}")
                 item.setData(Qt.ItemDataRole.UserRole, doc)
                 self.docs.addItem(item)
                 if selected is not None and selected.id == doc.id:
@@ -435,7 +437,7 @@ class EmployeeProfileDialog(QDialog):
             data.update({
                 "department": self.department.text().strip(),
                 "position": self.position.text().strip(),
-                "employment_status": self.status.currentText(),
+                "employment_status": self.status.currentData(),
                 "hire_date": self.hire.value(),
             })
         return data
@@ -445,7 +447,7 @@ class EmployeeProfileDialog(QDialog):
         account = self.employee.user
         if (
             self.self_mode
-            or self.status.currentText() != Employee.STATUS_TERMINATED
+            or self.status.currentData() != Employee.STATUS_TERMINATED
             or account is None
             or not account.is_active
         ):
@@ -456,9 +458,9 @@ class EmployeeProfileDialog(QDialog):
         )
         return QMessageBox.question(
             self, "Nghỉ việc và khóa tài khoản",
-            f"Lưu trạng thái nghỉ việc (TERMINATED) cho {self.employee.full_name}?\n\n"
+            f"Lưu trạng thái nghỉ việc cho {self.employee.full_name}?\n\n"
             f"Tài khoản “{account.username}” sẽ bị khóa cùng lúc. {now}\n\n"
-            "Sau này nếu chuyển lại đang làm (ACTIVE), tài khoản vẫn khóa cho tới khi quản "
+            "Sau này nếu chuyển lại đang làm việc, tài khoản vẫn khóa cho tới khi quản "
             "trị viên kích hoạt lại trong trang quản trị người dùng.",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
@@ -487,8 +489,8 @@ class EmployeeProfileDialog(QDialog):
             logger.exception("Failed to save employee profile: employee_id=%s", self.employee.id)
             if not self.unsaved_line.explain(exc):
                 QMessageBox.critical(
-                    self, "Could not save employee",
-                    f"The profile could not be saved.\n\nReason: {exc}\n\nSee application log for technical details."
+                    self, "Chưa lưu được",
+                    f"Chưa lưu được hồ sơ.\n\n{exc}"
                 )
             if hasattr(self, "buttons"):
                 self.buttons.setEnabled(True)
@@ -499,7 +501,7 @@ class EmployeeProfileDialog(QDialog):
         if not self.editable or self.transfer.busy:
             return
         path, _ = QFileDialog.getOpenFileName(
-            self, "Select CV", "", "Documents (*.pdf *.doc *.docx);;All files (*)"
+            self, "Chọn CV", "", "Tài liệu (*.pdf *.doc *.docx);;Mọi file (*)"
         )
         if not path:
             return
@@ -535,7 +537,7 @@ _SORT_VALUES = {
     "position": lambda employee: employee.position,
     "department": lambda employee: employee.department,
     "phone": lambda employee: employee.phone,
-    "status": lambda employee: employee.employment_status,
+    "status": lambda employee: choice_text(EMPLOYEE_STATES, employee.employment_status),
     "hire_date": lambda employee: employee.hire_date,
     "account": lambda employee: employee.user.username if employee.user else None,
 }
@@ -571,15 +573,13 @@ class EmployeeListPage(QWidget):
 
         toolbar = Toolbar(self)
         self.search_bar = SearchToolbar(
-            placeholder="Search code, name, phone, email...",
+            placeholder="Tìm theo mã, tên, điện thoại, email",
             filters=[
                 {
                     "key": "status",
-                    "label": "Status",
-                    "options": [
-                        status.replace("_", " ").title()
-                        for status in sorted(Employee.VALID_STATUSES)
-                    ],
+                    "label": "Tình trạng",
+                    "all": "Mọi tình trạng",
+                    "options": [text for text, _status in EMPLOYEE_STATES],
                 },
             ],
             parent=toolbar,
@@ -592,34 +592,28 @@ class EmployeeListPage(QWidget):
         self.search = self.search_bar.search_input
         self.filter = self.search_bar.filter_controls["status"]
 
-        self.count_label = QLabel("0 employees", toolbar)
-        toolbar.add_widget(self.count_label, align="end")
-        self.refresh_btn = toolbar.add_action(
-            "Refresh", lambda: refresh_page(self), variant=ButtonVariant.SECONDARY
-        )
-        self.delete_btn = toolbar.add_action(
-            "Delete Employee", self.delete_selected, variant=ButtonVariant.DANGER
-        )
-        self.delete_btn.setToolTip(
-            "Delete an employee only when no operational history exists."
+        self.head_bar = HeadBar()
+        self.refresh_action = self.head_bar.more.add("Tải lại", lambda: refresh_page(self))
+        self.delete_action = self.head_bar.more.add("Xóa nhân viên", self.delete_selected)
+        self.delete_action.setToolTip(
+            "Chỉ xóa được nhân viên chưa có lịch làm, chấm công hay tài liệu."
         )
         layout.addWidget(toolbar)
 
         self.table = DataTable(
             [
-                {"key": "code", "label": "Code", "sortable": True},
-                {"key": "name", "label": "Name", "sortable": True},
-                {"key": "position", "label": "Position", "sortable": True},
-                {"key": "department", "label": "Department", "sortable": True},
-                {"key": "phone", "label": "Phone", "sortable": True},
-                {"key": "status", "label": "Status", "sortable": True},
-                {"key": "hire_date", "label": "Hire Date", "sortable": True},
-                {"key": "account", "label": "Account", "sortable": True},
+                {"key": "name", "label": "Họ tên", "sortable": True, "strong": True},
+                {"key": "code", "label": "Mã", "sortable": True},
+                {"key": "position", "label": "Chức vụ", "sortable": True},
+                {"key": "department", "label": "Bộ phận", "sortable": True},
+                {"key": "phone", "label": "Điện thoại", "sortable": True},
+                {"key": "status", "label": "Tình trạng", "sortable": True},
+                {"key": "hire_date", "label": "Ngày vào làm", "sortable": True},
+                {"key": "account", "label": "Tài khoản", "sortable": True},
             ],
             page_size=20,
-            density=TableDensity.COMPACT,
-            empty_title="No employees found",
-            empty_message="Employee records matching the current view will appear here.",
+            empty_title="Chưa có nhân viên nào",
+            empty_message="Thử bỏ bớt bộ lọc.",
         )
         self.table.sort_requested.connect(self._on_sort)
         offer_row_actions(self.table, self._row_actions)
@@ -650,7 +644,7 @@ class EmployeeListPage(QWidget):
         self._update_actions()
 
     def _update_actions(self):
-        self.delete_btn.setEnabled(
+        self.delete_action.setEnabled(
             self.write_enabled and self._is_admin() and self._selected_employee_id is not None
         )
 
@@ -665,29 +659,29 @@ class EmployeeListPage(QWidget):
         if employee is None:
             return
         reason, accepted = QInputDialog.getText(
-            self, "Delete Employee", "Reason for deleting this employee:"
+            self, "Xóa nhân viên", "Lý do xóa nhân viên này:"
         )
         if not accepted or not reason.strip():
             return
         if QMessageBox.question(
             self,
-            "Confirm Employee Deletion",
-            f"Delete employee {employee.employee_code} — {employee.full_name}?\n\n"
-            "Employees with operational history cannot be hard-deleted and will be rejected.",
+            "Xóa nhân viên",
+            f"Xóa nhân viên {employee.employee_code} — {employee.full_name}?\n\n"
+            "Nhân viên đã có lịch làm hay chấm công thì không xóa được.",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
         ) != QMessageBox.StandardButton.Yes:
             return
         try:
             yield lambda: self._admin_service.delete_employee(employee_id, reason=reason.strip())
             show_change(self, self.refresh)
-            QMessageBox.information(self, "Employee", "Employee deleted successfully.")
+            QMessageBox.information(self, "Nhân viên", "Đã xóa nhân viên.")
         except (EmployeeAdminManagementAccessDeniedError, EmployeeAdminManagementValidationError) as exc:
-            QMessageBox.warning(self, "Delete Employee", str(exc))
+            QMessageBox.warning(self, "Xóa nhân viên", str(exc))
         except Exception as exc:
             logger.exception("Failed to delete employee: employee_id=%s", employee_id)
             if shown_by_main_window(exc):
                 return
-            QMessageBox.critical(self, "Delete Employee", f"Could not delete employee.\n\nReason: {exc}")
+            QMessageBox.critical(self, "Xóa nhân viên", f"Chưa xóa được nhân viên.\n\n{exc}")
 
     def page_reads(self):
         yield [Read(self.s, "list_visible_employees")]
@@ -701,19 +695,14 @@ class EmployeeListPage(QWidget):
                 self.rows = []
                 self.apply()
                 show_not_loaded(self.table)
-                self.count_label.setText("— employees")
                 return
-            QMessageBox.critical(self, "Employee Workspace", "Could not load employee data. See application log.")
+            QMessageBox.critical(self, "Nhân viên", "Chưa tải được danh sách nhân viên.")
             self.rows = []
         self.apply()
 
     def apply(self):
         q = self.search.text().lower().strip()
-        status_label = self.search_bar.filters().get("status", "")
-        status = None
-        if status_label:
-            normalized = status_label.upper().replace(" ", "_")
-            status = normalized if normalized in Employee.VALID_STATUSES else None
+        status = dict(EMPLOYEE_STATES).get(self.search_bar.filters().get("status", ""))
         rows = self.rows
         if self._sort_key is not None:
             rows = sorted_records(rows, _SORT_VALUES[self._sort_key], self._sort_ascending)
@@ -723,12 +712,12 @@ class EmployeeListPage(QWidget):
                 continue
             blob = " ".join([e.employee_code,e.full_name,e.phone or "",e.email or "",e.position or "",e.department or ""]).lower()
             if q and q not in blob: continue
-            data.append({"code":e.employee_code,"name":e.full_name,"position":e.position or "-",
-                         "department":e.department or "-","phone":e.phone or "-","status":e.employment_status,
-                         "hire_date":str(e.hire_date or ""), "account":e.user.username if e.user else "NOT LINKED",
+            data.append({"code":e.employee_code,"name":e.full_name,"position":e.position or "—",
+                         "department":e.department or "—","phone":e.phone or "—","status":choice_text(EMPLOYEE_STATES, e.employment_status),
+                         "hire_date":f"{e.hire_date:%d/%m/%Y}" if e.hire_date else "—", "account":e.user.username if e.user else "Chưa có",
                          "_id":e.id})
         self._selected_employee_id = None
-        self.filtered=data; self.table.set_data(data,len(data)); self.count_label.setText("{} employee{}".format(len(data), "s" if len(data) != 1 else "")); self._update_actions()
+        self.filtered=data; self.table.set_data(data,len(data)); self._update_actions()
 
     def _on_sort(self, key, ascending):
         self._sort_key, self._sort_ascending = key, ascending
@@ -769,8 +758,4 @@ class EmployeeListPage(QWidget):
             logger.exception("Failed to open employee profile")
             if shown_by_main_window(exc):
                 return
-            QMessageBox.critical(self, "Employee Profile", f"Could not open profile.\n\nReason: {exc}")
-
-    def set_write_enabled(self, enabled):
-        self.write_enabled = bool(enabled)
-        self._update_actions()
+            QMessageBox.critical(self, "Hồ sơ nhân viên", f"Chưa mở được hồ sơ.\n\n{exc}")

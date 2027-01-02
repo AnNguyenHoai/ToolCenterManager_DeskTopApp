@@ -6,14 +6,14 @@ from centermanager.services.finance_dashboard_service import FinanceDashboardSer
 
 
 def test_dashboard_chart_compact_ticks_do_not_truncate_large_vnd_amounts(qapp):
-    assert format_compact_amount(24_968_794) == "25.0M"
-    assert format_compact_amount(10_700_000) == "10.7M"
-    assert format_compact_amount(525_000) == "525.0K"
+    assert format_compact_amount(24_968_794) == "25,0 tr"
+    assert format_compact_amount(10_700_000) == "10,7 tr"
+    assert format_compact_amount(525_000) == "525,0 N"
     assert format_compact_amount(0) == "0"
-    chart = ChartWidget("bar")
+    chart = ChartWidget("bar", money=True)
     chart.setData([("Bank In", 24_968_794), ("Cash In", 10_700_000)], ["#1976d2"])
-    assert "24,968,794 VND" in chart.toolTip()
-    assert "10,700,000 VND" in chart.toolTip()
+    assert "24.968.794 đ" in chart.toolTip()
+    assert "10.700.000 đ" in chart.toolTip()
 
 
 def test_dashboard_cash_and_bank_are_exactly_the_selected_period_receipts():
@@ -34,10 +34,10 @@ def test_dashboard_zero_realized_expense_is_not_silently_treated_as_full_ledger(
         "revenue_period": 35_668_794,
         "expense_period": 0,
     })
-    assert "Paid/Completed" in observed
-    assert "review Expense status and dates" in observed.lower() or "review expense status and dates" in observed.lower()
-    assert "ALL Enrollment wallets" in observed
+    assert "chỉ các khoản đã chi" in observed
+    assert "xem lại trạng thái và ngày của khoản chi" in observed
+    assert "của mọi ghi danh" in observed
     no_period = FinanceDashboardPage._dashboard_scope_text({
         "period_configured": False, "revenue_period": 0, "expense_period": 0,
     })
-    assert "No paid expense counted" not in no_period
+    assert "Chưa có khoản nào đã chi" not in no_period

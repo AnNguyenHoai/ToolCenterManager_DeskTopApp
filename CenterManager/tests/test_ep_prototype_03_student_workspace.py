@@ -93,16 +93,16 @@ def test_ep_prototype_03_student_detail_required_context():
     setup = _method_node(cls, "_setup_ui")
     setup_source = ast.unparse(setup)
 
-    assert "Profile" in setup_source
-    assert "Enrollment" in setup_source
+    assert "Lớp và hợp đồng" in setup_source
     assert "EnrollmentWidget" in setup_source
 
-    profile_method = _method_node(cls, "_create_profile_tab")
-    profile_source = ast.unparse(profile_method)
-    assert "Timeline" in profile_source
-    assert "TimelineWidget" in profile_source
+    aside_source = ast.unparse(_method_node(cls, "_create_aside"))
+    assert "Phụ huynh" in aside_source and "ProfileWidget" in aside_source
+    documents_source = ast.unparse(_method_node(cls, "_create_documents_tab"))
+    assert "Lịch sử hồ sơ" in documents_source
+    assert "TimelineWidget" in documents_source
 
-    assert "AssessmentSection" in profile_source
+    assert "AssessmentSection" in setup_source
     assert "StudentAttendanceWidget" in setup_source
 
 

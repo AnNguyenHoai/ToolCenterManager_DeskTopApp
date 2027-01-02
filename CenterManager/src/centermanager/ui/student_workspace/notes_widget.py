@@ -4,29 +4,32 @@ from typing import Optional, List
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
-    QScrollArea, QFrame, QMessageBox, QComboBox, QPlainTextEdit,
+    QFrame, QMessageBox, QComboBox, QPlainTextEdit,
     QDialog, QFormLayout, QDialogButtonBox
 )
 
+from centermanager.ui.design_system.desktop import set_role
+from centermanager.ui.design_system.foundation import AppDialog
 from centermanager.client.read_ahead import Read
 from centermanager.core.based_on import based_on
-from centermanager.models.note import Note, NoteType
+from centermanager.models.note import Note
 from centermanager.services.student_note_service import StudentNoteService
 from centermanager.ui.background_action import in_background, opening
-from centermanager.ui.design_system.tokens import COLORS, TYPOGRAPHY, SPACING, BORDER_RADIUS
+from centermanager.ui.design_system.tokens import SPACING
 from centermanager.ui.edit_access import restrict
 from centermanager.ui.page_loading import at_once, show_change
 from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
 from centermanager.ui.unsaved_line import UnsavedLine, found
+from centermanager.ui.words import NOTE_TYPES, choice_text
 
 
-class NoteDetailDialog(QDialog):
+class NoteDetailDialog(AppDialog):
     def __init__(self, note_service: StudentNoteService, note_id: int, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self._service = note_service
         self._note_id = note_id
         self._note: Optional[Note] = None
-        self.setWindowTitle("Note Details")
+        self.setWindowTitle("Ghi chú")
         self.setMinimumWidth(450)
         self.setModal(True)
 
@@ -37,8 +40,8 @@ class NoteDetailDialog(QDialog):
         self.content_label = QLabel()
         self.content_label.setWordWrap(True)
         self.content_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        form.addRow("Type:", self.type_label)
-        form.addRow("Content:", self.content_label)
+        form.addRow("Loại", self.type_label)
+        form.addRow("Nội dung", self.content_label)
 
         layout.addLayout(form)
 
@@ -53,26 +56,26 @@ class NoteDetailDialog(QDialog):
         try:
             self._note = self._service.get_note_by_id(self._note_id)
             if self._note:
-                self.type_label.setText(self._note.note_type)
+                self.type_label.setText(choice_text(NOTE_TYPES, self._note.note_type))
                 self.content_label.setText(self._note.content)
             else:
-                self.type_label.setText("Not found")
+                self.type_label.setText("Ghi chú này không còn nữa")
                 self.content_label.setText("")
         except Exception as e:
-            self.type_label.setText("Error")
+            self.type_label.setText("Chưa tải được")
             if shown_by_main_window(e):
                 close_unloaded(self)
                 return
             self.content_label.setText(str(e))
 
 
-class NoteEditDialog(QDialog):
+class NoteEditDialog(AppDialog):
     def __init__(self, note_service: StudentNoteService, note_id: int, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self._service = note_service
         self._note_id = note_id
         self._note: Optional[Note] = None
-        self.setWindowTitle("Edit Note")
+        self.setWindowTitle("Sửa ghi chú")
         self.setMinimumWidth(400)
         self.setModal(True)
 
@@ -80,21 +83,21 @@ class NoteEditDialog(QDialog):
 
         form = QFormLayout()
         self.type_combo = QComboBox()
-        for t in NoteType.choices():
-            self.type_combo.addItem(t)
-        form.addRow("Type", self.type_combo)
+        for text, value in NOTE_TYPES:
+            self.type_combo.addItem(text, value)
+        form.addRow("Loại", self.type_combo)
 
         self.content_edit = QPlainTextEdit()
-        self.content_edit.setPlaceholderText("Enter note content...")
+        self.content_edit.setPlaceholderText("Điều cần nhớ về học sinh này")
         self.content_edit.setMinimumHeight(100)
-        form.addRow("Content", self.content_edit)
+        form.addRow("Nội dung", self.content_edit)
 
         layout.addLayout(form)
 
         self.unsaved_line = UnsavedLine(self, reload=self._reload)
         layout.addWidget(self.unsaved_line)
 
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(self._save)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
@@ -110,7 +113,7 @@ class NoteEditDialog(QDialog):
             if shown_by_main_window(e):
                 close_unloaded(self)
                 return
-            QMessageBox.critical(self, "Error", str(e))
+            QMessageBox.critical(self, "Lỗi", str(e))
             self.reject()
 
     def _reload(self) -> None:
@@ -118,16 +121,16 @@ class NoteEditDialog(QDialog):
 
     def _show_note(self, note: Note) -> None:
         self._note = note
-        self.type_combo.setCurrentIndex(max(self.type_combo.findText(note.note_type), 0))
+        self.type_combo.setCurrentIndex(max(self.type_combo.findData(note.note_type), 0))
         self.content_edit.setPlainText(note.content)
 
     @in_background("Đang lưu…", done="Đã lưu")
     def _save(self) -> None:
         self.unsaved_line.clear()
-        note_type = self.type_combo.currentText()
+        note_type = self.type_combo.currentData()
         content = self.content_edit.toPlainText().strip()
         if not content:
-            QMessageBox.warning(self, "Validation", "Content cannot be empty.")
+            QMessageBox.warning(self, "Chưa có nội dung", "Hãy nhập nội dung ghi chú.")
             return
         try:
             with based_on(self._note):
@@ -135,58 +138,37 @@ class NoteEditDialog(QDialog):
             self.accept()
         except Exception as e:
             if not self.unsaved_line.explain(e):
-                QMessageBox.critical(self, "Error", str(e))
+                QMessageBox.critical(self, "Lỗi", str(e))
 
 
 class NoteCard(QFrame):
     def __init__(self, note: Note, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self._note = note
-        self.setFrameStyle(QFrame.Shape.Box | QFrame.Shadow.Plain)
-        self.setStyleSheet("""
-            QFrame {
-                border: 1px solid #e0e0e0;
-                border-radius: 4px;
-                background: white;
-                padding: 6px 10px;
-                margin: 2px 0;
-            }
-            QFrame:hover {
-                background: #f5f5f5;
-            }
-        """)
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(6, 6, 6, 6)
-        layout.setSpacing(2)
-
-        header = QHBoxLayout()
-        type_label = QLabel(note.note_type)
-        type_label.setStyleSheet("font-weight: bold; font-size: 13px; color: #1976d2;")
-        header.addWidget(type_label)
-        time_label = QLabel(note.created_at.strftime("%d/%m/%Y %H:%M"))
-        time_label.setStyleSheet("color: #888; font-size: 11px;")
-        header.addStretch()
-        header.addWidget(time_label)
-
-        self.edit_btn = QPushButton("✎")
-        self.edit_btn.setStyleSheet("background: transparent; border: none; font-size: 14px;")
-        self.edit_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.edit_btn.clicked.connect(self._edit)
-        header.addWidget(self.edit_btn)
-
-        self.delete_btn = QPushButton("✕")
-        self.delete_btn.setStyleSheet("background: transparent; border: none; color: red; font-size: 14px;")
-        self.delete_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.delete_btn.clicked.connect(self._delete)
-        header.addWidget(self.delete_btn)
-
-        layout.addLayout(header)
+        layout.setContentsMargins(0, 0, 0, SPACING["sm"])
+        layout.setSpacing(SPACING["xs"])
 
         content_label = QLabel(note.content)
+        content_label.setTextFormat(Qt.TextFormat.PlainText)
         content_label.setWordWrap(True)
-        content_label.setStyleSheet("font-size: 13px; color: #333;")
         layout.addWidget(content_label)
+
+        footer = QHBoxLayout()
+        kind = set_role(QLabel(
+            f"{choice_text(NOTE_TYPES, note.note_type)} · {note.created_at:%d/%m/%Y}"
+        ), "caption")
+        kind.setWordWrap(True)
+        footer.addWidget(kind, 1)
+        self.edit_btn = set_role(QPushButton("Sửa"), "link")
+        self.edit_btn.setAccessibleName("Sửa ghi chú")
+        self.edit_btn.clicked.connect(self._edit)
+        footer.addWidget(self.edit_btn)
+        self.delete_btn = set_role(QPushButton("Xóa"), "link")
+        self.delete_btn.setAccessibleName("Xóa ghi chú")
+        self.delete_btn.clicked.connect(self._delete)
+        footer.addWidget(self.delete_btn)
+        layout.addLayout(footer)
 
     def _edit(self) -> None:
         parent = self.parent()
@@ -226,22 +208,19 @@ class NotesWidget(QWidget):
         layout.setSpacing(SPACING['sm'])
 
         header = QHBoxLayout()
+        header.addWidget(set_role(QLabel("Ghi chú"), "strong"))
         header.addStretch()
-        self.add_btn = QPushButton("+ Add Note")
-        self.add_btn.setFixedHeight(32)
+        self.add_btn = set_role(QPushButton("Thêm"), "link")
+        self.add_btn.setAccessibleName("Thêm ghi chú")
         self.add_btn.clicked.connect(self._on_add)
         header.addWidget(self.add_btn)
         layout.addLayout(header)
 
-        self.scroll = QScrollArea()
-        self.scroll.setWidgetResizable(True)
-        self.scroll.setFrameShape(QFrame.Shape.NoFrame)
         self.container = QWidget()
         self.container_layout = QVBoxLayout(self.container)
-        self.container_layout.setContentsMargins(0, SPACING['xs'], 0, 0)
+        self.container_layout.setContentsMargins(0, 0, 0, 0)
         self.container_layout.setSpacing(SPACING['xs'])
-        self.scroll.setWidget(self.container)
-        layout.addWidget(self.scroll)
+        layout.addWidget(self.container)
 
     def set_student(self, student_id: int) -> None:
         self._student_id = student_id
@@ -259,9 +238,7 @@ class NotesWidget(QWidget):
     def _update_ui(self) -> None:
         self._clear_container()
         if not self._notes:
-            empty = QLabel("No notes yet.")
-            empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            empty.setStyleSheet("color: #999; padding: 20px;")
+            empty = set_role(QLabel("Chưa có ghi chú nào."), "quiet")
             self.container_layout.addWidget(empty)
             self.container_layout.addStretch()
             return
@@ -277,6 +254,7 @@ class NotesWidget(QWidget):
         while self.container_layout.count():
             item = self.container_layout.takeAt(0)
             if item.widget():
+                item.widget().hide()  # It is only deleted by the next round of events.
                 item.widget().deleteLater()
 
     def _on_add(self) -> None:
@@ -292,7 +270,7 @@ class NotesWidget(QWidget):
         dialog = yield opening(
             lambda: NoteDetailDialog(self._service, note_id, parent=self),
             lambda: at_once(Read(self._service, "get_note_by_id", note_id)),
-            title="Note Details", size=(500, 400),
+            title="Ghi chú", size=(500, 400),
         )
         dialog.exec()
 
@@ -301,7 +279,7 @@ class NotesWidget(QWidget):
         dialog = yield opening(
             lambda: NoteEditDialog(self._service, note_id, parent=self),
             lambda: at_once(Read(self._service, "get_note_by_id", note_id)),
-            title="Edit Note", size=(500, 400),
+            title="Sửa ghi chú", size=(500, 400),
         )
         if dialog.exec() == QDialog.DialogCode.Accepted:
             show_change(self, self._load_notes)
@@ -311,8 +289,8 @@ class NotesWidget(QWidget):
     def _delete_note(self, note_id: int) -> None:
         reply = QMessageBox.question(
             self,
-            "Confirm Delete",
-            "Delete this note?",
+            "Xóa ghi chú",
+            "Xóa ghi chú này?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
         )
         if reply == QMessageBox.StandardButton.Yes:
@@ -322,19 +300,19 @@ class NotesWidget(QWidget):
                 self.note_changed.emit()
             except Exception as e:
                 if not shown_by_main_window(e):
-                    QMessageBox.critical(self, "Error", str(e))
+                    QMessageBox.critical(self, "Lỗi", str(e))
 
     def set_write_enabled(self, enabled: bool) -> None:
         self.add_btn.setEnabled(enabled)
         restrict(self.add_btn, "StudentNoteService.create_note")
 
 
-class NoteDialog(QDialog):
+class NoteDialog(AppDialog):
     def __init__(self, note_service: StudentNoteService, student_id: int, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self._service = note_service
         self._student_id = student_id
-        self.setWindowTitle("Add Note")
+        self.setWindowTitle("Thêm ghi chú")
         self.setMinimumWidth(400)
         self.setModal(True)
 
@@ -342,21 +320,21 @@ class NoteDialog(QDialog):
 
         form = QFormLayout()
         self.type_combo = QComboBox()
-        for t in NoteType.choices():
-            self.type_combo.addItem(t)
-        form.addRow("Type", self.type_combo)
+        for text, value in NOTE_TYPES:
+            self.type_combo.addItem(text, value)
+        form.addRow("Loại", self.type_combo)
 
         self.content_edit = QPlainTextEdit()
-        self.content_edit.setPlaceholderText("Enter note content...")
+        self.content_edit.setPlaceholderText("Điều cần nhớ về học sinh này")
         self.content_edit.setMinimumHeight(100)
-        form.addRow("Content", self.content_edit)
+        form.addRow("Nội dung", self.content_edit)
 
         layout.addLayout(form)
 
         self.unsaved_line = UnsavedLine(self)
         layout.addWidget(self.unsaved_line)
 
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(self._save)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
@@ -364,10 +342,10 @@ class NoteDialog(QDialog):
     @in_background("Đang lưu…", done="Đã lưu")
     def _save(self) -> None:
         self.unsaved_line.clear()
-        note_type = self.type_combo.currentText()
+        note_type = self.type_combo.currentData()
         content = self.content_edit.toPlainText().strip()
         if not content:
-            QMessageBox.warning(self, "Validation", "Content cannot be empty.")
+            QMessageBox.warning(self, "Chưa có nội dung", "Hãy nhập nội dung ghi chú.")
             return
         try:
             yield lambda: self._service.create_note(self._student_id, note_type, content)
@@ -375,4 +353,4 @@ class NoteDialog(QDialog):
         except Exception as e:
             self.unsaved_line.explain(e)
             if not shown_by_main_window(e):
-                QMessageBox.critical(self, "Error", str(e))
+                QMessageBox.critical(self, "Lỗi", str(e))

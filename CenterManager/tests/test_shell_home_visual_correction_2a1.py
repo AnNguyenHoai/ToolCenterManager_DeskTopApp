@@ -27,36 +27,13 @@ def test_vector_icon_system_does_not_depend_on_emoji_font_fallback():
     assert "def set_color" in source
 
 
-def test_global_sidebar_uses_vector_icons_and_stable_alignment():
-    source = _source("global_navigation.py")
-
-    assert "from centermanager.ui.app_icon import AppIcon" in source
-    assert "self.setFixedWidth(204)" in source
-    assert 'self._add_item(root, "student", "student", "Student Workspace")' in source
-    assert 'self._add_item(root, "finance", "finance", "Finance Workspace")' in source
-    assert 'self.icon_widget = AppIcon(' in source
-    assert 'self.label_widget = QLabel(label, self)' in source
-    assert 'super().__init__(f"{icon}  {label}", parent)' not in source
-
-
-def test_top_bar_branding_is_owned_by_hero_header():
-    source = _source("application_shell.py")
-
-    assert 'self.header.setObjectName("ApplicationHeroHeader")' in source
-    assert 'brand_label = QLabel("ANTECHKIDS", brand_zone)' in source
-    assert 'self.product_label = QLabel(APPLICATION_PRODUCT_NAME, brand_zone)' in source
-    assert 'self.version_label = _HeaderPill(' in source
-    assert 'self.sync_label = _HeaderPill(' in source
-
-
 def test_home_workspace_cards_have_one_density_and_one_cta():
     source = _source("home/workspace_card.py")
 
-    assert "self.setMinimumHeight(146)" in source
-    assert "self.setMaximumHeight(164)" in source
-    assert 'self.description_label.setVisible(False)' in source
-    assert 'self.action_btn = Button("Open →"' in source
-    assert 'self.icon_label = AppIcon(' in source
+    assert source.count("QPushButton(") == 1
+    assert 'self.action_btn = set_role(QPushButton("Mở"' in source
+    assert "AppIcon(icon" in source
+    assert "variant" not in source
     assert 'min_height = 230' not in source
 
 
@@ -66,15 +43,14 @@ def test_home_grid_uses_equal_columns_without_featured_row_spans():
     assert "for column in range(3):" in source
     assert "self.workspace_grid.setColumnStretch(column, 1)" in source
     assert '"student": (0, 0, 2, 1, "featured")' not in source
-    assert "row = index // 3" in source
-    assert "column = index % 3" in source
-    assert "self.workspace_grid.addWidget(card, row, column)" in source
+    assert "self.workspace_grid.addWidget(card, index // 3, index % 3)" in source
 
 
 def test_home_internal_labels_explicitly_stay_transparent():
-    source = _source("home/home_page.py")
+    """Labels take their look from the roles of the app style, which leaves them transparent."""
+    home, card = _source("home/home_page.py"), _source("home/workspace_card.py")
+    desktop = _source("design_system/desktop.py")
 
-    assert "QLabel#HomePanelEyebrow" in source
-    assert "QLabel#HomeInfoTitle" in source
-    assert "QLabel#HomeInfoDetail" in source
-    assert source.count("background: transparent;") >= 5
+    assert "setStyleSheet(" not in home
+    assert "QFrame#HomeWorkspaceCard {{" in card and "QLabel" not in card.split("setStyleSheet(", 1)[1]
+    assert "QLabel {{" in desktop and "background: transparent" in desktop

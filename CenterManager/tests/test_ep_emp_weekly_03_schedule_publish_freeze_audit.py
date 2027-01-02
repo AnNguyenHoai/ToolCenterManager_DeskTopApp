@@ -86,9 +86,9 @@ def test_employee_does_not_receive_draft_schedule_as_official():
 
 def test_ui_exposes_manager_lifecycle_actions_and_employee_official_schedule():
     source = UI.read_text(encoding="utf-8")
-    assert 'QPushButton("Publish Entire Week")' in source
-    assert 'QPushButton("Freeze Week")' in source
-    assert 'QPushButton("Re-open for Override")' in source
+    assert 'QPushButton("Công bố cả tuần")' in source
+    assert 'QPushButton("Khóa tuần")' in source
+    assert 'QPushButton("Mở lại để sửa")' in source
     assert "self.service.list_official_employee_week" in source
     assert "self.service.publish_week(self._week_start)" in source
     assert "self.service.freeze_week(self._week_start)" in source

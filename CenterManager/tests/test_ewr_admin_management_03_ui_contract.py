@@ -11,7 +11,7 @@ def read(name):
 def test_employee_workspace_exposes_admin_employee_delete_action():
     source = read("employee_list_page.py")
     assert 'QInputDialog' in source
-    assert 'self.delete_btn = toolbar.add_action(\n            "Delete Employee", self.delete_selected, variant=ButtonVariant.DANGER\n        )' in source
+    assert 'self.delete_action = self.head_bar.more.add("Xóa nhân viên", self.delete_selected)' in source
     assert 'self.table.selection_changed.connect(self._on_selection_changed)' in source
     assert 'def delete_selected(self):' in source
     assert 'self._admin_service.delete_employee(employee_id, reason=reason.strip())' in source
@@ -19,16 +19,16 @@ def test_employee_workspace_exposes_admin_employee_delete_action():
 
 def test_registration_review_exposes_admin_closed_period_reopen_action():
     source = read("employee_work_registration_review_page.py")
-    assert 'self.reopen_period_btn = QPushButton("Re-open Closed Week")' in source
+    assert 'self.reopen_period_btn = QPushButton("Mở lại tuần đã đóng")' in source
     assert 'def reopen_period(self):' in source
     assert 'self._admin_service.reopen_period(self._week_start, reason=reason)' in source
-    assert 'Registration workflow states will not be changed.' in source
+    assert 'Tình trạng của từng đăng ký giữ nguyên.' in source
 
 
 def test_registration_detail_exposes_edit_delete_only_for_open_draft_or_admin_override():
     source = read("employee_work_registration_detail_page.py")
-    assert 'self.edit_btn = QPushButton("Edit Selected")' in source
-    assert 'self.delete_btn = QPushButton("Delete Selected")' in source
+    assert 'self.edit_btn = QPushButton("Sửa")' in source
+    assert 'self.delete_btn = QPushButton("Xóa")' in source
     assert 'period_open = self._period_status != EmployeeWorkRegistrationPeriod.STATUS_CLOSED' in source
     assert 'registration.status == EmployeeWorkRegistration.STATUS_DRAFT' in source
     assert 'or can_override' in source

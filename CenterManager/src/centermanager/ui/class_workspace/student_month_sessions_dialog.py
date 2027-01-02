@@ -4,15 +4,16 @@ from __future__ import annotations
 
 from typing import Optional
 
-from PySide6.QtWidgets import QDialog, QDialogButtonBox, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QDialogButtonBox, QVBoxLayout, QWidget
 
+from centermanager.ui.design_system.foundation import AppDialog
 from centermanager.ui.attendance_labels import ATTENDANCE_LABELS
 from centermanager.ui.design_system.tokens import SPACING
 from centermanager.ui.record_navigation import RecordNavigator
 from centermanager.ui.shared import DataTable, TableDensity
 from centermanager.ui.shared.row_actions import RowAction, offer_row_actions
 
-class StudentMonthSessionsDialog(QDialog):
+class StudentMonthSessionsDialog(AppDialog):
     def __init__(self, title: str, sessions: list[dict], parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self.setWindowTitle(title)

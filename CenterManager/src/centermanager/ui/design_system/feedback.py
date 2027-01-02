@@ -111,7 +111,7 @@ class FeedbackController(QObject):
     def clear(self, key: str = "") -> None:
         self.clear_requested.emit(key)
 
-    def begin_operation(self, operation_id: str, message: str = "Working…") -> bool:
+    def begin_operation(self, operation_id: str, message: str = "Đang xử lý…") -> bool:
         """Start one guarded operation.
 
         Returns ``False`` when another operation is still active. This gives
@@ -124,7 +124,7 @@ class FeedbackController(QObject):
         if self.is_busy:
             return False
         self._active_operation_id = operation_id
-        self._busy_message = message.strip() or "Working…"
+        self._busy_message = message.strip() or "Đang xử lý…"
         self.busy_changed.emit(True, operation_id, self._busy_message)
         return True
 
@@ -142,13 +142,13 @@ class FeedbackController(QObject):
     def begin_save(self, operation_id: str = "save") -> bool:
         """Canonical Save → Saving… transition."""
 
-        return self.begin_operation(operation_id, "Saving…")
+        return self.begin_operation(operation_id, "Đang lưu…")
 
     def save_succeeded(
         self,
         operation_id: str = "save",
         *,
-        message: str = "Saved ✓",
+        message: str = "Đã lưu",
         key: str = "save",
     ) -> Optional[FeedbackRequest]:
         """Finish a guarded save and project the canonical success feedback."""
@@ -162,7 +162,7 @@ class FeedbackController(QObject):
         operation_id: str = "save",
         *,
         error: Optional[BaseException] = None,
-        message: str = "We couldn't save your changes. Please try again.",
+        message: str = "Chưa lưu được thay đổi. Hãy thử lại.",
         retry_action_id: str = "",
         key: str = "save",
     ) -> FeedbackRequest:
@@ -171,11 +171,11 @@ class FeedbackController(QObject):
         self.finish_operation(operation_id)
         kwargs = {}
         if retry_action_id:
-            kwargs = {"action_label": "Try again", "action_id": retry_action_id}
+            kwargs = {"action_label": "Thử lại", "action_id": retry_action_id}
         request = FeedbackRequest(
             message=save_error_text(error, message),
             tone=FeedbackTone.DANGER,
-            title="Save failed",
+            title="Chưa lưu được",
             key=key,
             **kwargs,
         )
@@ -184,7 +184,7 @@ class FeedbackController(QObject):
     def deleted(
         self,
         *,
-        message: str = "Deleted",
+        message: str = "Đã xóa",
         undo_action_id: str = "",
         key: str = "delete",
     ) -> FeedbackRequest:
@@ -193,7 +193,7 @@ class FeedbackController(QObject):
         kwargs = {}
         if undo_action_id:
             kwargs = {
-                "action_label": "Undo",
+                "action_label": "Hoàn tác",
                 "action_id": undo_action_id,
                 "timeout_ms": 7000,
             }
@@ -203,7 +203,7 @@ class FeedbackController(QObject):
         self,
         error: Optional[BaseException] = None,
         *,
-        message: str = "We couldn't complete this action. Please try again.",
+        message: str = "Chưa làm được việc này. Hãy thử lại.",
         retry_action_id: str = "",
         key: str = "system-error",
     ) -> FeedbackRequest:
@@ -217,11 +217,11 @@ class FeedbackController(QObject):
 
         kwargs = {}
         if retry_action_id:
-            kwargs = {"action_label": "Try again", "action_id": retry_action_id}
+            kwargs = {"action_label": "Thử lại", "action_id": retry_action_id}
         request = FeedbackRequest(
             message=save_error_text(error, message),
             tone=FeedbackTone.DANGER,
-            title="Something went wrong",
+            title="Có lỗi",
             key=key,
             **kwargs,
         )
@@ -278,7 +278,7 @@ class FeedbackHost(QFrame):
         self.busy_progress.setTextVisible(False)
         self.busy_progress.setFixedWidth(96)
         self.busy_progress.setFixedHeight(6)
-        self.busy_label = QLabel("Working…", self.busy_frame)
+        self.busy_label = QLabel("Đang xử lý…", self.busy_frame)
         self.busy_label.setWordWrap(True)
         busy_layout.addWidget(self.busy_progress)
         busy_layout.addWidget(self.busy_label, 1)
@@ -312,7 +312,7 @@ class FeedbackHost(QFrame):
         self.action_button.hide()
         feedback_layout.addWidget(self.action_button)
 
-        self.dismiss_button = Button("Close", variant=ButtonVariant.GHOST, size="sm", parent=self.feedback_frame)
+        self.dismiss_button = Button("Đóng", variant=ButtonVariant.GHOST, size="sm", parent=self.feedback_frame)
         self.dismiss_button.clicked.connect(self.clear_feedback)
         feedback_layout.addWidget(self.dismiss_button)
         self.feedback_frame.hide()
@@ -442,7 +442,7 @@ class FeedbackHost(QFrame):
 
     def _set_busy(self, busy: bool, _operation_id: str, message: str) -> None:
         self._busy = busy
-        self.busy_label.setText(message or "Working…")
+        self.busy_label.setText(message or "Đang xử lý…")
         self.busy_frame.setVisible(busy)
         self._sync_visibility()
 
@@ -465,8 +465,8 @@ class ConfirmationDialog(Dialog):
         title: str,
         message: str,
         *,
-        confirm_text: str = "Confirm",
-        cancel_text: str = "Cancel",
+        confirm_text: str = "Đồng ý",
+        cancel_text: str = "Hủy",
         dangerous: bool = False,
         parent: Optional[QWidget] = None,
     ) -> None:

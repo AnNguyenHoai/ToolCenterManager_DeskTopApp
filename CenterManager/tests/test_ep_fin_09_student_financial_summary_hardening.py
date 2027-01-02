@@ -1,3 +1,6 @@
+from types import SimpleNamespace
+
+from centermanager.ui.student_workspace.student_financial_widget import StudentFinancialWidget
 from pathlib import Path
 
 
@@ -59,17 +62,18 @@ def test_student_financial_keeps_open_finance_navigation():
 def test_per_class_financial_status_is_rendered_not_documented_only():
     source = _widget_source()
     assert "detail.tuition_configured" in source
-    assert '"label": "Status"' in source
-    assert '"status": detail.status if detail.tuition_configured else "Not configured"' in source
+    assert '"label": "Tình trạng"' in source
+    assert '"status": self._state_text(detail)' in source
+    assert StudentFinancialWidget._state_text(SimpleNamespace(tuition_configured=False)) == "Chưa có học phí"
     assert "self.detail_data_table.set_data(rows, len(rows))" in source
 
 
 def test_unconfigured_tuition_is_not_presented_as_paid_or_zero_debt():
     source = _widget_source()
     assert "self._summary.has_unconfigured_tuition" in source
-    assert 'self.total_expected_label._value_widget.setText("Not configured")' in source
-    assert 'self.outstanding_label._value_widget.setText("Unknown")' in source
-    assert 'self.status_label._value_widget.setText("Tuition not configured")' in source
+    assert 'self.total_expected_label._value_widget.setText("—")' in source
+    assert 'self.outstanding_label._value_widget.setText("—")' in source
+    assert 'self.status_label._value_widget.setText("Chưa có học phí")' in source
     assert "self._summary.details" in source
 
 

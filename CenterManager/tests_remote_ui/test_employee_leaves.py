@@ -25,7 +25,7 @@ def test_the_form_asks_before_it_locks_the_account(desktop, monkeypatch) -> None
         return answers.pop(0)
 
     monkeypatch.setattr(QMessageBox, "question", staticmethod(question))
-    profile.status.setCurrentText("TERMINATED")
+    profile.status.setCurrentText("Đã nghỉ việc")
 
     profile.save_btn.click()
     assert _stored(window) == ("ACTIVE", True)
@@ -37,7 +37,7 @@ def test_the_form_asks_before_it_locks_the_account(desktop, monkeypatch) -> None
         assert part in asked[0]
 
     # Back at work: saved without a question, and the account stays locked.
-    profile.status.setCurrentText("ACTIVE")
+    profile.status.setCurrentText("Đang làm việc")
     profile.save_btn.click()
     assert _stored(window) == ("ACTIVE", False)
     assert len(asked) == 2
@@ -52,13 +52,13 @@ def test_the_form_says_why_the_last_administrator_stays(desktop) -> None:
             user.is_active = False
         db.get(User, db.get(Employee, window.ids.employee).user_id).role_id = role_id
     profile = window.open_employee(window.ids.employee)
-    profile.status.setCurrentText("TERMINATED")
+    profile.status.setCurrentText("Đã nghỉ việc")
     window.messages.clear()
 
     profile.save_btn.click()
 
     assert _stored(window) == ("ACTIVE", True)
-    assert profile.status.currentText() == "TERMINATED"
+    assert profile.status.currentText() == "Đã nghỉ việc"
     shown = " ".join(text for _title, text in window.messages)
     shown += " ".join(profile.unsaved_line._label.text().split("\n"))
     assert "quản trị viên cuối cùng" in shown

@@ -8,18 +8,17 @@ WORKING = Path("src/centermanager/ui/employee_workspace/employee_working_time_wi
 
 def test_management_profile_is_tabbed_and_embedded():
     assert 'self.tabs = Tabs(self)' in PROFILE
-    assert 'self.tabs.addTab(page, "Overview")' in PROFILE
-    assert 'self.tabs.addTab(page, "Schedule")' in PROFILE
-    assert 'self.tabs.addTab(page, "Attendance")' in PROFILE
-    assert 'self.tabs.addTab(page, "Documents")' in PROFILE
+    assert 'self.tabs.addTab(scroll, "Hồ sơ")' in PROFILE
+    assert 'self.tabs.addTab(page, "Lịch làm việc")' in PROFILE
+    assert 'self.tabs.addTab(page, "Chấm công")' in PROFILE
+    assert 'self.tabs.addTab(page, "Tài liệu")' in PROFILE
     assert 'self.setWindowFlags(Qt.WindowType.Widget)' in PROFILE
 
 
 def test_profile_has_explicit_in_window_back_navigation():
-    assert 'self.back_btn = Button(' in PROFILE
-    assert '"Employees",' in PROFILE
-    assert 'self.entity_header.add_action(self.back_btn)' in PROFILE
-    assert 'self.back_requested.emit' in PROFILE
+    assert 'PageHead("Nhân viên", back="Quay lại" if self.embedded else None' in PROFILE
+    assert 'self.back_btn = self.head.back_button' in PROFILE
+    assert 'self.head.back_clicked.connect(self.back_requested)' in PROFILE
 
 
 def test_schedule_tables_have_usable_minimum_height():
@@ -27,8 +26,8 @@ def test_schedule_tables_have_usable_minimum_height():
     # configure_employee_table(). Keep the regression contract aligned with
     # the actual layout mechanism instead of requiring the retired direct
     # setMinimumHeight() calls.
-    assert 'configure_employee_table(self.rules, RULE_COLUMNS, row_height=38, minimum_height=320)' in SCHEDULE
-    assert 'minimum_height=320' in SCHEDULE
+    assert 'configure_employee_table(self.rules, RULE_COLUMNS, row_height=38, minimum_height=180)' in SCHEDULE
+    assert 'minimum_height=180' in SCHEDULE
     assert 'EmployeeTableColumn("stretch", None, LEFT)' in SCHEDULE
 
 

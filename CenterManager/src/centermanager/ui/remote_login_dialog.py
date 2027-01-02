@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Sign-in dialog for server mode."""
+"""Signing in to the server: a large window, or a card over the page that is open."""
 from __future__ import annotations
 
 import logging
@@ -8,32 +8,27 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Optional
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import (
-    QDialog,
-    QFormLayout,
-    QHBoxLayout,
-    QLabel,
-    QLineEdit,
-    QPushButton,
-    QStackedLayout,
-    QVBoxLayout,
-    QWidget,
-)
+from PySide6.QtGui import QColor, QPainter
+from PySide6.QtWidgets import QDialog, QStackedLayout, QWidget
 
 from centermanager.client import RemoteHTTPError, ServerUnavailable, sign_outs
-from centermanager.core.application_identity import DOWNLOAD_PAGE
 from centermanager.ui.background import run_in_background
 from centermanager.ui.change_password_dialog import ChangePasswordDialog
-from centermanager.ui.design_system.motion import Spinner, fade_out
+from centermanager.ui.design_system.desktop import use_app_style
+from centermanager.ui.design_system.foundation import AppDialog
+from centermanager.ui.design_system.motion import fade_out
+from centermanager.ui.design_system.tokens import COLORS, COMPONENT_METRICS
 from centermanager.ui.remote_errors import UPDATE_REQUIRED_TEXT, UPGRADE_REQUIRED
-from centermanager.ui.waiting_screen import CENTER_NAME, WaitingScreen
+from centermanager.ui.sign_in_page import (
+    LARGE_WINDOW_FLAGS, LARGE_WINDOW_MINIMUM, SIGNING_IN_TEXT, SignInForm, SignInPage,
+)
+from centermanager.ui.waiting_screen import WaitingScreen
 
 if TYPE_CHECKING:
     from centermanager.client import PreparedSession, RemotePermissionService
 
 logger = logging.getLogger(__name__)
 
-SIGNING_IN_TEXT = "Đang đăng nhập…"
 LOADING_TEXT = "Đang tải dữ liệu…"
 NO_USERNAME_TEXT = "Nhập tên đăng nhập."
 NO_PASSWORD_TEXT = "Nhập mật khẩu."
@@ -83,7 +78,31 @@ class SignInAttempt:
             sign_outs.start(session.end)
 
 
-class RemoteLoginDialog(QDialog):
+class _Shade(QWidget):
+    """Darkens the open page while the card over it asks for the password."""
+
+    def __init__(self, window: QWidget) -> None:
+        super().__init__(window)
+        self.setGeometry(window.rect())
+        self.show()
+        self.raise_()
+
+    def paintEvent(self, _event) -> None:
+        painter = QPainter(self)
+        shade = QColor(COLORS["sign_in_end"])
+        shade.setAlpha(110)
+        painter.fillRect(self.rect(), shade)
+        painter.end()
+
+
+class _AgainForm(SignInForm):
+    """For the user whose session has ended; the cancel button always stands there."""
+
+    def resting_widget(self) -> QWidget:
+        return self.cancel_btn
+
+
+class RemoteLoginDialog(AppDialog):
     """Signs in without freezing, then stays until the main window is there."""
 
     # Result of exec() when the user wants another server; no QDialog.DialogCode.
@@ -96,116 +115,84 @@ class RemoteLoginDialog(QDialog):
         username: Optional[str] = None,
         server_name: Optional[str] = None,
         open_window: Optional[Callable[[], QWidget]] = None,
+        parent: Optional[QWidget] = None,
     ) -> None:
-        """With ``username``, only that account can continue the open window.
+        """With ``username``, only that account can continue the open window ``parent``.
 
-        With ``server_name``, the dialog shows the server and offers to change it.
+        With ``server_name``, the page shows the server and offers to change it.
         ``open_window`` builds and shows the window for the user who has signed in; an
         error of it ends the dialog and is kept in ``failure``.
         """
-        super().__init__()
+        super().__init__(parent)
+        use_app_style()
         self._permission_service = permission_service
         self._open_window = open_window
         self._attempt: Optional[SignInAttempt] = None
         self._thread: Optional[threading.Thread] = None
+        self._shade: Optional[_Shade] = None
         self.failure: Optional[Exception] = None
+        self.is_large = username is None
 
-        self.setWindowTitle("CenterManager - Đăng nhập")
-        self.setMinimumSize(400, 330)
+        self.setWindowTitle("AnTechKids - Đăng nhập")
         self.setModal(True)
-        self.setWindowFlags(self.windowFlags() & ~Qt.WindowType.WindowContextHelpButtonHint)
-        self._form = self._build_form()
-        self.waiting_screen = WaitingScreen(self)
-        self._pages = QStackedLayout(self)
-        self._pages.addWidget(self._form)
-        self._pages.addWidget(self.waiting_screen)
-        if server_name is not None:
-            self._add_server_line(server_name)
-        if username is not None:
-            self.username_edit.setText(username)
-            self.username_edit.setReadOnly(True)
-            self.password_edit.setFocus()
-
-    def _build_form(self) -> QWidget:
-        form = QWidget(self)
-        layout = QVBoxLayout(form)
-        layout.setSpacing(12)
-        header = QLabel(CENTER_NAME)
-        header.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        header.setStyleSheet("font-size: 24px; font-weight: bold; color: #1976d2;")
-        layout.addWidget(header)
-        subheader = QLabel("Đăng nhập để tiếp tục")
-        subheader.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        subheader.setStyleSheet("font-size: 13px; color: #666;")
-        layout.addWidget(subheader)
-
-        fields = QFormLayout()
-        fields.setSpacing(8)
-        fields.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
-        self.username_edit = self._field("Nhập tên đăng nhập")
-        self.password_edit = self._field("Nhập mật khẩu")
-        self.password_edit.setEchoMode(QLineEdit.EchoMode.Password)
-        fields.addRow("Tên đăng nhập:", self.username_edit)
-        fields.addRow("Mật khẩu:", self.password_edit)
-        layout.addLayout(fields)
-
-        # What is going on and what went wrong share one place, so nothing jumps.
-        self.spinner = Spinner(18)
-        self.status_label = QLabel(SIGNING_IN_TEXT)
-        self.status_label.setStyleSheet("color: #666;")
-        self._status = QWidget()
-        status = QHBoxLayout(self._status)
-        status.setContentsMargins(0, 0, 0, 0)
-        status.addWidget(self.spinner)
-        status.addWidget(self.status_label, 1)
-        self._status.hide()
-        self.error_label = QLabel()
-        self.error_label.setTextFormat(Qt.TextFormat.PlainText)
-        self.error_label.setStyleSheet("color: #d32f2f; font-size: 12px;")
-        self.error_label.setWordWrap(True)
-        self.error_label.setVisible(False)
-        self.download_label = QLabel(f'<a href="{DOWNLOAD_PAGE}">Mở trang tải bản mới</a>')
-        self.download_label.setOpenExternalLinks(True)
-        self.download_label.setVisible(False)
-        layout.addWidget(self._status)
-        layout.addWidget(self.error_label)
-        layout.addWidget(self.download_label)
-        layout.addStretch()
-
-        buttons = QHBoxLayout()
-        buttons.addStretch()
-        self.login_btn = QPushButton("Đăng nhập")
-        self.login_btn.setMinimumWidth(100)
-        self.login_btn.setDefault(True)  # Enter in a field presses it
-        self.cancel_btn = QPushButton("Hủy")
-        self.cancel_btn.setMinimumWidth(100)
-        self.cancel_btn.setAutoDefault(False)
-        buttons.addWidget(self.login_btn)
-        buttons.addWidget(self.cancel_btn)
-        layout.addLayout(buttons)
+        if self.is_large:
+            self._fill_large_window(server_name)
+        else:
+            self._fill_card(username)
         self.login_btn.clicked.connect(self._sign_in)
         self.cancel_btn.clicked.connect(self._cancel)
+
+    def _fill_large_window(self, server_name: Optional[str]) -> None:
+        self.setWindowFlags(LARGE_WINDOW_FLAGS)
+        self.setMinimumSize(*LARGE_WINDOW_MINIMUM)
+        self.page = SignInPage(self, server_name=server_name)
+        self.server_label = self.page.server_label
+        self.change_server_button = self.page.change_server_button
+        self.page.change_server_clicked.connect(lambda: self.done(self.CHANGE_SERVER))
+        outside = QStackedLayout(self)
+        outside.setContentsMargins(0, 0, 0, 0)
+        outside.addWidget(self.page)
+        self._take_form(SignInForm(self.page.card))
+        self.waiting_screen = WaitingScreen(self.page.card, in_card=True)
+        self.page.add(self._form)
+        self.page.add(self.waiting_screen)
+        self._show_part = self.page.show_in_card
+        QWidget.setTabOrder(self.cancel_btn, self.change_server_button)
         self.username_edit.setFocus()
-        return form
 
-    @staticmethod
-    def _field(placeholder: str) -> QLineEdit:
-        edit = QLineEdit()
-        edit.setPlaceholderText(placeholder)
-        edit.setFixedHeight(32)
-        return edit
+    def _fill_card(self, username: str) -> None:
+        self.setFixedSize(
+            COMPONENT_METRICS["sign_in_card_width"], COMPONENT_METRICS["sign_in_card_height"] - 20
+        )
+        self._take_form(_AgainForm(
+            self, title="Đăng nhập lại",
+            subtitle="Phiên đã hết. Nội dung đang nhập vẫn còn nguyên.",
+        ))
+        self.waiting_screen = WaitingScreen(self, in_card=True)
+        parts = QStackedLayout(self)
+        parts.addWidget(self._form)
+        parts.addWidget(self.waiting_screen)
+        self._show_part = parts.setCurrentWidget
+        self._form.set_waiting(False)
+        self.username_edit.setText(username)
+        self.username_edit.setReadOnly(True)
+        self.password_edit.setFocus()
 
-    def _add_server_line(self, server_name: str) -> None:
-        self.server_label = QLabel(f"Máy chủ: {server_name}")
-        self.server_label.setTextFormat(Qt.TextFormat.PlainText)
-        self.server_label.setWordWrap(True)
-        self.change_server_button = QPushButton("Đổi máy chủ")
-        self.change_server_button.setAutoDefault(False)  # Enter signs in
-        self.change_server_button.clicked.connect(lambda: self.done(self.CHANGE_SERVER))
-        line = QHBoxLayout()
-        line.addWidget(self.server_label, 1)
-        line.addWidget(self.change_server_button)
-        self._form.layout().addLayout(line)
+    def _take_form(self, form: SignInForm) -> None:
+        self._form = form
+        self.username_edit = form.username_edit
+        self.password_edit = form.password_edit
+        self.show_password_button = form.show_password_button
+        self.login_btn = form.login_btn
+        self.spinner = form.login_btn.spinner
+        self.cancel_btn = form.cancel_btn
+        self.error_label = form.error_label
+        self.download_label = form.download_label
+
+    def showEvent(self, event) -> None:
+        if not self.is_large and self.parentWidget() is not None and self._shade is None:
+            self._shade = _Shade(self.parentWidget().window())
+        super().showEvent(event)
 
     # ----- Signing in -----
 
@@ -249,7 +236,7 @@ class RemoteLoginDialog(QDialog):
         user = self._permission_service.use_session(session)
         if user.force_password_change:
             # It changes the password on the server, and signs in again with the new one.
-            if ChangePasswordDialog(user, self._permission_service).exec() != (
+            if ChangePasswordDialog(user, self._permission_service, parent=self).exec() != (
                 ChangePasswordDialog.DialogCode.Accepted
             ):
                 self._permission_service.sign_out()
@@ -260,14 +247,14 @@ class RemoteLoginDialog(QDialog):
             self.accept()
             return
         self.waiting_screen.say(LOADING_TEXT, greeting=f"Xin chào, {user.full_name}")
-        self._pages.setCurrentWidget(self.waiting_screen)
+        self._show_part(self.waiting_screen)
         # Building the window keeps this thread busy, so the screen is painted before.
         QTimer.singleShot(0, self._show_window)
 
     def _show_window(self) -> None:
         if not self.isVisible():
             return  # closed in the meantime
-        self.waiting_screen.repaint()
+        self.repaint()
         try:
             window = self._open_window()
         except Exception as exc:
@@ -275,7 +262,7 @@ class RemoteLoginDialog(QDialog):
             self.failure = exc
             self.reject()
             return
-        fade_out(self.waiting_screen, over=window)
+        fade_out(self, over=window)
         self.accept()
 
     # ----- Giving up -----
@@ -294,38 +281,35 @@ class RemoteLoginDialog(QDialog):
             sign_outs.expect(self._thread)
 
     def keyPressEvent(self, event) -> None:
-        if event.key() == Qt.Key.Key_Escape and self.is_waiting():
-            self._cancel()
-            return
+        if event.key() == Qt.Key.Key_Escape and (self.is_waiting() or self.is_large):
+            if self.is_waiting():
+                self._cancel()
+            return  # A key pressed by chance does not close the app.
         super().keyPressEvent(event)
 
     def done(self, result: int) -> None:
         self._give_up()
+        if self._shade is not None:
+            self._shade.hide()
+            self._shade.deleteLater()
+            self._shade = None
         super().done(result)
 
     # ----- What the form shows -----
 
     def _set_waiting(self, waiting: bool) -> None:
-        if waiting:
-            self.error_label.setVisible(False)
-            self.download_label.setVisible(False)
-        self._status.setVisible(waiting)
-        self.username_edit.setEnabled(not waiting)
-        self.password_edit.setEnabled(not waiting)
-        self.login_btn.setEnabled(not waiting)
-        if hasattr(self, "change_server_button"):
+        self._form.set_waiting(waiting)
+        if self.is_large:
             self.change_server_button.setEnabled(not waiting)
 
     def _show_form(self) -> None:
         self._set_waiting(False)
-        self._pages.setCurrentWidget(self._form)
+        self._show_part(self._form)
         self.password_edit.setFocus()
         self.password_edit.selectAll()
 
     def _show_error(self, message: str) -> None:
-        self.error_label.setText(message)
-        self.error_label.setVisible(True)
-        self.download_label.setVisible(message == UPDATE_REQUIRED_TEXT)
+        self._form.show_error(message, offer_download=message == UPDATE_REQUIRED_TEXT)
 
     @staticmethod
     def _error_text(error: Exception) -> str:

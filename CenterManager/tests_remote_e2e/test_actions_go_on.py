@@ -15,6 +15,7 @@ from sqlalchemy import update
 
 from centermanager.models.student import Student
 from centermanager.ui.background_action import SHOW_WAITING_AFTER_MS
+from centermanager.ui.find_widgets import top_level_widgets, widgets_in
 from centermanager.ui.save_errors import OUTCOME_UNKNOWN_TEXT
 from centermanager.ui.student_workspace.notes_widget import NoteDialog
 from centermanager.ui.students.student_form_dialog import StudentFormDialog
@@ -25,7 +26,7 @@ from test_rpc_reads import PASSWORD
 
 AWAY = 0.15
 FAR_AWAY = 0.4
-SEARCH = "StudentService.search_students_page"
+SEARCH = "StudentOverviewService.list_student_page"
 
 
 @pytest.fixture
@@ -37,14 +38,14 @@ def far_app(link) -> DesktopApp:
 
 def _stand_ins() -> list[QWidget]:
     return [
-        item for item in QApplication.topLevelWidgets()
+        item for item in top_level_widgets()
         if item.objectName() == "DialogStandIn" and item.isVisible()
     ]
 
 
 def _done_notes(app: DesktopApp) -> list[str]:
     return [
-        item.text for item in app.window.findChildren(QWidget, "ActionDoneNote")
+        item.text for item in widgets_in(app.window, QWidget, "ActionDoneNote")
         if item.isVisible()
     ]
 
@@ -93,12 +94,12 @@ def test_a_form_without_a_message_says_for_a_moment_that_it_is_saved(link, datab
 
     def write(dialog) -> None:
         dialog.content_edit.setPlainText("Entered")
-        dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Ok).click()
+        dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Save).click()
 
     def work(app) -> None:
         page = app.open_student(database.ids.student)
         app.answer(NoteDialog, write)
-        page.quick_actions.add_note_btn.click()
+        page.notes_widget.add_btn.click()
         app.settle()
         assert _done_notes(app) == ["Đã lưu"]
         until(lambda: _done_notes(app) == [], 5)
@@ -136,7 +137,7 @@ def test_a_dialog_closed_before_its_data_came_stays_closed(far_app, database) ->
         assert _stand_ins() == []
         QTest.qWait(SHOW_WAITING_AFTER_MS + 60)
         (stand_in,) = _stand_ins()
-        assert stand_in.windowTitle() == "Edit Student"
+        assert stand_in.windowTitle() == "Sửa hồ sơ học sinh"
         stand_in.close()
         QTest.qWait(round(FAR_AWAY * 1000) + 200)
         assert _stand_ins() == [] and QApplication.activeModalWidget() is None
@@ -264,7 +265,7 @@ def test_leaving_during_a_write(far_app, database, leave, button_text) -> None:
         QTest.qWait(30)
         app.answer(QMessageBox, go_anyway)
         if leave == "sign out":
-            app.window.app_top_bar.sign_out_action.trigger()
+            app.window.global_sidebar.foot.sign_out_button.click()
         else:
             app.window.close()
         until(lambda: not app.window.isVisible(), 10)
@@ -279,4 +280,4 @@ def test_leaving_during_a_write(far_app, database, leave, button_text) -> None:
     assert "Traceback" not in far_app.log
     assert [item.name for item in threading.enumerate() if item.name == "action"] == []
     # Before the click the note was to be deleted; afterwards nobody reports anything.
-    assert [title for title, _text in far_app.boxes] == ["Confirm Delete"]
+    assert [title for title, _text in far_app.boxes] == ["Xóa ghi chú"]

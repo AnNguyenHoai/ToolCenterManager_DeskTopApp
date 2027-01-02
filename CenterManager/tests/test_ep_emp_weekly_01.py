@@ -103,7 +103,7 @@ def test_manager_detail_is_fully_week_scoped():
     source = _text(
         SRC / "ui" / "employee_workspace" / "employee_work_registration_detail_page.py"
     )
-    assert "Registration week:" in source
+    assert "Tuần: {period_text}" in source
     assert "period.week_start" in source
     assert "period.week_start + timedelta(days=6)" in source
     assert "self._rs.accept(self.registration.employee_id, self._week_start())" in source

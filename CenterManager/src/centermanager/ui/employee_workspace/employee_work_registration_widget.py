@@ -26,6 +26,8 @@ from centermanager.core.based_on import based_on
 from centermanager.core.clock import get_clock
 from centermanager.core.data_areas import DataArea
 from centermanager.models.employee_work_registration import EmployeeWorkRegistration
+from centermanager.ui.design_system.desktop import set_role
+from centermanager.ui.words import WORK_TYPES, add_choices, choice_text, work_state_text
 from centermanager.ui.background_action import in_background
 from centermanager.ui.employee_workspace.saving_dialog import SavingDialog, save_from_dialog
 from centermanager.ui.employee_workspace.table_layout import (
@@ -57,7 +59,7 @@ REGISTRATION_COLUMNS = [
 class WorkRegistrationDialog(SavingDialog):
     def __init__(self, parent=None, entry=None, default_date=None, min_date=None, max_date=None):
         super().__init__(parent)
-        self.setWindowTitle("Register Availability" if entry is None else "Edit Availability")
+        self.setWindowTitle("Thêm ca rảnh" if entry is None else "Sửa ca rảnh")
         self.setMinimumWidth(430)
         form = QFormLayout(self)
 
@@ -78,17 +80,17 @@ class WorkRegistrationDialog(SavingDialog):
         self.end.setDisplayFormat("HH:mm")
         self.end.setTime(QTime(17, 0))
         self.typ = QComboBox()
-        self.typ.addItems(["WORK", "TEACHING", "MEETING", "TRAINING", "ADMIN", "OTHER"])
+        add_choices(self.typ, WORK_TYPES)
         self.notes = QLineEdit()
         self.notes.setMaxLength(500)
-        self.notes.setPlaceholderText("Optional note")
+        self.notes.setPlaceholderText("Không bắt buộc")
 
         for label, widget in (
-            ("Available date", self.day),
-            ("From", self.start),
-            ("To", self.end),
-            ("Work type", self.typ),
-            ("Note", self.notes),
+            ("Ngày rảnh", self.day),
+            ("Từ", self.start),
+            ("Đến", self.end),
+            ("Loại việc", self.typ),
+            ("Ghi chú", self.notes),
         ):
             form.addRow(label, widget)
 
@@ -108,12 +110,12 @@ class WorkRegistrationDialog(SavingDialog):
         self.day.setDate(QDate(entry.work_date.year, entry.work_date.month, entry.work_date.day))
         self.start.setTime(QTime(entry.start_time.hour, entry.start_time.minute))
         self.end.setTime(QTime(entry.end_time.hour, entry.end_time.minute))
-        self.typ.setCurrentText(entry.work_type)
+        self.typ.setCurrentIndex(self.typ.findData(entry.work_type))
         self.notes.setText(entry.notes or "")
 
     def _accept_if_valid(self):
         if self.start.time() >= self.end.time():
-            QMessageBox.warning(self, "Invalid availability", "End time must be after start time.")
+            QMessageBox.warning(self, "Giờ chưa đúng", "Giờ kết thúc phải sau giờ bắt đầu.")
             return
         self.accept()
 
@@ -122,7 +124,7 @@ class WorkRegistrationDialog(SavingDialog):
             self.day.date().toPython(),
             self.start.time().toPython(),
             self.end.time().toPython(),
-            self.typ.currentText(),
+            self.typ.currentData(),
             self.notes.text().strip() or None,
         )
 
@@ -161,40 +163,36 @@ class EmployeeWorkRegistrationWidget(QWidget):
 
     def _setup(self):
         root = QVBoxLayout(self)
-        root.setContentsMargins(28, 24, 28, 24)
+        root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(16)
 
-        title = QLabel("My Work Registration")
-        title.setStyleSheet("font-size:24px;font-weight:700;")
-        root.addWidget(title)
-
         desc = QLabel(
-            "Register the days and time ranges you are available to work next week. "
-            "Your registration is submitted as one weekly request for manager planning."
+            "Ghi các ngày và giờ anh/chị làm được trong tuần tới, "
+            "rồi gửi cả tuần để quản lý xếp lịch."
         )
         desc.setWordWrap(True)
-        desc.setStyleSheet("color:#68737d;")
+        set_role(desc, "quiet")
         root.addWidget(desc)
 
-        summary = QGroupBox("Registration Summary")
+        summary = QGroupBox("Tóm tắt đăng ký")
         grid = QGridLayout(summary)
         grid.setHorizontalSpacing(18)
         grid.setVerticalSpacing(10)
-        self.week = QLabel("-")
-        self.status = QLabel("-")
-        self.blocks_summary = QLabel("0 blocks")
-        self.hours_summary = QLabel("0.00 hours")
-        self.deadline_summary = QLabel("-")
-        self.status.setStyleSheet("font-weight:700;")
-        grid.addWidget(QLabel("Week"), 0, 0)
+        self.week = QLabel("—")
+        self.status = QLabel("—")
+        self.blocks_summary = QLabel("0 ca")
+        self.hours_summary = QLabel("0.00 giờ")
+        self.deadline_summary = QLabel("—")
+        set_role(self.status, "strong")
+        grid.addWidget(QLabel("Tuần"), 0, 0)
         grid.addWidget(self.week, 0, 1)
-        grid.addWidget(QLabel("Status"), 0, 2)
+        grid.addWidget(QLabel("Tình trạng"), 0, 2)
         grid.addWidget(self.status, 0, 3)
-        grid.addWidget(QLabel("Availability"), 1, 0)
+        grid.addWidget(QLabel("Ca rảnh"), 1, 0)
         grid.addWidget(self.blocks_summary, 1, 1)
-        grid.addWidget(QLabel("Total Hours"), 1, 2)
+        grid.addWidget(QLabel("Tổng số giờ"), 1, 2)
         grid.addWidget(self.hours_summary, 1, 3)
-        grid.addWidget(QLabel("Submission Deadline"), 2, 0)
+        grid.addWidget(QLabel("Hạn gửi"), 2, 0)
         grid.addWidget(self.deadline_summary, 2, 1, 1, 3)
         grid.setColumnStretch(1, 1)
         grid.setColumnStretch(3, 1)
@@ -206,10 +204,10 @@ class EmployeeWorkRegistrationWidget(QWidget):
         root.addWidget(self.message)
 
         actions = QHBoxLayout()
-        self.add = QPushButton("+ Add Availability")
-        self.edit = QPushButton("Edit")
-        self.delete = QPushButton("Delete")
-        self.submit = QPushButton("Submit Week for Planning")
+        self.add = QPushButton("Thêm ca rảnh")
+        self.edit = QPushButton("Sửa")
+        self.delete = QPushButton("Xóa")
+        self.submit = QPushButton("Gửi đăng ký cả tuần")
         for button in (self.add, self.edit, self.delete):
             actions.addWidget(button)
         actions.addStretch()
@@ -217,7 +215,7 @@ class EmployeeWorkRegistrationWidget(QWidget):
         root.addLayout(actions)
 
         self.table = QTableWidget(0, 6)
-        self.table.setHorizontalHeaderLabels(["Date", "From", "To", "Hours", "Work Type", "Notes"])
+        self.table.setHorizontalHeaderLabels(["Ngày", "Từ", "Đến", "Số giờ", "Loại việc", "Ghi chú"])
         configure_employee_table(
             self.table,
             REGISTRATION_COLUMNS,
@@ -267,7 +265,7 @@ class EmployeeWorkRegistrationWidget(QWidget):
         if not self._can_edit():
             return [RowAction(
                 "Xem chi tiết",
-                lambda: WorkRegistrationDialog(self, block).show_only("Availability"), main=True,
+                lambda: WorkRegistrationDialog(self, block).show_only("Ca rảnh"), main=True,
             )]
         return [
             RowAction("Sửa", lambda: self._edit_block(block), main=True),
@@ -285,14 +283,14 @@ class EmployeeWorkRegistrationWidget(QWidget):
     def refresh(self):
         try:
             start, end = self._range()
-            self.week.setText(f"{start:%d/%m/%Y} – {end:%d/%m/%Y} • Next week")
+            self.week.setText(f"{start:%d/%m/%Y} – {end:%d/%m/%Y} (tuần tới)")
             self.registration = self.service.list_for_employee(self.employee.id, start)
             status = (
                 self.registration.status
                 if self.registration
                 else EmployeeWorkRegistration.STATUS_DRAFT
             )
-            self.status.setText(status)
+            self.status.setText(work_state_text(status))
             self.table.setRowCount(0)
             minutes = 0
 
@@ -314,7 +312,7 @@ class EmployeeWorkRegistrationWidget(QWidget):
                         block.start_time.strftime("%H:%M"),
                         block.end_time.strftime("%H:%M"),
                         f"{duration/60:.2f}",
-                        block.work_type,
+                        choice_text(WORK_TYPES, block.work_type),
                         block.notes or "",
                     ]
                     set_employee_row(
@@ -326,19 +324,19 @@ class EmployeeWorkRegistrationWidget(QWidget):
                     )
 
             count = len(self.registration.blocks) if self.registration else 0
-            self.blocks_summary.setText(f"{count} block{'s' if count != 1 else ''}")
-            self.hours_summary.setText(f"{minutes/60:.2f} hours")
+            self.blocks_summary.setText(f"{count} ca")
+            self.hours_summary.setText(f"{minutes/60:.2f} giờ")
             period = self.service.get_period(start)
             self.deadline_summary.setText(
                 period.submission_deadline.strftime("%d/%m/%Y")
                 if period.submission_deadline
-                else "Not set"
+                else "Chưa đặt"
             )
             self.message.setText(
                 {
-                    "DRAFT": "Draft: you can edit this week's availability before submitting.",
-                    "SUBMITTED": "Submitted for manager review. This week is read-only until reopened.",
-                    "ACCEPTED": "Accepted by manager. This week's registration is locked.",
+                    "DRAFT": "Bản nháp: còn sửa được trước khi gửi.",
+                    "SUBMITTED": "Đã gửi cho quản lý. Muốn sửa thì quản lý phải mở lại.",
+                    "ACCEPTED": "Quản lý đã duyệt. Đăng ký của tuần này đã khóa.",
                 }.get(status, "")
             )
             self._loaded = True
@@ -353,7 +351,7 @@ class EmployeeWorkRegistrationWidget(QWidget):
                 label.setText("—")
             self.message.setText(
                 NOT_LOADED_TITLE if shown_by_main_window(exc)
-                else f"Could not load your work registration. {exc}"
+                else f"Chưa tải được đăng ký ca làm. {exc}"
             )
             logger.exception("weekly registration refresh failed")
             self._update_actions()
@@ -374,7 +372,7 @@ class EmployeeWorkRegistrationWidget(QWidget):
         return True
 
     def _save_entered(self, dialog, save, read=None):
-        title = "Work Registration"
+        title = "Đăng ký ca làm"
         try:
             if not save_from_dialog(dialog, save, read):
                 return  # The user cancelled the dialog.
@@ -434,22 +432,22 @@ class EmployeeWorkRegistrationWidget(QWidget):
     def _delete_block(self, block):
         if QMessageBox.question(
             self,
-            "Delete availability",
-            "Delete selected availability block?",
+            "Xóa ca rảnh",
+            "Xóa ca rảnh này?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
         ) == QMessageBox.StandardButton.Yes:
-            yield from self._mutate(lambda: self.service.delete(block.id), "Work Registration")
+            yield from self._mutate(lambda: self.service.delete(block.id), "Đăng ký ca làm")
 
     @in_background("Đang gửi…", done="Đã gửi")
     def _submit_week(self):
         start, end = self._range()
         if self.registration and QMessageBox.question(
             self,
-            "Submit availability",
-            f"Submit availability for {start:%d/%m/%Y} – {end:%d/%m/%Y}?",
+            "Gửi đăng ký",
+            f"Gửi đăng ký cho tuần {start:%d/%m/%Y} – {end:%d/%m/%Y}?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
         ) == QMessageBox.StandardButton.Yes:
             yield from self._mutate(
                 lambda: self.service.submit_week(self.employee.id, start),
-                "Submit Availability",
+                "Gửi đăng ký",
             )

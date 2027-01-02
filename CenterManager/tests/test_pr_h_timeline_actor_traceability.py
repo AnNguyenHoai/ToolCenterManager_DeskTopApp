@@ -44,11 +44,10 @@ def test_all_timeline_services_use_canonical_actor_resolver():
 def test_timeline_cards_render_created_by_actor():
     for rel in (
         "ui/timeline/timeline_card.py",
-        "ui/shared/timeline_card.py",
     ):
         source = (ROOT / rel).read_text(encoding="utf-8")
         assert 'getattr(self._event, "created_by", None)' in source
-        assert 'QLabel(f"By {actor_name}")' in source
+        assert 'QLabel("Hệ thống" if actor in (None, "", "system") else str(actor), self)' in source
 
 
 def test_expense_mutations_have_atomic_audit_parity_with_income():

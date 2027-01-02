@@ -95,7 +95,7 @@ def test_from_a_new_account_to_a_closed_one(server, database) -> None:
         app.answer(WorkRegistrationDialog, available)
         page.add.click()
         page.submit.click()
-        assert page.status.text() == "SUBMITTED"
+        assert page.status.text() == "Đã gửi"
         assert not page.add.isEnabled()
 
     desktop = DesktopApp(server.url)
@@ -126,7 +126,7 @@ def test_from_a_new_account_to_a_closed_one(server, database) -> None:
         app.settle()
         profile = app.window.employee_workspace.profile_page
         titles = [profile.tabs.tabText(n) for n in range(profile.tabs.count())]
-        profile.tabs.setCurrentIndex(titles.index("Schedule"))
+        profile.tabs.setCurrentIndex(titles.index("Lịch làm việc"))
         app.settle()
         schedule = profile._schedule_widget
         schedule.seed_registration.click()
@@ -135,7 +135,7 @@ def test_from_a_new_account_to_a_closed_one(server, database) -> None:
         schedule.publish_week.click()
         assert schedule._week_status == "PUBLISHED"
 
-        profile.tabs.setCurrentIndex(titles.index("Attendance"))
+        profile.tabs.setCurrentIndex(titles.index("Chấm công"))
         app.settle()
         app.answer(WorkingTimeBookingDialog, worked)
         profile._working_time_widget.add.click()
@@ -143,7 +143,7 @@ def test_from_a_new_account_to_a_closed_one(server, database) -> None:
 
     planner = DesktopApp(server.url)
     planner.run("manager", PASSWORD, manager)
-    assert not [text for title, text in planner.boxes if "Could not" in text], planner.boxes
+    assert not [text for title, text in planner.boxes if "Chưa" in title + text], planner.boxes
     assert one(select(EmployeeWorkRegistration).where(
         EmployeeWorkRegistration.employee_id == employee.id)).status == "ACCEPTED"
     planned = one(select(EmployeeScheduleAssignment).where(
@@ -174,4 +174,4 @@ def test_from_a_new_account_to_a_closed_one(server, database) -> None:
 
     closing = DesktopApp(server.url)
     closing.run("admin", PASSWORD, close_account)
-    assert [title for title, _text in closing.boxes] == ["Deactivate User"]
+    assert [title for title, _text in closing.boxes] == ["Ngừng dùng tài khoản"]

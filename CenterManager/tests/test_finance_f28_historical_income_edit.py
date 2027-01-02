@@ -98,8 +98,8 @@ def test_archived_class_and_withdrawn_enrollment_are_the_exact_edit_identity(his
     assert dialog.class_combo.currentData() == class_id
     assert dialog.enrollment_combo.currentData() == enrollment_id
     assert dialog.save_btn.isEnabled()
-    assert f"Class #{class_id}" in dialog.identity_label.text()
-    assert "WITHDRAWN" in dialog.enrollment_combo.currentText()
+    assert f"Lớp #{class_id}" in dialog.identity_label.text()
+    assert "Đã nghỉ" in dialog.enrollment_combo.currentText()
 
 
 @pytest.mark.parametrize("student_status,archived", [("ACTIVE", False), ("ARCHIVED", True)])
@@ -126,9 +126,9 @@ def test_missing_persisted_reference_is_explicit_and_cannot_save(
         lambda *_args: warnings.append(_args[-1]),
     )
     dialog = open_dialog(history, income_id, qtbot)
-    assert "UNRESOLVED" in dialog.identity_label.text()
+    assert "Không khớp dữ liệu" in dialog.identity_label.text()
     assert not dialog.save_btn.isEnabled()
-    assert "UNRESOLVED" in (
+    assert "không tìm thấy" in (
         dialog.student_combo.currentText() + dialog.class_combo.currentText()
         + dialog.enrollment_combo.currentText()
     )
@@ -146,7 +146,7 @@ def test_legacy_null_enrollment_and_multiple_contracts_are_not_auto_attributed(h
                                status="COMPLETED", start_date=date(2026, 1, 1)))
     dialog = open_dialog(history, income_id, qtbot)
     assert dialog.enrollment_combo.currentData() is None
-    assert "Legacy" in dialog.enrollment_combo.currentText()
+    assert "Khoản cũ" in dialog.enrollment_combo.currentText()
     assert "chưa đối soát" in dialog.identity_label.text()
     assert dialog.save_btn.isEnabled()
     dialog.note_edit.setText("reviewed, still unattributed")
@@ -202,7 +202,7 @@ def test_voided_deleted_and_closed_period_cannot_be_edited(history, qtbot, monke
     voided_id, _ = records(history, income_status="VOIDED")
     dialog = open_dialog(history, voided_id, qtbot)
     assert not dialog.save_btn.isEnabled()
-    assert "không ACTIVE" in dialog.identity_label.text()
+    assert "đã hủy" in dialog.identity_label.text()
     with CurrentUserContext(EDITOR), pytest.raises(IncomeValidationError):
         history[3].update_income(voided_id, note="must fail")
 

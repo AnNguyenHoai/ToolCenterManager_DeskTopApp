@@ -8,16 +8,18 @@ import subprocess
 from pathlib import Path
 from typing import Optional, List, Dict, Any
 import logging
+from datetime import datetime
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
-    QScrollArea, QFrame, QMessageBox, QListWidget, QListWidgetItem,
-    QSizePolicy, QMenu
+    QFrame, QMessageBox, QListWidget, QListWidgetItem, QSizePolicy,
+    QMenu
 )
 from PySide6.QtGui import QAction
 
 from centermanager.services.report_service import ReportService
-from centermanager.ui.design_system.tokens import COLORS, SPACING, TYPOGRAPHY
+from centermanager.ui.design_system.desktop import set_role
+from centermanager.ui.design_system.tokens import SPACING
 
 logger = logging.getLogger(__name__)
 
@@ -44,11 +46,11 @@ class ReportsWidget(QWidget):
 
         # Header
         header = QHBoxLayout()
-        title = QLabel("📄 Báo cáo học sinh")
-        title.setStyleSheet(f"font-size: 16px; font-weight: bold;")
+        title = QLabel("Báo cáo học sinh")
+        set_role(title, "sectionTitle")
         header.addWidget(title)
         header.addStretch()
-        self.refresh_btn = QPushButton("🔄 Làm mới")
+        self.refresh_btn = QPushButton("Tải lại")
         self.refresh_btn.setFixedHeight(30)
         self.refresh_btn.clicked.connect(self.refresh)
         header.addWidget(self.refresh_btn)
@@ -131,11 +133,11 @@ class ReportsWidget(QWidget):
         # Report type
         report_type = report.get("report_type", "Báo cáo")
         type_label = QLabel(report_type)
-        type_label.setStyleSheet("font-weight: bold; font-size: 13px;")
+        set_role(type_label, "strong")
         info_layout.addWidget(type_label)
 
         # Generation info
-        generated_by = report.get("generated_by", "System")
+        generated_by = report.get("generated_by", "Hệ thống")
         gen_date = report.get("generation_date", "")
         if gen_date:
             try:
@@ -147,35 +149,28 @@ class ReportsWidget(QWidget):
             gen_date_str = ""
 
         sub_label = QLabel(f"Tạo bởi: {generated_by}  -  {gen_date_str}")
-        sub_label.setStyleSheet("font-size: 11px; color: #666;")
+        set_role(sub_label, "quiet")
         info_layout.addWidget(sub_label)
 
         # Auto/manual tag
         auto = report.get("auto_generated", False)
         tag = QLabel("Tự động" if auto else "Thủ công")
-        tag.setStyleSheet(f"""
-            font-size: 10px;
-            padding: 2px 6px;
-            border-radius: 10px;
-            background: {'#e8f5e9' if auto else '#e3f2fd'};
-            color: {'#2e7d32' if auto else '#0d47a1'};
-        """)
-        tag.setFixedHeight(20)
+        set_role(tag, "done" if auto else "info")
         info_layout.addWidget(tag)
 
         layout.addLayout(info_layout)
         layout.addStretch()
 
         # Open button
-        open_btn = QPushButton("📂 Mở")
+        open_btn = QPushButton("Mở")
         open_btn.setFixedHeight(28)
         open_btn.clicked.connect(lambda: self._open_report(report))
         layout.addWidget(open_btn)
 
         # Delete button
-        delete_btn = QPushButton("🗑️")
+        delete_btn = QPushButton("Xóa")
         delete_btn.setFixedHeight(28)
-        delete_btn.setStyleSheet("color: #d32f2f;")
+        set_role(delete_btn, "danger")
         delete_btn.setEnabled(self._write_enabled)
         delete_btn.clicked.connect(lambda: self._delete_report(report))
         layout.addWidget(delete_btn)

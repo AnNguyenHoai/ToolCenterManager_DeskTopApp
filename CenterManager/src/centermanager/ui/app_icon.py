@@ -39,8 +39,30 @@ _PATHS = {
     "edit": "M3 17.25V21h3.75L17.8 9.95l-3.75-3.75L3 17.25zm17.7-10.04a1 1 0 0 0 0-1.42l-2.49-2.49a1 1 0 0 0-1.42 0l-1.94 1.94 3.75 3.75 2.1-1.78z",
     "users": "M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5s-3 1.34-3 3 1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5C15 14.17 10.33 13 8 13zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z",
     "info": "M11 17h2v-6h-2v6zm1-14a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 16a7 7 0 1 1 0-14 7 7 0 0 1 0 14zm-1-10h2V7h-2v2z",
+    "sign_out": "M10 3H4v18h6v-2H6V5h4V3zm5.6 4.4L14.2 8.8l2.2 2.2H9v2h7.4l-2.2 2.2 1.4 1.4L20.2 12l-4.6-4.6z",
     "arrow_right": "M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8-8-8z",
 }
+
+
+def icon_pixmap(name: str, size: int, color: str, scale: float = 2.0) -> QPixmap:
+    """An icon for a button."""
+    pixmap = QPixmap(int(size * scale), int(size * scale))
+    pixmap.setDevicePixelRatio(scale)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
+    _draw(painter, name, color, QRectF(0, 0, size, size))
+    painter.end()
+    return pixmap
+
+
+def _draw(painter: QPainter, name: str, color: str, area: QRectF) -> None:
+    svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" '
+        'viewBox="0 0 24 24">'
+        f'<path fill="{color}" d="{_PATHS[name]}"/>'
+        "</svg>"
+    )
+    QSvgRenderer(QByteArray(svg.encode("utf-8"))).render(painter, area)
 
 
 class AppIcon(QLabel):
@@ -85,16 +107,9 @@ class AppIcon(QLabel):
                 RADIUS["md"],
             )
 
-        svg = (
-            '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" '
-            'viewBox="0 0 24 24">'
-            f'<path fill="{self._color}" d="{_PATHS[self._name]}"/>'
-            "</svg>"
-        )
-        renderer = QSvgRenderer(QByteArray(svg.encode("utf-8")))
         inset = (self._tile_size - self._icon_size) / 2
-        renderer.render(
-            painter,
+        _draw(
+            painter, self._name, self._color,
             QRectF(inset, inset, self._icon_size, self._icon_size),
         )
         painter.end()
@@ -111,4 +126,4 @@ class AppIcon(QLabel):
         return name in _PATHS
 
 
-__all__ = ["AppIcon"]
+__all__ = ["AppIcon", "icon_pixmap"]

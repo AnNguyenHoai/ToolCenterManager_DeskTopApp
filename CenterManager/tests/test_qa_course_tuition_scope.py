@@ -155,12 +155,11 @@ def test_outstanding_workspace_defaults_to_all_course_balances(qapp):
     from centermanager.ui.finance_workspace.outstanding_list_page import OutstandingListPage
     page = OutstandingListPage(None, None, None, tuition_detail_service=object(), tuition_period_movement_service=object())
     assert page._view() == OutstandingService.VIEW_COURSE_BALANCES
-    modes = [page.view_combo.itemData(index) for index in range(page.view_combo.count())]
-    assert modes == [
-        OutstandingService.VIEW_COURSE_BALANCES,
-        OutstandingService.VIEW_OPEN_RECEIVABLES,
-        OutstandingService.VIEW_PERIOD_ACTIVITY,
-    ]
+    # FEAT-023: “Còn nợ” is the first list; the movement of one period is under “Khác”.
+    assert page.balance_choice.current() == "OWED" and not page.needs_period()
+    page.period_view_action.blockSignals(True)  # There is no service to read from.
+    page.period_view_action.setChecked(True)
+    assert page._view() == OutstandingService.VIEW_PERIOD_ACTIVITY and page.needs_period()
 
 
 def test_course_balance_class_filter_uses_all_enrollments_without_period():

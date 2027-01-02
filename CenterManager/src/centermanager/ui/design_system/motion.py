@@ -17,6 +17,7 @@ from .tokens import COLORS
 
 FADE_MS = 180
 PAGE_FADE_MS = 140
+DIALOG_FADE_MS = 120
 _TURN_MS = 1000
 _FRAME_MS = 40
 
@@ -38,8 +39,13 @@ def animations_enabled() -> bool:
 class Spinner(QWidget):
     """Turns while it is visible; without animations it is a ring that stands still."""
 
-    def __init__(self, size: int = 20, parent: QWidget | None = None) -> None:
+    def __init__(
+        self, size: int = 20, parent: QWidget | None = None, *, on_dark: bool = False
+    ) -> None:
         super().__init__(parent)
+        self._ring, self._arc = (
+            ("menu_item_active", "text_inverse") if on_dark else ("blue_100", "action_primary")
+        )
         self.setFixedSize(size, size)
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.angle = 0
@@ -68,10 +74,10 @@ class Spinner(QWidget):
         ring = QRectF(self.rect()).adjusted(width, width, -width, -width)
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setPen(QPen(QColor(COLORS["blue_100"]), width))
+        painter.setPen(QPen(QColor(COLORS[self._ring]), width))
         painter.drawEllipse(ring)
         painter.setPen(QPen(
-            QColor(COLORS["action_primary"]), width, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap
+            QColor(COLORS[self._arc]), width, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap
         ))
         painter.drawArc(ring, -self.angle * 16, 100 * 16)
         painter.end()
@@ -178,6 +184,18 @@ def fade_out(shown: QWidget, *, over: QWidget) -> None:
         _FadingPicture(shown, over.window(), FADE_MS).start()
 
 
+def fade_in(dialog: QWidget) -> None:
+    """Let a window appear; it takes clicks and keys from the first moment on."""
+    if not animations_enabled():
+        return
+    fade = QPropertyAnimation(dialog, b"windowOpacity", dialog)
+    fade.setDuration(DIALOG_FADE_MS)
+    fade.setStartValue(0.0)
+    fade.setEndValue(1.0)
+    fade.setEasingCurve(QEasingCurve.Type.OutCubic)
+    fade.start(QPropertyAnimation.DeletionPolicy.DeleteWhenStopped)
+
+
 class PageFade:
     """Keeps what a page looks like now, to let it fade away over its new content.
 
@@ -201,5 +219,6 @@ class PageFade:
 
 
 __all__ = [
-    "DimmedRows", "FADE_MS", "PAGE_FADE_MS", "PageFade", "RunningLine", "Spinner", "animations_enabled", "fade_out",
+    "DIALOG_FADE_MS", "DimmedRows", "FADE_MS", "PAGE_FADE_MS", "PageFade", "RunningLine",
+    "Spinner", "animations_enabled", "fade_in", "fade_out",
 ]

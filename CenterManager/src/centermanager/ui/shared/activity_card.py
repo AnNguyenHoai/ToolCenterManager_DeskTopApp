@@ -123,9 +123,9 @@ class ActivityCard(QFrame):
     def _format_time(dt: datetime) -> str:
         now = datetime.now()
         if dt.date() == now.date():
-            return f"Today {dt.strftime('%H:%M')}"
+            return f"Hôm nay {dt.strftime('%H:%M')}"
         if (now.date() - dt.date()).days == 1:
-            return f"Yesterday {dt.strftime('%H:%M')}"
+            return f"Hôm qua {dt.strftime('%H:%M')}"
         return dt.strftime("%d/%m/%Y %H:%M")
 
 

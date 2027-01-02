@@ -17,6 +17,8 @@ from centermanager.core.based_on import based_on
 from centermanager.core.data_areas import DataArea
 from centermanager.models.employee_work_registration import EmployeeWorkRegistration
 from centermanager.models.employee_work_registration_period import EmployeeWorkRegistrationPeriod
+from centermanager.ui.design_system.desktop import set_role
+from centermanager.ui.words import WORK_TYPES, choice_text, work_state_text
 from centermanager.ui.background_action import in_background
 from centermanager.ui.employee_workspace.table_layout import (
     CENTER,
@@ -58,24 +60,24 @@ class EmployeeWorkRegistrationDetailPage(QWidget):
 
     def _setup(self):
         root = QVBoxLayout(self)
-        root.setContentsMargins(28, 24, 28, 24)
+        root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(12)
 
-        self.title = QLabel("Registration Detail")
-        self.title.setStyleSheet("font-size:24px;font-weight:700;")
+        self.title = QLabel("Đăng ký ca làm")
+        set_role(self.title, "sectionTitle")
         root.addWidget(self.title)
 
-        self.summary = QLabel("-")
+        self.summary = QLabel("—")
         self.summary.setWordWrap(True)
         root.addWidget(self.summary)
 
-        self.status = QLabel("Status: -")
-        self.status.setStyleSheet("font-size:15px;font-weight:600;")
+        self.status = QLabel("Tình trạng: —")
+        set_role(self.status, "strong")
         root.addWidget(self.status)
 
         self.table = QTableWidget(0, 6)
         self.table.setHorizontalHeaderLabels(
-            ["Date", "From", "To", "Hours", "Work Type", "Notes"]
+            ["Ngày", "Từ", "Đến", "Số giờ", "Loại việc", "Ghi chú"]
         )
         configure_employee_table(
             self.table,
@@ -86,11 +88,11 @@ class EmployeeWorkRegistrationDetailPage(QWidget):
         root.addWidget(self.table, 1)
 
         actions = QHBoxLayout()
-        self.back_btn = QPushButton("Back")
-        self.accept_btn = QPushButton("Accept")
-        self.reopen_btn = QPushButton("Reopen")
-        self.edit_btn = QPushButton("Edit Selected")
-        self.delete_btn = QPushButton("Delete Selected")
+        self.back_btn = QPushButton("Quay lại")
+        self.accept_btn = QPushButton("Duyệt")
+        self.reopen_btn = QPushButton("Mở lại")
+        self.edit_btn = QPushButton("Sửa")
+        self.delete_btn = QPushButton("Xóa")
         actions.addWidget(self.back_btn)
         actions.addStretch()
         actions.addWidget(self.accept_btn)
@@ -115,8 +117,8 @@ class EmployeeWorkRegistrationDetailPage(QWidget):
         self._admin_override = bool(can_override()) if can_override is not None else False
         registration = self.registration
         employee = getattr(registration, "employee", None)
-        name = getattr(employee, "full_name", None) or "-"
-        code = getattr(employee, "employee_code", None) or "-"
+        name = getattr(employee, "full_name", None) or "—"
+        code = getattr(employee, "employee_code", None) or "—"
         period = getattr(registration, "period", None)
         if period and getattr(period, "week_start", None):
             week_start = period.week_start
@@ -128,22 +130,22 @@ class EmployeeWorkRegistrationDetailPage(QWidget):
                 EmployeeWorkRegistrationPeriod.STATUS_OPEN,
             )
         else:
-            period_text = "-"
+            period_text = "—"
 
-        self.title.setText(f"{name} • Registration Detail")
+        self.title.setText(f"{name} · Đăng ký ca làm")
         self.summary.setText(
-            f"Employee: {name} ({code})\n"
-            f"Registration week: {period_text}\n"
-            f"Availability blocks: {len(registration.blocks)}"
+            f"Nhân viên: {name} ({code})\n"
+            f"Tuần: {period_text}\n"
+            f"Số ca rảnh: {len(registration.blocks)}"
         )
         effective = (
-            "ADMIN OVERRIDE"
+            "Quản trị viên được sửa"
             if self._admin_override
             and self._period_status == EmployeeWorkRegistrationPeriod.STATUS_CLOSED
-            else self._period_status
+            else work_state_text(self._period_status)
         )
         self.status.setText(
-            f"Status: {registration.status} • Period: {self._period_status} • Access: {effective}"
+            f"Tình trạng: {work_state_text(registration.status)} · Kỳ đăng ký: {work_state_text(self._period_status)} · Quyền sửa: {effective}"
         )
 
         self.table.setRowCount(0)
@@ -166,14 +168,14 @@ class EmployeeWorkRegistrationDetailPage(QWidget):
                     block.start_time.strftime("%H:%M"),
                     block.end_time.strftime("%H:%M"),
                     f"{minutes / 60:.2f}",
-                    block.work_type,
+                    choice_text(WORK_TYPES, block.work_type),
                     block.notes or "",
                 ],
                 DETAIL_COLUMNS,
                 row_user_data=block.id,
             )
 
-        self.table.setToolTip(f"Total availability: {total_minutes / 60:.2f} hours")
+        self.table.setToolTip(f"Tổng thời gian rảnh: {total_minutes / 60:.2f} giờ")
         self._update_actions()
 
     def _update_actions(self) -> None:
@@ -208,7 +210,7 @@ class EmployeeWorkRegistrationDetailPage(QWidget):
         period = getattr(self.registration, "period", None)
         week_start = getattr(period, "week_start", None)
         if week_start is None:
-            raise ValueError("Registration week is unavailable.")
+            raise ValueError("Chưa biết tuần của đăng ký này.")
         return week_start
 
     def page_reads(self):
@@ -241,7 +243,7 @@ class EmployeeWorkRegistrationDetailPage(QWidget):
             show_change(self, self._reload)
         except Exception as exc:
             if not shown_by_main_window(exc):
-                QMessageBox.warning(self, "Accept Registration", str(exc))
+                QMessageBox.warning(self, "Duyệt đăng ký", str(exc))
 
     @in_background("Đang mở lại…", done="Đã mở lại")
     def _reopen(self):
@@ -252,7 +254,7 @@ class EmployeeWorkRegistrationDetailPage(QWidget):
             show_change(self, self._reload)
         except Exception as exc:
             if not shown_by_main_window(exc):
-                QMessageBox.warning(self, "Reopen Registration", str(exc))
+                QMessageBox.warning(self, "Mở lại đăng ký", str(exc))
 
     def _selected_block(self):
         row = self.table.currentRow()
@@ -308,7 +310,7 @@ class EmployeeWorkRegistrationDetailPage(QWidget):
                 show_change(self, self._reload)
         except Exception as exc:
             if not shown_by_main_window(exc):
-                QMessageBox.warning(self, "Edit Registration", str(exc))
+                QMessageBox.warning(self, "Sửa đăng ký", str(exc))
 
     @in_background("Đang xóa…", done="Đã xóa")
     def _delete_selected(self):
@@ -317,15 +319,15 @@ class EmployeeWorkRegistrationDetailPage(QWidget):
             return
         reason = self._ask_reason(
             self,
-            "Delete Availability",
-            "Reason for deleting this availability block:",
+            "Xóa ca rảnh",
+            "Lý do xóa ca rảnh này:",
         )
         if not reason:
             return
         if QMessageBox.question(
             self,
-            "Confirm Availability Deletion",
-            "Delete the selected availability block?",
+            "Xóa ca rảnh",
+            "Xóa ca rảnh này?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
         ) != QMessageBox.StandardButton.Yes:
             return
@@ -342,7 +344,7 @@ class EmployeeWorkRegistrationDetailPage(QWidget):
                 self._back()
         except Exception as exc:
             if not shown_by_main_window(exc):
-                QMessageBox.warning(self, "Delete Availability", str(exc))
+                QMessageBox.warning(self, "Xóa ca rảnh", str(exc))
 
     def _back(self):
         # The page stack of the workspace is the direct parent.

@@ -9,9 +9,13 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
-from PySide6.QtCore import Signal
-from PySide6.QtWidgets import QDialog, QFrame, QScrollArea, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget
+from PySide6.QtCore import QEvent, Qt, Signal
+from PySide6.QtWidgets import (
+    QDialog, QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea, QSizePolicy, QStackedWidget,
+    QVBoxLayout, QWidget,
+)
 
+from centermanager.core.capabilities import Capability
 from centermanager.core.clock import get_clock
 from centermanager.core.data_areas import DataArea
 from centermanager.models.student import Student
@@ -31,36 +35,74 @@ from centermanager.services.report_service import ReportService
 from centermanager.services.session_service import SessionService
 from centermanager.services.student_document_service import StudentDocumentService
 from centermanager.services.student_note_service import StudentNoteService
+from centermanager.services.student_overview_service import StudentOverviewService
 from centermanager.services.student_service import StudentService
 from centermanager.services.student_summary_service import StudentSummaryService
 from centermanager.services.timeline_service import TimelineService
 from centermanager.ui.assessment import AssessmentSection
 from centermanager.ui.background_action import in_background, opening
+from centermanager.ui.design_system.desktop import set_role
 from centermanager.ui.design_system.feedback import ConfirmationDialog, FeedbackController
-from centermanager.ui.design_system.form_detail import DetailSection, EditStateBanner
-from centermanager.ui.design_system.foundation import Button, ButtonVariant, EmptyState, ErrorState, Tabs, Toolbar
-from centermanager.ui.design_system.tokens import SPACING
+from centermanager.ui.design_system.form_detail import EditStateBanner
+from centermanager.ui.design_system.foundation import Button, ButtonVariant, EmptyState, ErrorState, Tabs
+from centermanager.ui.design_system.page import PageHead
+from centermanager.ui.design_system.tokens import COLORS, RADIUS, SPACING
 from centermanager.ui.page_loading import Read, at_once, is_loading, load_page, show_change, together
 from centermanager.ui.parents import ParentCard, ParentDialog
+from centermanager.ui.record_navigation import RecordNavigator
 from centermanager.ui.student_workspace.documents_widget import DocumentsWidget
 from centermanager.ui.student_workspace.enrollment_widget import EnrollmentWidget
 from centermanager.ui.student_workspace.notes_widget import NotesWidget
 from centermanager.ui.student_workspace.profile_widget import ProfileWidget
-from centermanager.ui.student_workspace.quick_actions_widget import QuickActionsWidget
 from centermanager.ui.student_workspace.report_list_widget import STUDENT_REPORT_METHOD, ReportListWidget
 from centermanager.ui.student_workspace.student_attendance_widget import StudentAttendanceWidget
 from centermanager.ui.student_workspace.student_financial_widget import StudentFinancialWidget
 from centermanager.ui.students.student_form_dialog import StudentFormDialog
-from centermanager.ui.summary import SummaryWidget
 from centermanager.ui.timeline import TimelineWidget
-from centermanager.ui.edit_access import can, restrict, server_mode
+from centermanager.ui.edit_access import can, holds, restrict, server_mode
 from centermanager.ui.file_transfer import FileTransfer
+from centermanager.ui.words import money_text, state_text, state_tone
 
 logger = logging.getLogger(__name__)
 
 
+ATTENDANCE_METHOD = "AttendanceService.get_attendance_for_student"
+ASIDE_WIDTH = 290
+_NARROW_ASIDE, _NARROW_PAGE = 228, 1000  # 1366 x 768 at 125 %
+
+
+class _Aside(QScrollArea):
+    """The column at the left; on a small screen as narrow as its content allows."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._narrow = False
+        self.setFixedWidth(ASIDE_WIDTH)
+
+    def set_narrow(self, narrow: bool) -> None:
+        self._narrow = narrow
+        self._fit()
+
+    def eventFilter(self, watched, event) -> bool:  # noqa: N802 - Qt
+        if watched is self.widget() and event.type() == QEvent.Type.LayoutRequest:
+            self._fit()  # Another student, or another font than the one we draw with.
+        return super().eventFilter(watched, event)
+
+    def _fit(self) -> None:
+        width = ASIDE_WIDTH
+        if self._narrow:
+            needed = (
+                self.widget().minimumSizeHint().width()
+                + self.verticalScrollBar().sizeHint().width()
+            )
+            width = min(ASIDE_WIDTH, max(_NARROW_ASIDE, needed))
+        self.setFixedWidth(width)
+
+
 class StudentDetailPage(QWidget):
-    """Student detail with canonical tabs, states, edit projection and feedback."""
+    """Balance, parents, facts and notes at the left; classes, tuition and the rest in tabs."""
+
+    HAS_OWN_HEAD = True
 
     SHOWN_AREAS = frozenset({
         DataArea.STUDENTS, DataArea.CLASSES, DataArea.ENROLLMENTS, DataArea.SESSIONS,
@@ -95,6 +137,8 @@ class StudentDetailPage(QWidget):
         collaboration_manager: CollaborationManager,
         parent: Optional[QWidget] = None,
         feedback_controller: Optional[FeedbackController] = None,
+        *,
+        overview_service: StudentOverviewService,
     ) -> None:
         super().__init__(parent)
         self._student_service = student_service
@@ -102,6 +146,7 @@ class StudentDetailPage(QWidget):
         self._timeline_service = timeline_service
         self._assessment_service = assessment_service
         self._summary_service = summary_service
+        self._overview_service = overview_service
         self._session_service = session_service
         self._student_note_service = student_note_service
         self._document_service = document_service
@@ -123,7 +168,7 @@ class StudentDetailPage(QWidget):
         self._current_student_id: Optional[int] = None
         self._current_student: Optional[Student] = None
         self._write_enabled = False
-        self._parent_mutation_buttons = []
+        self._facts: dict = {"classes": [], "debt": None, "prepaid": None}
         self._error_state: Optional[ErrorState] = None
         # Tabs whose content does not show the current student yet.
         self._stale_tabs: set[QWidget] = set()
@@ -139,23 +184,26 @@ class StudentDetailPage(QWidget):
 
     def _setup_ui(self) -> None:
         main_layout = QVBoxLayout(self)
-        main_layout.setContentsMargins(0, 0, 0, 0)
-        main_layout.setSpacing(0)
+        main_layout.setContentsMargins(0, SPACING["xs"], 0, 0)
+        main_layout.setSpacing(SPACING["md"])
 
-        toolbar = Toolbar(self)
-        self.back_btn = toolbar.add_action(
-            "Back",
-            self.back_clicked.emit,
-            variant=ButtonVariant.GHOST,
-            align="start",
-        )
-        main_layout.addWidget(toolbar)
+        self.head = PageHead("Hồ sơ học sinh", back="Quay lại", parent=self)
+        self.back_btn = self.head.back_button
+        self.head.back_clicked.connect(self.back_clicked.emit)
+        self.export_pdf_btn = self.head.add(Button("Xuất PDF", variant=ButtonVariant.SECONDARY))
+        self.export_pdf_btn.clicked.connect(self._export_pdf)
+        self.edit_btn = self.head.add(Button("Sửa hồ sơ", variant=ButtonVariant.SECONDARY))
+        self.edit_btn.clicked.connect(self._on_edit_clicked)
+        self.collect_btn = self.head.add(Button("Thu học phí"))
+        self.collect_btn.clicked.connect(self._on_collect_tuition)
+        self.head.more.add("Tải lại", self._retry)
+        main_layout.addWidget(self.head)
 
         self.edit_state_banner = EditStateBanner("readonly", parent=self)
         main_layout.addWidget(self.edit_state_banner)
 
-        # Above the tabs, because a report is exported from two of them.
-        self.report_transfer = FileTransfer(self, title="Export PDF")
+        # Above the tabs, because a report is exported from two places.
+        self.report_transfer = FileTransfer(self, title="Xuất PDF")
         self.report_transfer.busy_changed.connect(
             lambda _busy: self.set_write_enabled(self._write_enabled)
         )
@@ -163,16 +211,21 @@ class StudentDetailPage(QWidget):
 
         self.content_state_stack = QStackedWidget(self)
         self.empty_state = EmptyState(
-            icon="S",
-            title="Select a student",
-            description="Choose a student from the list to view profile, enrollment, attendance, and finance context.",
+            icon=None,
+            title="Chưa chọn học sinh",
+            description="Chọn một em trong danh sách để xem hồ sơ.",
             parent=self.content_state_stack,
         )
         self.content_state_stack.addWidget(self.empty_state)
 
-        self.tab_widget = Tabs(self.content_state_stack)
-        self.profile_tab = self._create_profile_tab()
-        self.tab_widget.add_page(self.profile_tab, "Profile")
+        self.content = QWidget(self.content_state_stack)
+        columns = QHBoxLayout(self.content)
+        columns.setContentsMargins(0, 0, 0, 0)
+        columns.setSpacing(SPACING["xl"])
+        self.aside = self._create_aside()
+        columns.addWidget(self.aside)
+        self.tab_widget = Tabs(self.content)
+        columns.addWidget(self.tab_widget, 1)
 
         self.enrollment_widget = EnrollmentWidget(
             self._enrollment_service,
@@ -184,8 +237,11 @@ class StudentDetailPage(QWidget):
             feedback_controller=self._feedback,
         )
         self.enrollment_widget.enrollment_changed.connect(self._on_data_changed)
+        self.enrollment_widget.all_attendance_clicked.connect(
+            lambda: self.tab_widget.setCurrentWidget(self.attendance_widget)
+        )
         self.enrollment_tab = self._create_scroll_tab(self.enrollment_widget)
-        self.tab_widget.add_page(self.enrollment_tab, "Enrollment")
+        self.tab_widget.add_page(self.enrollment_tab, "Lớp và hợp đồng")
 
         self.financial_tab = StudentFinancialWidget(
             self._income_service,
@@ -200,23 +256,29 @@ class StudentDetailPage(QWidget):
         self.financial_tab.open_finance_clicked.connect(self._on_open_finance)
         self.financial_tab.financial_updated.connect(self._on_data_changed)
         self.finance_scroll_tab = self._create_scroll_tab(self.financial_tab)
-        self._finance_tab_index = self.tab_widget.add_page(self.finance_scroll_tab, "Finance")
+        self._finance_tab_index = self.tab_widget.add_page(self.finance_scroll_tab, "Học phí")
 
         self.attendance_widget = StudentAttendanceWidget(
             self._attendance_service,
             parent=self,
             feedback_controller=self._feedback,
         )
-        self.tab_widget.add_page(self.attendance_widget, "Attendance")
+        self.tab_widget.add_page(self.attendance_widget, "Điểm danh")
+
+        self.assessment_section = AssessmentSection(self._assessment_service)
+        self.assessment_section.assessment_changed.connect(self._on_data_changed)
+        self.assessment_tab = self._create_scroll_tab(self.assessment_section)
+        self.tab_widget.add_page(self.assessment_tab, "Đánh giá")
 
         self.report_list_widget = ReportListWidget(self._report_service, parent=self)
         self.report_list_widget.report_changed.connect(self._on_data_changed)
         self.report_list_widget.export_clicked.connect(self._export_pdf)
-        self.tab_widget.add_page(self.report_list_widget, "Reports")
+        self.documents_tab = self._create_documents_tab()
+        self.tab_widget.add_page(self.documents_tab, "Tài liệu")
 
         self.tab_widget.currentChanged.connect(self._on_tab_changed)
 
-        self.content_state_stack.addWidget(self.tab_widget)
+        self.content_state_stack.addWidget(self.content)
         main_layout.addWidget(self.content_state_stack, 1)
 
     @staticmethod
@@ -229,88 +291,93 @@ class StudentDetailPage(QWidget):
         scroll.setWidget(content)
         return scroll
 
-    def _create_profile_tab(self) -> QWidget:
-        tab = QWidget()
-        layout = QVBoxLayout(tab)
-        layout.setContentsMargins(0, 0, 0, 0)
+    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt
+        super().resizeEvent(event)
+        self.aside.set_narrow(self.width() < _NARROW_PAGE)
 
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
-        container = QWidget()
-        container_layout = QVBoxLayout(container)
-        container_layout.setContentsMargins(SPACING["lg"], SPACING["lg"], SPACING["lg"], SPACING["lg"])
-        container_layout.setSpacing(SPACING["xl"])
+    def _create_aside(self) -> QWidget:
+        """Balance, parents, facts and notes: in sight beside every tab."""
+        content = QWidget()
+        layout = QVBoxLayout(content)
+        layout.setContentsMargins(SPACING["lg"], SPACING["lg"], SPACING["md"], SPACING["lg"])
+        layout.setSpacing(SPACING["lg"])
 
-        self.quick_actions = QuickActionsWidget()
-        container_layout.addWidget(self.quick_actions)
+        self.balance_block = QWidget()
+        balance = QVBoxLayout(self.balance_block)
+        balance.setContentsMargins(0, 0, 0, 0)
+        balance.setSpacing(SPACING["xs"])
+        self.debt_title = set_role(QLabel("Còn nợ học phí"), "quiet")
+        self.debt_label = set_role(QLabel(""), "pageTitle")
+        self.prepaid_label = QLabel("")
+        self.prepaid_label.setWordWrap(True)
+        self.balance_date_label = set_role(QLabel(""), "caption")
+        for label in (
+            self.debt_title, self.debt_label, self.prepaid_label, self.balance_date_label,
+        ):
+            balance.addWidget(label)
+        layout.addWidget(self.balance_block)
 
-        self.profile_widget = ProfileWidget(self._student_service)
-        container_layout.addWidget(self.profile_widget)
-
-        self.summary_widget = SummaryWidget()
-        container_layout.addWidget(self.summary_widget)
-
-        self.parents_section = DetailSection(
-            "Parents and guardians",
-            "Contacts linked to this student profile.",
-            parent=container,
-        )
+        parents = QVBoxLayout()
+        parents.setSpacing(SPACING["sm"])
+        parents_head = QHBoxLayout()
+        parents_head.addWidget(set_role(QLabel("Phụ huynh"), "strong"))
+        parents_head.addStretch()
+        self.add_parent_btn = set_role(QPushButton("Thêm"), "link")
+        self.add_parent_btn.setAccessibleName("Thêm phụ huynh")
+        self.add_parent_btn.clicked.connect(self._on_add_parent)
+        parents_head.addWidget(self.add_parent_btn)
+        parents.addLayout(parents_head)
         self.parents_container = QWidget()
         self.parents_layout = QVBoxLayout(self.parents_container)
         self.parents_layout.setContentsMargins(0, 0, 0, 0)
-        self.parents_layout.setSpacing(SPACING["sm"])
-        self.parents_section.add_widget(self.parents_container)
-        container_layout.addWidget(self.parents_section)
+        self.parents_layout.setSpacing(SPACING["md"])
+        parents.addWidget(self.parents_container)
+        layout.addLayout(parents)
 
-        self.assessment_section = AssessmentSection(self._assessment_service)
-        self.assessment_section.assessment_changed.connect(self._on_data_changed)
-        container_layout.addWidget(self.assessment_section)
+        self.profile_widget = ProfileWidget(self._student_service)
+        self.profile_widget.photo_btn.clicked.connect(self._on_upload_photo)
+        layout.addWidget(self.profile_widget)
 
-        self.timeline_section = DetailSection(
-            "Timeline",
-            "Recent Student events and lifecycle changes.",
-            parent=container,
-        )
-        self.timeline_widget = TimelineWidget()
-        self.timeline_section.add_widget(self.timeline_widget)
-        container_layout.addWidget(self.timeline_section)
-
-        self.notes_section = DetailSection("Notes", "Operational notes for this student.", parent=container)
         self.notes_widget = NotesWidget(self._student_note_service)
         self.notes_widget.note_changed.connect(self._on_data_changed)
-        self.notes_widget.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
-        self.notes_section.add_widget(self.notes_widget)
-        container_layout.addWidget(self.notes_section)
+        layout.addWidget(self.notes_widget)
+        layout.addStretch()
 
-        self.documents_section = DetailSection(
-            "Documents",
-            "Files and artifacts linked to this student.",
-            parent=container,
+        scroll = _Aside()
+        scroll.setObjectName("StudentAside")
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        content.setObjectName("StudentAsideContent")
+        scroll.setStyleSheet(
+            f"""QScrollArea#StudentAside, QWidget#StudentAsideContent {{
+                background: {COLORS["surface_app"]}; border: none; border-radius: {RADIUS["lg"]}px;
+            }}"""
         )
+        scroll.setWidget(content)
+        return scroll
+
+    def _create_documents_tab(self) -> QWidget:
+        """The files of the student, the reports that were made, and what has happened."""
+        content = QWidget()
+        layout = QVBoxLayout(content)
+        layout.setContentsMargins(0, SPACING["md"], SPACING["sm"], 0)
+        layout.setSpacing(SPACING["xl"])
         self.documents_widget = DocumentsWidget(self._document_service)
         self.documents_widget.document_changed.connect(self._on_data_changed)
         self.documents_widget.transfer.busy_changed.connect(
             lambda _busy: self.set_write_enabled(self._write_enabled)
         )
-        self.documents_widget.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
-        self.documents_section.add_widget(self.documents_widget)
-        container_layout.addWidget(self.documents_section)
-
-        container_layout.addStretch()
-        scroll.setWidget(container)
-        layout.addWidget(scroll)
-
-        self.quick_actions.set_actions(
-            on_edit=self._on_edit_clicked,
-            on_add_parent=self._on_add_parent,
-            on_add_assessment=self._on_add_assessment,
-            on_add_note=self._on_add_note,
-            on_upload_doc=self._on_upload_doc,
-            on_export_pdf=self._export_pdf,
-            on_upload_photo=self._on_upload_photo,
-        )
-        return tab
+        layout.addWidget(self.documents_widget)
+        layout.addWidget(self.report_list_widget)
+        history = QVBoxLayout()
+        history.setSpacing(SPACING["sm"])
+        history.addWidget(set_role(QLabel("Lịch sử hồ sơ"), "sectionTitle"))
+        self.timeline_widget = TimelineWidget()
+        history.addWidget(self.timeline_widget)
+        layout.addLayout(history)
+        layout.addStretch()
+        return self._create_scroll_tab(content)
 
     def _show_empty(self) -> None:
         self._current_student_id = None
@@ -318,7 +385,7 @@ class StudentDetailPage(QWidget):
         self.content_state_stack.setCurrentWidget(self.empty_state)
 
     def _show_detail(self) -> None:
-        self.content_state_stack.setCurrentWidget(self.tab_widget)
+        self.content_state_stack.setCurrentWidget(self.content)
 
     def _show_error(self, title: str, message: str, *, retry: bool = True) -> None:
         if self._error_state is not None:
@@ -348,7 +415,10 @@ class StudentDetailPage(QWidget):
             self, lambda: self.load_student(student_id),
             subject=lambda: (student_id, self._shows_tab_of(student_id)),
             reads=lambda: together(
-                [Read(self._student_service, "get_student", student_id)],
+                [
+                    Read(self._student_service, "get_student", student_id),
+                    *self._aside_reads(student_id),
+                ],
                 self._tab_reads(student_id),
             ),
             always=always,
@@ -361,23 +431,52 @@ class StudentDetailPage(QWidget):
             and self.tab_widget.currentWidget() not in self._stale_tabs
         )
 
+    def _aside_reads(self, student_id: int) -> list[Read]:
+        """What stands beside every tab."""
+        return [
+            Read(self._parent_service, "get_parents_for_student", student_id),
+            Read(self._student_note_service, "get_notes_for_student", student_id),
+            Read(self._overview_service, "list_student_page", student_id=student_id, per_page=1),
+        ]
+
+    @staticmethod
+    def _may_see_attendance() -> bool:
+        return holds(Capability.ATTENDANCE_VIEW.value) and can(ATTENDANCE_METHOD)
+
+    def _tuition_request(self) -> dict:
+        today = get_clock().today()
+        return dict(
+            period_start=None, on_date=today, as_of_date=today,
+            view=OutstandingService.VIEW_COURSE_BALANCES,
+        )
+
     def _tab_reads(self, student_id: int):
         """What ``_load_current_tab`` reads."""
         tab = self.tab_widget.currentWidget()
-        if tab is self.profile_tab:
-            yield [
-                Read(self._parent_service, "get_parents_for_student", student_id),
-                Read(self._summary_service, "get_summary", student_id),
-                Read(self._assessment_service, "get_latest_assessment", student_id),
-                Read(self._assessment_service, "get_assessments_for_student", student_id),
-                Read(self._timeline_service, "get_student_timeline", student_id),
-                Read(self._student_note_service, "get_notes_for_student", student_id),
-                Read(self._document_service, "get_documents_for_student", student_id),
-            ]
-        elif tab is self.enrollment_tab:
-            yield [
+        if tab is self.enrollment_tab:
+            reads = [
                 Read(self._enrollment_service, "get_student_history", student_id),
                 Read(self._class_service, "list_classes"),
+            ]
+            if holds(Capability.FINANCE_VIEW.value):
+                reads.append(Read(
+                    self._outstanding_service, "get_student_summary", student_id,
+                    **self._tuition_request(),
+                ))
+            if self._may_see_attendance():
+                reads.append(
+                    Read(self._attendance_service, "get_attendance_for_student", student_id)
+                )
+            yield reads
+        elif tab is self.assessment_tab:
+            yield [
+                Read(self._assessment_service, "get_latest_assessment", student_id),
+                Read(self._assessment_service, "get_assessments_for_student", student_id),
+            ]
+        elif tab is self.documents_tab:
+            yield [
+                Read(self._document_service, "get_documents_for_student", student_id),
+                Read(self._timeline_service, "get_student_timeline", student_id),
             ]
         elif tab is self.finance_scroll_tab:
             yield from self.financial_tab.reads_for(student_id)
@@ -396,17 +495,22 @@ class StudentDetailPage(QWidget):
         except StudentNotFoundError:
             logger.warning("Student %s not found", student_id)
             self._current_student = None
-            self._show_error("Student not found", "This student is no longer available.", retry=False)
+            self._show_error("Không tìm thấy học sinh", "Học sinh này không còn trong danh sách.", retry=False)
             return
         except Exception as exc:
             logger.exception("Error loading student %s", student_id)
             self._current_student = None
-            self._show_error("Unable to load student", "The student profile could not be loaded. Try again.")
-            self._feedback.system_error(exc, message="The student profile could not be loaded.", retry_action_id="student-detail-refresh", key="student-detail-load")
+            self._show_error("Chưa tải được hồ sơ", "Hãy thử lại.")
+            self._feedback.system_error(exc, message="Chưa tải được hồ sơ học sinh.", retry_action_id="student-detail-refresh", key="student-detail-load")
             return
 
         self._current_student_id = student.id
         self._current_student = student
+        try:
+            self._populate_aside(student)
+        except Exception as exc:
+            self._say_not_loaded(exc)
+            return
         self._stale_tabs = {self.tab_widget.widget(index) for index in range(self.tab_widget.count())}
         self._load_current_tab(student)
 
@@ -440,39 +544,69 @@ class StudentDetailPage(QWidget):
         if tab not in self._stale_tabs:
             return
         try:
-            if tab is self.profile_tab:
-                self._populate_profile(student)
-            elif tab is self.enrollment_tab:
-                self.enrollment_widget.set_student(student.id)
+            if tab is self.enrollment_tab:
+                self._populate_enrollment(student)
             elif tab is self.finance_scroll_tab:
                 self._populate_financial(student.id)
             elif tab is self.attendance_widget:
                 self._populate_attendance(student.id)
-            elif tab is self.report_list_widget:
-                self.report_list_widget.set_student(student.id)
+            elif tab is self.assessment_tab:
+                self.assessment_section.set_student(student.id)
+            elif tab is self.documents_tab:
+                self._populate_documents(student)
             self._stale_tabs.discard(tab)
         except Exception as exc:
-            logger.exception("Error populating student %s", self._current_student_id)
-            self._show_error("Unable to load student details", "Some student information could not be loaded. Try again.")
-            self._feedback.system_error(exc, message="Some student information could not be loaded.", retry_action_id="student-detail-refresh", key="student-detail-load")
+            self._say_not_loaded(exc)
             return
         self._show_detail()
         self.set_write_enabled(self._write_enabled)
 
-    def _populate_profile(self, student: Student) -> None:
-        parents = self._parent_service.get_parents_for_student(student.id)
-        primary = next((parent for parent in parents if parent.is_primary_contact), parents[0] if parents else None)
-        self.profile_widget.set_student(
-            student,
-            primary.name if primary else "",
-            primary.phone if primary else "",
+    def _say_not_loaded(self, exc: Exception) -> None:
+        logger.error("Error populating student %s", self._current_student_id, exc_info=exc)
+        self._show_error("Chưa tải được hồ sơ", "Một phần hồ sơ chưa tải được. Hãy thử lại.")
+        self._feedback.system_error(
+            exc, message="Chưa tải được một phần hồ sơ học sinh.",
+            retry_action_id="student-detail-refresh", key="student-detail-load",
         )
-        self.summary_widget.set_summary(self._summary_service.get_summary(student.id))
-        self._load_parents(parents)
-        self.assessment_section.set_student(student.id)
-        self.timeline_widget.set_events(self._timeline_service.get_student_timeline(student.id))
+
+    def _populate_aside(self, student: Student) -> None:
+        self.head.set_title(student.full_name)
+        self.head.set_note(student.student_code)
+        self.head.set_status(state_text(student.status), state_tone(student.status))
+        self._load_parents(self._parent_service.get_parents_for_student(student.id))
+        self.profile_widget.set_student(student)
         self.notes_widget.set_student(student.id)
+        found = self._overview_service.list_student_page(student_id=student.id, per_page=1)["rows"]
+        self._facts = found[0] if found else {"classes": [], "debt": None, "prepaid": None}
+        self._show_balance(self._facts["debt"], self._facts["prepaid"])
+
+    def _show_balance(self, debt, prepaid) -> None:
+        """Debt and prepaid of different classes stand side by side, never as one balance."""
+        self.balance_block.setVisible(debt is not None)
+        if debt is None:
+            return
+        self.debt_label.setText(money_text(debt))
+        self.debt_label.setStyleSheet(f"color: {COLORS['state_danger']};" if debt else "")
+        self.prepaid_label.setText(f"Trả trước {money_text(prepaid)}" if prepaid else "")
+        self.prepaid_label.setVisible(bool(prepaid))
+        self.balance_date_label.setText(f"Tính đến {get_clock().today():%d/%m/%Y}")
+
+    def _populate_enrollment(self, student: Student) -> None:
+        tuition = (
+            self._outstanding_service.get_student_summary(student.id, **self._tuition_request())
+            if holds(Capability.FINANCE_VIEW.value) else None
+        )
+        attendances = (
+            self._attendance_service.get_attendance_for_student(student.id)
+            if self._may_see_attendance() else None
+        )
+        self.enrollment_widget.set_facts(self._facts["classes"], tuition, attendances)
+        self.enrollment_widget.set_student(student.id)
+
+    def _populate_documents(self, student: Student) -> None:
         self.documents_widget.set_student(student.id, student.student_code)
+        self.report_list_widget.set_student(student.id)
+        self.timeline_widget.set_events(self._timeline_service.get_student_timeline(student.id))
 
     def _populate_financial(self, student_id: int) -> None:
         self.financial_tab.set_student(student_id)
@@ -482,42 +616,23 @@ class StudentDetailPage(QWidget):
 
     def _load_parents(self, parents) -> None:
         self._clear_parents()
-        self._parent_mutation_buttons = []
-        can_add = self._write_enabled and can("ParentService.create_parent")
         if not parents:
-            empty = EmptyState(
-                icon="P",
-                title="No parent information",
-                description="Add a parent or guardian when contact information is available.",
-                action_text="Add parent" if can_add else None,
-                action_callback=self._on_add_parent if can_add else None,
-                parent=self.parents_container,
+            self.parents_layout.addWidget(
+                set_role(QLabel("Chưa có phụ huynh nào."), "quiet")
             )
-            self.parents_layout.addWidget(empty)
-            return
-
         for parent in parents:
             card = ParentCard(parent)
             card.edit_clicked.connect(self._on_edit_parent)
             card.delete_clicked.connect(self._on_delete_parent)
-            if hasattr(card, "set_write_enabled"):
-                card.set_write_enabled(self._write_enabled)
             restrict(card.edit_btn, "ParentService.update_parent")
             restrict(card.delete_btn, "ParentService.delete_parent")
             self.parents_layout.addWidget(card)
 
-        add_btn = Button("Add parent", variant=ButtonVariant.SECONDARY, parent=self.parents_container)
-        add_btn.clicked.connect(self._on_add_parent)
-        add_btn.setEnabled(self._write_enabled)
-        restrict(add_btn, "ParentService.create_parent")
-        self._parent_mutation_buttons.append(add_btn)
-        self.parents_layout.addWidget(add_btn)
-
     def _clear_parents(self) -> None:
-        self._parent_mutation_buttons = []
         while self.parents_layout.count():
             item = self.parents_layout.takeAt(0)
             if item.widget():
+                item.widget().hide()  # It is only deleted by the next round of events.
                 item.widget().deleteLater()
 
     def _require_write(self, action: str) -> bool:
@@ -526,23 +641,23 @@ class StudentDetailPage(QWidget):
             return True
         except Exception:
             self._feedback.warning(
-                f"Start editing before you {action} this student.",
-                title="Read-only mode",
+                f"Bấm “Bắt đầu sửa” trước khi {action}.",
+                title="Đang ở chế độ chỉ xem",
                 key="student-write-required",
             )
             return False
 
     def _on_add_parent(self) -> None:
-        if not self._require_write("change") or self._current_student_id is None:
+        if not self._require_write("sửa phụ huynh") or self._current_student_id is None:
             return
         dialog = ParentDialog(self._parent_service, self._current_student_id, parent_widget=self)
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self._on_data_changed()
-            self._feedback.success("Parent saved", key="student-parent")
+            self._feedback.success("Đã lưu phụ huynh", key="student-parent")
 
     @in_background()
     def _on_edit_parent(self, parent_id: int) -> None:
-        if not self._require_write("change") or self._current_student_id is None:
+        if not self._require_write("sửa phụ huynh") or self._current_student_id is None:
             return
         dialog = yield opening(
             lambda: ParentDialog(
@@ -552,20 +667,20 @@ class StudentDetailPage(QWidget):
                 parent_widget=self,
             ),
             lambda: at_once(Read(self._parent_service, "get_parents_for_student", self._current_student_id)),
-            title="Edit Parent", size=(400, 360),
+            title="Sửa phụ huynh", size=(400, 360),
         )
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self._on_data_changed()
-            self._feedback.success("Parent saved", key="student-parent")
+            self._feedback.success("Đã lưu phụ huynh", key="student-parent")
 
     @in_background("Đang xóa…")
     def _on_delete_parent(self, parent_id: int) -> None:
-        if not self._require_write("change"):
+        if not self._require_write("sửa phụ huynh"):
             return
         confirm = ConfirmationDialog(
-            "Delete parent",
-            "Delete this parent or guardian from the student profile?",
-            confirm_text="Delete parent",
+            "Xóa phụ huynh",
+            "Xóa phụ huynh này khỏi hồ sơ?",
+            confirm_text="Xóa phụ huynh",
             dangerous=True,
             parent=self,
         )
@@ -574,31 +689,25 @@ class StudentDetailPage(QWidget):
         try:
             yield lambda: self._parent_service.delete_parent(parent_id)
             self._on_data_changed()
-            self._feedback.deleted(message="Parent deleted", key="student-parent")
+            self._feedback.deleted(message="Đã xóa phụ huynh", key="student-parent")
         except Exception as exc:
             logger.exception("Delete parent failed")
-            self._feedback.system_error(exc, message="The parent could not be deleted.", key="student-parent")
+            self._feedback.system_error(exc, message="Chưa xóa được phụ huynh.", key="student-parent")
 
-    def _on_add_assessment(self) -> None:
-        if not self._require_write("add an assessment") or self._current_student_id is None:
+    @in_background()
+    def _on_collect_tuition(self) -> None:
+        if not self._require_write("thu học phí") or self._current_student is None:
             return
-        from centermanager.ui.assessment.assessment_dialog import AssessmentDialog
-        dialog = AssessmentDialog(self._assessment_service, self._current_student_id, parent=self)
-        if dialog.exec() == QDialog.DialogCode.Accepted:
+        records = RecordNavigator.of(self)
+        if records is None:
+            self._on_open_finance()
+        elif (yield from records.record_income(self._current_student.student_code, self)):
             self._on_data_changed()
-            self._feedback.success("Assessment saved", key="student-assessment")
-
-    def _on_add_note(self) -> None:
-        if self._require_write("add a note") and self._current_student_id is not None:
-            self.notes_widget._on_add()
-
-    def _on_upload_doc(self) -> None:
-        if self._require_write("upload a document") and self._current_student_id is not None:
-            self.documents_widget._on_upload()
+            self._feedback.success("Đã ghi khoản thu", key="student-tuition")
 
     @in_background()
     def _on_edit_clicked(self) -> None:
-        if not self._require_write("edit") or self._current_student_id is None:
+        if not self._require_write("sửa hồ sơ") or self._current_student_id is None:
             return
         dialog = yield opening(
             lambda: StudentFormDialog(
@@ -608,14 +717,14 @@ class StudentDetailPage(QWidget):
                 feedback_controller=self._feedback,
             ),
             lambda: at_once(Read(self._student_service, "get_student", self._current_student_id)),
-            title="Edit Student", size=(640, 620),
+            title="Sửa hồ sơ học sinh", size=(640, 620),
         )
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self._on_data_changed()
 
     @in_background()
     def _on_upload_photo(self) -> None:
-        if not self._require_write("upload a photo") or self._current_student_id is None:
+        if not self._require_write("đổi ảnh") or self._current_student_id is None:
             return
         from centermanager.ui.student_workspace.profile_image_dialog import ProfileImageDialog
         try:
@@ -625,11 +734,11 @@ class StudentDetailPage(QWidget):
             dialog.exec()
         except Exception as exc:
             logger.exception("Profile photo flow failed")
-            self._feedback.system_error(exc, message="The profile photo could not be updated.", key="student-photo")
+            self._feedback.system_error(exc, message="Chưa đổi được ảnh.", key="student-photo")
 
     def _on_photo_changed(self) -> None:
         self._on_data_changed()
-        self._feedback.success("Profile photo updated", key="student-photo")
+        self._feedback.success("Đã đổi ảnh", key="student-photo")
 
     def _on_data_changed(self) -> None:
         if self._current_student_id is not None:
@@ -641,7 +750,7 @@ class StudentDetailPage(QWidget):
 
     def _export_pdf(self) -> None:
         if self._current_student_id is None:
-            self._feedback.info("Select a student before exporting a report.", key="student-report")
+            self._feedback.info("Hãy mở một học sinh trước khi xuất báo cáo.", key="student-report")
             return
         if server_mode():
             student_id, student = self._current_student_id, self._current_student
@@ -652,7 +761,7 @@ class StudentDetailPage(QWidget):
             )
             return
         operation_id = f"student-report-{self._current_student_id}"
-        if not self._feedback.begin_operation(operation_id, "Generating student report…"):
+        if not self._feedback.begin_operation(operation_id, "Đang tạo báo cáo…"):
             return
         try:
             output_path = self._report_service.generate_student_report(
@@ -660,25 +769,25 @@ class StudentDetailPage(QWidget):
                 report_type="manual",
             )
             self._feedback.finish_operation(operation_id)
-            self._feedback.success(f"Student report saved to {output_path}", key="student-report")
+            self._feedback.success(f"Đã lưu báo cáo vào {output_path}", key="student-report")
             self.report_list_widget.set_student(self._current_student_id)
         except Exception as exc:
             self._feedback.finish_operation(operation_id)
             logger.exception("Failed to generate PDF report")
-            self._feedback.system_error(exc, message="The student report could not be generated.", key="student-report")
+            self._feedback.system_error(exc, message="Chưa tạo được báo cáo học sinh.", key="student-report")
 
     def _on_open_finance(self) -> None:
         try:
             if not self._permission_service.has_permission("finance.view"):
                 self._feedback.warning(
-                    "Your current role does not allow access to the Finance Workspace.",
-                    title="Finance access required",
+                    "Tài khoản của bạn không có quyền mở mục Tài chính.",
+                    title="Không mở được Tài chính",
                     key="student-finance-permission",
                 )
                 return
         except Exception as exc:
             logger.exception("Failed to validate finance navigation permission")
-            self._feedback.system_error(exc, message="Finance access could not be verified.", key="student-finance-permission")
+            self._feedback.system_error(exc, message="Chưa kiểm tra được quyền xem tài chính.", key="student-finance-permission")
             return
         self.go_to_finance.emit()
 
@@ -686,7 +795,6 @@ class StudentDetailPage(QWidget):
         self._write_enabled = bool(enabled)
         self.edit_state_banner.set_state("editing" if enabled else "readonly")
         for widget in (
-            self.quick_actions,
             self.enrollment_widget,
             self.assessment_section,
             self.notes_widget,
@@ -696,11 +804,17 @@ class StudentDetailPage(QWidget):
         ):
             if hasattr(widget, "set_write_enabled"):
                 widget.set_write_enabled(enabled)
-        if server_mode():
-            for button in (self.quick_actions.export_pdf_btn, self.report_list_widget.export_btn):
-                button.setEnabled(not self.report_transfer.busy and can(STUDENT_REPORT_METHOD))
-        if self.documents_widget.transfer.busy:
-            self.quick_actions.upload_doc_btn.setEnabled(False)
-        for button in self._parent_mutation_buttons:
+        for button, methods, capability in (
+            (self.edit_btn, ("StudentService.update_student",), None),
+            (self.add_parent_btn, ("ParentService.create_parent",), None),
+            (self.profile_widget.photo_btn, (), Capability.STUDENT_UPDATE),
+            (self.collect_btn, ("IncomeService.create_income",), None),
+        ):
             button.setEnabled(enabled)
-            restrict(button, "ParentService.create_parent")
+            restrict(button, *methods, capability=capability)
+        self.collect_btn.setVisible(holds(Capability.FINANCE_INCOME_CREATE.value))
+        # A report only reads, so it is made in read-only mode as well.
+        restrict(self.export_pdf_btn, STUDENT_REPORT_METHOD)
+        if server_mode():
+            for button in (self.export_pdf_btn, self.report_list_widget.export_btn):
+                button.setEnabled(not self.report_transfer.busy and can(STUDENT_REPORT_METHOD))

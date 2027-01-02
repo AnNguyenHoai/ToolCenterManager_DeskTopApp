@@ -17,13 +17,26 @@ from PySide6.QtWidgets import (
 from centermanager.core.clock import get_clock
 from centermanager.core.data_areas import DataArea
 from centermanager.services.finance_dashboard_service import FinanceDashboardService
-from centermanager.services.opening_balance import format_money
-from centermanager.ui.page_loading import Read
+from centermanager.ui.page_loading import Read, refresh_page
 from centermanager.ui.shared import StatisticGrid, DataTable, LoadingWidget, ChartCard, SectionHeader
+from centermanager.ui.design_system.desktop import set_role
+from centermanager.ui.design_system.page import HeadBar
+from centermanager.ui.finance_workspace.list_parts import expense_status_text
+from centermanager.ui.words import (
+    EXPENSE_CATEGORIES, INCOME_TYPES, amount_text, choice_text, money_text, wallet_text,
+)
 from centermanager.ui.design_system.foundation import Button, ButtonVariant, ComponentSize
-from centermanager.ui.design_system.tokens import COLORS, SPACING
+from centermanager.ui.design_system.tokens import SPACING
 
 logger = logging.getLogger(__name__)
+
+
+def _by_wallet(amounts: dict) -> list[tuple[str, object]]:
+    return [(wallet_text(method), amount) for method, amount in amounts.items()]
+
+
+def _money(value) -> str:
+    return money_text(value, exact=True)
 
 
 class FinanceDashboardPage(QWidget):
@@ -57,19 +70,19 @@ class FinanceDashboardPage(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
+        self.head_bar = HeadBar()
+        self.refresh_action = self.head_bar.more.add("Tải lại", lambda: refresh_page(self))
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
-        scroll.setStyleSheet(f"background: {COLORS['background']};")
 
         container = QWidget()
-        container.setStyleSheet(f"background: {COLORS['background']};")
         container_layout = QVBoxLayout(container)
         container_layout.setContentsMargins(
-            SPACING['lg'], SPACING['lg'], SPACING['lg'], SPACING['lg']
+            0, 0, SPACING['sm'], SPACING['md']
         )
-        container_layout.setSpacing(SPACING['xl'])
+        container_layout.setSpacing(SPACING['lg'])
 
         self.stats_grid = StatisticGrid()
         # The charts may need more room than the window has. The page then scrolls
@@ -82,7 +95,7 @@ class FinanceDashboardPage(QWidget):
         self._viewport.installEventFilter(self)
         self.scope_help = QLabel(self._dashboard_scope_text({}))
         self.scope_help.setWordWrap(True)
-        self.scope_help.setStyleSheet("color: #536479; font-size: 12px;")
+        set_role(self.scope_help, "quiet")
         container_layout.addWidget(self.scope_help)
         self.opening_label = QLabel("")
         self.opening_label.setWordWrap(True)
@@ -96,9 +109,9 @@ class FinanceDashboardPage(QWidget):
         drilldown_row = QHBoxLayout()
         drilldown_row.setSpacing(SPACING['sm'])
         for label, page_id in (
-            ("View Income", "income"),
-            ("View Expense", "expense"),
-            ("View Outstanding", "outstanding"),
+            ("Xem Thu", "income"),
+            ("Xem Chi", "expense"),
+            ("Xem Công nợ", "outstanding"),
         ):
             button = Button(
                 label,
@@ -114,7 +127,7 @@ class FinanceDashboardPage(QWidget):
         container_layout.addLayout(drilldown_row)
 
         self.cash_vs_bank_chart = ChartCard(
-            "Cash vs Bank - Inflow / Outflow (Selected Period, VND)", "bar"
+            "Tiền vào và tiền ra theo ví trong kỳ", "bar", money=True
         )
         container_layout.addWidget(self.cash_vs_bank_chart)
 
@@ -122,14 +135,14 @@ class FinanceDashboardPage(QWidget):
         income_layout = QVBoxLayout(income_section)
         income_layout.setContentsMargins(0, 0, 0, 0)
         income_layout.setSpacing(SPACING['sm'])
-        income_layout.addWidget(SectionHeader("Recent Income in Selected Period"))
+        income_layout.addWidget(SectionHeader("Khoản thu gần đây trong kỳ"))
         self.income_table = DataTable([
-            {"key": "payment_date", "label": "Date", "sortable": False},
-            {"key": "student_name", "label": "Student", "sortable": False},
-            {"key": "class_name", "label": "Class", "sortable": False},
-            {"key": "income_type", "label": "Type", "sortable": False},
-            {"key": "amount", "label": "Amount", "sortable": False},
-            {"key": "payment_method", "label": "Method", "sortable": False},
+            {"key": "payment_date", "label": "Ngày", "sortable": False},
+            {"key": "student_name", "label": "Học sinh", "sortable": False},
+            {"key": "class_name", "label": "Lớp", "sortable": False},
+            {"key": "income_type", "label": "Loại thu", "sortable": False},
+            {"key": "amount", "label": "Số tiền", "sortable": False, "align": "right"},
+            {"key": "payment_method", "label": "Hình thức", "sortable": False},
         ], page_size=10)
         self.income_table.setMaximumHeight(300)
         self.income_table.row_double_clicked.connect(self._on_income_row_double_clicked)
@@ -140,10 +153,10 @@ class FinanceDashboardPage(QWidget):
         payment_method_row.setContentsMargins(0, 0, 0, 0)
         payment_method_row.setSpacing(SPACING["md"])
         self.revenue_method_chart = ChartCard(
-            "Revenue by Payment Method (Selected Period)", "pie"
+            "Thu theo hình thức trong kỳ", "pie", money=True
         )
         self.expense_method_chart = ChartCard(
-            "Expense by Payment Method (Selected Period)", "pie"
+            "Chi theo hình thức trong kỳ", "pie", money=True
         )
         payment_method_row.addWidget(self.revenue_method_chart, 1)
         payment_method_row.addWidget(self.expense_method_chart, 1)
@@ -153,13 +166,13 @@ class FinanceDashboardPage(QWidget):
         expense_layout = QVBoxLayout(expense_section)
         expense_layout.setContentsMargins(0, 0, 0, 0)
         expense_layout.setSpacing(SPACING['sm'])
-        expense_layout.addWidget(SectionHeader("Recent Expense in Selected Period"))
+        expense_layout.addWidget(SectionHeader("Khoản chi gần đây trong kỳ"))
         self.expense_table = DataTable([
-            {"key": "payment_date", "label": "Date", "sortable": False},
-            {"key": "category", "label": "Category", "sortable": False},
-            {"key": "description", "label": "Description", "sortable": False},
-            {"key": "amount", "label": "Amount", "sortable": False},
-            {"key": "status", "label": "Status", "sortable": False},
+            {"key": "payment_date", "label": "Ngày", "sortable": False},
+            {"key": "category", "label": "Danh mục", "sortable": False},
+            {"key": "description", "label": "Nội dung", "sortable": False},
+            {"key": "amount", "label": "Số tiền", "sortable": False, "align": "right"},
+            {"key": "status", "label": "Trạng thái", "sortable": False},
         ], page_size=10)
         self.expense_table.setMaximumHeight(300)
         self.expense_table.row_double_clicked.connect(self._on_expense_row_double_clicked)
@@ -214,19 +227,19 @@ class FinanceDashboardPage(QWidget):
             cash = cash_vs_bank.get("Cash", {})
             bank = cash_vs_bank.get("Bank", {})
             self.cash_vs_bank_chart.set_data([
-                ("Cash In", cash.get("income", 0)),
-                ("Cash Out", cash.get("expense", 0)),
-                ("Bank In", bank.get("income", 0)),
-                ("Bank Out", bank.get("expense", 0)),
+                ("Tiền mặt vào", cash.get("income", 0)),
+                ("Tiền mặt ra", cash.get("expense", 0)),
+                ("Ngân hàng vào", bank.get("income", 0)),
+                ("Ngân hàng ra", bank.get("expense", 0)),
             ])
 
             revenue_method = data.get("revenue_by_method_period", {})
             self.revenue_method_chart.set_data(
-                list(revenue_method.items()) if revenue_method else [("No data", 0)]
+                _by_wallet(revenue_method)
             )
             expense_method = data.get("expense_by_method_period", {})
             self.expense_method_chart.set_data(
-                list(expense_method.items()) if expense_method else [("No data", 0)]
+                _by_wallet(expense_method)
             )
         except Exception:
             logger.exception("Failed to refresh finance dashboard")
@@ -243,7 +256,7 @@ class FinanceDashboardPage(QWidget):
         text = "Số dư đầu kỳ: "
         if opening["Cash"] is not None and opening["Bank"] is not None:
             text += (
-                f"Cash {format_money(opening['Cash'])} · Bank {format_money(opening['Bank'])}. "
+                f"Tiền mặt {_money(opening['Cash'])} · Ngân hàng {_money(opening['Bank'])}. "
             )
         self.opening_label.setText((text + opening["note"]).strip())
 
@@ -254,13 +267,13 @@ class FinanceDashboardPage(QWidget):
             to_bank, to_cash = wallets["Bank"]["transfer_in"], wallets["Cash"]["transfer_in"]
             if to_bank or to_cash:
                 parts.append(
-                    f"Chuyển ví trong kỳ: Cash → Bank {format_money(to_bank)} · "
-                    f"Bank → Cash {format_money(to_cash)} (không tính vào thu hay chi)."
+                    f"Chuyển ví trong kỳ: Tiền mặt → Ngân hàng {_money(to_bank)} · "
+                    f"Ngân hàng → Tiền mặt {_money(to_cash)} (không tính vào thu hay chi)."
                 )
             cash, bank = wallets["Cash"]["expected"], wallets["Bank"]["expected"]
             if cash is not None and bank is not None:
                 parts.append(
-                    f"Số dư dự kiến: Cash {format_money(cash)} · Bank {format_money(bank)}."
+                    f"Số dư dự kiến: Tiền mặt {_money(cash)} · Ngân hàng {_money(bank)}."
                 )
         self.wallet_label.setText(" ".join(parts))
         self.wallet_label.setVisible(bool(parts))
@@ -268,50 +281,48 @@ class FinanceDashboardPage(QWidget):
     @staticmethod
     def _dashboard_scope_text(data: dict) -> str:
         info = (
-            "Income: active receipts; Expense: Paid/Completed only. "
-            "Net: receipts minus paid expenses in the selected period. "
-            "Tuition debt: open balances across ALL Enrollment wallets."
+            "Thu: các khoản thu còn hiệu lực trong kỳ. Chi: chỉ các khoản đã chi. "
+            "Chênh lệch: thu trừ chi trong kỳ. "
+            "Học phí còn nợ: của mọi ghi danh, không theo kỳ."
         )
         if "expense_recorded_period" in data:
             recorded = data["expense_recorded_period"]
             pending = data.get("expense_pending_period", 0)
             paid = data.get("expense_period", 0)
             info += (
-                f" Expense ledger this period: recorded {recorded:,.0f} VND; "
-                f"Pending {pending:,.0f} VND; paid {paid:,.0f} VND."
+                f" Sổ chi trong kỳ: đã ghi {money_text(recorded)}; "
+                f"chưa hoàn trả {money_text(pending)}; đã chi {money_text(paid)}."
             )
             if paid == 0 and recorded > 0:
                 info += (
-                    " Recorded expenses are not counted as cash outflow "
-                    "until marked Paid/Completed. Review Expense status and dates."
+                    " Khoản đã ghi chưa tính vào tiền chi cho tới khi đã chi hoặc đã hoàn trả. "
+                    "Xem lại trạng thái và ngày của khoản chi."
                 )
             elif paid == 0 and recorded == 0:
-                info += " No active expense rows have the selected payment dates."
+                info += " Không có khoản chi nào có ngày chi trong kỳ."
         elif data.get("period_configured", True) and (
             data.get("revenue_period", 0) > 0
             and data.get("expense_period", 0) == 0
         ):
-            info += " No paid expense counted; review Expense status and dates."
+            info += " Chưa có khoản nào đã chi; xem lại trạng thái và ngày của khoản chi."
         return info
 
     def eventFilter(self, watched, event) -> bool:
         if watched is self._viewport and event.type() == QEvent.Type.Resize:
-            self.stats_grid.setMaximumWidth(max(1, event.size().width() - 2 * SPACING['lg']))
+            self.stats_grid.setMaximumWidth(max(1, event.size().width() - SPACING['sm']))
         return super().eventFilter(watched, event)
 
     def _update_kpis(self, data: dict) -> None:
-        def fmt_money(value):
-            return f"{value:,.0f} VND"
-
+        fmt_money = money_text
         self.stats_grid.set_metrics([
-            {"icon": "income", "label": "Income Selected Period", "value": fmt_money(data.get("revenue_period", 0)), "tone": "success"},
-            {"icon": "expense", "label": "Paid Expense Selected Period", "value": fmt_money(data.get("expense_period", 0)), "tone": "danger"},
-            {"icon": "finance", "label": "Net Cash Flow Selected Period", "value": fmt_money(data.get("net_cash_flow", 0)), "tone": "primary"},
-            {"icon": "warning", "label": "Outstanding Tuition (all courses)", "value": fmt_money(data.get("total_outstanding", 0)), "tone": "warning"},
-            {"icon": "income", "label": "Income Today", "value": fmt_money(data.get("revenue_today", 0)), "tone": "success"},
-            {"icon": "expense", "label": "Expense Today", "value": fmt_money(data.get("expense_today", 0)), "tone": "danger"},
-            {"icon": "student", "label": "Students With Debt (all courses)", "value": str(data.get("students_with_debt", 0)), "tone": "warning"},
-            {"icon": "warning", "label": "Tuition Not Configured", "value": str(data.get("unconfigured_tuition_count", 0)), "tone": "warning"},
+            {"icon": "income", "label": "Thu trong kỳ", "value": fmt_money(data.get("revenue_period", 0)), "tone": "success"},
+            {"icon": "expense", "label": "Đã chi trong kỳ", "value": fmt_money(data.get("expense_period", 0)), "tone": "danger"},
+            {"icon": "finance", "label": "Chênh lệch thu chi trong kỳ", "value": fmt_money(data.get("net_cash_flow", 0)), "tone": "primary"},
+            {"icon": "warning", "label": "Học phí còn nợ (mọi khóa)", "value": fmt_money(data.get("total_outstanding", 0)), "tone": "warning"},
+            {"icon": "income", "label": "Thu hôm nay", "value": fmt_money(data.get("revenue_today", 0)), "tone": "success"},
+            {"icon": "expense", "label": "Chi hôm nay", "value": fmt_money(data.get("expense_today", 0)), "tone": "danger"},
+            {"icon": "student", "label": "Học sinh còn nợ (mọi khóa)", "value": str(data.get("students_with_debt", 0)), "tone": "warning"},
+            {"icon": "warning", "label": "Chưa cấu hình học phí", "value": str(data.get("unconfigured_tuition_count", 0)), "tone": "warning"},
         ], columns=4)
 
     def _update_income_table(self, incomes: list) -> None:
@@ -319,11 +330,11 @@ class FinanceDashboardPage(QWidget):
         data = [{
             "_id": inc.id,
             "payment_date": inc.payment_date.strftime("%d/%m/%Y"),
-            "student_name": inc.student.full_name if inc.student else "-",
-            "class_name": inc.class_.name if inc.class_ else "-",
-            "income_type": inc.income_type,
-            "amount": f"{inc.amount:,.0f}",
-            "payment_method": inc.payment_method,
+            "student_name": inc.student.full_name if inc.student else "—",
+            "class_name": inc.class_.name if inc.class_ else "—",
+            "income_type": choice_text(INCOME_TYPES, inc.income_type),
+            "amount": amount_text(inc.amount),
+            "payment_method": wallet_text(inc.payment_method),
         } for inc in incomes]
         self.income_table.set_data(data, len(data))
 
@@ -335,10 +346,10 @@ class FinanceDashboardPage(QWidget):
             data.append({
                 "_id": exp.id,
                 "payment_date": exp.payment_date.strftime("%d/%m/%Y"),
-                "category": exp.category or "-",
+                "category": choice_text(EXPENSE_CATEGORIES, exp.category) or "—",
                 "description": description[:40] + ("..." if len(description) > 40 else ""),
-                "amount": f"{exp.amount:,.0f}",
-                "status": exp.status or "-",
+                "amount": amount_text(exp.amount),
+                "status": expense_status_text(exp),
             })
         self.expense_table.set_data(data, len(data))
 
@@ -361,14 +372,14 @@ class FinanceDashboardPage(QWidget):
         self._show_opening(None)
         self._show_wallets(None)
         self.stats_grid.set_metrics([
-            {"icon": "warning", "label": "Income Selected Period", "value": "Error", "tone": "danger"},
-            {"icon": "warning", "label": "Expense Selected Period", "value": "Error", "tone": "danger"},
-            {"icon": "warning", "label": "Net Selected Period", "value": "Error", "tone": "danger"},
-            {"icon": "warning", "label": "Outstanding Tuition", "value": "Error", "tone": "danger"},
-            {"icon": "warning", "label": "Income Today", "value": "Error", "tone": "danger"},
-            {"icon": "warning", "label": "Expense Today", "value": "Error", "tone": "danger"},
-            {"icon": "warning", "label": "Students With Debt", "value": "Error", "tone": "danger"},
-            {"icon": "warning", "label": "Tuition Not Configured", "value": "Error", "tone": "danger"},
+            {"icon": "warning", "label": "Thu trong kỳ", "value": "—", "tone": "danger"},
+            {"icon": "warning", "label": "Đã chi trong kỳ", "value": "—", "tone": "danger"},
+            {"icon": "warning", "label": "Chênh lệch thu chi trong kỳ", "value": "—", "tone": "danger"},
+            {"icon": "warning", "label": "Học phí còn nợ (mọi khóa)", "value": "—", "tone": "danger"},
+            {"icon": "warning", "label": "Thu hôm nay", "value": "—", "tone": "danger"},
+            {"icon": "warning", "label": "Chi hôm nay", "value": "—", "tone": "danger"},
+            {"icon": "warning", "label": "Học sinh còn nợ (mọi khóa)", "value": "—", "tone": "danger"},
+            {"icon": "warning", "label": "Chưa cấu hình học phí", "value": "—", "tone": "danger"},
         ], columns=4)
         self.cash_vs_bank_chart.set_data([])
         self.revenue_method_chart.set_data([])

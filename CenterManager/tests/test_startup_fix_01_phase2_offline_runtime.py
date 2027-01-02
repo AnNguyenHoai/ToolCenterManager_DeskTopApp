@@ -61,7 +61,7 @@ def test_offline_does_not_migrate_shared_database_or_trigger_daily_side_effects(
 
 def test_offline_ui_has_disabled_write_button_and_direct_handler_guard():
     source = (ROOT / "ui" / "main_window.py").read_text(encoding="utf-8")
-    assert 'self.start_edit_btn.setText("Offline - READ only")' in source
+    assert 'self.start_edit_btn.setText("Không có mạng, chỉ xem")' in source
     assert "if offline_read_active():" in source
     assert "self.start_edit_btn.setEnabled(False)" in source
 

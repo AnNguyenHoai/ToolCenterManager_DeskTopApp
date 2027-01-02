@@ -74,9 +74,9 @@ def test_the_question_before_archiving_one_class_names_it(
     qtbot.addWidget(page)
     page._archive_class(1)
     lines = asked[0].split("\n")
-    assert lines[:3] == ["Archive this class?", line, ""]
-    assert "Class sessions: 8" in lines and "\\n" not in asked[0]
-    named = [item for item in lines if item.startswith("Học sinh")]
+    assert lines[:3] == ["Lưu trữ lớp này?", line, ""]
+    assert "Buổi học: 8" in lines and "\\n" not in asked[0]
+    named = [item for item in lines if item.startswith("Học sinh 0") or item.startswith("Học sinh 1")]
     assert len(named) == min(debtors, 10)
     assert [item for item in lines if item.startswith("và ")] == (
         [f"và {others} học sinh khác"] if others else [])

@@ -30,7 +30,7 @@ def test_gui_terminates_stale_process_instead_of_hot_reloading_or_finishing_edit
     assert "if restart_required:" in source
     assert "_terminate_for_recovery_restart(success=True)" in source
     assert "_terminate_for_recovery_restart(success=False" in source
-    assert "Finish Editing" in source  # explicitly documented as forbidden path
+    assert "Kết thúc sửa" in source  # explicitly documented as forbidden path
     assert "refresh_runtime_db" not in source
 
 

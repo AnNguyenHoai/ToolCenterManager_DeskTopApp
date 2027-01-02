@@ -68,4 +68,4 @@ def test_export_services_and_views_reference_vouchers_without_new_schema():
         assert "write_voucher_zip" in content
     for filename in ("income_list_page.py", "expense_list_page.py"):
         content = (root / "ui/finance_workspace" / filename).read_text(encoding="utf-8")
-        assert "Xuất ZIP + chứng từ" in content
+        assert "Danh sách và chứng từ (ZIP)" in content

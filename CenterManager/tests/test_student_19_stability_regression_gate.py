@@ -4,6 +4,7 @@ STUDENT-1.9 — Stability / Regression Gate
 Static integration contracts for the completed Student Workspace lifecycle.
 This gate protects previously fixed behavior from future refactors.
 """
+from centermanager.ui.student_workspace import student_list_page
 from pathlib import Path
 
 ROOT = Path("src/centermanager")
@@ -73,22 +74,19 @@ def test_latest_report_policy_is_preserved():
     assert 'self.generate_student_report(student_id, report_type="latest",' in REPORT
     assert "return [local]" in REPORT
 
-def test_filter_search_sort_share_one_filtered_base_without_parent_n_plus_one():
-    section = _section(LIST, "def _filter_students", "def _populate_table")
-    assert "base = self._filtered_base" in section
-    assert "parent_phone" in section
-    assert 'getattr(student, "parents", None)' in section
-    assert "get_parents_for_student" not in section
+def test_filter_search_sort_share_one_request_without_parent_n_plus_one():
+    section = _section(LIST, "def refresh", "def _offer_classes")
+    assert "list_student_page(**self._page_request())" in section
+    assert LIST.count("self._overview_service.list_student_page(") == 1
+    assert "get_parents_for_student" not in LIST
 
 
 def test_all_student_lifecycle_filters_are_supported():
-    assert '"Active": "ACTIVE"' in LIST
-    assert '"Archived": "ARCHIVED"' in LIST
-    assert '"Deleted": "DELETED"' in LIST
+    assert set(student_list_page._STATUS.values()) == {"ACTIVE", "ARCHIVED"}
 
 
 def test_refresh_clears_stale_bulk_selection():
-    section = _section(LIST, "def refresh", "def _apply_filters_and_sort")
+    section = _section(LIST, "def refresh", "def _offer_classes")
     assert "self._selected_ids = []" in section
     assert "self._update_bulk_bar()" in section
 
@@ -96,4 +94,5 @@ def test_refresh_clears_stale_bulk_selection():
 def test_read_only_mode_does_not_advertise_mutation_actions():
     section = _section(LIST, "def _on_context_menu", "def _archive_student")
     assert "can_write = self._write_enabled or self.can_write()" in section
-    assert section.count("setEnabled(can_write)") >= 3
+    assert section.count("action.setEnabled(can_write)") == 1
+    assert section.count("offer(") >= 4  # its definition and three actions

@@ -6,7 +6,7 @@ from datetime import date, datetime, timedelta
 
 import pytest
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QDialog, QDialogButtonBox, QLineEdit
+from PySide6.QtWidgets import QApplication, QDialog, QDialogButtonBox, QFormLayout, QLineEdit
 
 import centermanager.ui.auto_refresh as auto_refresh
 from centermanager.core.data_areas import DataArea
@@ -35,6 +35,8 @@ OF_DIALOG.update({
     "StudentMonthSessionsDialog": lambda dialog: dialog.windowTitle(),
     "AuditLogDetailDialog": lambda dialog: dialog.details.toPlainText(),
     "RoleFormDialog": lambda dialog: dialog._role_id,
+    "UserDetailDialog": lambda dialog: dialog.findChild(QFormLayout).itemAt(
+        0, QFormLayout.ItemRole.FieldRole).widget().text(),
     "ScheduleExceptionDialog": lambda dialog: dialog.windowTitle(),
     "WeeklyAssignmentDialog": lambda dialog: dialog.windowTitle(),
     **{name: lambda dialog: dialog.entry.id for name in ENTRY_DIALOGS},
@@ -78,17 +80,6 @@ def staffed(filled, monkeypatch):  # noqa: F811
     def open_as(username: str):
         desktop, watch = filled(username)
         _fill_staff(desktop)
-        seen = watch.opened_by
-
-        def opened_by(act):
-            """The detail of an account is a message."""
-            found = seen(act)
-            if desktop.messages and desktop.messages[-1][0] == "User Profile":
-                name = desktop.messages.pop()[1].splitlines()[0].removeprefix("Username: ")
-                return "account", name
-            return found
-
-        watch.opened_by = opened_by
         return desktop, watch
 
     return open_as
@@ -159,8 +150,8 @@ def _audit(desktop):
 def _profile_table(tab, name):
     def open_(desktop):
         profile = desktop.open_employee(desktop.ids.employee, tab)
-        widget = profile._schedule_widget if tab == "Schedule" else profile._working_time_widget
-        if tab == "Attendance":
+        widget = profile._schedule_widget if tab == "Lịch làm việc" else profile._working_time_widget
+        if tab == "Chấm công":
             day = desktop.ids.worked_day
             widget.month.setDate(date(day.year, day.month, 1))
         else:
@@ -188,18 +179,18 @@ def _month_title(db, table, row):
 
 CASES = {
     "classes": Case(_listed("class", "classes", "name"), _named("class", Class, "name", 0),
-                    ("View Class",)),
+                    ("Xem lớp",)),
     "teachers": Case(_listed("teacher", "teachers", "full_name"),
-                     _named("teacher", Teacher, "full_name", 1), ("View Teacher",)),
+                     _named("teacher", Teacher, "full_name", 0), ("Mở hồ sơ",)),
     "employees": Case(_listed("employee", "employees", "name"),
-                      _named("employee", Employee, "full_name", 1), ("Xem hồ sơ", "Mở tài khoản")),
+                      _named("employee", Employee, "full_name", 0), ("Xem hồ sơ", "Mở tài khoản")),
     "accounts": Case(
         _listed("admin", "users", "username"),
-        lambda db, table, row: ("account", _cell(table, row, 0)),
-        ("View Details", "Mở hồ sơ nhân viên"),
+        lambda db, table, row: ("UserDetailDialog", _cell(table, row, 1)),
+        ("Xem chi tiết", "Mở hồ sơ nhân viên"),
     ),
     "roles": Case(_listed("admin", "roles", "name"), _named("RoleFormDialog", Role, "name", 1),
-                  ("View / Edit",)),
+                  ("Xem hoặc sửa",)),
     "audit": Case(
         _audit,
         lambda db, table, row: ("AuditLogDetailDialog", _cell(table, row, 6)), ("Xem chi tiết",)),
@@ -224,18 +215,18 @@ CASES = {
         _dashboard("teacher"), _event("teacher", TeacherTimelineEvent, "teacher_id"),
         ("Mở giáo viên",)),
     "working time": Case(
-        _profile_table("Attendance", "table"),
+        _profile_table("Chấm công", "table"),
         lambda db, table, row: ("WorkingTimeBookingDialog", _key(table, row)), ("Sửa", "Xóa"), row=0),
     "schedule rules": Case(
-        _profile_table("Schedule", "rules"),
+        _profile_table("Lịch làm việc", "rules"),
         lambda db, table, row: ("ScheduleRuleDialog", _key(table, row)), ("Sửa", "Xóa"), row=0),
     "schedule exceptions": Case(
-        _profile_table("Schedule", "exceptions"),
-        lambda db, table, row: ("ScheduleExceptionDialog", "Schedule Template Exception (chỉ xem)"),
+        _profile_table("Lịch làm việc", "exceptions"),
+        lambda db, table, row: ("ScheduleExceptionDialog", "Ngày làm khác lịch (chỉ xem)"),
         ("Xem chi tiết", "Xóa"), row=0),
     "schedule week": Case(
-        _profile_table("Schedule", "weekly"),
-        lambda db, table, row: ("WeeklyAssignmentDialog", "Weekly Schedule Assignment (chỉ xem)"),
+        _profile_table("Lịch làm việc", "weekly"),
+        lambda db, table, row: ("WeeklyAssignmentDialog", "Ca làm (chỉ xem)"),
         ("Xem chi tiết", "Xóa"), row=0),
 }
 
@@ -375,19 +366,19 @@ def test_a_day_off_shows_no_hours(staffed, monkeypatch) -> None:
     seen = []
     monkeypatch.setitem(OF_DIALOG, "ScheduleExceptionDialog", lambda dialog: seen.append(
         (dialog.typ.currentText(), dialog.start.isVisible(), dialog.end.isVisible())))
-    _double_click(_profile_table("Schedule", "exceptions")(desktop), 0)
-    assert seen == [("OFF", False, False)]
+    _double_click(_profile_table("Lịch làm việc", "exceptions")(desktop), 0)
+    assert seen == [("Nghỉ", False, False)]
 
 
 def test_the_menu_of_an_own_table_changes_the_row_it_was_opened_on(staffed) -> None:
     desktop, watch = staffed("admin")
-    table = _profile_table("Attendance", "table")(desktop)
+    table = _profile_table("Chấm công", "table")(desktop)
     entry_id = _key(table, 0)
     menu = {action.text(): action for action in watch.menu_of(table, 0).actions()}
     table.clearSelection()
     table.setCurrentCell(-1, -1)
     menu["Xóa"].trigger()
-    assert [title for title, _text in desktop.messages] == ["Delete working time"]
+    assert [title for title, _text in desktop.messages] == ["Xóa giờ làm"]
     with desktop.factory() as db:
         entry = db.get(EmployeeWorkingTimeEntry, entry_id)
         assert entry is None or entry.status not in ("BOOKED", "OPEN")
@@ -399,7 +390,7 @@ BACK = {
     "employees": ("employees", "Xem hồ sơ"), "accounts": ("accounts", "Mở hồ sơ nhân viên"),
     "month to student": ("month by student", "Mở học sinh"),
     "month to class": ("month by student", "Mở lớp"),
-    "class list": ("classes", "View Class"), "teacher list": ("teachers", "View Teacher"),
+    "class list": ("classes", "Xem lớp"), "teacher list": ("teachers", "Mở hồ sơ"),
 }
 
 
@@ -471,11 +462,11 @@ SEEN_BY = {  # A role that is not named does not reach the table at all.
     "student dashboard": dict.fromkeys(ROLES[:4], ("Mở lớp",)),
     "teacher dashboard": dict.fromkeys(ROLES[:4], ("Mở giáo viên",)),
     "employees": {"admin": ("Xem hồ sơ", "Mở tài khoản"), "manager": ("Xem hồ sơ",)},
-    "accounts": {"admin": ("View Details", "Mở hồ sơ nhân viên")},
-    "roles": {"admin": ("View / Edit",)},
+    "accounts": {"admin": ("Xem chi tiết", "Mở hồ sơ nhân viên")},
+    "roles": {"admin": ("Xem hoặc sửa",)},
     "audit": {"admin": ("Xem chi tiết",)},
 }
-CHANGES = {"Edit", "Delete", "Reset Password", "Deactivate Account", "Delete Account Permanently"}
+CHANGES = {"Sửa", "Xóa", "Đặt lại mật khẩu", "Ngừng dùng tài khoản", "Xóa hẳn tài khoản"}
 
 
 @pytest.mark.parametrize("role", ROLES)
@@ -530,7 +521,7 @@ def test_records_that_are_gone_are_told_clearly(staffed) -> None:
     accounts = CASES["accounts"].open(desktop)
     menu = {action.text(): action for action in watch.menu_of(accounts, 1).actions()}
     with desktop.factory.begin() as db:
-        user = db.query(User).filter_by(username=_cell(accounts, 1, 0)).one()
+        user = db.query(User).filter_by(username=_cell(accounts, 1, 1)).one()
         db.query(Employee).filter_by(user_id=user.id).delete()
     front = desktop.window.central_stack.currentWidget()
     assert "Hồ sơ nhân viên này không còn" in told(menu["Mở hồ sơ nhân viên"].trigger)

@@ -7,7 +7,7 @@ migrations.  Visual values come exclusively from ``tokens.py``.
 from __future__ import annotations
 
 from enum import Enum
-from typing import Callable, Iterable, Optional, Tuple, Union
+from typing import Callable, Iterable, Optional, Sequence, Tuple, Union
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
@@ -27,6 +27,11 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from centermanager.ui.assets import asset_path
+
+from .desktop import set_role
+from .motion import PageFade, fade_in
+from .small_screen import fit_to_screen
 from .tokens import (
     BADGE_COLORS,
     COLORS,
@@ -64,6 +69,19 @@ class BadgeTone(str, Enum):
     WARNING = "warning"
     DANGER = "danger"
     INFO = "info"
+
+
+SELECT_ARROW_STYLE = f"""
+    QComboBox::drop-down {{
+        border: none;
+        width: 28px;
+    }}
+    QComboBox::down-arrow {{
+        image: url("{asset_path("chevron-down.svg")}");
+        width: 12px;
+        height: 12px;
+    }}
+"""
 
 
 def _value(value):
@@ -130,7 +148,8 @@ def _button_colors(variant: Union[ButtonVariant, str]):
             "border": COLORS["action_primary"],
             "hover_bg": COLORS["action_primary_hover"],
             "hover_border": COLORS["action_primary_hover"],
-            "pressed_bg": COLORS["action_primary_hover"],
+            "pressed_bg": COLORS["sign_in_end"],
+            "focus": COLORS["focus_on_dark"],
         },
         "accent": {
             "bg": COLORS["action_accent"],
@@ -139,14 +158,16 @@ def _button_colors(variant: Union[ButtonVariant, str]):
             "hover_bg": COLORS["action_accent_hover"],
             "hover_border": COLORS["action_accent_hover"],
             "pressed_bg": COLORS["action_accent_hover"],
+            "focus": COLORS["brand_orange_300"],
         },
         "secondary": {
             "bg": COLORS["surface_card"],
-            "fg": COLORS["text_secondary"],
+            "fg": COLORS["text_primary"],
             "border": COLORS["border_strong"],
             "hover_bg": COLORS["surface_hover"],
             "hover_border": COLORS["action_primary"],
             "pressed_bg": COLORS["surface_pressed"],
+            "focus": COLORS["focus_ring"],
         },
         "danger": {
             "bg": COLORS["surface_card"],
@@ -155,14 +176,16 @@ def _button_colors(variant: Union[ButtonVariant, str]):
             "hover_bg": COLORS["state_danger_hover_bg"],
             "hover_border": COLORS["state_danger"],
             "pressed_bg": COLORS["state_danger_pressed_bg"],
+            "focus": COLORS["focus_ring"],
         },
         "ghost": {
             "bg": COLORS["surface_card"],
-            "fg": COLORS["text_secondary"],
+            "fg": COLORS["action_primary"],
             "border": COLORS["surface_card"],
             "hover_bg": COLORS["surface_hover"],
             "hover_border": COLORS["surface_hover"],
             "pressed_bg": COLORS["surface_pressed"],
+            "focus": COLORS["focus_ring"],
         },
     }
     if key not in palettes:
@@ -208,13 +231,15 @@ class Button(QPushButton):
             f"""
             QPushButton {{
                 background-color: {palette["bg"]};
+                min-height: {spec["height"] - 2}px;
+                max-height: {spec["height"] - 2}px;
                 color: {palette["fg"]};
                 border: {COMPONENT_METRICS["border_width"]}px solid {palette["border"]};
                 border-radius: {RADIUS["md"]}px;
                 padding: 0 {spec["padding_x"]}px;
                 font-family: {FONT_FAMILY};
                 font-size: {spec["font_size"]}px;
-                font-weight: {FONT_WEIGHTS["medium"]};
+                font-weight: {FONT_WEIGHTS["semibold"]};
             }}
             QPushButton:hover {{
                 background-color: {palette["hover_bg"]};
@@ -224,9 +249,11 @@ class Button(QPushButton):
                 background-color: {palette["pressed_bg"]};
             }}
             QPushButton:focus {{
-                border: 2px solid {COLORS["focus_ring"]};
+                border: 2px solid {palette["focus"]};
+                min-height: {spec["height"] - 4}px;
+                max-height: {spec["height"] - 4}px;
             }}
-            QPushButton:disabled {{
+            QPushButton:disabled, QPushButton:disabled:hover {{
                 background-color: {STATES["disabled"]["background"]};
                 color: {STATES["disabled"]["foreground"]};
                 border-color: {STATES["disabled"]["border"]};
@@ -251,7 +278,7 @@ class Input(QLineEdit):
         self._error_message = ""
         self.setPlaceholderText(placeholder)
         self.setClearButtonEnabled(clearable)
-        self.setAccessibleName(placeholder or "Text input")
+        self.setAccessibleName(placeholder or "Ô nhập")
         self._apply_style()
 
     @property
@@ -279,6 +306,8 @@ class Input(QLineEdit):
             f"""
             QLineEdit {{
                 background-color: {COLORS["surface_card"]};
+                min-height: {spec["height"] - 2}px;
+                max-height: {spec["height"] - 2}px;
                 color: {COLORS["text_primary"]};
                 border: {COMPONENT_METRICS["border_width"]}px solid {border};
                 border-radius: {RADIUS["md"]}px;
@@ -292,6 +321,8 @@ class Input(QLineEdit):
             }}
             QLineEdit:focus {{
                 border: 2px solid {COLORS["focus_ring"]};
+                min-height: {spec["height"] - 4}px;
+                max-height: {spec["height"] - 4}px;
             }}
             QLineEdit:disabled {{
                 background-color: {STATES["disabled"]["background"]};
@@ -321,7 +352,7 @@ class Select(QComboBox):
             self.setCurrentIndex(0)
         if options:
             self.set_options(options, preserve_placeholder=bool(placeholder))
-        self.setAccessibleName(placeholder or "Select")
+        self.setAccessibleName(placeholder or "Danh sách chọn")
         self._apply_style()
 
     @property
@@ -363,6 +394,8 @@ class Select(QComboBox):
             f"""
             QComboBox {{
                 background-color: {COLORS["surface_card"]};
+                min-height: {spec["height"] - 2}px;
+                max-height: {spec["height"] - 2}px;
                 color: {COLORS["text_primary"]};
                 border: {COMPONENT_METRICS["border_width"]}px solid {border};
                 border-radius: {RADIUS["md"]}px;
@@ -375,12 +408,15 @@ class Select(QComboBox):
             }}
             QComboBox:focus {{
                 border: 2px solid {COLORS["focus_ring"]};
+                min-height: {spec["height"] - 4}px;
+                max-height: {spec["height"] - 4}px;
             }}
             QComboBox:disabled {{
                 background-color: {STATES["disabled"]["background"]};
                 color: {STATES["disabled"]["foreground"]};
                 border-color: {STATES["disabled"]["border"]};
             }}
+            {SELECT_ARROW_STYLE}
             QComboBox QAbstractItemView {{
                 background-color: {COLORS["surface_page"]};
                 color: {COLORS["text_primary"]};
@@ -429,17 +465,17 @@ class Badge(QLabel):
     def _apply_style(self) -> None:
         if self._status and self._status in BADGE_COLORS:
             colors = BADGE_COLORS[self._status]
-            bg, fg, border = colors["bg"], colors["text"], colors["bg"]
+            bg, fg = colors["bg"], colors["text"]
         else:
-            bg, fg, border = _tone_colors(self._tone)
+            bg, fg, _ = _tone_colors(self._tone)
         self.setFixedHeight(COMPONENT_METRICS["badge_height"])
         self.setStyleSheet(
             f"""
             QLabel {{
                 background-color: {bg};
                 color: {fg};
-                border: {COMPONENT_METRICS["border_width"]}px solid {border};
-                border-radius: {RADIUS["pill"]}px;
+                border: none;
+                border-radius: {COMPONENT_METRICS["badge_height"] // 2}px;
                 padding: 0 {SPACING["sm"]}px;
                 font-family: {FONT_FAMILY};
                 font-size: {TYPOGRAPHY["badge"]}px;
@@ -545,9 +581,7 @@ class Toolbar(QFrame):
         self.setObjectName("DesignSystemToolbar")
         self.setMinimumHeight(COMPONENT_METRICS["toolbar_height"])
         self._layout = QHBoxLayout(self)
-        self._layout.setContentsMargins(
-            SPACING["md"], SPACING["sm"], SPACING["md"], SPACING["sm"]
-        )
+        self._layout.setContentsMargins(0, 0, 0, SPACING["md"])
         self._layout.setSpacing(SPACING["sm"])
 
         self.start_zone = QHBoxLayout()
@@ -560,11 +594,7 @@ class Toolbar(QFrame):
 
         self.setStyleSheet(
             f"""
-            QFrame#DesignSystemToolbar {{
-                background-color: {COLORS["surface_page"]};
-                border: none;
-                border-bottom: {COMPONENT_METRICS["border_width"]}px solid {COLORS["border_default"]};
-            }}
+            QFrame#DesignSystemToolbar {{ background-color: transparent; border: none; }}
             """
         )
 
@@ -600,6 +630,9 @@ class Tabs(QTabWidget):
         self.setDocumentMode(True)
         self.setMovable(False)
         self.setTabsClosable(False)
+        self._leaving: Optional[PageFade] = None
+        self.tabBarClicked.connect(self._tab_pressed)
+        self.currentChanged.connect(self._tab_changed)
         self.setStyleSheet(
             f"""
             QTabWidget::pane {{
@@ -616,8 +649,8 @@ class Tabs(QTabWidget):
                 border: none;
                 border-bottom: {COMPONENT_METRICS["tab_indicator_width"]}px solid transparent;
                 font-family: {FONT_FAMILY};
-                font-size: {TYPOGRAPHY["body_small"]}px;
-                font-weight: {FONT_WEIGHTS["medium"]};
+                font-size: {TYPOGRAPHY["body"]}px;
+                font-weight: {FONT_WEIGHTS["semibold"]};
             }}
             QTabBar::tab:hover {{
                 background-color: {COLORS["surface_hover"]};
@@ -633,13 +666,71 @@ class Tabs(QTabWidget):
             """
         )
 
+    def _tab_pressed(self, index: int) -> None:
+        # Comes before the change, so the tab that is left can still be seen.
+        other = index not in (-1, self.currentIndex()) and self.isTabEnabled(index)
+        self._leaving = PageFade(self.currentWidget()) if other else None
+
+    def _tab_changed(self, _index: int) -> None:
+        if self._leaving is not None:
+            self._leaving.start()
+            self._leaving = None
+
     def add_page(self, widget: QWidget, label: str, *, enabled: bool = True) -> int:
         index = self.addTab(widget, label)
         self.setTabEnabled(index, enabled)
         return index
 
 
-class Dialog(QDialog):
+class AppDialog(QDialog):
+    """Every dialog of the app: no "?" in the title bar, fits the screen, and fades in."""
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self.setWindowFlags(self.windowFlags() & ~Qt.WindowType.WindowContextHelpButtonHint)
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        if event.spontaneous():
+            return
+        fit_to_screen(self)
+        if not self.property("replacesStandIn"):
+            fade_in(self)
+
+
+def button_row(
+    *buttons: QPushButton, main: Optional[QPushButton] = None, left: Sequence[QWidget] = ()
+) -> QHBoxLayout:
+    """The last line of a dialog: ``left`` apart, the rest at the right, ``main`` last."""
+    row = QHBoxLayout()
+    row.setContentsMargins(0, SPACING["sm"], 0, 0)
+    row.setSpacing(SPACING["sm"])
+    for widget in left:
+        row.addWidget(widget)
+    row.addStretch()
+    for button in buttons:
+        row.addWidget(button)
+    if main is not None:
+        set_role(main, "primary")
+        row.addWidget(main)
+    return row
+
+
+def side_by_side(first: QWidget, name: str, second: QWidget) -> QWidget:
+    """Two fields in one line of a form, so that a long form fits a small screen."""
+    line = QWidget()
+    row = QHBoxLayout(line)
+    row.setContentsMargins(0, 0, 0, 0)
+    row.setSpacing(SPACING["sm"])
+    label = QLabel(name)
+    label.setBuddy(second)
+    row.addWidget(first, 1)
+    row.addWidget(label)
+    row.addWidget(second, 1)
+    return line
+
+
+class Dialog(AppDialog):
     """Standard dialog shell with title, body and action footer."""
 
     def __init__(
@@ -647,8 +738,8 @@ class Dialog(QDialog):
         title: str,
         *,
         description: Optional[str] = None,
-        primary_text: str = "Save",
-        cancel_text: str = "Cancel",
+        primary_text: str = "Lưu",
+        cancel_text: str = "Hủy",
         show_cancel: bool = True,
         parent: Optional[QWidget] = None,
     ) -> None:
@@ -792,7 +883,7 @@ class StateView(QWidget):
                 QLabel#DesignSystemStateSymbol {{
                     background-color: {bg};
                     color: {fg};
-                    border-radius: {RADIUS["circle"]}px;
+                    border-radius: {COMPONENT_METRICS["state_symbol_size"] // 2}px;
                     font-family: {FONT_FAMILY};
                     font-size: {TYPOGRAPHY["icon"]}px;
                     font-weight: {FONT_WEIGHTS["bold"]};
@@ -856,7 +947,7 @@ class EmptyState(StateView):
     def __init__(
         self,
         icon: Optional[str] = None,
-        title: str = "No data",
+        title: str = "Chưa có dữ liệu",
         description: str = "",
         action_text: Optional[str] = None,
         action_callback: Optional[Callable[[], None]] = None,
@@ -878,7 +969,7 @@ class LoadingState(QWidget):
 
     def __init__(
         self,
-        message: str = "Loading...",
+        message: str = "Đang tải…",
         *,
         skeleton_rows: int = 0,
         parent: Optional[QWidget] = None,
@@ -937,10 +1028,10 @@ class ErrorState(StateView):
 
     def __init__(
         self,
-        title: str = "Something went wrong",
+        title: str = "Chưa tải được",
         description: str = "",
         *,
-        retry_text: Optional[str] = "Try again",
+        retry_text: Optional[str] = "Thử lại",
         retry_callback: Optional[Callable[[], None]] = None,
         parent: Optional[QWidget] = None,
     ) -> None:
@@ -968,6 +1059,8 @@ __all__ = [
     "Card",
     "Toolbar",
     "Tabs",
+    "AppDialog",
+    "button_row",
     "Dialog",
     "Skeleton",
     "StateView",

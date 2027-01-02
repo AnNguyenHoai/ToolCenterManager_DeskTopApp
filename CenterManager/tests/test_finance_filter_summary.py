@@ -57,10 +57,8 @@ def test_income_list_summary_uses_entire_filtered_result_set():
     source = _source("ui/finance_workspace/income_list_page.py")
 
     assert 'self._filtered_amount = Decimal("0")' in source
-    assert "self.summary_bar = FilterSummaryBar(" in source
-    assert 'amount_label="Tổng giá trị thu theo bộ lọc:"' in source
     assert "self._income_service.sum_incomes(" in source
-    assert "self.summary_bar.set_summary(self._total_rows, self._filtered_amount)" in source
+    assert "self.data_table.set_totals(" in source
     assert "sum(income.amount for income in self._incomes)" not in source
 
 
@@ -68,10 +66,8 @@ def test_expense_list_summary_uses_entire_filtered_result_set():
     source = _source("ui/finance_workspace/expense_list_page.py")
 
     assert 'self._filtered_amount = Decimal("0")' in source
-    assert "self.summary_bar = FilterSummaryBar(" in source
-    assert 'amount_label="Tổng giá trị chi theo bộ lọc:"' in source
     assert "self._service.sum_expenses(" in source
-    assert "self.summary_bar.set_summary(self._total_rows, self._filtered_amount)" in source
+    assert "self.data_table.set_totals(" in source
     assert "sum(exp.amount for exp in self._expenses)" not in source
 
 

@@ -6,22 +6,24 @@ import logging
 from typing import Optional
 
 from PySide6.QtWidgets import (
-    QDialog, QVBoxLayout, QFormLayout, QLineEdit, QComboBox,
-    QPushButton, QHBoxLayout, QMessageBox, QCheckBox, QPlainTextEdit
+    QVBoxLayout, QFormLayout, QLineEdit, QComboBox,
+    QPushButton, QMessageBox, QCheckBox, QPlainTextEdit
 )
 
+from centermanager.ui.design_system.foundation import AppDialog, button_row
 from centermanager.core.based_on import based_on
-from centermanager.models.parent import Parent, RelationshipType
+from centermanager.models.parent import Parent
 from centermanager.services.parent_service import ParentService, ParentValidationError
 from centermanager.ui.background_action import in_background
 from centermanager.ui.save_errors import save_error_text
 from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
 from centermanager.ui.unsaved_line import UnsavedLine, found
+from centermanager.ui.words import RELATIONS
 
 logger = logging.getLogger(__name__)
 
 
-class ParentDialog(QDialog):
+class ParentDialog(AppDialog):
     """Dialog to create or edit a parent."""
 
     def __init__(
@@ -38,7 +40,7 @@ class ParentDialog(QDialog):
         self._is_edit = parent_id is not None
         self._parent: Optional[Parent] = None
 
-        self.setWindowTitle("Edit Parent" if self._is_edit else "Add Parent")
+        self.setWindowTitle("Sửa phụ huynh" if self._is_edit else "Thêm phụ huynh")
         self.setMinimumWidth(400)
         self.setModal(True)
 
@@ -56,43 +58,39 @@ class ParentDialog(QDialog):
 
         # Name (required)
         self.name_edit = QLineEdit()
-        self.name_edit.setPlaceholderText("Guardian name")
-        form.addRow("Name *", self.name_edit)
+        self.name_edit.setPlaceholderText("Họ tên phụ huynh")
+        form.addRow("Họ tên *", self.name_edit)
 
         # Relationship (dropdown)
         self.relationship_combo = QComboBox()
-        self.relationship_combo.addItem("")  # empty
-        for rel in RelationshipType.choices():
-            self.relationship_combo.addItem(rel)
-        form.addRow("Relationship", self.relationship_combo)
+        for text, value in RELATIONS:
+            self.relationship_combo.addItem(text, value)
+        form.addRow("Quan hệ", self.relationship_combo)
 
         # Phone
         self.phone_edit = QLineEdit()
-        self.phone_edit.setPlaceholderText("Phone number")
-        form.addRow("Phone", self.phone_edit)
+        self.phone_edit.setPlaceholderText("Ví dụ: 0900 000 012")
+        form.addRow("Điện thoại", self.phone_edit)
 
         # Email
         self.email_edit = QLineEdit()
-        self.email_edit.setPlaceholderText("Email address")
         form.addRow("Email", self.email_edit)
 
         # Occupation
         self.occupation_edit = QLineEdit()
-        self.occupation_edit.setPlaceholderText("Occupation")
-        form.addRow("Occupation", self.occupation_edit)
+        form.addRow("Nghề nghiệp", self.occupation_edit)
 
         self.address_edit = QLineEdit()
-        self.address_edit.setPlaceholderText("Address")
-        form.addRow("Address", self.address_edit)
+        form.addRow("Địa chỉ", self.address_edit)
 
         # Notes (multiline)
         self.notes_edit = QPlainTextEdit()
-        self.notes_edit.setPlaceholderText("Additional notes (optional)")
+        self.notes_edit.setPlaceholderText("Không bắt buộc")
         self.notes_edit.setMaximumHeight(80)
-        form.addRow("Notes", self.notes_edit)
+        form.addRow("Ghi chú", self.notes_edit)
 
         # Primary contact checkbox
-        self.primary_check = QCheckBox("Primary Contact")
+        self.primary_check = QCheckBox("Là người liên hệ chính")
         form.addRow("", self.primary_check)
 
         layout.addLayout(form)
@@ -101,15 +99,9 @@ class ParentDialog(QDialog):
         layout.addWidget(self.unsaved_line)
 
         # Buttons
-        btn_layout = QHBoxLayout()
-        btn_layout.addStretch()
-        self.save_btn = QPushButton("Save")
-        self.save_btn.setFixedWidth(100)
-        self.cancel_btn = QPushButton("Cancel")
-        self.cancel_btn.setFixedWidth(100)
-        btn_layout.addWidget(self.save_btn)
-        btn_layout.addWidget(self.cancel_btn)
-        layout.addLayout(btn_layout)
+        self.save_btn = QPushButton("Lưu")
+        self.cancel_btn = QPushButton("Hủy")
+        layout.addLayout(button_row(self.cancel_btn, main=self.save_btn))
 
         self.save_btn.clicked.connect(self._save)
         self.cancel_btn.clicked.connect(self.reject)
@@ -119,7 +111,7 @@ class ParentDialog(QDialog):
         try:
             parent = self._read_parent()
             if parent is None:
-                QMessageBox.warning(self, "Not Found", "Parent not found.")
+                QMessageBox.warning(self, "Không tìm thấy", "Phụ huynh này không còn nữa.")
                 self.reject()
                 return
             self._show_parent(parent)
@@ -128,7 +120,7 @@ class ParentDialog(QDialog):
             if shown_by_main_window(e):
                 close_unloaded(self)
                 return
-            QMessageBox.critical(self, "Error", "Could not load parent data.")
+            QMessageBox.critical(self, "Lỗi", "Chưa tải được thông tin phụ huynh.")
             self.reject()
 
     def _read_parent(self) -> Optional[Parent]:
@@ -142,10 +134,10 @@ class ParentDialog(QDialog):
         self._parent = parent
         self.name_edit.setText(parent.name or "")
         relation_type = parent.relation_type or ""
-        if self.relationship_combo.findText(relation_type) < 0:
+        if self.relationship_combo.findData(relation_type) < 0:
             # Shown as blank, it would be cleared by the next save.
-            self.relationship_combo.addItem(relation_type)
-        self.relationship_combo.setCurrentIndex(self.relationship_combo.findText(relation_type))
+            self.relationship_combo.addItem(relation_type, relation_type)
+        self.relationship_combo.setCurrentIndex(self.relationship_combo.findData(relation_type))
         self.phone_edit.setText(parent.phone or "")
         self.email_edit.setText(parent.email or "")
         self.occupation_edit.setText(parent.occupation or "")
@@ -158,7 +150,7 @@ class ParentDialog(QDialog):
         self.unsaved_line.clear()
         name = self.name_edit.text().strip()
         # An emptied field is sent as "": to update_parent None means "not changed".
-        relationship = self.relationship_combo.currentText()
+        relationship = self.relationship_combo.currentData()
         phone = self.phone_edit.text().strip()
         email = self.email_edit.text().strip()
         occupation = self.occupation_edit.text().strip()
@@ -196,10 +188,10 @@ class ParentDialog(QDialog):
                 )
             self.accept()
         except ParentValidationError as e:
-            QMessageBox.warning(self, "Validation Error", str(e))
+            QMessageBox.warning(self, "Kiểm tra lại thông tin", str(e))
         except Exception as e:
             logger.exception("Error saving parent")
             if not self.unsaved_line.explain(e):
                 QMessageBox.critical(
-                    self, "Error", save_error_text(e, "An unexpected error occurred.")
+                    self, "Lỗi", save_error_text(e, "Chưa lưu được phụ huynh.")
                 )

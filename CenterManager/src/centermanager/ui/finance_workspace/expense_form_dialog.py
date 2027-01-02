@@ -6,11 +6,13 @@ from collections.abc import Generator, Iterator
 from typing import Optional
 from PySide6.QtCore import QDate
 from PySide6.QtWidgets import (
-    QDialog, QVBoxLayout, QFormLayout, QLineEdit, QDateEdit,
-    QComboBox, QPlainTextEdit, QPushButton,
-    QHBoxLayout, QMessageBox, QWidget, QLabel
+    QVBoxLayout, QFormLayout, QLineEdit, QDateEdit,
+    QComboBox, QPlainTextEdit, QPushButton, QSizePolicy,
+    QMessageBox, QWidget, QLabel
 )
 
+from centermanager.ui.design_system.desktop import set_role
+from centermanager.ui.design_system.foundation import AppDialog, button_row, side_by_side
 from centermanager.client.read_ahead import Read
 from centermanager.core.based_on import based_on
 from centermanager.core.clock import get_clock
@@ -22,10 +24,11 @@ from centermanager.ui.design_system.components import AutoClearDoubleSpinBox
 from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
 from centermanager.ui.edit_access import server_mode
 from centermanager.ui.unsaved_line import UnsavedLine
+from centermanager.ui.words import EXPENSE_CATEGORIES
 logger = logging.getLogger(__name__)
 
 
-class ExpenseFormDialog(QDialog):
+class ExpenseFormDialog(AppDialog):
     @staticmethod
     def reads(
         expense_service, attachment_service, expense_id: Optional[int] = None
@@ -61,8 +64,8 @@ class ExpenseFormDialog(QDialog):
         self._attachment_service = attachment_service
         self.voucher_widget = None
 
-        self.setWindowTitle("Edit Expense" if self._is_edit else "Add Expense")
-        self.setMinimumWidth(480)
+        self.setWindowTitle("Sửa khoản chi" if self._is_edit else "Ghi khoản chi")
+        self.setMinimumWidth(640)
         self.setModal(True)
 
         self._setup_ui()
@@ -78,61 +81,56 @@ class ExpenseFormDialog(QDialog):
         form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
 
         self.category_combo = QComboBox()
-        categories = [
-            "Teacher Salary", "Office Rent", "Electricity", "Water",
-            "Internet", "Equipment", "Marketing", "Office Supply",
-            "Maintenance", "Transportation", "Other"
-        ]
-        self.category_combo.addItems(categories)
-        form.addRow("Category *", self.category_combo)
+        for text, value in EXPENSE_CATEGORIES:
+            self.category_combo.addItem(text, value)
+        form.addRow("Danh mục *", self.category_combo)
 
         self.desc_edit = QPlainTextEdit()
-        self.desc_edit.setPlaceholderText("Description of expense")
+        self.desc_edit.setPlaceholderText("Chi cho việc gì")
         self.desc_edit.setMaximumHeight(80)
-        form.addRow("Description *", self.desc_edit)
+        form.addRow("Nội dung *", self.desc_edit)
 
-        self.amount_spin = AutoClearDoubleSpinBox(prefix="VND ")
+        self.amount_spin = AutoClearDoubleSpinBox(suffix=" đ")
         self.amount_spin.setRange(0.01, 999999999.99)
-        form.addRow("Amount *", self.amount_spin)
 
         # FEAT-001: company wallets are realized immediately; a personal
         # account is an employee advance ("CHƯA HOÀN TRẢ") until reimbursed.
         self.method_combo = QComboBox()
-        self.method_combo.addItem("CASH CÔNG TY", "CASH")
-        self.method_combo.addItem("BANK CÔNG TY", "BANK")
-        self.method_combo.addItem("TK CÁ NHÂN", "PERSONAL")
-        form.addRow("Nguồn chi *", self.method_combo)
+        self.method_combo.addItem("Tiền mặt của trung tâm", "CASH")
+        self.method_combo.addItem("Ngân hàng của trung tâm", "BANK")
+        self.method_combo.addItem("Tài khoản cá nhân", "PERSONAL")
+        form.addRow("Số tiền *", side_by_side(self.amount_spin, "Nguồn chi *", self.method_combo))
 
         self.date_edit = QDateEdit()
         self.date_edit.setCalendarPopup(True)
         self.date_edit.setDisplayFormat("dd/MM/yyyy")
         initial = self._initial_payment_date
         self.date_edit.setDate(QDate(initial.year, initial.month, initial.day))
-        form.addRow("Payment Date *", self.date_edit)
 
         self.paid_by_edit = QLineEdit()
-        self.paid_by_edit.setPlaceholderText("Who paid?")
-        form.addRow("Paid By", self.paid_by_edit)
+        self.paid_by_edit.setPlaceholderText("Ai đã trả tiền?")
+        form.addRow("Ngày chi *", side_by_side(self.date_edit, "Người chi", self.paid_by_edit))
 
         # Status is derived from the funding source; it is only editable for
         # legacy rows that the migration could not classify.
         self.status_combo = QComboBox()
-        self.status_combo.addItem("ĐÃ CHI / ĐÃ HOÀN TRẢ", "Completed")
-        self.status_combo.addItem("CHƯA HOÀN TRẢ", "Pending")
+        self.status_combo.addItem("Đã chi hoặc đã hoàn trả", "Completed")
+        self.status_combo.addItem("Chưa hoàn trả", "Pending")
         self.status_combo.setEnabled(False)
         form.addRow("Trạng thái", self.status_combo)
 
         self.funding_hint = QLabel(self)
         self.funding_hint.setWordWrap(True)
-        self.funding_hint.setStyleSheet("color: #536479; font-size: 12px;")
+        self.funding_hint.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        set_role(self.funding_hint, "quiet")
         form.addRow("", self.funding_hint)
         self.method_combo.currentIndexChanged.connect(self._on_method_changed)
         self._on_method_changed()
 
         self.note_edit = QPlainTextEdit()
-        self.note_edit.setPlaceholderText("Optional note")
+        self.note_edit.setPlaceholderText("Không bắt buộc")
         self.note_edit.setMaximumHeight(60)
-        form.addRow("Note", self.note_edit)
+        form.addRow("Ghi chú", self.note_edit)
 
         layout.addLayout(form)
 
@@ -151,15 +149,9 @@ class ExpenseFormDialog(QDialog):
         self.unsaved_line = UnsavedLine(self, reload=self._reload)
         layout.addWidget(self.unsaved_line)
 
-        btn_layout = QHBoxLayout()
-        btn_layout.addStretch()
-        self.save_btn = QPushButton("Save")
-        self.save_btn.setFixedWidth(100)
-        self.cancel_btn = QPushButton("Cancel")
-        self.cancel_btn.setFixedWidth(100)
-        btn_layout.addWidget(self.save_btn)
-        btn_layout.addWidget(self.cancel_btn)
-        layout.addLayout(btn_layout)
+        self.save_btn = QPushButton("Lưu")
+        self.cancel_btn = QPushButton("Hủy")
+        layout.addLayout(button_row(self.cancel_btn, main=self.save_btn))
 
         self.save_btn.clicked.connect(self._save)
         self.cancel_btn.clicked.connect(self.reject)
@@ -176,12 +168,12 @@ class ExpenseFormDialog(QDialog):
         if method == "PERSONAL":
             self._select_status("Pending")
             self.funding_hint.setText(
-                "Nhân viên ứng tiền: CHƯA HOÀN TRẢ, chưa tính vào tiền chi của công ty. "
-                "Dùng thao tác Hoàn trả ở danh sách Chi khi công ty trả lại tiền."
+                "Nhân viên ứng tiền: khoản này chưa hoàn trả, chưa tính vào tiền chi. "
+                "Khi trung tâm trả lại tiền, dùng nút Hoàn trả ở trang Chi."
             )
         elif method in ("CASH", "BANK"):
             self._select_status("Completed")
-            self.funding_hint.setText("Chi bằng ví công ty: tính ngay vào tiền chi.")
+            self.funding_hint.setText("Chi bằng tiền của trung tâm: tính ngay vào tiền chi.")
         else:
             self.funding_hint.setText("")
 
@@ -204,7 +196,7 @@ class ExpenseFormDialog(QDialog):
         except Exception as exc:
             logger.exception("Load expense error")
             if not shown_by_main_window(exc):
-                QMessageBox.critical(self, "Error", "Could not load expense")
+                QMessageBox.critical(self, "Lỗi", "Không tải được khoản chi.")
             close_unloaded(self)
 
     def _reload(self) -> None:
@@ -215,9 +207,9 @@ class ExpenseFormDialog(QDialog):
         self._loaded_category = exp.category
         self._loaded_description = exp.description
 
-        idx = self.category_combo.findText(exp.category)
+        idx = self.category_combo.findData(exp.category)
         if idx < 0:
-            self.category_combo.addItem(exp.category)
+            self.category_combo.addItem(exp.category, exp.category)
             idx = self.category_combo.count() - 1
         self.category_combo.setCurrentIndex(idx)
 
@@ -233,7 +225,7 @@ class ExpenseFormDialog(QDialog):
                 wallet = resolve_wallet(exp.payment_method).value
                 idx2 = self.method_combo.findData(wallet)
         except WalletMappingError:
-            legacy = f"Legacy value requires selection: {exp.payment_method}"
+            legacy = f"Cách trả cũ, cần chọn lại: {exp.payment_method}"
             if self.method_combo.findText(legacy) < 0:
                 self.method_combo.addItem(legacy, None)
             idx2 = self.method_combo.findText(legacy)
@@ -266,18 +258,18 @@ class ExpenseFormDialog(QDialog):
                 self.accept()
             return
         self.unsaved_line.clear()
-        category = self.category_combo.currentText()
+        category = self.category_combo.currentData()
         description = self.desc_edit.toPlainText().strip()
         amount = self.amount_spin.value()
         if amount <= 0:
-            QMessageBox.warning(self, "Error", "Amount must be greater than 0.")
+            QMessageBox.warning(self, "Lỗi", "Số tiền phải lớn hơn 0.")
             return
         payment_method = self.method_combo.currentData()
         if payment_method is None:
             QMessageBox.warning(
                 self,
-                "Wallet required",
-                "Chọn nguồn chi (CASH CÔNG TY, BANK CÔNG TY hoặc TK CÁ NHÂN) trước khi lưu.",
+                "Chưa chọn nguồn chi",
+                "Chọn nguồn chi trước khi lưu.",
             )
             return
         payment_date = self.date_edit.date().toPython()
@@ -323,11 +315,11 @@ class ExpenseFormDialog(QDialog):
                     return  # keep original Save key and failed files for retry
             self.accept()
         except ExpenseValidationError as exc:
-            QMessageBox.warning(self, "Validation Error", str(exc))
+            QMessageBox.warning(self, "Chưa lưu được", str(exc))
         except Exception as exc:
             logger.exception("Save expense error")
             if not self.unsaved_line.explain(exc):
-                QMessageBox.critical(self, "Error", str(exc))
+                QMessageBox.critical(self, "Lỗi", str(exc))
 
     def _commit_vouchers(self, expense_id) -> bool:
         """Whether nothing is missing; in server mode the widget closes the form itself."""

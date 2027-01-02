@@ -50,7 +50,7 @@ def test_expense_detail_accepts_legacy_null_description(qtbot):
     dialog = ExpenseDetailDialog(_LegacyExpenseService(), 7)
     qtbot.addWidget(dialog)
 
-    assert dialog.desc_label.text() == "-"
+    assert dialog.desc_label.text() == "—"
     assert dialog.category_label.text() == "Rent"
 
 

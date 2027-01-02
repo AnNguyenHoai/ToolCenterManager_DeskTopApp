@@ -18,11 +18,9 @@ def _source(path: Path) -> str:
 
 def test_home_v3_has_required_information_hierarchy() -> None:
     source = _source(HOME_PAGE)
-    assert 'self.setObjectName("HomeDashboardV3")' in source
-    assert 'QLabel("TODAY"' in source
-    assert '"ATTENTION"' in source
-    assert '"QUICK ACCESS"' in source
-    assert 'QLabel("Center operations"' in source
+    # FEAT-023: what is to be done comes before the figures of the whole center.
+    assert 'PageHead("Trang chủ"' in source
+    assert source.index('QLabel("Việc cần làm"') < source.index('QLabel("Cả trung tâm"')
 
 
 def test_home_v3_keeps_service_and_navigation_contract() -> None:
@@ -36,9 +34,8 @@ def test_home_v3_keeps_service_and_navigation_contract() -> None:
 
 def test_home_v3_metrics_are_derived_from_workspace_summaries() -> None:
     source = _source(HOME_PAGE)
-    assert "len(summaries)" in source
-    assert 'item.health_status in {"warning", "critical"}' in source
-    assert "health_details" in source
+    assert "summary_text=summary.summary_text" in source
+    assert "health_details=summary.health_details" in source
     # PR-D is presentation-only: no repository/database access belongs here.
     assert "sqlite3" not in source
     assert "Repository(" not in source
@@ -49,4 +46,4 @@ def test_workspace_card_preserves_single_workspace_selection_contract() -> None:
     source = _source(WORKSPACE_CARD)
     assert "clicked = Signal(str)" in source
     assert "self.clicked.emit(self._workspace_id)" in source
-    assert "quick_action_label" in source
+    assert source.count("self.clicked.emit(self._workspace_id)") == 3  # button, card, Enter

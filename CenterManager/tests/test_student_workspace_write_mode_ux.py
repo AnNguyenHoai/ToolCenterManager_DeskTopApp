@@ -11,7 +11,7 @@ def test_workspace_centrally_projects_write_state():
 
 
 def test_detail_propagates_write_state_to_all_mutation_children():
-    for name in ("self.quick_actions", "self.assessment_section", "self.notes_widget", "self.documents_widget"):
+    for name in ("self.edit_btn", "self.add_parent_btn", "self.collect_btn", "self.assessment_section", "self.notes_widget", "self.documents_widget"):
         assert name in DETAIL
     assert "hasattr(widget, \"set_write_enabled\")" in DETAIL
 

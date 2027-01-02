@@ -418,7 +418,7 @@ def test_entering_the_student_list(make_app) -> None:
     shell.start()
     calls = app.counted(lambda: shell.navigate_to("students"))
     assert sum(calls.values()) <= 7, calls
-    assert calls["StudentService.search_students_page"] == 1
+    assert calls["StudentOverviewService.list_student_page"] == 1
 
 
 def test_student_dashboard_refreshes_once(make_app) -> None:
@@ -453,12 +453,15 @@ def test_schedule_table_shows_every_session(make_app) -> None:
     shell.show_class(app.ids.class_)
     expected = []
     missing = app._shared["attendance_service"].get_missing_attendance_counts(app.ids.class_)
-    for lesson in app.local.sessions.get_sessions_for_class(app.ids.class_):
+    weekdays = ("T2", "T3", "T4", "T5", "T6", "T7", "CN")
+    lessons = app.local.sessions.get_sessions_for_class(app.ids.class_)
+    for lesson in sorted(lessons, key=lambda item: (item.scheduled_date, item.session_number), reverse=True):
+        day = f"{weekdays[lesson.scheduled_date.weekday()]}, {lesson.scheduled_date:%d/%m/%Y}"
+        taught = lesson.status == "Completed"
         expected.append([
-            f"#{lesson.session_number}", lesson.scheduled_date.strftime("%d/%m/%Y"), "",
-            lesson.title,
-            f"{lesson.status} · Thiếu điểm danh: {missing[lesson.id]}" if lesson.id in missing
-            else lesson.status, "",
+            str(lesson.session_number), day, "", lesson.title,
+            (f"Thiếu {missing[lesson.id]} em" if lesson.id in missing else "Đủ") if taught else "",
+            "Đã hoàn thành" if taught else "Đã lên lịch", "",
         ])
     assert missing
     assert _table(shell.detail_page.schedule_widget.table) == expected
@@ -479,9 +482,9 @@ def test_class_dashboard_shows_the_newest_events_of_all_classes(make_app) -> Non
     ]
     assert len(shown) == 10
     for texts, (_time, title, class_name) in zip(shown, newest, strict=True):
-        assert title in texts and f"Class: {class_name}" in texts
+        assert title in texts and f"Lớp {class_name}" in texts
     # One session of each class falls in the next seven days.
-    assert page.upcoming_label.text() == "10 sessions scheduled in the next 7 days."
+    assert page.upcoming_label.text() == "10 buổi đã lên lịch trong 7 ngày tới."
 
 
 def test_an_opened_tab_never_shows_the_previous_student(make_app) -> None:
@@ -511,5 +514,5 @@ def test_a_failed_tab_shows_the_error_and_loads_on_retry(make_app, monkeypatch) 
         page.tab_widget.setCurrentWidget(page.attendance_widget)
         assert page.content_state_stack.currentWidget() is page._error_state
     calls = app.counted(page.refresh_current_student)
-    assert page.content_state_stack.currentWidget() is page.tab_widget
+    assert page.content_state_stack.currentWidget() is page.content
     assert any(name.startswith("AttendanceService.") for name in calls)

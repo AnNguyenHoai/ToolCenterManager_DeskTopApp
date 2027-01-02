@@ -6,11 +6,10 @@ import sys
 
 import pytest
 
-from centermanager.ui.edit_access import NOT_PERMITTED_TEXT
 from centermanager.ui.remote_main_window import LockedWorkspacePage
 
 ROLES = ("admin", "manager", "teacher", "reception", "finance")
-# What the server lets the role read; every other workspace is a locked page.
+# What the server lets the role read; nothing else has a card.
 OPENS = {
     "admin": {"student", "class", "teacher", "finance", "employee", "admin"},
     "manager": {"student", "class", "teacher", "finance", "employee"},
@@ -33,7 +32,7 @@ def test_every_home_card_opens_the_page_of_the_role(desktop, slot_errors, role) 
     opened = desktop(role)
     window = opened.window
     cards = [card._workspace_id for card in window.home_page._cards]
-    assert "student" in cards
+    assert set(cards) == OPENS[role]
 
     for workspace_id in cards:
         window._go_home()
@@ -43,8 +42,5 @@ def test_every_home_card_opens_the_page_of_the_role(desktop, slot_errors, role) 
         page = window.central_stack.currentWidget()
         assert slot_errors == [], workspace_id
         assert page is getattr(window, f"{workspace_id}_workspace"), workspace_id
-        if workspace_id in OPENS[role]:
-            assert not isinstance(page, LockedWorkspacePage), workspace_id
-        else:
-            assert page.message == NOT_PERMITTED_TEXT, workspace_id
+        assert not isinstance(page, LockedWorkspacePage), workspace_id
     assert opened.messages == []

@@ -13,10 +13,12 @@ from typing import Any, Dict, List, Optional
 
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
-    QDateEdit, QDialog, QHBoxLayout, QLabel, QLineEdit, QMenu, QMessageBox,
+    QDateEdit, QHBoxLayout, QLabel, QLineEdit, QMenu, QMessageBox,
     QVBoxLayout, QWidget,
 )
 
+from centermanager.ui.design_system.desktop import set_role
+from centermanager.ui.design_system.foundation import AppDialog
 from centermanager.client import WriteOutcomeUnknown
 from centermanager.client.read_ahead import Read
 from centermanager.core.based_on import based_on
@@ -89,7 +91,7 @@ _OFFERED_CHANGES = {
 }
 
 
-class SessionDetailDialog(QDialog):
+class SessionDetailDialog(AppDialog):
     """Opens a session, or an empty form for a new one of ``class_id``."""
 
     SHOWN_AREAS = frozenset({DataArea.SESSIONS, DataArea.ENROLLMENTS})
@@ -214,7 +216,7 @@ class SessionDetailDialog(QDialog):
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(2)
         label = QLabel(text)
-        label.setStyleSheet(f"color: {COLORS['text_secondary']};")
+        set_role(label, "quiet")
         label.setBuddy(widget)
         column.addWidget(label)
         column.addWidget(widget)
@@ -454,7 +456,7 @@ class SessionDetailDialog(QDialog):
         if self._may_write_now():
             return True
         self._refresh_access()
-        QMessageBox.warning(self, title, "Bấm “Start Editing” ở cửa sổ chính rồi mở lại buổi học.")
+        QMessageBox.warning(self, title, "Bấm “Bắt đầu sửa” ở cửa sổ chính rồi mở lại buổi học.")
         return False
 
     # The steps of the handlers; ``yield from`` them.
@@ -547,7 +549,7 @@ class SessionDetailDialog(QDialog):
             f"Buổi #{current.session_number} ngày {self.date_edit.date().toPython():%d/%m/%Y} "
             "đã dạy xong? Học phí của buổi được tính khi buổi hoàn thành."
             + (
-                f"\n\n⚠ Còn {unmarked} học sinh chưa điểm danh. Các em vẫn có thể bị tính học phí."
+                f"\n\nCòn {unmarked} học sinh chưa điểm danh. Các em vẫn có thể bị tính học phí."
                 if unmarked else ""
             ),
         )

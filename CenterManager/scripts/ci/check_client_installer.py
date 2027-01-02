@@ -32,7 +32,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / "src")]
 
 NAME = "CenterManager Online"
 NEWER = "99.0.0"
-LOGIN, ADDRESS, MAIN = "CenterManager - Đăng nhập", "CenterManager - Máy chủ", "AnTechKids - Management App"
+LOGIN, ADDRESS, MAIN = "AnTechKids - Đăng nhập", "AnTechKids - Máy chủ", "AnTechKids - Management App"
 APP = Path(os.environ["LOCALAPPDATA"]) / "Programs" / NAME
 CONFIG = APP / "runtime" / "Config" / "config.json"
 UNINSTALL_KEY = (
@@ -108,10 +108,8 @@ class Windows:
         window.capture_as_image().save(self._pictures / f"{self._number:02}-{name}.png")
 
 
-def child(window, title: str, kind: str = "Button"):
-    return next(
-        item for item in window.descendants(control_type=kind) if item.window_text() == title
-    )
+def button_names(window) -> set[str]:
+    return {item.window_text() for item in window.descendants(control_type="Button")}
 
 
 def press(window, title: str) -> None:
@@ -163,7 +161,7 @@ def install_by_hand(installer: Path, windows: Windows) -> None:
     ))
     windows.picture(wizard, "installer-start")
     press(wizard, "Cài đặt")
-    wait_for("the installer has finished", lambda: child(wizard, "Xong"))
+    wait_for("the installer has finished", lambda: "Xong" in button_names(wizard))
     windows.picture(wizard, "installer-end")
     installed = {path.name for path in APP.iterdir()}
     assert installed == {
@@ -194,7 +192,7 @@ def installed_version() -> str:
 
 
 def close_login(login, app: subprocess.Popen) -> None:
-    press(login, "Hủy")
+    login.close()
     wait_for_exit(app)
 
 
@@ -234,7 +232,8 @@ def main(installer: Path, package: Path, old: Path, pictures: Path) -> None:
         press(dialog, "Kiểm tra kết nối")
         wait_for("an unknown address is named", lambda: "Không tìm thấy địa chỉ" in texts(dialog))
         windows.picture(dialog, "address-unknown")
-        assert not child(dialog, "Tiếp tục").is_enabled()
+        # It takes the place of the other button once the server has been found.
+        assert "Tiếp tục" not in button_names(dialog)
         edit.iface_value.SetValue(address)
         press(dialog, "Kiểm tra kết nối")
         wait_for("the server is found", lambda: "Đã kết nối được máy chủ" in texts(dialog))
@@ -288,7 +287,7 @@ def main(installer: Path, package: Path, old: Path, pictures: Path) -> None:
         changed = {name for name in before.keys() | after.keys() if before.get(name) != after.get(name)}
         assert not changed, f"the runtime folder of the older app changed: {changed}"
         print("OK: the older app is still open and its runtime folder is unchanged", flush=True)
-        press(old_login, "Hủy")
+        old_login.close()
         wait_for("the older app ends", lambda: old_app.poll() is not None)
     except BaseException:
         for shown in desktop.windows():

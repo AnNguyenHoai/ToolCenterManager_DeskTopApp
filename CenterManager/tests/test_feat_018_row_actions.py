@@ -252,11 +252,11 @@ def test_the_local_audit_log_sorts_all_its_rows(qtbot) -> None:
         up = shown(column)
         assert len(up) == 60 and up != shown(6)
         if spec["key"] == "time":
-            assert up == sorted(up)
+            assert up == sorted(up, key=lambda text: datetime.strptime(text, "%d/%m/%Y %H:%M:%S"))
         if spec["key"] == "actor":
-            assert list(dict.fromkeys(up)) == ["Dũng", "Đạt", "Em", "System"]
+            assert list(dict.fromkeys(up)) == ["Dũng", "Đạt", "Em", "Hệ thống"]
         if spec["key"] == "target":
-            assert set(up[30:]) == {"-"}  # Rows without a target stand last.
+            assert set(up[30:]) == {"—"}  # Rows without a target stand last.
 
 
 def test_the_audit_log_of_a_server_has_no_arrows_without_effect(qtbot, monkeypatch) -> None:

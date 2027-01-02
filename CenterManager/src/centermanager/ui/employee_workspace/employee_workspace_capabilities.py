@@ -127,24 +127,24 @@ class EmployeeWorkspaceCapabilities:
 
     def self_nav_items(self) -> list[dict]:
         """Return only self-service destinations the account can actually load."""
-        items = [{"id": "profile", "icon": "👤", "label": "My Profile"}]
+        items = [{"id": "profile", "label": "Hồ sơ của tôi"}]
         if self.attendance_self:
-            items.append({"id": "attendance", "icon": "🕒", "label": "Attendance"})
+            items.append({"id": "attendance", "label": "Chấm công"})
         if self.registration_self:
-            items.append({"id": "registration", "icon": "📝", "label": "Work Registration"})
+            items.append({"id": "registration", "label": "Đăng ký ca làm"})
         if self.schedule_self:
-            items.append({"id": "schedule", "icon": "📅", "label": "Schedule"})
+            items.append({"id": "schedule", "label": "Lịch làm việc"})
         return items
 
     def management_nav_items(self) -> list[dict]:
         """Return management destinations without duplicate self/all registration entries."""
         items = []
         if self.management:
-            items.append({"id": "employees", "icon": "👥", "label": "Employees"})
+            items.append({"id": "employees", "label": "Danh sách"})
         if self.registration_all:
-            items.append({"id": "registrations", "icon": "📝", "label": "Work Registrations"})
+            items.append({"id": "registrations", "label": "Đăng ký ca làm"})
         elif self.registration_self:
-            items.append({"id": "my_registration", "icon": "👤", "label": "My Work Registration"})
+            items.append({"id": "my_registration", "label": "Đăng ký ca của tôi"})
         return items
 
     def can_edit_profile(self, is_self: bool) -> bool:

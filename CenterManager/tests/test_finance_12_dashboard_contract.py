@@ -80,9 +80,9 @@ def test_dashboard_ui_consumes_outstanding_metrics():
     assert 'data.get("total_outstanding", 0)' in source
     assert 'data.get("students_with_debt", 0)' in source
     assert 'data.get("unconfigured_tuition_count", 0)' in source
-    assert "Outstanding Tuition" in source
-    assert "Students With Debt" in source
-    assert "Tuition Not Configured" in source
+    assert "Học phí còn nợ" in source
+    assert "Học sinh còn nợ" in source
+    assert "Chưa cấu hình học phí" in source
 
 
 def test_app_injects_outstanding_source_of_truth():

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-from typing import List, Optional, Dict
+from typing import Collection, Dict, List, Optional, Tuple
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import desc, func
 
@@ -23,6 +23,12 @@ class AttendanceRepository(BaseRepository[Attendance]):
         return self._session.query(Attendance).filter(
             Attendance.session_id.in_(session_ids)
         ).all()
+
+    def list_statuses(self, student_ids: Collection[int]) -> List[Tuple[int, int, str]]:
+        """Student, session and status of every record of these students, without rows."""
+        return [tuple(row) for row in self._session.query(
+            Attendance.student_id, Attendance.session_id, Attendance.status
+        ).filter(Attendance.student_id.in_(student_ids))]
 
     def get_by_session(self, session_id: int) -> List[Attendance]:
         return (

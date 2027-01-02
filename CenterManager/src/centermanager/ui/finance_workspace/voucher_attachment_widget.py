@@ -7,11 +7,13 @@ from pathlib import Path
 from typing import Callable, List, Optional
 
 from PySide6.QtWidgets import (
-    QDialog, QFileDialog, QGroupBox, QHBoxLayout, QLabel, QListWidget,
+    QFileDialog, QGroupBox, QHBoxLayout, QLabel, QListWidget,
     QListWidgetItem, QMessageBox, QPushButton, QVBoxLayout, QWidget,
 )
 from PySide6.QtCore import Qt
 
+from centermanager.ui.design_system.desktop import set_role
+from centermanager.ui.design_system.foundation import AppDialog, button_row
 from centermanager.ui.background_action import fill_when_read, in_background
 from centermanager.ui.edit_access import restrict, server_mode
 from centermanager.ui.file_transfer import (
@@ -53,10 +55,10 @@ class VoucherAttachmentWidget(QGroupBox):
 
         layout = QVBoxLayout(self)
         self.hint = QLabel(_HINT, self)
-        self.hint.setStyleSheet("color: #536479; font-size: 12px;")
+        set_role(self.hint, "quiet")
         layout.addWidget(self.hint)
         self.list_widget = QListWidget(self)
-        self.list_widget.setMaximumHeight(110)
+        self.list_widget.setMaximumHeight(92)
         self.list_widget.itemDoubleClicked.connect(lambda _item: self._open_selected())
         layout.addWidget(self.list_widget)
 
@@ -106,13 +108,14 @@ class VoucherAttachmentWidget(QGroupBox):
     def _show_list(self) -> None:
         self.list_widget.clear()
         for attachment in self._attachments:
-            item = QListWidgetItem(f"{attachment.original_filename}  ({attachment.size_bytes / 1024:,.0f} KB)")
+            item = QListWidgetItem(f"{attachment.original_filename}  ({attachment.size_bytes / 1024:.0f} KB)")
             item.setData(Qt.ItemDataRole.UserRole, ("saved", attachment))
             self.list_widget.addItem(item)
         for path, name in self._pending:
             item = QListWidgetItem(f"{name}  (chờ lưu)")
             item.setData(Qt.ItemDataRole.UserRole, ("pending", path))
             self.list_widget.addItem(item)
+        self.list_widget.setVisible(self._count() > 0)
         self._set_buttons()
 
     def _set_buttons(self) -> None:
@@ -298,7 +301,7 @@ def _unsent_text(unsent) -> str:
     return "\n".join(lines)
 
 
-class VoucherAttachmentDialog(QDialog):
+class VoucherAttachmentDialog(AppDialog):
     """Stand-alone voucher manager (also for settled periods, D-009)."""
 
     def __init__(self, attachment_service, entity_type: str, entity_id: int,
@@ -314,7 +317,4 @@ class VoucherAttachmentDialog(QDialog):
         layout.addWidget(self.widget)
         close_btn = QPushButton("Đóng", self)
         close_btn.clicked.connect(self.accept)
-        row = QHBoxLayout()
-        row.addStretch()
-        row.addWidget(close_btn)
-        layout.addLayout(row)
+        layout.addLayout(button_row(close_btn))

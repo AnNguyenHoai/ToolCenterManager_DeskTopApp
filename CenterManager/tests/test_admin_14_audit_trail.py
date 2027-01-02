@@ -8,7 +8,7 @@ def test_audit_permission_and_navigation_exist():
     assert 'AUDIT_VIEW = "audit.view"' in read('models/permission.py')
     s=read('ui/admin_workspace/admin_workspace_shell.py')
     assert '"audit": PermissionDefinitions.AUDIT_VIEW' in s
-    assert '"label": "Audit Log"' in s
+    assert '"label": "Nhật ký"' in s
 def test_permission_service_emits_audit_events():
     s=read('services/permission_service.py')
     assert 'ROLE_CREATED' in s and 'USER_PASSWORD_RESET' in s and 'USER_ACTIVATED' in s

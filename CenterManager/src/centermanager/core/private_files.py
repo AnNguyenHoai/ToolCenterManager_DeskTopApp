@@ -60,6 +60,18 @@ class PrivateFiles:
             path.chmod(stat.S_IREAD)
             return path
 
+    def keep(self, name: str, draft: Path) -> Path:
+        """Like ``save``, for content that was written to a ``new_path`` while it came."""
+        with self._guard:
+            path = draft.replace(draft.with_name(windows_file_name(name)))
+            path.chmod(stat.S_IREAD)
+            return path
+
+    def drop(self, draft: Path) -> None:
+        """Delete what came of a file that did not arrive."""
+        with self._guard:
+            _delete_folder(draft.parent)
+
     def _new_path(self, name: str) -> Path:
         if self._closed:
             # A download can end after the app has cleaned up.

@@ -10,4 +10,4 @@ def test_system_operations_permission_and_navigation():
     shell=read("ui/admin_workspace/admin_workspace_shell.py")
     assert 'SYSTEM_DIAGNOSTICS_VIEW = "system.diagnostics.view"' in p
     assert '"operations": PermissionDefinitions.SYSTEM_DIAGNOSTICS_VIEW' in shell
-    assert '"label": "System Operations"' in shell
+    assert '"label": "Vận hành hệ thống"' in shell

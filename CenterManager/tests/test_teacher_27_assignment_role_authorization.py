@@ -21,7 +21,7 @@ def test_detail_handler_has_runtime_role_guard():
     start = DETAIL.index("def _on_manage_classes")
     body = DETAIL[start:start+900]
     assert "if not self._can_manage_class_assignments():" in body
-    assert "Only Admin or Manager accounts can manage teacher class assignments." in body
+    assert "Chỉ quản trị viên hoặc quản lý được phân công lớp." in body
 
 
 def test_assignment_dialog_disables_assign_and_unassign_for_other_roles():

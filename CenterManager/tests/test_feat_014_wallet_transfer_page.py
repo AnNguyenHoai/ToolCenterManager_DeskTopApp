@@ -70,10 +70,10 @@ def test_the_page_lists_totals_and_exports_the_period(
     page.refresh()
     assert page.data_table.table.rowCount() == 2
     first = next(_cells(page, row) for row in range(2) if "Phiếu 7" in _cells(page, row))
-    assert first == ["20/02/2026", "Tiền mặt (CASH)", "Ngân hàng (BANK)",
-                     "1,500,000.50 ₫", "Phiếu 7", "Admin", "Hiệu lực", ""]
-    assert "Tiền mặt → Ngân hàng: 1,500,000.50 ₫" in page.totals_label.text()
-    assert "Ngân hàng → Tiền mặt: 200,000 ₫" in page.totals_label.text()
+    assert first == ["20/02/2026", "Tiền mặt", "Ngân hàng",
+                     "1.500.000,50", "Phiếu 7", "Admin", "Hiệu lực", ""]
+    assert "Tiền mặt → Ngân hàng: 1.500.000,50 đ" in page.totals_label.text()
+    assert "Ngân hàng → Tiền mặt: 200.000 đ" in page.totals_label.text()
 
     target = tmp_path / "out.csv"
     monkeypatch.setattr(QFileDialog, "getSaveFileName",
@@ -135,9 +135,9 @@ def test_without_the_write_session_nothing_can_be_changed(page, books) -> None: 
 
 def test_the_form_records_one_transfer(form, books, asked) -> None:  # noqa: F811
     books.earn(2 * MILLION, FEB, "BANK")
-    assert form.to_label.text() == "Ngân hàng (BANK)"
+    assert form.to_label.text() == "Ngân hàng"
     form.from_combo.setCurrentIndex(1)
-    assert form.to_label.text() == "Tiền mặt (CASH)"
+    assert form.to_label.text() == "Tiền mặt"
     form.save_btn.click()
     assert asked.pop() == ("Chưa lưu được", "Số tiền phải lớn hơn 0.") and books.rows() == []
     form.amount_edit.setText("1,250,000.50")
@@ -165,7 +165,7 @@ def test_a_known_balance_below_zero_is_a_warning_and_no_refusal(
     form.save_btn.click()
     ((title, text),) = asked
     assert title == "Số dư dự kiến bị âm"
-    assert "Tiền mặt" in text and "100,000 ₫" in text and "-50,000 ₫" in text
+    assert "Tiền mặt" in text and "100.000 đ" in text and "-50.000 đ" in text
     assert len(books.rows()) == stored
 
 
@@ -217,10 +217,10 @@ def test_the_settlement_page_shows_the_transfers_apart(qapp, books) -> None:  # 
         row = grid[name]
         return [layout.itemAtPosition(row, column).widget().text() for column in (1, 2)]
 
-    assert [text.split()[0] for text in shown("Chuyển vào")] == ["0", "2,000,000"]
-    assert [text.split()[0] for text in shown("Chuyển ra")] == ["2,000,000", "0"]
+    assert [text.split()[0] for text in shown("Chuyển vào")] == ["0", "2.000.000"]
+    assert [text.split()[0] for text in shown("Chuyển ra")] == ["2.000.000", "0"]
     texts = [label.text() for label in page.findChildren(QLabel)]
-    assert any("4,000,000" in text for text in texts), "5 + 1 - 2 million in cash"
+    assert any("4.000.000" in text for text in texts), "5 + 1 - 2 million in cash"
     page.deleteLater()
 
 
@@ -232,11 +232,11 @@ def test_the_dashboard_shows_them_and_its_cards_do_not_change(qapp, books) -> No
     books.move(300_000, FEB)
     board.refresh(target_date=TODAY)
     assert [card.value_label.text() for card in board.stats_grid._cards] == cards
-    assert "Cash → Bank 300,000 ₫" in board.wallet_label.text()
-    assert "Số dư dự kiến: Cash 700,000 ₫ · Bank 300,000 ₫." in board.wallet_label.text()
+    assert "Tiền mặt → Ngân hàng 300.000 đ" in board.wallet_label.text()
+    assert "Số dư dự kiến: Tiền mặt 700.000 đ · Ngân hàng 300.000 đ." in board.wallet_label.text()
     with CurrentUserContext(CLERK):  # who may not see settlements
         board.refresh(target_date=TODAY)
-    assert "Cash → Bank 300,000 ₫" in board.wallet_label.text()
+    assert "Tiền mặt → Ngân hàng 300.000 đ" in board.wallet_label.text()
     assert "Số dư dự kiến" not in board.wallet_label.text()
     books.close(DEC, 0, 0, opening_cash=0, opening_bank=0)  # January is still open
     board.refresh(target_date=TODAY)

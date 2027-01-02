@@ -6,9 +6,8 @@ import logging
 from functools import partial
 from typing import Optional
 
-from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QScrollArea, QFrame,
+    QWidget, QVBoxLayout, QScrollArea, QFrame,
     QLabel, QSizePolicy
 )
 
@@ -21,8 +20,9 @@ from centermanager.ui.record_navigation import RecordNavigator
 from centermanager.ui.shared import StatisticGrid, SectionHeader, EmptyState, ActivityCard
 from centermanager.ui.shared.record_list import RecordList
 from centermanager.ui.shared.row_actions import RowAction
-from centermanager.ui.design_system.tokens import COLORS, SPACING
+from centermanager.ui.design_system.tokens import SPACING
 from centermanager.ui.edit_access import can
+from centermanager.ui.words import event_title
 
 logger = logging.getLogger(__name__)
 
@@ -52,12 +52,10 @@ class ClassDashboardPage(QWidget):
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
-        scroll.setStyleSheet(f"background: {COLORS['background']};")
 
         container = QWidget()
-        container.setStyleSheet(f"background: {COLORS['background']};")
         container_layout = QVBoxLayout(container)
-        container_layout.setContentsMargins(SPACING['lg'], SPACING['lg'], SPACING['lg'], SPACING['lg'])
+        container_layout.setContentsMargins(0, 0, SPACING['sm'], 0)
         container_layout.setSpacing(SPACING['xl'])
 
         # Stats grid
@@ -69,10 +67,9 @@ class ClassDashboardPage(QWidget):
         upcoming_layout = QVBoxLayout(upcoming_section)
         upcoming_layout.setContentsMargins(0, 0, 0, 0)
         upcoming_layout.setSpacing(SPACING['sm'])
-        upcoming_header = SectionHeader("Upcoming Sessions")
+        upcoming_header = SectionHeader("Buổi học sắp tới")
         upcoming_layout.addWidget(upcoming_header)
-        self.upcoming_label = QLabel("Loading...")
-        self.upcoming_label.setStyleSheet(f"font-size: 14px; color: {COLORS['text_secondary']};")
+        self.upcoming_label = QLabel("Đang tải…")
         upcoming_layout.addWidget(self.upcoming_label)
         container_layout.addWidget(upcoming_section)
 
@@ -81,7 +78,7 @@ class ClassDashboardPage(QWidget):
         recent_layout = QVBoxLayout(recent_section)
         recent_layout.setContentsMargins(0, 0, 0, 0)
         recent_layout.setSpacing(SPACING['sm'])
-        recent_header = SectionHeader("Recent Activities")
+        recent_header = SectionHeader("Hoạt động gần đây")
         recent_layout.addWidget(recent_header)
 
         self.recent_list = RecordList()
@@ -130,14 +127,14 @@ class ClassDashboardPage(QWidget):
                 upcoming_sessions += sum(1 for s in sessions if today <= s.scheduled_date <= week_later and s.status == "Scheduled")
 
             self.stats_grid.set_metrics([
-                {"icon": "class", "label": "Total Classes", "value": str(total), "tone": "primary"},
-                {"icon": "check", "label": "Active Classes", "value": str(active), "tone": "success"},
-                {"icon": "student", "label": "Students in Active Classes", "value": str(total_students), "tone": "info"},
-                {"icon": "calendar", "label": "Upcoming Sessions (7d)", "value": str(upcoming_sessions) if can_view_sessions else "—", "tone": "warning"},
+                {"icon": "class", "label": "Tổng số lớp", "value": str(total), "tone": "primary"},
+                {"icon": "check", "label": "Lớp đang học", "value": str(active), "tone": "success"},
+                {"icon": "student", "label": "Học sinh đang học", "value": str(total_students), "tone": "info"},
+                {"icon": "calendar", "label": "Buổi học trong 7 ngày", "value": str(upcoming_sessions) if can_view_sessions else "—", "tone": "warning"},
             ])
 
             self.upcoming_label.setText(
-                f"{upcoming_sessions} sessions scheduled in the next 7 days."
+                f"{upcoming_sessions} buổi đã lên lịch trong 7 ngày tới."
                 if can_view_sessions else "Tài khoản của bạn không có quyền xem buổi học"
             )
 
@@ -147,12 +144,12 @@ class ClassDashboardPage(QWidget):
         except Exception as e:
             logger.exception("Failed to refresh class dashboard")
             self.stats_grid.set_metrics([
-                {"icon": "class", "label": "Total Classes", "value": "0", "tone": "primary"},
-                {"icon": "check", "label": "Active Classes", "value": "0", "tone": "success"},
-                {"icon": "student", "label": "Students in Active Classes", "value": "0", "tone": "info"},
-                {"icon": "calendar", "label": "Upcoming Sessions (7d)", "value": "0", "tone": "warning"},
+                {"icon": "class", "label": "Tổng số lớp", "value": "0", "tone": "primary"},
+                {"icon": "check", "label": "Lớp đang học", "value": "0", "tone": "success"},
+                {"icon": "student", "label": "Học sinh đang học", "value": "0", "tone": "info"},
+                {"icon": "calendar", "label": "Buổi học trong 7 ngày", "value": "0", "tone": "warning"},
             ])
-            self.upcoming_label.setText("Unable to load data.")
+            self.upcoming_label.setText("Chưa tải được dữ liệu.")
 
     def _refresh_recent_activities(self, classes) -> None:
         self.recent_list.clear()
@@ -192,10 +189,10 @@ class ClassDashboardPage(QWidget):
                         "ScheduleUpdated": "calendar",
                     }
                     icon = icon_map.get(ev['event_type'], "reports")
-                    subtitle = f"Class: {ev['class_name']}"
+                    subtitle = f"Lớp {ev['class_name']}"
                     card = ActivityCard(
                         icon=icon,
-                        title=ev['title'],
+                        title=event_title(ev['title']),
                         subtitle=subtitle,
                         time=ev['time']
                     )
@@ -204,14 +201,13 @@ class ClassDashboardPage(QWidget):
                     )
             else:
                 empty = EmptyState(
-                    icon="📭",
-                    title="No recent activities",
-                    description="Activities will appear here when classes are updated."
+                    title="Chưa có hoạt động nào",
+                    description="Thay đổi của các lớp sẽ hiện ở đây."
                 )
                 self.recent_list.add_row(empty)
         except Exception as e:
             logger.exception("Failed to load recent activities")
-            self.recent_list.add_text("⚠️ Unable to load activities")
+            self.recent_list.add_text("Chưa tải được hoạt động")
 
     def _class_actions(self, class_id: int) -> list[RowAction]:
         records = RecordNavigator.of(self)

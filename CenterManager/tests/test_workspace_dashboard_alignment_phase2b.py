@@ -38,29 +38,29 @@ def test_shared_activity_and_warning_components_accept_vector_icons():
     assert "if AppIcon.supports(icon):" in activity
     assert "if AppIcon.supports(icon):" in warning
     assert 'tile_color=COLORS["blue_50"]' in activity
-    assert "tile_color=fg" in warning
+    assert "color=fg" in warning
 
 
 def test_student_dashboard_uses_semantic_icons_and_tones():
     source = _source("student_workspace/student_dashboard_page.py")
 
-    assert '{"icon": "student", "label": "Total Students"' in source
-    assert '{"icon": "check", "label": "Active"' in source
-    assert '{"icon": "archive", "label": "Archived"' in source
-    assert '{"icon": "star", "label": "New This Month"' in source
+    assert '{"icon": "student", "label": "Tổng số học sinh"' in source
+    assert '{"icon": "check", "label": "Đang học"' in source
+    assert '{"icon": "archive", "label": "Đã lưu trữ"' in source
+    assert '{"icon": "star", "label": "Mới trong tháng"' in source
     assert '"tone": "success"' in source
     assert 'icon="warning"' in source
-    assert 'PrimaryButton("Add Student")' in source
-    assert 'PrimaryButton("➕ Add Student")' not in source
+    assert 'Button("Thêm học sinh")' in source
+    assert 'Button("➕ Thêm học sinh")' not in source
 
 
 def test_class_dashboard_uses_existing_data_with_aligned_visual_language():
     source = _source("class_workspace/class_dashboard_page.py")
 
-    assert '{"icon": "class", "label": "Total Classes"' in source
-    assert '{"icon": "check", "label": "Active Classes"' in source
-    assert '"label": "Students in Active Classes"' in source
-    assert '{"icon": "calendar", "label": "Upcoming Sessions (7d)"' in source
+    assert '{"icon": "class", "label": "Tổng số lớp"' in source
+    assert '{"icon": "check", "label": "Lớp đang học"' in source
+    assert '"label": "Học sinh đang học"' in source
+    assert '{"icon": "calendar", "label": "Buổi học trong 7 ngày"' in source
     assert '"StudentEnrolled": "student"' in source
     assert '"ScheduleUpdated": "calendar"' in source
 
@@ -68,9 +68,9 @@ def test_class_dashboard_uses_existing_data_with_aligned_visual_language():
 def test_teacher_dashboard_uses_semantic_icons_without_new_metrics():
     source = _source("teacher_workspace/teacher_dashboard_page.py")
 
-    assert '{"icon": "teacher", "label": "Total Teachers"' in source
-    assert '{"icon": "check", "label": "Active Teachers"' in source
-    assert '{"icon": "assignment", "label": "Total Assignments"' in source
+    assert '{"icon": "teacher", "label": "Tổng số giáo viên"' in source
+    assert '{"icon": "check", "label": "Đang dạy"' in source
+    assert '{"icon": "assignment", "label": "Lượt phân công lớp"' in source
     assert '"TeacherAssigned": "assignment"' in source
     assert "total_assignments = sum(" in source
     assert "for assigned_class in teacher.assigned_classes" in source
@@ -82,9 +82,9 @@ def test_finance_dashboard_uses_shared_controls_and_balanced_chart_row():
 
     assert "from centermanager.ui.shared import StatisticGrid, DataTable, LoadingWidget, ChartCard, SectionHeader" in source
     assert "ButtonVariant.GHOST" in source
-    assert '{"icon": "income", "label": "Income Selected Period"' in source
-    assert '{"icon": "expense", "label": "Paid Expense Selected Period"' in source
-    assert '{"icon": "warning", "label": "Outstanding Tuition (all courses)"' in source
+    assert '{"icon": "income", "label": "Thu trong kỳ"' in source
+    assert '{"icon": "expense", "label": "Đã chi trong kỳ"' in source
+    assert '{"icon": "warning", "label": "Học phí còn nợ (mọi khóa)"' in source
     assert 'payment_method_row.addWidget(self.revenue_method_chart, 1)' in source
     assert 'payment_method_row.addWidget(self.expense_method_chart, 1)' in source
 

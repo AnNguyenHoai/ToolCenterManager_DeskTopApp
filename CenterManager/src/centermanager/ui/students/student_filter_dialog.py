@@ -1,133 +1,93 @@
 # -*- coding: utf-8 -*-
-"""
-StudentFilterDialog - advanced filter dialog.
-"""
+"""The filters of the student list that are seldom needed."""
+from __future__ import annotations
+
 from typing import Optional
 
-from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QDialog, QVBoxLayout, QHBoxLayout, QFormLayout,
-    QComboBox, QSpinBox, QLineEdit, QPushButton,
-    QLabel, QMessageBox, QWidget
+    QComboBox, QFormLayout, QHBoxLayout, QLabel, QPushButton, QSpinBox, QVBoxLayout, QWidget,
 )
 
 from centermanager.dto.student_filter_dto import StudentFilter
+from centermanager.ui.design_system.desktop import set_role
+from centermanager.ui.design_system.foundation import AppDialog, button_row
+from centermanager.ui.design_system.tokens import SPACING
 
 
-class StudentFilterDialog(QDialog):
-    """Dialog to define advanced filters."""
+class StudentFilterDialog(AppDialog):
+    """Age, enrollment and assessment; status, class and tuition are on the page itself."""
 
-    def __init__(self, parent: Optional[QWidget] = None) -> None:
+    def __init__(self, chosen: StudentFilter, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Advanced Filter")
-        self.setMinimumWidth(350)
-        self.setModal(True)
-
+        self.setWindowTitle("Lọc thêm")
+        self.setMinimumWidth(420)
         self._setup_ui()
-        self._result: Optional[StudentFilter] = None
+        self._show(chosen)
 
     def _setup_ui(self) -> None:
         layout = QVBoxLayout(self)
-
+        layout.setContentsMargins(SPACING["lg"], SPACING["lg"], SPACING["lg"], SPACING["lg"])
         form = QFormLayout()
-        form.setSpacing(8)
+        form.setVerticalSpacing(SPACING["md"])
 
-        # Status
-        self.status_combo = QComboBox()
-        self.status_combo.addItems(["All", "Active", "Archived"])
-        form.addRow("Status", self.status_combo)
+        ages = QHBoxLayout()
+        self.age_min_spin, self.age_max_spin = self._age_box(), self._age_box()
+        ages.addWidget(set_role(QLabel("Từ"), "quiet"))
+        ages.addWidget(self.age_min_spin)
+        ages.addWidget(set_role(QLabel("đến"), "quiet"))
+        ages.addWidget(self.age_max_spin)
+        ages.addStretch()
+        form.addRow("Tuổi", ages)
 
-        # Age range
-        age_layout = QHBoxLayout()
-        self.age_min_spin = QSpinBox()
-        self.age_min_spin.setRange(0, 100)
-        self.age_min_spin.setSpecialValueText("Any")
-        self.age_max_spin = QSpinBox()
-        self.age_max_spin.setRange(0, 100)
-        self.age_max_spin.setSpecialValueText("Any")
-        age_layout.addWidget(QLabel("From"))
-        age_layout.addWidget(self.age_min_spin)
-        age_layout.addWidget(QLabel("to"))
-        age_layout.addWidget(self.age_max_spin)
-        form.addRow("Age", age_layout)
-
-        # Enrollment status
         self.enrollment_combo = QComboBox()
-        self.enrollment_combo.addItems(["All", "Enrolled", "Not Enrolled"])
-        form.addRow("Enrollment", self.enrollment_combo)
+        for text, value in (
+            ("Tất cả", None), ("Đang có lớp", "enrolled"), ("Chưa có lớp", "not_enrolled"),
+        ):
+            self.enrollment_combo.addItem(text, value)
+        form.addRow("Ghi danh", self.enrollment_combo)
 
-        # Assessment status
         self.assessment_combo = QComboBox()
-        self.assessment_combo.addItems(["All", "Has Assessment", "No Assessment"])
-        form.addRow("Assessment", self.assessment_combo)
-
-        # Class name
-        self.class_edit = QLineEdit()
-        self.class_edit.setPlaceholderText("Class name (exact match)")
-        form.addRow("Class", self.class_edit)
-
+        for text, value in (
+            ("Tất cả", None), ("Đã có đánh giá", "has_assessment"),
+            ("Chưa có đánh giá", "no_assessment"),
+        ):
+            self.assessment_combo.addItem(text, value)
+        form.addRow("Đánh giá", self.assessment_combo)
         layout.addLayout(form)
 
-        # Buttons
-        btn_layout = QHBoxLayout()
-        btn_layout.addStretch()
-        self.clear_btn = QPushButton("Clear")
-        self.clear_btn.clicked.connect(self._clear)
-        self.apply_btn = QPushButton("Apply")
-        self.apply_btn.setDefault(True)
-        self.apply_btn.clicked.connect(self._apply)
-        self.cancel_btn = QPushButton("Cancel")
+        self.clear_btn = QPushButton("Bỏ lọc thêm")
+        self.clear_btn.clicked.connect(lambda: self._show(StudentFilter()))
+        self.cancel_btn = QPushButton("Hủy")
         self.cancel_btn.clicked.connect(self.reject)
-        btn_layout.addWidget(self.clear_btn)
-        btn_layout.addWidget(self.apply_btn)
-        btn_layout.addWidget(self.cancel_btn)
-        layout.addLayout(btn_layout)
+        self.apply_btn = QPushButton("Lọc")
+        self.apply_btn.setDefault(True)
+        self.apply_btn.clicked.connect(self.accept)
+        layout.addLayout(button_row(self.cancel_btn, main=self.apply_btn, left=(self.clear_btn,)))
 
-    def _clear(self) -> None:
-        self.status_combo.setCurrentIndex(0)
-        self.age_min_spin.setValue(0)
-        self.age_max_spin.setValue(0)
-        self.enrollment_combo.setCurrentIndex(0)
-        self.assessment_combo.setCurrentIndex(0)
-        self.class_edit.clear()
+    @staticmethod
+    def _age_box() -> QSpinBox:
+        box = QSpinBox()
+        box.setRange(0, 100)
+        box.setSpecialValueText("bất kỳ")
+        return box
 
-    def _apply(self) -> None:
-        status = None
-        if self.status_combo.currentIndex() == 1:
-            status = "ACTIVE"
-        elif self.status_combo.currentIndex() == 2:
-            status = "ARCHIVED"
-
-        age_min = self.age_min_spin.value() or None
-        age_max = self.age_max_spin.value() or None
-        if age_min == 0:
-            age_min = None
-        if age_max == 0:
-            age_max = None
-
-        enrollment = None
-        if self.enrollment_combo.currentIndex() == 1:
-            enrollment = "enrolled"
-        elif self.enrollment_combo.currentIndex() == 2:
-            enrollment = "not_enrolled"
-
-        assessment = None
-        if self.assessment_combo.currentIndex() == 1:
-            assessment = "has_assessment"
-        elif self.assessment_combo.currentIndex() == 2:
-            assessment = "no_assessment"
-
-        class_name = self.class_edit.text().strip() or None
-
-        self._result = StudentFilter(
-            status=status,
-            age_min=age_min,
-            age_max=age_max,
-            enrollment_status=enrollment,
-            assessment_status=assessment,
-            class_name=class_name
+    def _show(self, chosen: StudentFilter) -> None:
+        self.age_min_spin.setValue(chosen.age_min or 0)
+        self.age_max_spin.setValue(chosen.age_max or 0)
+        self.enrollment_combo.setCurrentIndex(
+            self.enrollment_combo.findData(chosen.enrollment_status)
         )
-        self.accept()
+        self.assessment_combo.setCurrentIndex(
+            self.assessment_combo.findData(chosen.assessment_status)
+        )
 
-    def get_filter(self) -> Optional[StudentFilter]:
-        return self._result
+    def get_filter(self) -> StudentFilter:
+        return StudentFilter(
+            age_min=self.age_min_spin.value() or None,
+            age_max=self.age_max_spin.value() or None,
+            enrollment_status=self.enrollment_combo.currentData(),
+            assessment_status=self.assessment_combo.currentData(),
+        )
+
+
+__all__ = ["StudentFilterDialog"]

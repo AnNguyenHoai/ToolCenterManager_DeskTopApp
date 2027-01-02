@@ -25,9 +25,10 @@ def test_outstanding_ui_uses_operational_default_for_page_reload_and_export():
     # One request for the page, used wherever it is read, and one for the CSV.
     assert source.count("hide_settled_inactive=True") == 2
     assert source.count("get_outstanding_page(**self._page_request())") == 2
-    assert "get_outstanding_page(" not in source.replace(
-        "get_outstanding_page(**self._page_request())", ""
-    )
+    # The totals at the head read whole-center figures and show no rows (FEAT-023).
+    rest = source.replace("get_outstanding_page(**self._page_request())", "")
+    assert rest.count("get_outstanding_page(") == 1
+    assert "get_outstanding_page(**kwargs) for kwargs in _CENTER_TOTALS" in rest
 
 
 def test_explicit_paid_filter_can_reveal_settled_inactive_history():

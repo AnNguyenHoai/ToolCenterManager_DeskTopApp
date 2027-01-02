@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
+import re
+
 from PySide6.QtWidgets import (
-    QHBoxLayout,
     QLabel,
-    QPushButton,
     QTableWidget,
     QTableWidgetItem,
     QTextEdit,
@@ -10,8 +10,35 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from centermanager.ui.design_system.page import HeadBar
 from centermanager.ui.admin_workspace.data_management_panel import DataManagementPanel
-from centermanager.ui.design_system.tokens import SPACING, TYPOGRAPHY
+from centermanager.ui.design_system.tokens import SPACING
+
+
+_COMPONENTS = {
+    "Database": "Cơ sở dữ liệu", "Runtime": "Thư mục dữ liệu", "Collaboration": "Làm việc chung",
+    "Git Sync": "Đồng bộ Git", "Storage": "Ổ đĩa",
+}
+_STATES = {"HEALTHY": "Tốt", "WARNING": "Cần xem", "ERROR": "Lỗi", "UNKNOWN": "Chưa rõ"}
+_SUMMARIES = (
+    (r"SQLite available \(([\d,]+) bytes\)", r"Dùng được (\1 byte)"),
+    (r"Missing: (.*)", r"Thiếu: \1"),
+    (r"Runtime structure is available", "Đủ thư mục"),
+    (r"Manager not available|Not available", "Không dùng"),
+    (r"Mode: (.*)", r"Chế độ: \1"),
+    (r"Diagnostics unavailable|Status unavailable", "Chưa đọc được"),
+    (r"Free space: ([\d,]+) bytes", r"Còn trống: \1 byte"),
+    (r"Unable to inspect storage", "Chưa đọc được"),
+)
+
+
+def health_text(summary: str) -> str:
+    """The sentence of ``SystemOperationsService`` in Vietnamese; any other text as it is."""
+    for pattern, words in _SUMMARIES:
+        found = re.fullmatch(pattern, str(summary))
+        if found:
+            return found.expand(words)
+    return str(summary)
 
 
 class SystemOperationsPage(QWidget):
@@ -33,29 +60,18 @@ class SystemOperationsPage(QWidget):
 
     def _setup(self):
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(
-            SPACING["lg"], SPACING["lg"], SPACING["lg"], SPACING["lg"]
-        )
+        layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(SPACING["md"])
 
-        head = QHBoxLayout()
-        title = QLabel("🖥️ System Operations")
-        title.setStyleSheet(
-            f"font-size:{TYPOGRAPHY['page_title']}px;font-weight:700;"
-        )
-        head.addWidget(title)
-        head.addStretch()
-        btn = QPushButton("🔄 Refresh Health")
-        btn.clicked.connect(self.refresh)
-        head.addWidget(btn)
-        layout.addLayout(head)
+        self.head_bar = HeadBar()
+        self.head_bar.more.add("Kiểm tra lại", self.refresh)
 
         self.summary = QLabel()
         self.summary.setWordWrap(True)
         layout.addWidget(self.summary)
 
         self.table = QTableWidget(0, 3)
-        self.table.setHorizontalHeaderLabels(["Component", "Status", "Summary"])
+        self.table.setHorizontalHeaderLabels(["Thành phần", "Tình trạng", "Tóm tắt"])
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.table.itemSelectionChanged.connect(self._show_details)
@@ -63,7 +79,7 @@ class SystemOperationsPage(QWidget):
 
         self.details = QTextEdit()
         self.details.setReadOnly(True)
-        self.details.setPlaceholderText("Select a component to view details")
+        self.details.setPlaceholderText("Chọn một dòng để xem chi tiết")
         self.details.setMaximumHeight(160)
         layout.addWidget(self.details)
 
@@ -81,12 +97,12 @@ class SystemOperationsPage(QWidget):
         self.table.setRowCount(len(comps))
         bad = 0
         for row, component in enumerate(comps):
-            self.table.setItem(row, 0, QTableWidgetItem(component["name"]))
-            self.table.setItem(row, 1, QTableWidgetItem(component["status"]))
-            self.table.setItem(row, 2, QTableWidgetItem(component["summary"]))
+            self.table.setItem(row, 0, QTableWidgetItem(_COMPONENTS.get(component["name"], component["name"])))
+            self.table.setItem(row, 1, QTableWidgetItem(_STATES.get(component["status"], component["status"])))
+            self.table.setItem(row, 2, QTableWidgetItem(health_text(component["summary"])))
             if component["status"] in ("ERROR", "WARNING"):
                 bad += 1
-        stamp = self._snapshot["generated_at"].strftime("%Y-%m-%d %H:%M:%S")
+        stamp = self._snapshot["generated_at"].strftime("%d/%m/%Y %H:%M:%S")
         overall = (
             "HEALTHY"
             if not bad
@@ -97,7 +113,7 @@ class SystemOperationsPage(QWidget):
             )
         )
         self.summary.setText(
-            f"Overall status: <b>{overall}</b> · Checked: {stamp} · {len(comps)} components"
+            f"Tình trạng chung: <b>{_STATES[overall]}</b> · Kiểm tra lúc: {stamp} · {len(comps)} thành phần"
         )
         self.details.clear()
 

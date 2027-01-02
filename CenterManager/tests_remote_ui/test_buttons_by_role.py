@@ -42,7 +42,7 @@ def _menu(monkeypatch, module, show) -> dict:
 
 def _student_buttons(desktop, monkeypatch) -> dict:
     page = desktop.open_student(desktop.ids.student)
-    actions, enrollment = page.quick_actions, page.enrollment_widget
+    enrollment = page.enrollment_widget
     page.tab_widget.setCurrentWidget(page.enrollment_tab)
     note = page.notes_widget.container_layout.itemAt(0).widget()
     listing = desktop.student.list_page
@@ -51,31 +51,31 @@ def _student_buttons(desktop, monkeypatch) -> dict:
         monkeypatch, student_list_page, lambda: listing._on_context_menu(QPoint(), 0)
     )
     archived = _menu(monkeypatch, student_list_page, lambda: (
-        setattr(listing._filtered[0], "status", "ARCHIVED"),
+        listing._rows[0].update(status="ARCHIVED"),
         listing._on_context_menu(QPoint(), 0),
     ))
     return {
         "dashboard add": (desktop.student.dashboard_page.add_btn, "StudentService.create_student"),
         "list add": (listing.add_btn, "StudentService.create_student"),
         "list bulk delete": (listing.bulk_delete_btn, "StudentService.delete_student"),
-        "menu edit": (menu["Edit student"], "StudentService.update_student"),
-        "menu archive": (menu["Archive student"], "StudentService.archive_student"),
-        "menu delete": (menu["Delete student"], "StudentService.delete_student"),
-        "menu activate": (archived["Activate student"], "StudentService.activate_student"),
-        "edit": (actions.edit_btn, "StudentService.update_student"),
-        "add parent": (actions.add_parent_btn, "ParentService.create_parent"),
-        "add assessment": (actions.add_assessment_btn, "AssessmentService.create_assessment"),
-        "add note": (actions.add_note_btn, "StudentNoteService.create_note"),
+        "menu edit": (menu["Sửa hồ sơ"], "StudentService.update_student"),
+        "menu archive": (menu["Lưu trữ học sinh"], "StudentService.archive_student"),
+        "menu delete": (menu["Xóa học sinh"], "StudentService.delete_student"),
+        "menu activate": (archived["Cho học lại"], "StudentService.activate_student"),
+        "edit": (page.edit_btn, "StudentService.update_student"),
+        "add parent": (page.add_parent_btn, "ParentService.create_parent"),
+        "add assessment": (page.assessment_section.add_btn, "AssessmentService.create_assessment"),
+        "collect tuition": (page.collect_btn, "IncomeService.create_income"),
         "note add": (page.notes_widget.add_btn, "StudentNoteService.create_note"),
         "note edit": (note.edit_btn, "StudentNoteService.update_note"),
         "note delete": (note.delete_btn, "StudentNoteService.delete_note"),
-        "transfer": (_by_text(enrollment, "Transfer class"), "EnrollmentTransferService.transfer"),
-        "refund": (_by_text(enrollment, "Refund tuition"), "TuitionAdjustmentService.refund"),
-        "credit": (_by_text(enrollment, "Tuition credit"),
+        "transfer": (_by_text(enrollment, "Chuyển lớp"), "EnrollmentTransferService.transfer"),
+        "refund": (_by_text(enrollment, "Hoàn học phí"), "TuitionAdjustmentService.refund"),
+        "credit": (_by_text(enrollment, "Giảm học phí"),
                    "TuitionAdjustmentService.credit_adjustment"),
-        "freeze": (_by_text(enrollment, "Pause tuition"), "EnrollmentService.freeze"),
-        "complete": (_by_text(enrollment, "Complete"), "EnrollmentService.complete"),
-        "withdraw": (_by_text(enrollment, "Withdraw"), "EnrollmentService.withdraw"),
+        "freeze": (_by_text(enrollment, "Tạm dừng học phí"), "EnrollmentService.freeze"),
+        "complete": (_by_text(enrollment, "Hoàn thành khóa"), "EnrollmentService.complete"),
+        "withdraw": (_by_text(enrollment, "Cho nghỉ"), "EnrollmentService.withdraw"),
     }
 
 
@@ -97,20 +97,20 @@ def _class_buttons(desktop, monkeypatch) -> dict:
     return {
         "list add": (listing.add_btn, "ClassService.create_class"),
         "list bulk archive": (listing.bulk_archive_btn, "ClassService.archive_class"),
-        "menu edit": (menu["Edit Class"], "ClassService.update_class"),
-        "menu archive": (menu["Archive Class"], "ClassService.archive_class"),
-        "menu restore": (archived["Restore Class"], "ClassService.restore_class"),
+        "menu edit": (menu["Sửa lớp"], "ClassService.update_class"),
+        "menu archive": (menu["Lưu trữ lớp"], "ClassService.archive_class"),
+        "menu restore": (archived["Khôi phục lớp"], "ClassService.restore_class"),
         "edit": (page.edit_btn, "ClassService.update_class"),
         "add session": (page.add_session_btn, "SessionService.create_session"),
-        "assign teacher": (_by_text(page.teacher_container, "Assign Another Teacher"),
+        "assign teacher": (_by_text(page.teacher_container, "Phân công giáo viên"),
                            "ClassService.assign_teacher"),
-        "remove teacher": (_by_text(page.teacher_container, "Remove"),
+        "remove teacher": (_by_text(page.teacher_container, "Gỡ"),
                            "ClassService.remove_teacher"),
-        "transfer": (_by_text(page.student_container, "Transfer"),
+        "transfer": (_by_text(page.student_container, "Chuyển lớp"),
                      "EnrollmentTransferService.transfer"),
-        "withdraw": (_by_text(page.student_container, "Withdraw"),
+        "withdraw": (_by_text(page.student_container, "Cho nghỉ"),
                      "ClassService.withdraw_student"),
-        "enroll": (_by_text(page.student_container, "+ Enroll Another Student"),
+        "enroll": (_by_text(page.student_container, "Ghi danh học sinh"),
                    "ClassService.enroll_student"),
         "renew": (_by_text(page, "Gia hạn hợp đồng"), "ClassService.renew_student"),
         "dialog enroll": (enrollment.enroll_btn, "ClassService.enroll_student"),
@@ -187,8 +187,8 @@ def test_edit_session_controls_are_gone(desktop) -> None:
     window.resize(1700, 900)
     for control in (
         bar.start_edit_button, bar.finish_edit_button, bar.cancel_edit_button,
-        bar.mode_badge, bar.editor_badge, bar.transaction_label, bar.guidance_panel,
-        window.student_workspace.list_page.edit_state_banner,
+        bar.mode_badge, bar.editor_badge, bar.transaction_label, bar.guidance_label,
     ):
-        assert control.isHidden()
-    assert "Khôi phục" not in [action.text() for action in window.menuBar().actions()]
+        assert control.isHidden() or bar.edit_strip.isHidden() and bar.edit_strip.isAncestorOf(control)
+    assert window.student_workspace.list_page.edit_state_banner.isHidden()
+    assert "Khôi phục" not in [button.text() for button in bar.findChildren(QPushButton)]

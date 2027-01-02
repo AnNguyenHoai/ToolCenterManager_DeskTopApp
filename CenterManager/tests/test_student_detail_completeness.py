@@ -12,16 +12,15 @@ def test_detail_has_single_authoritative_refresh_path():
 
 
 def test_load_refreshes_all_detail_surfaces():
-    load = DETAIL[DETAIL.index("def load_student"):DETAIL.index("def _populate_profile")]
-    for call in ("self._populate_profile(student)", "self._populate_financial(student.id)",
-                 "self._populate_attendance(student.id)", "self.report_list_widget.set_student(student.id)"):
+    load = DETAIL[DETAIL.index("def load_student"):DETAIL.index("def _populate_aside")]
+    for call in ("self._populate_aside(student)", "self._populate_enrollment(student)", "self._populate_documents(student)", "self._populate_financial(student.id)",
+                 "self._populate_attendance(student.id)"):
         assert call in load
 
 
 def test_write_mode_covers_parent_mutation_controls():
-    assert "self._parent_mutation_buttons" in DETAIL
-    assert "add_btn.setEnabled(self._write_enabled)" in DETAIL
-    assert "for button in self._parent_mutation_buttons" in DETAIL
+    assert '(self.add_parent_btn, ("ParentService.create_parent",), None)' in DETAIL
+    assert "button.setEnabled(enabled)" in DETAIL
 
 
 def test_financial_changes_refresh_detail_and_notify_shell():

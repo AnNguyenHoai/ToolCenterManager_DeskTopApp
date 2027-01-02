@@ -37,7 +37,7 @@ def test_student_list_defaults_status_filter_to_active_and_gates_export_ui():
     source = (
         ROOT / "src" / "centermanager" / "ui" / "student_workspace" / "student_list_page.py"
     ).read_text(encoding="utf-8")
-    assert 'self.search_bar.set_filter_value("status", "Active")' in source
+    assert 'self.search_bar.set_filter_value("status", state_text("ACTIVE"))' in source
     assert "Capability.STUDENT_EXPORT" in source
-    assert "self.export_btn.setEnabled(can_export)" in source
-    assert "self.bulk_export_btn.setEnabled(can_export)" in source
+    assert "for control in (*self.export_actions, self.bulk_export_btn):" in source
+    assert "control.setEnabled(can_export)" in source

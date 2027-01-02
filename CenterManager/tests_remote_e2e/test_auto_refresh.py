@@ -46,8 +46,8 @@ def _open(app, workspace: str, page_id: str):
 @pytest.mark.parametrize(("author", "request_", "workspace", "page_id", "text"), [
     ("manager", "student", "student", "students", "Renamed by somebody else"),
     ("manager", "class", "class", "classes", "Opened by somebody else"),
-    ("manager", "income", "finance", "income", "111,000"),
-    ("manager", "expense", "finance", "expense", "222,000"),
+    ("manager", "income", "finance", "income", "111.000"),
+    ("manager", "expense", "finance", "expense", "222.000"),
     ("teacher", "registration", "employee", "registrations", "4.00"),
 ])
 def test_what_another_user_saves_appears_by_itself(
@@ -143,7 +143,7 @@ def test_twenty_writes_in_a_row_make_one_refresh_in_five_seconds(
     app, somebody_else, database,
 ) -> None:
     somebody_else.wait()
-    read = "StudentService.search_students_page"
+    read = "StudentOverviewService.list_student_page"
     times: list[float] = []
 
     def look(app) -> None:

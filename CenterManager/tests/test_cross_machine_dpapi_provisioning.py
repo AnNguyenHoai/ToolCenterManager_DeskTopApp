@@ -133,8 +133,8 @@ def test_git_config_dialog_never_requests_plaintext_token():
     source = (root / "src/centermanager/ui/git_config_dialog.py").read_text(encoding="utf-8")
     assert "token_edit" not in source
     assert "QLineEdit" not in source
-    assert "Export Provisioning Request" in source
-    assert "Import Encrypted Bundle" in source
+    assert "Xuất yêu cầu" in source
+    assert "Nhập gói cấp quyền" in source
     assert "decrypt_bundle" in source
     assert "save_config(config)" in source
 

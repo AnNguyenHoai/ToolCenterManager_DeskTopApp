@@ -11,9 +11,7 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QDateEdit,
-    QDialog,
     QFormLayout,
-    QHBoxLayout,
     QLabel,
     QLineEdit,
     QMessageBox,
@@ -22,6 +20,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from centermanager.ui.design_system.foundation import AppDialog, button_row, side_by_side
 from centermanager.client.read_ahead import Read
 from centermanager.core.based_on import based_on
 from centermanager.core.clock import get_clock
@@ -40,14 +39,16 @@ from centermanager.ui.finance_workspace.tuition_enrollment_picker import Tuition
 from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
 from centermanager.ui.save_errors import already_recorded_text
 from centermanager.ui.unsaved_line import UnsavedLine
+from centermanager.ui.words import INCOME_TYPES, WALLETS, state_text
 
 logger = logging.getLogger(__name__)
 
 
-class IncomeFormDialog(QDialog):
+class IncomeFormDialog(AppDialog):
     @staticmethod
     def reads(
-        income_service, attachment_service, income_id: Optional[int] = None
+        income_service, attachment_service, income_id: Optional[int] = None,
+        *, search_for: str = "",
     ) -> Iterator[list[Read]]:
         """What the constructor reads."""
         reads = [
@@ -56,7 +57,8 @@ class IncomeFormDialog(QDialog):
         ]
         if income_id is None:
             reads.append(Read(
-                income_service, "search_tuition_enrollment_choices", "", mode="ACTIVE", limit=20
+                income_service, "search_tuition_enrollment_choices", search_for,
+                mode="ALL" if search_for else "ACTIVE", limit=20,
             ))
             yield reads
             return
@@ -81,8 +83,12 @@ class IncomeFormDialog(QDialog):
         initial_payment_date: Optional[date] = None,
         parent: Optional[QWidget] = None,
         attachment_service=None,
+        *,
+        search_for: str = "",
     ) -> None:
+        """``search_for``: the code of the student whose contracts are offered first."""
         super().__init__(parent)
+        self._search_for = search_for
         self._attachment_service = attachment_service
         self.voucher_widget = None
         self._income_service = income_service
@@ -102,8 +108,8 @@ class IncomeFormDialog(QDialog):
         self._choices_missing = False
         self._is_refund = False
 
-        self.setWindowTitle("Sửa khoản thu" if self._is_edit else "Thêm khoản thu")
-        self.setMinimumWidth(620)
+        self.setWindowTitle("Sửa khoản thu" if self._is_edit else "Ghi khoản thu")
+        self.setMinimumWidth(720)
         self.setModal(True)
 
         self._setup_ui()
@@ -138,18 +144,20 @@ class IncomeFormDialog(QDialog):
 
         self.enrollment_combo = QComboBox()
         self.enrollment_combo.setToolTip(
-            "Hợp đồng Enrollment mà khoản học phí này thanh toán. "
-            "Ngày thu chỉ quyết định kỳ kế toán, không quyết định Enrollment."
+            "Ghi danh mà khoản học phí này trả cho. "
+            "Ngày thu chỉ quyết định kỳ kế toán, không quyết định ghi danh."
         )
-        form.addRow("Enrollment học phí *", self.enrollment_combo)
+        form.addRow("Ghi danh *", self.enrollment_combo)
 
         self.identity_label = QLabel()
         self.identity_label.setWordWrap(True)
         self.identity_label.setVisible(self._is_edit)
-        form.addRow("Identity đã lưu", self.identity_label)
+        form.addRow("Đã lưu cho", self.identity_label)
         form.labelForField(self.identity_label).setVisible(self._is_edit)
 
-        self.tuition_picker = TuitionEnrollmentPicker(self._income_service, self)
+        self.tuition_picker = TuitionEnrollmentPicker(
+            self._income_service, self, search_for=self._search_for
+        )
         form.addRow("Học phí cho *", self.tuition_picker)
 
         self.other_source_edit = QLineEdit()
@@ -158,50 +166,54 @@ class IncomeFormDialog(QDialog):
         form.addRow("Mô tả nguồn khác", self.other_source_edit)
 
         self.type_combo = QComboBox()
-        for value in ["Tuition", "Book", "Robot Kit", "Material", "Other"]:
-            self.type_combo.addItem(value)
-        self.type_combo.currentTextChanged.connect(self._on_income_type_changed)
-        form.addRow("Loại thu *", self.type_combo)
+        for text, value in INCOME_TYPES:
+            self.type_combo.addItem(text, value)
+        self.type_combo.currentIndexChanged.connect(
+            lambda _index: self._on_income_type_changed(self._income_type())
+        )
 
-        self.amount_spin = AutoClearDoubleSpinBox(prefix="VND ")
+        self.amount_spin = AutoClearDoubleSpinBox(suffix=" đ")
         self.amount_spin.setRange(0.0, 999999999.99)
-        form.addRow("Số tiền thực nhận *", self.amount_spin)
+        form.addRow("Loại thu *", side_by_side(
+            self.type_combo, "Số tiền thực nhận *", self.amount_spin
+        ))
 
         self.credit_enabled = QCheckBox(
-            "Có giảm giá / hỗ trợ học phí không phát sinh dòng tiền",
+            "Có giảm giá hoặc hỗ trợ học phí, không thu tiền phần này",
             self,
         )
         self.credit_enabled.toggled.connect(self._update_credit_state)
         form.addRow("Điều chỉnh học phí", self.credit_enabled)
 
-        self.credit_amount_spin = AutoClearDoubleSpinBox(prefix="VND ")
+        self.credit_amount_spin = AutoClearDoubleSpinBox(suffix=" đ")
         self.credit_amount_spin.setRange(0.0, 999999999.99)
-        form.addRow("Giảm giá / credit", self.credit_amount_spin)
-
         self.credit_reason_edit = QLineEdit()
         self.credit_reason_edit.setPlaceholderText(
             "Bắt buộc, ví dụ: ưu đãi anh em / học bổng / hỗ trợ"
         )
-        form.addRow("Lý do giảm giá", self.credit_reason_edit)
+        self._credit_line = side_by_side(
+            self.credit_amount_spin, "Lý do *", self.credit_reason_edit
+        )
+        form.addRow("Số tiền giảm", self._credit_line)
         self._update_credit_state(False)
 
         self.method_combo = QComboBox()
-        self.method_combo.addItem("Cash", "CASH")
-        self.method_combo.addItem("Bank", "BANK")
-        form.addRow("Wallet *", self.method_combo)
+        for text, value in WALLETS:
+            self.method_combo.addItem(text, value)
 
         self.invoice_combo = QComboBox()
         self.invoice_combo.addItem("— Chọn —", None)
         for value, label in INVOICE_CHOICES:
             self.invoice_combo.addItem(label, value)
-        form.addRow("Hóa đơn *", self.invoice_combo)
+        form.addRow("Hình thức *", side_by_side(
+            self.method_combo, "Hóa đơn *", self.invoice_combo
+        ))
 
         self.date_edit = QDateEdit()
         self.date_edit.setCalendarPopup(True)
         self.date_edit.setDisplayFormat("dd/MM/yyyy")
         initial = self._initial_payment_date
         self.date_edit.setDate(QDate(initial.year, initial.month, initial.day))
-        form.addRow("Ngày thu *", self.date_edit)
 
         # Legacy display metadata only. Canonical Finance period is always
         # resolved by IncomeService from payment_date.
@@ -212,18 +224,21 @@ class IncomeFormDialog(QDialog):
             for month in range(1, 13):
                 period = f"Tháng {month}/{year}"
                 self.period_combo.addItem(period, period)
-        form.addRow("Kỳ thanh toán (ghi chú)", self.period_combo)
+        form.addRow("Ngày thu *", side_by_side(
+            self.date_edit, "Kỳ thanh toán (ghi chú)", self.period_combo
+        ))
 
         self.received_by_edit = QLineEdit()
         current_user = get_current_user()
         if current_user:
             self.received_by_edit.setText(current_user.full_name)
         self.received_by_edit.setPlaceholderText("Người thu")
-        form.addRow("Người thu", self.received_by_edit)
 
         self.note_edit = QLineEdit()
         self.note_edit.setPlaceholderText("Ghi chú (tùy chọn)")
-        form.addRow("Ghi chú", self.note_edit)
+        form.addRow("Người thu", side_by_side(
+            self.received_by_edit, "Ghi chú", self.note_edit
+        ))
 
         layout.addLayout(form)
 
@@ -242,15 +257,9 @@ class IncomeFormDialog(QDialog):
         self.unsaved_line = UnsavedLine(self, reload=self._reload)
         layout.addWidget(self.unsaved_line)
 
-        btn_layout = QHBoxLayout()
-        btn_layout.addStretch()
         self.save_btn = QPushButton("Lưu")
-        self.save_btn.setFixedWidth(100)
         self.cancel_btn = QPushButton("Hủy")
-        self.cancel_btn.setFixedWidth(100)
-        btn_layout.addWidget(self.save_btn)
-        btn_layout.addWidget(self.cancel_btn)
-        layout.addLayout(btn_layout)
+        layout.addLayout(button_row(self.cancel_btn, main=self.save_btn))
 
         self.save_btn.clicked.connect(self._save)
         self.cancel_btn.clicked.connect(self.reject)
@@ -272,7 +281,7 @@ class IncomeFormDialog(QDialog):
 
     def _update_identity_fields(self) -> None:
         is_student = self.source_combo.currentIndex() == 0
-        is_tuition = self.type_combo.currentText() == "Tuition"
+        is_tuition = self._income_type() == "Tuition"
         use_picker = not self._is_edit and is_student and is_tuition
 
         self._set_field_visible(self.tuition_picker, use_picker)
@@ -283,16 +292,15 @@ class IncomeFormDialog(QDialog):
         self._set_enrollment_visible(self._is_edit and is_student and is_tuition)
 
     def _set_credit_fields_visible(self, visible: bool) -> None:
-        widgets = (
-            self.credit_enabled,
-            self.credit_amount_spin,
-            self.credit_reason_edit,
-        )
-        for widget in widgets:
-            widget.setVisible(visible)
-            label = self._form.labelForField(widget)
-            if label is not None:
-                label.setVisible(visible)
+        self._set_field_visible(self.credit_enabled, visible)
+        self._set_field_visible(self._credit_line, visible)
+
+    def _income_type(self) -> str:
+        """The stored value, not the word on the screen."""
+        return self.type_combo.currentData()
+
+    def _choose_type(self, value: str) -> None:
+        self.type_combo.setCurrentIndex(self.type_combo.findData(value))
 
     def _update_credit_state(self, enabled: bool) -> None:
         self.credit_amount_spin.setEnabled(enabled)
@@ -303,22 +311,22 @@ class IncomeFormDialog(QDialog):
 
     def _on_source_changed(self, index: int) -> None:
         is_student = index == 0
-        self.other_source_edit.setVisible(not is_student)
+        self._set_field_visible(self.other_source_edit, not is_student)
         self._update_identity_fields()
 
         if not self._is_edit:
             if is_student:
                 self.type_combo.setEnabled(True)
-                if self.type_combo.currentText() == "Other":
-                    self.type_combo.setCurrentText("Tuition")
+                if self._income_type() == "Other":
+                    self._choose_type("Tuition")
             else:
-                self.type_combo.setCurrentText("Other")
+                self._choose_type("Other")
                 self.type_combo.setEnabled(False)
         self._reload_enrollments()
         is_tuition_create = (
             not self._is_edit
             and is_student
-            and self.type_combo.currentText() == "Tuition"
+            and self._income_type() == "Tuition"
         )
         self._set_credit_fields_visible(is_tuition_create)
 
@@ -389,12 +397,12 @@ class IncomeFormDialog(QDialog):
             session_range = f" | buổi {enrollment.enrolled_from_session}"
             if enrollment.enrolled_until_session is not None:
                 session_range += f"–{enrollment.enrolled_until_session}"
-        return f"#{enrollment.id} | {enrollment.status} | {start} → {end}{session_range}"
+        return f"#{enrollment.id} | {state_text(enrollment.status)} | {start} → {end}{session_range}"
 
     def _reload_enrollments(self, *_args) -> None:
         is_tuition = (
             self.source_combo.currentIndex() == 0
-            and self.type_combo.currentText() == "Tuition"
+            and self._income_type() == "Tuition"
         )
         self._set_enrollment_visible(self._is_edit and is_tuition)
         if not is_tuition:
@@ -420,11 +428,11 @@ class IncomeFormDialog(QDialog):
                 int(student_id), int(class_id)
             )
             if not enrollments:
-                self.enrollment_combo.addItem("Không có Enrollment phù hợp", None)
+                self.enrollment_combo.addItem("Không có ghi danh phù hợp", None)
                 self._restore_enrollment_identity()
                 return
             if len(enrollments) > 1:
-                self.enrollment_combo.addItem("— Chọn đúng Enrollment —", None)
+                self.enrollment_combo.addItem("— Chọn đúng ghi danh —", None)
             for enrollment in enrollments:
                 self.enrollment_combo.addItem(
                     self._enrollment_label(enrollment), enrollment.id
@@ -435,7 +443,7 @@ class IncomeFormDialog(QDialog):
         except Exception as exc:
             logger.exception("Error loading Tuition enrollment choices")
             self._choices_missing = self._choices_missing or shown_by_main_window(exc)
-            self.enrollment_combo.addItem("Không thể tải Enrollment", None)
+            self.enrollment_combo.addItem("Không tải được ghi danh", None)
             self._restore_enrollment_identity()
 
     def _restore_enrollment_identity(self) -> None:
@@ -443,7 +451,7 @@ class IncomeFormDialog(QDialog):
             return
         enrollment_id = self._persisted_identity[2]
         if enrollment_id is None:
-            self.enrollment_combo.insertItem(0, "Legacy — chưa đối soát Enrollment", None)
+            self.enrollment_combo.insertItem(0, "Khoản cũ, chưa gắn ghi danh", None)
             self.enrollment_combo.setCurrentIndex(0)
             return
         index = self.enrollment_combo.findData(enrollment_id)
@@ -452,7 +460,7 @@ class IncomeFormDialog(QDialog):
             if linked is not None and linked.id == enrollment_id:
                 label = self._enrollment_label(linked)
             else:
-                label = f"UNRESOLVED Enrollment #{enrollment_id} — không tìm thấy"
+                label = f"Ghi danh #{enrollment_id}: không tìm thấy"
             self.enrollment_combo.addItem(label, enrollment_id)
             index = self.enrollment_combo.count() - 1
         self.enrollment_combo.setCurrentIndex(index)
@@ -465,19 +473,20 @@ class IncomeFormDialog(QDialog):
         """Append only the exact historical row; never select an unrelated first item."""
         if identity_id is None:
             return False
+        word = "Học sinh" if label == "Student" else "Lớp"
         index = combo.findData(identity_id)
         if index < 0:
             if linked is not None and linked.id == identity_id:
                 status = getattr(linked, "status", "")
                 name = (f"{linked.full_name} ({linked.student_code})"
                         if label == "Student" else linked.name)
-                suffix = f" [{status}]" if status else ""
+                suffix = f" [{state_text(status)}]" if status else ""
                 # Not every role receives this column, so it may be absent.
                 if vars(linked).get("deleted_at") is not None:
-                    suffix += " [archived]"
-                combo.addItem(f"{name} · {label} #{identity_id}{suffix}", identity_id)
+                    suffix += " [đã lưu trữ]"
+                combo.addItem(f"{name} · {word} #{identity_id}{suffix}", identity_id)
             else:
-                combo.addItem(f"UNRESOLVED {label} #{identity_id} — không tìm thấy", identity_id)
+                combo.addItem(f"{word} #{identity_id}: không tìm thấy", identity_id)
             index = combo.count() - 1
         combo.setCurrentIndex(index)
         return linked is not None and linked.id == identity_id
@@ -486,7 +495,7 @@ class IncomeFormDialog(QDialog):
         if self._persisted_identity is None:
             return False
         student_id, class_id, enrollment_id, income_type = self._persisted_identity
-        if self.type_combo.currentText() != income_type:
+        if self._income_type() != income_type:
             return False
         if student_id is None:
             return self.source_combo.currentIndex() == 1 and class_id is None and enrollment_id is None
@@ -514,7 +523,7 @@ class IncomeFormDialog(QDialog):
         except Exception as exc:
             logger.exception("Error loading income %s for edit", self._income_id)
             if not shown_by_main_window(exc):
-                QMessageBox.critical(self, "Lỗi", f"Không thể tải dữ liệu thu nhập: {exc}")
+                QMessageBox.critical(self, "Lỗi", f"Không tải được khoản thu: {exc}")
             close_unloaded(self)
 
     def _reload(self) -> None:
@@ -545,9 +554,9 @@ class IncomeFormDialog(QDialog):
             self.other_source_edit.setText(income.note or "")
             student_resolved = class_resolved = True
 
-        type_index = self.type_combo.findText(income.income_type)
+        type_index = self.type_combo.findData(income.income_type)
         if type_index < 0:
-            self.type_combo.addItem(income.income_type)
+            self.type_combo.addItem(income.income_type, income.income_type)
             type_index = self.type_combo.count() - 1
         self.type_combo.setCurrentIndex(type_index)
 
@@ -565,7 +574,7 @@ class IncomeFormDialog(QDialog):
             wallet = resolve_wallet(income.payment_method).value
             method_index = self.method_combo.findData(wallet)
         except WalletMappingError:
-            legacy = f"Legacy value requires selection: {income.payment_method}"
+            legacy = f"Cách trả cũ, cần chọn lại: {income.payment_method}"
             if self.method_combo.findText(legacy) < 0:
                 self.method_combo.addItem(legacy, None)
             method_index = self.method_combo.findText(legacy)
@@ -615,18 +624,18 @@ class IncomeFormDialog(QDialog):
         )
         self.save_btn.setEnabled(not self._identity_unresolved and editable)
         identity = (
-            f"Student {self._identity_text(income.student_id)} · "
-            f"Class {self._identity_text(income.class_id)} · "
-            f"Enrollment {self._identity_text(enrollment_id)}"
+            f"Học sinh {self._identity_text(income.student_id)} · "
+            f"Lớp {self._identity_text(income.class_id)} · "
+            f"Ghi danh {self._identity_text(enrollment_id)}"
         )
         if self._identity_unresolved:
-            identity += " — UNRESOLVED; không thể lưu. Xem lịch sử/đối soát trước."
+            identity += ". Không khớp dữ liệu nên không lưu được; cần đối soát trước."
         elif not editable:
-            identity += " — Income không ACTIVE; chỉ xem."
+            identity += ". Khoản thu đã hủy, chỉ xem."
         elif income.income_type == "Tuition" and enrollment_id is None:
-            identity += " — Legacy chưa đối soát; không tự gán Enrollment."
+            identity += ". Khoản cũ chưa đối soát, không tự gắn ghi danh."
         else:
-            identity += " — Chỉ sửa nội dung giao dịch; đối soát identity qua quy trình riêng."
+            identity += ". Ở đây chỉ sửa nội dung khoản thu."
         self.identity_label.setText(identity)
         self._initial_edit_values = {
             "amount": self.amount_spin.value(),
@@ -641,14 +650,14 @@ class IncomeFormDialog(QDialog):
     def _create_identity_payload(self):
         source_type = self.source_combo.currentText()
         if source_type == "Từ học sinh":
-            income_type = self.type_combo.currentText()
+            income_type = self._income_type()
             enrollment_id = None
 
             if income_type == "Tuition" and not self._is_edit:
                 choice = self.tuition_picker.selected_choice()
                 if choice is None:
                     raise IncomeValidationError(
-                        "Vui lòng tìm và chọn đúng Enrollment học phí."
+                        "Vui lòng tìm và chọn đúng ghi danh cần đóng học phí."
                     )
                 student_id = choice.student_id
                 class_id = choice.class_id
@@ -662,7 +671,7 @@ class IncomeFormDialog(QDialog):
                     enrollment_id = self.enrollment_combo.currentData()
                     if enrollment_id is None:
                         raise IncomeValidationError(
-                            "Vui lòng chọn đúng Enrollment cho khoản học phí."
+                            "Vui lòng chọn đúng ghi danh cho khoản học phí."
                         )
 
             note = self.note_edit.text().strip() or None
@@ -700,9 +709,9 @@ class IncomeFormDialog(QDialog):
             or not self._check_identity_display()
         ):
             QMessageBox.warning(
-                self, "Identity chưa an toàn",
-                "Identity đã lưu không được giải quyết hoặc hiển thị không khớp. "
-                "Mở lại khoản thu hoặc dùng quy trình đối soát được cấp quyền."
+                self, "Chưa lưu được",
+                "Học sinh, lớp hoặc ghi danh đã lưu không khớp với dữ liệu hiện có. "
+                "Mở lại khoản thu, hoặc nhờ người có quyền đối soát."
             )
             return
         self.unsaved_line.clear()
@@ -711,7 +720,7 @@ class IncomeFormDialog(QDialog):
             amount=amount,
             is_edit=self._is_edit,
             is_student=self.source_combo.currentIndex() == 0,
-            income_type=self.type_combo.currentText(),
+            income_type=self._income_type(),
             credit_checked=self.credit_enabled.isChecked(),
             credit_visible=self.credit_enabled.isVisible(),
         )
@@ -719,15 +728,15 @@ class IncomeFormDialog(QDialog):
             QMessageBox.warning(
                 self, "Lỗi",
                 "Số tiền thực nhận phải lớn hơn 0. Với miễn học phí 100%, "
-                "chọn giảm giá / credit, nhập khoản miễn và lý do. "
-                "Hợp đồng học phí 0 đồng không cần tạo Income."
+                "chọn giảm giá, nhập khoản miễn và lý do. "
+                "Ghi danh có học phí 0 đồng không cần ghi thu."
             )
             return
 
         payment_method = self.method_combo.currentData()
         if payment_method is None:
             QMessageBox.warning(
-                self, "Wallet required", "Select CASH or BANK before saving this transaction."
+                self, "Chưa chọn hình thức", "Chọn Tiền mặt hoặc Ngân hàng trước khi lưu."
             )
             return
         invoice_status = self.invoice_combo.currentData()
@@ -772,11 +781,11 @@ class IncomeFormDialog(QDialog):
                     credit_reason = self.credit_reason_edit.text().strip()
                     if credit_amount <= 0:
                         raise IncomeValidationError(
-                            "Vui lòng nhập số tiền giảm giá / tuition credit."
+                            "Vui lòng nhập số tiền giảm giá."
                         )
                     if not credit_reason:
                         raise IncomeValidationError(
-                            "Vui lòng nhập lý do giảm giá / tuition credit."
+                            "Vui lòng nhập lý do giảm giá."
                         )
                     if is_credit_only:
                         # No Income, wallet movement or imaginary receipt.
@@ -832,7 +841,7 @@ class IncomeFormDialog(QDialog):
                     return  # keep original Save key and failed files for retry
             self.accept()
         except (IncomeValidationError, TuitionAdjustmentValidationError) as exc:
-            QMessageBox.warning(self, "Lỗi xác thực", str(exc))
+            QMessageBox.warning(self, "Chưa lưu được", str(exc))
         except Exception as exc:
             logger.exception("Error saving income")
             if not self.unsaved_line.explain(exc):

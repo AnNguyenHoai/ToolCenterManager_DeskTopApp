@@ -10,7 +10,7 @@ def test_role_permissions_are_registered():
 def test_admin_shell_exposes_role_page():
     source = read('ui/admin_workspace/admin_workspace_shell.py')
     assert '"roles": PermissionDefinitions.ROLE_MANAGE' in source
-    assert '"label": "Roles & Permissions"' in source
+    assert '"label": "Vai trò và quyền"' in source
 
 def test_role_service_has_lifecycle_guards():
     source = read('services/permission_service.py')

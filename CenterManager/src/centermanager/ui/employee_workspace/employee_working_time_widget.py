@@ -15,6 +15,7 @@ from centermanager.core.based_on import based_on
 from centermanager.core.clock import get_clock
 from centermanager.core.data_areas import DataArea
 from centermanager.models.employee_working_time import EmployeeWorkingTimeEntry
+from centermanager.ui.words import WORK_TYPES, add_choices, choice_text, work_state_text
 from centermanager.ui.background_action import in_background
 from centermanager.ui.employee_workspace.error_boundary import (
     execute_ui_operation,
@@ -23,7 +24,6 @@ from centermanager.ui.employee_workspace.error_boundary import (
 from centermanager.ui.employee_workspace.saving_dialog import SavingDialog, save_from_dialog
 from centermanager.ui.employee_workspace.table_layout import (
     CENTER,
-    LEFT,
     RIGHT,
     EmployeeTableColumn,
     configure_employee_table,
@@ -53,7 +53,7 @@ WORKING_TIME_COLUMNS = [
 class WorkingTimeBookingDialog(SavingDialog):
     def __init__(self, parent=None, entry=None, default_date=None):
         super().__init__(parent)
-        self.setWindowTitle("Working Time")
+        self.setWindowTitle("Giờ làm")
         self.setMinimumWidth(420)
         form = QFormLayout(self)
         self.day = QDateEdit()
@@ -68,14 +68,14 @@ class WorkingTimeBookingDialog(SavingDialog):
         self.end = OptionalTimeEdit(suggest=time(17, 0))
         self.end.set_value(time(17, 0))
         self.typ = QComboBox()
-        self.typ.addItems(["WORK", "TEACHING", "MEETING", "TRAINING", "ADMIN", "OTHER"])
+        add_choices(self.typ, WORK_TYPES)
         self.notes = QLineEdit()
-        self.notes.setPlaceholderText("Optional")
-        form.addRow("Date", self.day)
-        form.addRow("Start", self.start)
-        form.addRow("End", self.end)
-        form.addRow("Work type", self.typ)
-        form.addRow("Notes", self.notes)
+        self.notes.setPlaceholderText("Không bắt buộc")
+        form.addRow("Ngày", self.day)
+        form.addRow("Bắt đầu", self.start)
+        form.addRow("Kết thúc", self.end)
+        form.addRow("Loại việc", self.typ)
+        form.addRow("Ghi chú", self.notes)
         buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
@@ -89,7 +89,7 @@ class WorkingTimeBookingDialog(SavingDialog):
         self.day.setDate(QDate(entry.work_date.year, entry.work_date.month, entry.work_date.day))
         self.start.setTime(QTime(entry.start_time.hour, entry.start_time.minute))
         self.end.set_value(entry.end_time)
-        self.typ.setCurrentText(entry.work_type)
+        self.typ.setCurrentIndex(self.typ.findData(entry.work_type))
         self.notes.setText(entry.notes or "")
 
     def values(self):
@@ -97,7 +97,7 @@ class WorkingTimeBookingDialog(SavingDialog):
             self.day.date().toPython(),
             self.start.time().toPython(),
             self.end.value(),
-            self.typ.currentText(),
+            self.typ.currentData(),
             self.notes.text().strip() or None,
         )
 
@@ -144,18 +144,18 @@ class EmployeeWorkingTimeWidget(QWidget):
         self.month.dateChanged.connect(
             lambda _date: load_rows(self, self.refresh, self.table)
         )
-        controls.addWidget(QLabel("Month"))
+        controls.addWidget(QLabel("Tháng"))
         controls.addWidget(self.month)
 
-        self.summary = QLabel("-")
+        self.summary = QLabel("—")
         self.summary.setWordWrap(True)
         controls.addWidget(self.summary, 1)
 
-        self.checkin = QPushButton("Check In")
-        self.checkout = QPushButton("Check Out")
-        self.add = QPushButton("Book Time")
-        self.edit = QPushButton("Edit")
-        self.delete = QPushButton("Delete")
+        self.checkin = QPushButton("Vào ca")
+        self.checkout = QPushButton("Ra ca")
+        self.add = QPushButton("Ghi giờ làm")
+        self.edit = QPushButton("Sửa")
+        self.delete = QPushButton("Xóa")
         for button in (self.checkin, self.checkout):
             controls.addWidget(button)
         if self.management:
@@ -165,7 +165,7 @@ class EmployeeWorkingTimeWidget(QWidget):
 
         self.table = QTableWidget(0, 7)
         self.table.setHorizontalHeaderLabels(
-            ["Date", "Start", "End", "Hours", "Work Type", "Source", "Status"]
+            ["Ngày", "Bắt đầu", "Kết thúc", "Số giờ", "Loại việc", "Nguồn", "Tình trạng"]
         )
         configure_employee_table(
             self.table,
@@ -201,7 +201,7 @@ class EmployeeWorkingTimeWidget(QWidget):
             entry = self._entries[entry_id]
             return [RowAction(
                 "Xem chi tiết",
-                lambda: WorkingTimeBookingDialog(self, entry).show_only("Working Time"), main=True,
+                lambda: WorkingTimeBookingDialog(self, entry).show_only("Giờ làm"), main=True,
             )]
         return [
             RowAction("Sửa", lambda: self._edit_entry(entry_id), main=True),
@@ -221,7 +221,7 @@ class EmployeeWorkingTimeWidget(QWidget):
         QMessageBox.warning(
             self,
             title,
-            f"Operation failed.\n\nReason: {exc}\n\nSee application log for technical details.",
+            f"Chưa thực hiện được.\n\n{exc}",
         )
 
     def refresh(self):
@@ -237,11 +237,11 @@ class EmployeeWorkingTimeWidget(QWidget):
                 values = [
                     entry.work_date.strftime("%d/%m/%Y"),
                     entry.start_time.strftime("%H:%M"),
-                    entry.end_time.strftime("%H:%M") if entry.end_time else "OPEN",
+                    entry.end_time.strftime("%H:%M") if entry.end_time else "Chưa ra ca",
                     f"{minutes / 60:.2f}",
-                    entry.work_type,
-                    entry.source,
-                    entry.status,
+                    choice_text(WORK_TYPES, entry.work_type),
+                    work_state_text(entry.source),
+                    work_state_text(entry.status),
                 ]
                 set_employee_row(
                     self.table,
@@ -253,17 +253,17 @@ class EmployeeWorkingTimeWidget(QWidget):
 
             summary = self.service.monthly_summary(self.employee.id, start.year, start.month)
             self.summary.setText(
-                f"Actual {summary['actual_minutes']/60:.2f}h  •  "
-                f"Expected {summary['expected_minutes']/60:.2f}h  •  "
-                f"Overtime {summary['overtime_minutes']/60:.2f}h  •  "
-                f"Shortfall {summary['shortfall_minutes']/60:.2f}h"
+                f"Thực tế {summary['actual_minutes']/60:.2f} giờ  ·  "
+                f"Theo lịch {summary['expected_minutes']/60:.2f} giờ  ·  "
+                f"Làm thêm {summary['overtime_minutes']/60:.2f} giờ  ·  "
+                f"Thiếu {summary['shortfall_minutes']/60:.2f} giờ"
             )
 
         def on_error(exc):
             # Nothing of another month may stay on the screen.
             self.table.setRowCount(0)
             self.summary.setText(NOT_LOADED_TITLE)
-            self._handle_error("Working Time", exc)
+            self._handle_error("Giờ làm", exc)
 
         execute_ui_operation(
             logger_obj=logger,
@@ -282,7 +282,7 @@ class EmployeeWorkingTimeWidget(QWidget):
             action=lambda: save_from_dialog(
                 dialog, lambda: self.service.create_booking(self.employee.id, *dialog.values())
             ) and show_change(self, self.refresh),
-            on_error=lambda exc: self._handle_error("Working Time", exc),
+            on_error=lambda exc: self._handle_error("Giờ làm", exc),
             employee_id=self.employee.id,
             capability="working_time.manage",
         )
@@ -326,7 +326,7 @@ class EmployeeWorkingTimeWidget(QWidget):
         about = dict(
             logger_obj=logger,
             operation="working_time.update_booking",
-            on_error=lambda exc: self._handle_error("Working Time", exc),
+            on_error=lambda exc: self._handle_error("Giờ làm", exc),
             employee_id=self.employee.id,
             record_id=entry_id,
             capability="working_time.manage",
@@ -344,14 +344,14 @@ class EmployeeWorkingTimeWidget(QWidget):
     def _delete_entry(self, entry_id):
         if QMessageBox.question(
             self,
-            "Delete working time",
-            "Delete selected working-time entry?",
+            "Xóa giờ làm",
+            "Xóa lần ghi giờ làm này?",
         ) == QMessageBox.StandardButton.Yes:
             if (yield from ui_operation(
                 logger_obj=logger,
                 operation="working_time.delete_entry",
                 action=lambda: self.service.delete_entry(entry_id),
-                on_error=lambda exc: self._handle_error("Working Time", exc),
+                on_error=lambda exc: self._handle_error("Giờ làm", exc),
                 employee_id=self.employee.id,
                 record_id=entry_id,
                 capability="working_time.manage",
@@ -364,7 +364,7 @@ class EmployeeWorkingTimeWidget(QWidget):
             logger_obj=logger,
             operation="working_time.check_in",
             action=lambda: self.service.check_in(self.employee.id),
-            on_error=lambda exc: self._handle_error("Check In", exc),
+            on_error=lambda exc: self._handle_error("Vào ca", exc),
             employee_id=self.employee.id,
             capability="working_time.create.self",
         )):
@@ -377,10 +377,10 @@ class EmployeeWorkingTimeWidget(QWidget):
             rows = self.service.list_entries(self.employee.id, today, today)
             open_rows = [e for e in rows if e.status == EmployeeWorkingTimeEntry.STATUS_OPEN]
             if not open_rows:
-                raise ValueError("No open working-time entry to check out.")
+                raise ValueError("Hôm nay chưa vào ca nên chưa ra ca được.")
             if len(open_rows) > 1:
                 raise ValueError(
-                    "Multiple open working-time entries were found; check-out was blocked to protect data integrity."
+                    "Hôm nay có nhiều lần vào ca chưa ra ca. Hãy nhờ quản lý sửa giờ làm trước."
                 )
             self.service.check_out(open_rows[0].id)
 
@@ -388,7 +388,7 @@ class EmployeeWorkingTimeWidget(QWidget):
             logger_obj=logger,
             operation="working_time.check_out",
             action=action,
-            on_error=lambda exc: self._handle_error("Check Out", exc),
+            on_error=lambda exc: self._handle_error("Ra ca", exc),
             employee_id=self.employee.id,
             capability="working_time.create.self",
         )):

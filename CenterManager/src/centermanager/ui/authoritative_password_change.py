@@ -54,7 +54,7 @@ class AuthoritativePasswordChangeCoordinator:
         if not self._active:
             return
         self._apply_restriction(
-            "Password update required. Preparing secure write access..."
+            "Cần đổi mật khẩu. Đang xin quyền sửa…"
         )
         self._request_write()
 
@@ -65,7 +65,7 @@ class AuthoritativePasswordChangeCoordinator:
             self._window.app_top_bar.setEnabled(False)
             self._window.app_top_bar.set_transaction_text(message)
             self._window.app_top_bar.set_editor_state(
-                "Password update required",
+                "Cần đổi mật khẩu",
                 "warning",
             )
         self._window.statusBar().showMessage(message)
@@ -80,32 +80,32 @@ class AuthoritativePasswordChangeCoordinator:
 
         if self._transaction.state == WriteTransactionState.WAITING:
             self._apply_restriction(
-                "Waiting for the current editor before updating your password..."
+                "Đang chờ người khác sửa xong rồi mới đổi được mật khẩu…"
             )
             return
 
         if self._transaction.state != WriteTransactionState.IDLE:
             self._fail_closed(
-                "Password update cannot start because the write transaction "
-                f"is {self._transaction.state.name}."
+                "Chưa đổi được mật khẩu vì phiên sửa đang ở trạng thái "
+                f"{self._transaction.state.name}."
             )
             return
 
         granted = self._transaction.start_editing()
         if granted:
-            self._apply_restriction("Secure write access ready. Updating password...")
+            self._apply_restriction("Đã có quyền sửa. Đang đổi mật khẩu…")
             QTimer.singleShot(0, self._open_change_dialog)
             return
 
         if self._transaction.state == WriteTransactionState.WAITING:
             self._apply_restriction(
-                "Waiting for the current editor before updating your password..."
+                "Đang chờ người khác sửa xong rồi mới đổi được mật khẩu…"
             )
             return
 
         self._fail_closed(
             self._transaction.last_start_error
-            or "Could not acquire secure write access for the password update."
+            or "Chưa nhận được quyền sửa để đổi mật khẩu."
         )
 
     def _on_write_granted(self, event) -> None:
@@ -125,7 +125,7 @@ class AuthoritativePasswordChangeCoordinator:
             self._transaction.on_write_granted()
 
         if self._transaction.is_editing:
-            self._apply_restriction("Secure write access ready. Updating password...")
+            self._apply_restriction("Đã có quyền sửa. Đang đổi mật khẩu…")
             self._open_change_dialog()
 
     def _open_change_dialog(self) -> None:
@@ -135,7 +135,7 @@ class AuthoritativePasswordChangeCoordinator:
         # Re-read after WRITE acquisition because handoff may replace runtime DB.
         fresh_user = self._permission_service.get_user(self._user_id)
         if fresh_user is None:
-            self._fail_closed("The authenticated account is no longer available.")
+            self._fail_closed("Tài khoản này không còn nữa.")
             return
 
         if (
@@ -144,9 +144,9 @@ class AuthoritativePasswordChangeCoordinator:
         ):
             self._transaction.cancel_editing(force=True)
             self._abort_and_close(
-                "Your account authorization changed on another computer while "
-                "this machine was waiting. Please restart CenterManager and "
-                "sign in again so permissions can be rebuilt safely."
+                "Quyền của tài khoản đã thay đổi ở máy khác trong lúc "
+                "máy này đang chờ. Hãy mở lại ứng dụng và "
+                "đăng nhập lại để nhận đúng quyền."
             )
             return
 
@@ -156,9 +156,9 @@ class AuthoritativePasswordChangeCoordinator:
             # strength of the old password; release WRITE and require re-login.
             self._transaction.cancel_editing(force=True)
             self._abort_and_close(
-                "Your account credentials changed on another computer while "
-                "this machine was waiting. Please restart CenterManager and "
-                "sign in with the current password."
+                "Mật khẩu của tài khoản đã thay đổi ở máy khác trong lúc "
+                "máy này đang chờ. Hãy mở lại ứng dụng và "
+                "đăng nhập bằng mật khẩu hiện tại."
             )
             return
 
@@ -169,8 +169,8 @@ class AuthoritativePasswordChangeCoordinator:
 
         if result != ChangePasswordDialog.DialogCode.Accepted:
             self._abort_and_close(
-                "Password update was cancelled. CenterManager will close "
-                "without granting workspace access."
+                "Bạn chưa đổi mật khẩu. Ứng dụng sẽ đóng "
+                "và chưa cho vào làm việc."
             )
             return
 
@@ -184,8 +184,8 @@ class AuthoritativePasswordChangeCoordinator:
         )
         if not published and not self._failure_shown:
             self._fail_closed(
-                "The password was changed locally but could not be published "
-                "authoritatively. Workspace access remains blocked."
+                "Mật khẩu đã đổi trên máy này nhưng chưa đồng bộ được. "
+                "Vì vậy chưa vào làm việc được."
             )
 
     def _on_publish_success(self) -> None:
@@ -204,8 +204,8 @@ class AuthoritativePasswordChangeCoordinator:
         fresh_user = self._permission_service.get_user(self._user_id)
         if fresh_user is None or fresh_user.force_password_change:
             self._fail_closed(
-                "Password publication completed but the authoritative account "
-                "state could not be verified."
+                "Đã đồng bộ mật khẩu nhưng chưa xác nhận được "
+                "trạng thái tài khoản."
             )
             return
         self._complete(fresh_user)
@@ -220,7 +220,7 @@ class AuthoritativePasswordChangeCoordinator:
             self._window.app_top_bar.setEnabled(True)
         self._window._update_write_buttons()
         self._window.statusBar().showMessage(
-            "Password updated and published successfully.",
+            "Đã đổi mật khẩu và đồng bộ.",
             5000,
         )
         logger.info(
@@ -230,18 +230,18 @@ class AuthoritativePasswordChangeCoordinator:
 
     def _on_publish_failure(self, error: str) -> None:
         self._fail_closed(
-            "Could not publish the password update. "
-            f"CenterManager will remain locked. Details: {error}"
+            "Chưa đồng bộ được mật khẩu mới. "
+            f"Ứng dụng vẫn khóa. Chi tiết: {error}"
         )
 
     def _fail_closed(self, message: str) -> None:
         logger.error("Forced password change failed closed: %s", message)
         self._failure_shown = True
-        self._apply_restriction("Password update failed. Workspace access is blocked.")
+        self._apply_restriction("Chưa đổi được mật khẩu nên chưa vào làm việc được.")
         QMessageBox.critical(
             self._window,
-            "Password Update Failed",
-            message + "\n\nClose CenterManager and try again after checking connectivity.",
+            "Chưa đổi được mật khẩu",
+            message + "\n\nHãy đóng ứng dụng, kiểm tra mạng rồi thử lại.",
         )
 
     def _abort_and_close(self, message: str) -> None:
@@ -253,7 +253,7 @@ class AuthoritativePasswordChangeCoordinator:
             logger.exception("Failed to release password-change WRITE transaction")
         QMessageBox.information(
             self._window,
-            "Password Update Required",
+            "Cần đổi mật khẩu",
             message,
         )
         QTimer.singleShot(0, self._window.close)

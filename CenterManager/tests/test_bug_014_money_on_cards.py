@@ -20,6 +20,7 @@ from centermanager.ui.shared import MetricCard, StatisticGrid  # noqa: E402
 # Room for the page in the main window at 1366x768.
 SMALL_SCREEN = (938, 494)
 HUNDREDS_OF_BILLIONS = Decimal("987654321098")
+from centermanager.ui.words import money_text
 
 
 class _Money:
@@ -62,7 +63,7 @@ def test_the_dashboard_shows_every_digit_on_a_small_screen(qapp, amount) -> None
 
     viewport = page.findChild(QScrollArea).viewport()
     values = [card.value_label for card in page.stats_grid._cards]
-    assert values[2].text() == f"{-amount:,.0f} VND"
+    assert values[2].text() == money_text(-amount)
     for value in values:
         shown = QRect(value.mapTo(viewport, QPoint(0, 0)), value.size())
         assert _is_whole(value), value.text()
@@ -72,7 +73,7 @@ def test_the_dashboard_shows_every_digit_on_a_small_screen(qapp, amount) -> None
 
 @pytest.mark.parametrize("width", [560, 700])
 def test_wide_charts_do_not_push_the_cards_out_of_sight(qapp, width) -> None:
-    """The page needs more width than this; the cards do not."""
+    """Since FEAT-023 the titles of the charts wrap, so the page itself fits too."""
     page = FinanceDashboardPage(_Money(HUNDREDS_OF_BILLIONS))
     page.resize(width, 494)
     page.show()
@@ -80,7 +81,7 @@ def test_wide_charts_do_not_push_the_cards_out_of_sight(qapp, width) -> None:
     _settle(qapp)
 
     scroll = page.findChild(QScrollArea)
-    assert scroll.horizontalScrollBar().maximum() > 0
+    assert scroll.horizontalScrollBar().maximum() == 0
     for card in page.stats_grid._cards:
         left = card.mapTo(scroll.viewport(), QPoint(0, 0)).x()
         assert _is_whole(card.value_label)

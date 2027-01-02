@@ -6,11 +6,11 @@ from enum import Enum
 from typing import Any, Callable, Dict, List, Optional, Union
 
 from PySide6.QtCore import QPoint, Qt, Signal
+from PySide6.QtGui import QColor, QFont
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QFrame,
     QHBoxLayout,
-    QHeaderView,
     QLabel,
     QStackedWidget,
     QTableWidget,
@@ -37,6 +37,7 @@ from centermanager.ui.design_system.tokens import (
     SPACING,
     TYPOGRAPHY,
 )
+from centermanager.ui.shared.column_widths import fit_columns
 from centermanager.ui.shared.row_actions import on_enter
 from centermanager.ui.shared.sorting import sorted_records
 
@@ -65,14 +66,14 @@ class BulkActionBar(QFrame):
         )
         layout.setSpacing(SPACING["sm"])
 
-        self.count_label = QLabel("0 selected", self)
+        self.count_label = QLabel("Đã chọn 0", self)
         self.count_label.setObjectName("DataBulkSelectionCount")
         layout.addWidget(self.count_label)
         layout.addStretch()
         self.actions_layout = layout
 
         self.clear_button = Button(
-            "Clear selection",
+            "Bỏ chọn",
             variant=ButtonVariant.GHOST,
             size=ComponentSize.SMALL,
             parent=self,
@@ -123,8 +124,75 @@ class BulkActionBar(QFrame):
 
     def set_selection_count(self, count: int) -> None:
         count = max(0, int(count))
-        self.count_label.setText(f"{count} selected")
+        self.count_label.setText(f"Đã chọn {count}")
         self.setVisible(count > 0)
+
+
+class _TotalsRow(QTableWidget):
+    """One line with the sums, as wide as the columns above it."""
+
+    def __init__(self, table: QTableWidget, parent: QWidget) -> None:
+        super().__init__(1, table.columnCount(), parent)
+        self.setObjectName("DataTableTotals")
+        self._table = table
+        height = COMPONENT_METRICS["data_table_row_height_comfortable"]
+        self.horizontalHeader().setVisible(False)
+        self.horizontalHeader().setMinimumSectionSize(1)
+        self.verticalHeader().setVisible(False)
+        self.verticalHeader().setMinimumSectionSize(1)
+        self.setRowHeight(0, height)
+        self.setFixedHeight(height)
+        self.setShowGrid(False)
+        self.setWordWrap(False)
+        self.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        self.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        table.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        table.horizontalHeader().sectionResized.connect(
+            lambda column, _old, width: self.setColumnWidth(column, width)
+        )
+        bar = table.horizontalScrollBar()
+        bar.rangeChanged.connect(lambda _low, _high: self._follow())
+        bar.valueChanged.connect(lambda _value: self._follow())
+        self.setStyleSheet(f"""
+            QTableWidget#DataTableTotals {{
+                background-color: {COLORS["surface_app"]};
+                color: {COLORS["text_primary"]};
+                border: {COMPONENT_METRICS["border_width"]}px solid {COLORS["border_default"]};
+                border-top: none;
+                border-radius: {RADIUS["md"]}px;
+            }}
+            QTableWidget#DataTableTotals::item {{
+                padding-left: {SPACING["md"]}px; padding-right: {SPACING["md"]}px; border: none;
+            }}
+        """)
+        self.hide()
+
+    def _follow(self) -> None:
+        for column in range(self.columnCount()):
+            self.setColumnWidth(column, self._table.columnWidth(column))
+        # The rows lose the width of their scroll bar; the line below has none.
+        self.horizontalScrollBar().setRange(0, self._table.horizontalScrollBar().maximum())
+        self.horizontalScrollBar().setValue(self._table.horizontalScrollBar().value())
+
+    def show_values(self, cells) -> None:
+        font = QFont(self._table.font())
+        font.setWeight(QFont.Weight.DemiBold)
+        for column, (text, alignment, tone) in enumerate(cells):
+            cell = QTableWidgetItem(text)
+            cell.setTextAlignment(alignment)
+            cell.setFont(font)
+            cell.setToolTip(text)
+            if tone:
+                cell.setForeground(QColor(COLORS[tone]))
+            self.setItem(0, column, cell)
+        self._follow()
+
+    def value(self, column: int) -> str:
+        return self.item(0, column).text()
 
 
 class DataTable(QWidget):
@@ -145,12 +213,13 @@ class DataTable(QWidget):
         page_size: int = 20,
         *,
         density: Union[TableDensity, str] = TableDensity.COMFORTABLE,
-        empty_title: str = "No results",
-        empty_message: str = "No records match the current view.",
+        empty_title: str = "Chưa có dữ liệu",
+        empty_message: str = "Không có dòng nào khớp với bộ lọc đang chọn.",
         sort_local_data: bool = False,
     ) -> None:
         """``sort_local_data``: rows given to ``set_data`` are ordered here, for a page that
-        holds them all. A row may carry ``"_sort": {key: value}`` where the text of a cell
+        holds them all. A row may carry ``"_tones": {key: name of a color}``,
+        ``"_tips": {key: tooltip}`` and ``"_sort": {key: value}`` where the text of a cell
         does not order well, such as a date or money.
         """
         super().__init__(parent)
@@ -165,6 +234,7 @@ class DataTable(QWidget):
         self._sort_local_data = sort_local_data
         self._server_side = False
         self._density = self._normalize_density(density)
+        self._totals: Optional[Dict[str, str]] = None
         self._empty_title = empty_title
         self._empty_message = empty_message
 
@@ -213,19 +283,19 @@ class DataTable(QWidget):
         self.table.setHorizontalHeaderLabels([c["label"] for c in self._columns])
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
-        self.table.setAlternatingRowColors(True)
         self.table.setShowGrid(False)
         self.table.setWordWrap(False)
         self.table.setTextElideMode(Qt.TextElideMode.ElideRight)
         self.table.verticalHeader().setVisible(False)
-        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         self.table.horizontalHeader().setMinimumSectionSize(
             COMPONENT_METRICS["data_table_min_column_width"]
         )
         self.table.horizontalHeader().setFixedHeight(
             COMPONENT_METRICS["data_table_header_height"]
         )
-        self.table.horizontalHeader().setStretchLastSection(True)
+        for index, column in enumerate(self._columns):
+            self.table.horizontalHeaderItem(index).setTextAlignment(self._alignment(column))
+        fit_columns(self.table)
         self.table.horizontalHeader().setSortIndicatorShown(False)
         self.table.setSortingEnabled(False)
         self.table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
@@ -233,21 +303,20 @@ class DataTable(QWidget):
             f"""
             QTableWidget#DataTableGrid {{
                 background-color: {COLORS["surface_page"]};
-                alternate-background-color: {COLORS["gray_50"]};
                 color: {COLORS["text_primary"]};
                 border: {COMPONENT_METRICS["border_width"]}px solid {COLORS["border_default"]};
                 border-radius: {RADIUS["md"]}px;
                 selection-background-color: {COLORS["action_primary_selected"]};
                 selection-color: {COLORS["action_primary_hover"]};
                 font-family: {FONT_FAMILY};
-                font-size: {TYPOGRAPHY["body_small"]}px;
+                font-size: {TYPOGRAPHY["body"]}px;
             }}
             QTableWidget#DataTableGrid:focus {{
                 border: 2px solid {COLORS["focus_ring"]};
             }}
             QTableWidget#DataTableGrid::item {{
-                padding-left: {SPACING["sm"]}px;
-                padding-right: {SPACING["sm"]}px;
+                padding-left: {SPACING["md"]}px;
+                padding-right: {SPACING["md"]}px;
                 border-bottom: {COMPONENT_METRICS["border_width"]}px solid {COLORS["border_subtle"]};
             }}
             QTableWidget#DataTableGrid::item:hover {{
@@ -258,14 +327,14 @@ class DataTable(QWidget):
                 color: {COLORS["action_primary_hover"]};
             }}
             QHeaderView::section {{
-                background-color: {COLORS["gray_50"]};
+                background-color: {COLORS["surface_app"]};
                 color: {COLORS["text_secondary"]};
                 border: none;
                 border-bottom: {COMPONENT_METRICS["border_width"]}px solid {COLORS["border_default"]};
-                padding-left: {SPACING["sm"]}px;
-                padding-right: {SPACING["sm"]}px;
+                padding-left: {SPACING["md"]}px;
+                padding-right: {SPACING["md"]}px;
                 font-family: {FONT_FAMILY};
-                font-size: {TYPOGRAPHY["body_small"]}px;
+                font-size: {TYPOGRAPHY["caption"]}px;
                 font-weight: {FONT_WEIGHTS["semibold"]};
             }}
             QHeaderView::section:hover {{
@@ -284,7 +353,7 @@ class DataTable(QWidget):
         self.content_stack.addWidget(self.empty_state)
 
         self.loading_state = LoadingState(
-            "Loading data...",
+            "Đang tải dữ liệu…",
             skeleton_rows=5,
             parent=self.content_stack,
         )
@@ -292,6 +361,9 @@ class DataTable(QWidget):
 
         self.error_state: Optional[ErrorState] = None
         layout.addWidget(self.content_stack, 1)
+        self.totals = _TotalsRow(self.table, self)
+        fit_columns(self.table, self.totals)
+        layout.addWidget(self.totals)
 
         self.footer = QFrame(self)
         self.footer.setObjectName("DataTableFooter")
@@ -302,21 +374,21 @@ class DataTable(QWidget):
         )
         pagination.setSpacing(SPACING["sm"])
 
-        self.result_label = QLabel("0 results", self.footer)
+        self.result_label = QLabel("0 dòng", self.footer)
         self.result_label.setObjectName("DataTableResultCount")
         pagination.addWidget(self.result_label)
         pagination.addStretch()
 
         self.prev_btn = Button(
-            "Previous",
+            "Trước",
             variant=ButtonVariant.GHOST,
             size=ComponentSize.SMALL,
             parent=self.footer,
         )
-        self.page_label = QLabel("Page 1 of 1", self.footer)
+        self.page_label = QLabel("Trang 1/1", self.footer)
         self.page_label.setObjectName("DataTablePageLabel")
         self.next_btn = Button(
-            "Next",
+            "Sau",
             variant=ButtonVariant.GHOST,
             size=ComponentSize.SMALL,
             parent=self.footer,
@@ -325,9 +397,11 @@ class DataTable(QWidget):
         pagination.addWidget(self.page_label)
         pagination.addWidget(self.next_btn)
 
-        rows_label = QLabel("Rows per page", self.footer)
+        rows_label = QLabel("Số dòng mỗi trang", self.footer)
         rows_label.setObjectName("DataTableRowsLabel")
         pagination.addWidget(rows_label)
+        for label in (self.result_label, rows_label):
+            label.setMinimumWidth(1)  # In a narrow window the buttons are what must stay whole.
         size_options = ["10", "20", "50", "100"]
         if str(self._page_size) not in size_options:
             size_options.append(str(self._page_size))
@@ -337,7 +411,7 @@ class DataTable(QWidget):
             parent=self.footer,
         )
         self.page_size_combo.setCurrentText(str(self._page_size))
-        self.page_size_combo.setAccessibleName("Rows per page")
+        self.page_size_combo.setAccessibleName("Số dòng mỗi trang")
         pagination.addWidget(self.page_size_combo)
 
         self.footer.setStyleSheet(
@@ -359,6 +433,15 @@ class DataTable(QWidget):
         )
         layout.addWidget(self.footer)
 
+    @staticmethod
+    def _alignment(column: Dict[str, Any]) -> Qt.AlignmentFlag:
+        """``"align": "right"`` in a column is for numbers and amounts."""
+        side = (
+            Qt.AlignmentFlag.AlignRight if column.get("align") == "right"
+            else Qt.AlignmentFlag.AlignLeft
+        )
+        return side | Qt.AlignmentFlag.AlignVCenter
+
     def _connect_signals(self) -> None:
         self.prev_btn.clicked.connect(self._prev_page)
         self.next_btn.clicked.connect(self._next_page)
@@ -367,6 +450,7 @@ class DataTable(QWidget):
         self.table.itemSelectionChanged.connect(self._on_selection_changed)
         self.table.doubleClicked.connect(lambda idx: self.row_double_clicked.emit(idx.row()))
         self.table.customContextMenuRequested.connect(self._on_context_menu)
+        self.content_stack.currentChanged.connect(lambda _index: self._place_totals())
         on_enter(self.table, self.row_double_clicked.emit)
 
     def set_density(self, density: Union[TableDensity, str]) -> None:
@@ -386,6 +470,25 @@ class DataTable(QWidget):
         self.empty_state.message_label.setText(message)
         self.empty_state.message_label.setVisible(bool(message))
 
+    def set_totals(self, values: Optional[Dict[str, str]], tones: Optional[Dict[str, str]] = None) -> None:
+        """The line below the rows, by column: the sum of every row found, not of this page.
+
+        ``None`` takes it away. ``tones`` are names of colors, as in the rows.
+        """
+        self._totals = values
+        if values is not None:
+            self.totals.show_values([
+                (values.get(column["key"], ""), self._alignment(column),
+                 (tones or {}).get(column["key"]))
+                for column in self._columns
+            ])
+        self._place_totals()
+
+    def _place_totals(self) -> None:
+        self.totals.setVisible(
+            self._totals is not None and self.content_stack.currentWidget() is self.table
+        )
+
     def set_loading(self, loading: bool = True) -> None:
         if loading:
             self.content_stack.setCurrentWidget(self.loading_state)
@@ -396,7 +499,7 @@ class DataTable(QWidget):
         self,
         message: str,
         *,
-        title: str = "Unable to load data",
+        title: str = "Chưa tải được dữ liệu",
         retry_callback: Optional[Callable[[], None]] = None,
     ) -> None:
         if self.error_state is not None:
@@ -405,7 +508,7 @@ class DataTable(QWidget):
         self.error_state = ErrorState(
             title=title,
             description=message,
-            retry_text="Try again" if retry_callback is not None else None,
+            retry_text="Thử lại" if retry_callback is not None else None,
             retry_callback=retry_callback,
             parent=self.content_stack,
         )
@@ -463,13 +566,21 @@ class DataTable(QWidget):
         self.table.setRowCount(len(page_data))
         self.table.setColumnCount(len(self._columns))
 
+        strong = QFont(self.table.font())
+        strong.setWeight(QFont.Weight.DemiBold)
         for row, item in enumerate(page_data):
             for col, col_def in enumerate(self._columns):
                 key = col_def["key"]
                 value = item.get(key, "")
                 cell = QTableWidgetItem(str(value))
                 cell.setFlags(cell.flags() & ~Qt.ItemFlag.ItemIsEditable)
-                cell.setToolTip(str(value))
+                cell.setToolTip(item.get("_tips", {}).get(key) or str(value))
+                cell.setTextAlignment(self._alignment(col_def))
+                tone = item.get("_tones", {}).get(key)
+                if tone:
+                    cell.setForeground(QColor(COLORS[tone]))
+                if col_def.get("strong"):
+                    cell.setFont(strong)
                 self.table.setItem(row, col, cell)
             if self._columns:
                 self.table.item(row, 0).setData(Qt.ItemDataRole.UserRole, item.get("_id"))
@@ -479,7 +590,7 @@ class DataTable(QWidget):
         total_pages = max(1, (self._total_rows + self._page_size - 1) // self._page_size)
         if self._current_page >= total_pages:
             self._current_page = total_pages - 1
-        self.page_label.setText(f"Page {self._current_page + 1} of {total_pages}")
+        self.page_label.setText(f"Trang {self._current_page + 1}/{total_pages}")
         self.prev_btn.setEnabled(self._current_page > 0 and self._total_rows > 0)
         self.next_btn.setEnabled(self._current_page < total_pages - 1 and self._total_rows > 0)
         self._update_result_label()
@@ -487,7 +598,7 @@ class DataTable(QWidget):
 
     def _update_result_label(self) -> None:
         if self._total_rows <= 0:
-            self.result_label.setText("0 results")
+            self.result_label.setText("0 dòng")
             return
         if self._server_side:
             start = self._current_page * self._page_size + 1
@@ -495,7 +606,7 @@ class DataTable(QWidget):
         else:
             start = self._current_page * self._page_size + 1
             end = min(start + self.table.rowCount() - 1, self._total_rows)
-        self.result_label.setText(f"{start}-{end} of {self._total_rows}")
+        self.result_label.setText(f"{start}–{end} trong {self._total_rows} dòng")
 
     def _show_data_state(self) -> None:
         if self._total_rows <= 0 or self.table.rowCount() <= 0:
@@ -535,7 +646,7 @@ class DataTable(QWidget):
     def _update_navigation_only(self) -> None:
         """Update server-mode footer while the owner loads the requested page."""
         total_pages = max(1, (self._total_rows + self._page_size - 1) // self._page_size)
-        self.page_label.setText(f"Page {self._current_page + 1} of {total_pages}")
+        self.page_label.setText(f"Trang {self._current_page + 1}/{total_pages}")
         self.prev_btn.setEnabled(self._current_page > 0)
         self.next_btn.setEnabled(self._current_page < total_pages - 1)
 

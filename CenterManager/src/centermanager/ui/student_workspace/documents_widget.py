@@ -2,18 +2,21 @@
 from typing import Optional, List
 from pathlib import Path
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
-    QScrollArea, QFrame, QFileDialog, QMessageBox, QDialog,
+    QFrame, QFileDialog, QMessageBox, QDialog,
     QFormLayout, QLineEdit, QDialogButtonBox
 )
 
+from centermanager.ui.design_system.desktop import ElidedLabel, set_role
+from centermanager.ui.find_widgets import widgets_in
+from centermanager.ui.design_system.foundation import AppDialog
 from centermanager.core.capabilities import Capability
 from centermanager.models.document import Document
 from centermanager.services.student_document_service import StudentDocumentService
 from centermanager.ui.background_action import in_background
-from centermanager.ui.design_system.tokens import COLORS, TYPOGRAPHY, SPACING, BORDER_RADIUS
+from centermanager.ui.design_system.tokens import SPACING
 from centermanager.ui.edit_access import restrict, server_mode
 from centermanager.ui.file_transfer import SAVE_AS_LABEL, FileTransfer
 from centermanager.ui.page_loading import show_change
@@ -24,45 +27,28 @@ class DocumentCard(QFrame):
     def __init__(self, doc: Document, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self._doc = doc
-        self.setFrameStyle(QFrame.Shape.Box | QFrame.Shadow.Plain)
-        self.setStyleSheet("""
-            QFrame {
-                border: 1px solid #e0e0e0;
-                border-radius: 4px;
-                background: white;
-                padding: 6px 10px;
-                margin: 2px 0;
-            }
-            QFrame:hover {
-                background: #f5f5f5;
-            }
-        """)
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        set_role(self, "card")
+        self.setToolTip("Bấm đúp để mở file")
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(6, 6, 6, 6)
-        layout.setSpacing(2)
+        layout.setContentsMargins(SPACING["md"], SPACING["sm"], SPACING["md"], SPACING["sm"])
+        layout.setSpacing(SPACING["xs"])
 
         header = QHBoxLayout()
-        name_label = QLabel(doc.file_name)
-        name_label.setStyleSheet("font-weight: bold; font-size: 13px;")
-        header.addWidget(name_label)
-        if doc.document_type:
-            type_label = QLabel(doc.document_type)
-            type_label.setStyleSheet("color: #888; font-size: 12px;")
-            header.addWidget(type_label)
-        header.addStretch()
-        time_label = QLabel(doc.created_at.strftime("%d/%m/%Y"))
-        time_label.setStyleSheet("color: #888; font-size: 11px;")
-        header.addWidget(time_label)
+        name_label = set_role(ElidedLabel(doc.file_name, parent=self), "strong")
+        header.addWidget(name_label, 1)
+        about = " · ".join(filter(None, (doc.document_type, f"{doc.created_at:%d/%m/%Y}")))
+        header.addWidget(set_role(QLabel(about), "quiet"))
 
-        self.save_as_btn = QPushButton(SAVE_AS_LABEL)
+        self.open_btn = set_role(QPushButton("Mở"), "link")
+        self.open_btn.clicked.connect(lambda: self._ask_widget("_open_document"))
+        header.addWidget(self.open_btn)
+
+        self.save_as_btn = set_role(QPushButton(SAVE_AS_LABEL), "link")
         self.save_as_btn.setVisible(server_mode())
         self.save_as_btn.clicked.connect(lambda: self._ask_widget("_save_document_as"))
         header.addWidget(self.save_as_btn)
 
-        self.delete_btn = QPushButton("✕")
-        self.delete_btn.setStyleSheet("background: transparent; border: none; color: red; font-size: 14px;")
-        self.delete_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.delete_btn = set_role(QPushButton("Xóa"), "link")
         self.delete_btn.clicked.connect(self._delete)
         header.addWidget(self.delete_btn)
 
@@ -71,7 +57,7 @@ class DocumentCard(QFrame):
         if doc.description:
             desc = QLabel(doc.description)
             desc.setWordWrap(True)
-            desc.setStyleSheet("font-size: 12px; color: #555;")
+            set_role(desc, "quiet")
             layout.addWidget(desc)
 
     def _delete(self) -> None:
@@ -106,25 +92,21 @@ class DocumentsWidget(QWidget):
         layout.setSpacing(SPACING['sm'])
 
         header = QHBoxLayout()
+        header.addWidget(set_role(QLabel("Tài liệu của học sinh"), "sectionTitle"))
         header.addStretch()
-        self.upload_btn = QPushButton("+ Upload")
-        self.upload_btn.setFixedHeight(32)
+        self.upload_btn = QPushButton("Thêm tài liệu")
         self.upload_btn.clicked.connect(self._on_upload)
         header.addWidget(self.upload_btn)
         layout.addLayout(header)
-        self.transfer = FileTransfer(self, title="Documents")
+        self.transfer = FileTransfer(self, title="Tài liệu")
         self.transfer.busy_changed.connect(lambda _busy: self.set_write_enabled(self._write_enabled))
         layout.addWidget(self.transfer)
 
-        self.scroll = QScrollArea()
-        self.scroll.setWidgetResizable(True)
-        self.scroll.setFrameShape(QFrame.Shape.NoFrame)
         self.container = QWidget()
         self.container_layout = QVBoxLayout(self.container)
-        self.container_layout.setContentsMargins(0, SPACING['xs'], 0, 0)
-        self.container_layout.setSpacing(SPACING['xs'])
-        self.scroll.setWidget(self.container)
-        layout.addWidget(self.scroll)
+        self.container_layout.setContentsMargins(0, 0, 0, 0)
+        self.container_layout.setSpacing(SPACING['sm'])
+        layout.addWidget(self.container)
 
     def set_student(self, student_id: int, student_code: Optional[str] = None) -> None:
         if student_id != self._student_id:
@@ -142,15 +124,13 @@ class DocumentsWidget(QWidget):
         except Exception as e:
             self._documents = []
             if not shown_by_main_window(e):
-                QMessageBox.warning(self, "Documents", f"Could not load documents: {e}")
+                QMessageBox.warning(self, "Tài liệu", f"Chưa tải được tài liệu: {e}")
         self._update_ui()
 
     def _update_ui(self) -> None:
         self._clear_container()
         if not self._documents:
-            empty = QLabel("No documents yet.")
-            empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            empty.setStyleSheet("color: #999; padding: 20px;")
+            empty = set_role(QLabel("Chưa có tài liệu nào."), "quiet")
             self.container_layout.addWidget(empty)
             self.container_layout.addStretch()
             return
@@ -165,6 +145,7 @@ class DocumentsWidget(QWidget):
         while self.container_layout.count():
             item = self.container_layout.takeAt(0)
             if item.widget():
+                item.widget().hide()  # It is only deleted by the next round of events.
                 item.widget().deleteLater()
 
     def _restrict_card(self, card: DocumentCard) -> None:
@@ -176,7 +157,7 @@ class DocumentsWidget(QWidget):
     def _on_upload(self) -> None:
         if self._student_id is None or self.transfer.busy:
             return
-        file_path, _ = QFileDialog.getOpenFileName(self, "Select File")
+        file_path, _ = QFileDialog.getOpenFileName(self, "Chọn file")
         if not file_path:
             return
         dialog = UploadDocumentDialog(parent=self)
@@ -184,7 +165,7 @@ class DocumentsWidget(QWidget):
             return
         doc_type, description = dialog.get_data()
         if not self._student_code:
-            QMessageBox.critical(self, "Upload Error", "Student identity is not loaded.")
+            QMessageBox.critical(self, "Chưa thêm được", "Hồ sơ học sinh chưa tải xong.")
             return
         student_id, student_code, source = self._student_id, self._student_code, Path(file_path)
 
@@ -216,8 +197,8 @@ class DocumentsWidget(QWidget):
     def _delete_document(self, document_id: int) -> None:
         reply = QMessageBox.question(
             self,
-            "Confirm Delete",
-            "Delete this document?",
+            "Xóa tài liệu",
+            "Xóa tài liệu này?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
         )
         if reply == QMessageBox.StandardButton.Yes:
@@ -227,7 +208,7 @@ class DocumentsWidget(QWidget):
                 self.document_changed.emit()
             except Exception as e:
                 if not shown_by_main_window(e):
-                    QMessageBox.critical(self, "Error", str(e))
+                    QMessageBox.critical(self, "Lỗi", str(e))
 
     def set_write_enabled(self, enabled: bool) -> None:
         self._write_enabled = enabled
@@ -235,15 +216,17 @@ class DocumentsWidget(QWidget):
         restrict(self.upload_btn, capability=Capability.STUDENT_UPDATE)
         if self.transfer.busy:
             self.upload_btn.setEnabled(False)
-        for card in self.container.findChildren(DocumentCard):
+        for card in widgets_in(self.container, DocumentCard):
             card.delete_btn.setEnabled(enabled)
             self._restrict_card(card)
 
 
-class UploadDocumentDialog(QDialog):
-    def __init__(self, parent: Optional[QWidget] = None) -> None:
+class UploadDocumentDialog(AppDialog):
+    def __init__(
+        self, example: str = "Ví dụ: Đơn đăng ký học", parent: Optional[QWidget] = None
+    ) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Upload Document")
+        self.setWindowTitle("Thêm tài liệu")
         self.setMinimumWidth(350)
         self.setModal(True)
 
@@ -251,12 +234,12 @@ class UploadDocumentDialog(QDialog):
 
         form = QFormLayout()
         self.type_edit = QLineEdit()
-        self.type_edit.setPlaceholderText("e.g., Enrollment Form")
-        form.addRow("Document Type", self.type_edit)
+        self.type_edit.setPlaceholderText(example)
+        form.addRow("Loại tài liệu", self.type_edit)
 
         self.desc_edit = QLineEdit()
-        self.desc_edit.setPlaceholderText("Optional description")
-        form.addRow("Description", self.desc_edit)
+        self.desc_edit.setPlaceholderText("Không bắt buộc")
+        form.addRow("Mô tả", self.desc_edit)
 
         layout.addLayout(form)
 

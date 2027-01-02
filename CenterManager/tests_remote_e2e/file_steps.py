@@ -26,14 +26,14 @@ def _finished(transfer) -> None:
 
 
 def add_student_document(app: DesktopApp, student_id: int) -> None:
-    widget = app.open_student(student_id).documents_widget
+    widget = app.open_student(student_id, "documents_tab").documents_widget
     app.answer(UploadDocumentDialog, lambda dialog: dialog.accept())
     widget.upload_btn.click()
     _finished(widget.transfer)
 
 
 def open_newest_student_document(app: DesktopApp, student_id: int) -> None:
-    widget = app.open_student(student_id).documents_widget
+    widget = app.open_student(student_id, "documents_tab").documents_widget
     widget._open_document(max(widget._documents, key=lambda item: item.id))
     _finished(widget.transfer)
 
@@ -73,7 +73,7 @@ def _employee_profile(app: DesktopApp, employee_id: int):
     app.settle()
     tabs = shell.profile_page.tabs
     tabs.setCurrentIndex(
-        next(n for n in range(tabs.count()) if tabs.tabText(n) == "Documents")
+        next(n for n in range(tabs.count()) if tabs.tabText(n) == "Tài liệu")
     )
     app.settle()
     return shell.profile_page

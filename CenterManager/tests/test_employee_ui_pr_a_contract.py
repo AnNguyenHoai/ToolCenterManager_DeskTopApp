@@ -12,9 +12,9 @@ def _source(name: str) -> str:
 def test_employee_schedule_uses_focused_tabs_instead_of_stacked_sections():
     source = _source("employee_schedule_widget.py")
     assert "QTabWidget" in source
-    assert 'addTab(self._build_week_tab(), "Week")' in source
-    assert 'addTab(self._build_template_tab(), "Template")' in source
-    assert 'addTab(self._build_exception_tab(), "Exceptions")' in source
+    assert 'addTab(self._build_week_tab(), "Tuần")' in source
+    assert 'addTab(self._build_template_tab(), "Lịch lặp lại")' in source
+    assert 'addTab(self._build_exception_tab(), "Ngày khác lịch")' in source
     assert "self.planning_actions.setVisible(self.editable)" in source
     assert "self.rule_actions.setVisible(self.editable)" in source
     assert "self.exception_actions.setVisible(self.editable)" in source

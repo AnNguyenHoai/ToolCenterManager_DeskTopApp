@@ -129,7 +129,7 @@ def main(package: Path) -> None:
     application = subprocess.Popen([str(package / "CenterManager.exe")], cwd=package)
     desktop = Desktop(backend="uia")
     try:
-        login = desktop.window(title="CenterManager - Đăng nhập", control_type="Window")
+        login = desktop.window(title="AnTechKids - Đăng nhập", control_type="Window")
         wait_for("the sign-in dialog opens", lambda: login.exists(timeout=0))
         assert stored_session() is None, "the session of an older version is still stored"
         print("OK: the session of an older version is removed", flush=True)

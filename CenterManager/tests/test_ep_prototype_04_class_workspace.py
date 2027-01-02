@@ -94,25 +94,27 @@ def test_ep_prototype_04_class_detail_required_context():
     overview_source = ast.unparse(overview)
 
     # Core class identity/context rendered by the overview tab.
-    assert "name_label" in overview_source
-    assert "status_badge" in overview_source
-    assert "course_label" in overview_source
+    setup_source = ast.unparse(_method_node(cls, "_setup_ui"))
+    info_source = ast.unparse(_method_node(cls, "_create_info"))
+    assert "name_label" in setup_source
+    assert "status_badge" in setup_source
+    assert "course_label" in info_source
 
     # Stats are constructed by their dedicated helper and embedded in the overview.
     stats = _method_node(cls, "_create_stats")
     stats_source = ast.unparse(stats)
     assert "students_label" in stats_source
-    assert "capacity_label" in stats_source
+    assert "capacity_label" in info_source
     assert "self.stats_widget = self._create_stats()" in overview_source
 
     # Golden Flow context: teacher, students, sessions and timeline.
-    assert "Assigned Teacher" in overview_source
-    assert "Enrolled Students" in overview_source
+    assert "Giáo viên" in info_source
+    assert "Học sinh" in overview_source
     assert "ClassScheduleWidget" in overview_source
-    assert "Add Session" in overview_source
-    assert "TimelineWidget" in overview_source
-    assert "Timeline" in overview_source
-    assert "EntityHeader" in overview_source
+    assert "Thêm buổi học" in setup_source
+    assert "TimelineWidget" in info_source
+    assert "Lịch sử" in info_source
+    assert "PageHead" in setup_source
 
 
 def test_ep_prototype_04_class_detail_loads_selected_context():

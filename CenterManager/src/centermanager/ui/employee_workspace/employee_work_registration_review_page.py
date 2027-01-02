@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 from datetime import timedelta
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
     QComboBox,
     QInputDialog,
@@ -25,6 +25,8 @@ from centermanager.services.employee_admin_management_service import (
     EmployeeAdminManagementAccessDeniedError,
     EmployeeAdminManagementValidationError,
 )
+from centermanager.ui.design_system.desktop import set_role
+from centermanager.ui.words import work_state_text
 from centermanager.ui.background_action import in_background
 from centermanager.ui.employee_workspace.table_layout import (
     CENTER,
@@ -80,43 +82,41 @@ class EmployeeWorkRegistrationReviewPage(QWidget):
 
     def _setup(self):
         root = QVBoxLayout(self)
-        root.setContentsMargins(28, 24, 28, 24)
+        root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(12)
 
-        title = QLabel("Work Registrations")
-        title.setStyleSheet("font-size:24px;font-weight:700;")
-        root.addWidget(title)
-
         hint = QLabel(
-            "Review employee availability for next week. "
-            "Accept submitted registrations and close the week when all are accepted."
+            "Xem giờ rảnh của nhân viên trong tuần tới. "
+            "Duyệt các đăng ký đã gửi, rồi đóng tuần khi đã duyệt hết."
         )
         hint.setWordWrap(True)
-        hint.setStyleSheet("color:#68737d;")
+        set_role(hint, "quiet")
         root.addWidget(hint)
 
         bar = QHBoxLayout()
         self.period_label = QLabel()
-        self.period_label.setStyleSheet("font-size:15px;font-weight:600;")
+        set_role(self.period_label, "strong")
         bar.addWidget(self.period_label, 1)
-        bar.addWidget(QLabel("Status:"))
+        bar.addWidget(QLabel("Tình trạng:"))
         self.status_filter = QComboBox()
-        self.status_filter.addItems(["ALL", "DRAFT", "SUBMITTED", "ACCEPTED"])
+        self.status_filter.addItem("Tất cả", "ALL")
+        for state in ("DRAFT", "SUBMITTED", "ACCEPTED"):
+            self.status_filter.addItem(work_state_text(state), state)
         self.status_filter.currentTextChanged.connect(self._apply_filter)
         bar.addWidget(self.status_filter)
-        self.detail_btn = QPushButton("Open Detail")
-        self.refresh_btn = QPushButton("Refresh")
+        self.detail_btn = QPushButton("Xem chi tiết")
+        self.refresh_btn = QPushButton("Tải lại")
         bar.addWidget(self.detail_btn)
         bar.addWidget(self.refresh_btn)
         root.addLayout(bar)
 
-        self.counters = QLabel("Total: 0 • Draft: 0 • Submitted: 0 • Accepted: 0")
-        self.counters.setStyleSheet("font-weight:600;")
+        self.counters = QLabel("Tổng: 0 · Nháp: 0 · Đã gửi: 0 · Đã duyệt: 0")
+        set_role(self.counters, "strong")
         root.addWidget(self.counters)
 
         self.table = QTableWidget(0, 7)
         self.table.setHorizontalHeaderLabels(
-            ["Employee", "Code", "Blocks", "Total Hours", "Status", "Submitted", "Accepted"]
+            ["Nhân viên", "Mã", "Số ca", "Tổng số giờ", "Tình trạng", "Gửi lúc", "Duyệt lúc"]
         )
         configure_employee_table(
             self.table,
@@ -127,10 +127,10 @@ class EmployeeWorkRegistrationReviewPage(QWidget):
         root.addWidget(self.table, 1)
 
         actions = QHBoxLayout()
-        self.accept_btn = QPushButton("Accept")
-        self.reopen_btn = QPushButton("Reopen")
-        self.close_btn = QPushButton("Close Registration Week")
-        self.reopen_period_btn = QPushButton("Re-open Closed Week")
+        self.accept_btn = QPushButton("Duyệt")
+        self.reopen_btn = QPushButton("Mở lại")
+        self.close_btn = QPushButton("Đóng tuần đăng ký")
+        self.reopen_period_btn = QPushButton("Mở lại tuần đã đóng")
         actions.addWidget(self.accept_btn)
         actions.addWidget(self.reopen_btn)
         actions.addStretch()
@@ -188,21 +188,21 @@ class EmployeeWorkRegistrationReviewPage(QWidget):
             )
             week_end = self._week_start + timedelta(days=6)
             period_label = (
-                "Closed"
+                "Đã đóng"
                 if self._period_status == EmployeeWorkRegistrationPeriod.STATUS_CLOSED
-                else "Open"
+                else "Đang mở"
             )
             self.period_label.setText(
-                f"Planning input: {self._week_start:%d/%m/%Y} - "
-                f"{week_end:%d/%m/%Y} • Next week • Period: {period_label}"
+                f"Tuần tới: {self._week_start:%d/%m/%Y} - "
+                f"{week_end:%d/%m/%Y} · Kỳ đăng ký: {period_label}"
             )
             self._rows = self._rs.list_all(self._week_start)
             counts = {"DRAFT": 0, "SUBMITTED": 0, "ACCEPTED": 0}
             for registration in self._rows:
                 counts[registration.status] = counts.get(registration.status, 0) + 1
             self.counters.setText(
-                f"Total: {len(self._rows)} • Draft: {counts['DRAFT']} • "
-                f"Submitted: {counts['SUBMITTED']} • Accepted: {counts['ACCEPTED']}"
+                f"Tổng: {len(self._rows)} · Nháp: {counts['DRAFT']} · "
+                f"Đã gửi: {counts['SUBMITTED']} · Đã duyệt: {counts['ACCEPTED']}"
             )
             self._apply_filter()
         except Exception as exc:
@@ -210,14 +210,14 @@ class EmployeeWorkRegistrationReviewPage(QWidget):
             if shown_by_main_window(exc):
                 self._rows = []
                 self.counters.setText(
-                    f"{NOT_LOADED_TITLE} • Total: — • Draft: — • Submitted: — • Accepted: —"
+                    f"{NOT_LOADED_TITLE} · Tổng: — · Nháp: — · Đã gửi: — · Đã duyệt: —"
                 )
                 self._apply_filter()
                 return
             QMessageBox.warning(
                 self,
-                "Work Registrations",
-                f"Could not load next-week registrations.\n\n{exc}",
+                "Đăng ký ca làm",
+                f"Chưa tải được đăng ký của tuần tới.\n\n{exc}",
             )
 
     def _selection_changed(self):
@@ -231,7 +231,7 @@ class EmployeeWorkRegistrationReviewPage(QWidget):
         self._update_actions()
 
     def _apply_filter(self, *args):
-        selected = self.status_filter.currentText()
+        selected = self.status_filter.currentData()
         previous_id = self._selected_registration_id
         user_filter_change = bool(args)
         self._filtered_rows = (
@@ -251,20 +251,20 @@ class EmployeeWorkRegistrationReviewPage(QWidget):
                     self.table,
                     row,
                     [
-                        registration.employee.full_name or "-",
-                        registration.employee.employee_code or "-",
+                        registration.employee.full_name or "—",
+                        registration.employee.employee_code or "—",
                         str(len(registration.blocks)),
                         f"{self._hours(registration):.2f}",
-                        registration.status,
+                        work_state_text(registration.status),
                         (
                             registration.submitted_at.strftime("%d/%m/%Y %H:%M")
                             if registration.submitted_at
-                            else "-"
+                            else "—"
                         ),
                         (
                             registration.accepted_at.strftime("%d/%m/%Y %H:%M")
                             if registration.accepted_at
-                            else "-"
+                            else "—"
                         ),
                     ],
                     REVIEW_COLUMNS,
@@ -345,8 +345,8 @@ class EmployeeWorkRegistrationReviewPage(QWidget):
         ):
             return
         if not self._confirm(
-            "Accept Registration",
-            "Accept this employee's next-week work registration?",
+            "Duyệt đăng ký",
+            "Duyệt đăng ký tuần tới của nhân viên này?",
         ):
             return
         try:
@@ -354,7 +354,7 @@ class EmployeeWorkRegistrationReviewPage(QWidget):
             show_change(self, self.refresh)
         except Exception as exc:
             if not shown_by_main_window(exc):
-                QMessageBox.warning(self, "Accept Registration", str(exc))
+                QMessageBox.warning(self, "Duyệt đăng ký", str(exc))
 
     @in_background("Đang mở lại…", done="Đã mở lại")
     def reopen_selected(self):
@@ -367,8 +367,8 @@ class EmployeeWorkRegistrationReviewPage(QWidget):
         ):
             return
         if not self._confirm(
-            "Reopen Registration",
-            "Reopen this weekly registration so the employee can correct it?",
+            "Mở lại đăng ký",
+            "Mở lại đăng ký này để nhân viên sửa?",
         ):
             return
         try:
@@ -376,7 +376,7 @@ class EmployeeWorkRegistrationReviewPage(QWidget):
             show_change(self, self.refresh)
         except Exception as exc:
             if not shown_by_main_window(exc):
-                QMessageBox.warning(self, "Reopen Registration", str(exc))
+                QMessageBox.warning(self, "Mở lại đăng ký", str(exc))
 
     def open_detail(self):
         registration = self._selected()
@@ -400,16 +400,16 @@ class EmployeeWorkRegistrationReviewPage(QWidget):
             return
         reason = self._ask_reason(
             self,
-            "Re-open Registration Week",
-            "Reason for reopening this closed registration week:",
+            "Mở lại tuần đăng ký",
+            "Lý do mở lại tuần đã đóng:",
         )
         if not reason:
             return
         week_end = self._week_start + timedelta(days=6)
         if not self._confirm(
-            "Confirm Period Re-open",
-            f"Re-open {self._week_start:%d/%m/%Y} - {week_end:%d/%m/%Y}?\n\n"
-            "Registration workflow states will not be changed.",
+            "Mở lại tuần đăng ký",
+            f"Mở lại {self._week_start:%d/%m/%Y} - {week_end:%d/%m/%Y}?\n\n"
+            "Tình trạng của từng đăng ký giữ nguyên.",
         ):
             return
         try:
@@ -419,15 +419,15 @@ class EmployeeWorkRegistrationReviewPage(QWidget):
             EmployeeAdminManagementAccessDeniedError,
             EmployeeAdminManagementValidationError,
         ) as exc:
-            QMessageBox.warning(self, "Re-open Registration Week", str(exc))
+            QMessageBox.warning(self, "Mở lại tuần đăng ký", str(exc))
         except Exception as exc:
             logger.exception("[WORK_REGISTRATION_ERROR] weekly period reopen failed")
             if shown_by_main_window(exc):
                 return
             QMessageBox.critical(
                 self,
-                "Re-open Registration Week",
-                f"Could not reopen the period.\n\n{exc}",
+                "Mở lại tuần đăng ký",
+                f"Chưa mở lại được tuần đăng ký.\n\n{exc}",
             )
 
     @in_background("Đang đóng…", done="Đã đóng")
@@ -438,9 +438,9 @@ class EmployeeWorkRegistrationReviewPage(QWidget):
             return
         week_end = self._week_start + timedelta(days=6)
         if not self._confirm(
-            "Close registration week",
-            f"Close {self._week_start:%d/%m/%Y} - {week_end:%d/%m/%Y} "
-            "after all registrations are accepted?",
+            "Đóng tuần đăng ký",
+            f"Đóng tuần {self._week_start:%d/%m/%Y} - {week_end:%d/%m/%Y} "
+            "khi đã duyệt hết đăng ký?",
         ):
             return
         try:
@@ -448,4 +448,4 @@ class EmployeeWorkRegistrationReviewPage(QWidget):
             show_change(self, self.refresh)
         except Exception as exc:
             if not shown_by_main_window(exc):
-                QMessageBox.warning(self, "Close Registration", str(exc))
+                QMessageBox.warning(self, "Đóng tuần đăng ký", str(exc))

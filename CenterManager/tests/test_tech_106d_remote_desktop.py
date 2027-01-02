@@ -63,7 +63,7 @@ from centermanager.ui.save_errors import OUTCOME_UNKNOWN_TEXT, save_error_text
 from centermanager.wire import encode
 
 # Without ClassService the class workspace is locked, as for a role without class.view.
-READS = {"StudentService.search_students_page", "StudentService.list_students"}
+READS = {"StudentOverviewService.list_student_page", "StudentService.list_students"}
 WRITES = {"StudentService.create_student"}
 
 
@@ -103,6 +103,11 @@ class _Server:
     @staticmethod
     def empty(name: str) -> httpx.Response:
         rows = ([], 0) if name.endswith("_page") else []
+        if name == "StudentOverviewService.list_student_page":
+            rows = {
+                "rows": [], "total": 0, "page": 1, "matching_ids": [], "class_names": [],
+                "active_students": 0,
+            }
         return httpx.Response(200, json={"result": encode(rows), "events": []})
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
@@ -220,7 +225,7 @@ def test_lost_connection_shows_a_banner_and_retry_reads_again(desktop) -> None:
     desktop.server.answer, desktop.server.calls = desktop.server.empty, []
     desktop.banner.retry_button.click()
     QApplication.processEvents()
-    assert desktop.server.calls == ["StudentService.search_students_page"]
+    assert desktop.server.calls == ["StudentOverviewService.list_student_page"]
     assert not desktop.banner.isVisible()
 
 
@@ -283,7 +288,7 @@ def test_unknown_outcome_warns_and_offers_to_reload(desktop, monkeypatch, reload
     desktop.server.answer, desktop.server.calls = desktop.server.empty, []
     QApplication.processEvents()
     assert shown == [OUTCOME_UNKNOWN_TEXT] and shown[0].startswith("Chưa chắc đã lưu")
-    assert desktop.server.calls == ["StudentService.search_students_page"] * reload_now
+    assert desktop.server.calls == ["StudentOverviewService.list_student_page"] * reload_now
 
 
 def test_outdated_application_is_asked_to_update(desktop, monkeypatch) -> None:
@@ -321,7 +326,7 @@ def test_expired_session_signs_in_again_on_the_same_screen(desktop, monkeypatch)
     assert dialogs[0].username_edit.text() == "teacher" and dialogs[0].username_edit.isReadOnly()
     assert desktop.window.central_stack.currentWidget() is desktop.window.student_workspace
     assert desktop.window.student_workspace.content_stack.currentWidget() is page
-    assert "StudentService.search_students_page" in desktop.server.calls
+    assert "StudentOverviewService.list_student_page" in desktop.server.calls
     assert desktop.banner.isHidden()
 
 

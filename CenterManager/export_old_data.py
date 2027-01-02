@@ -33,6 +33,7 @@ from PySide6.QtWidgets import (
 )
 
 from centermanager.ui.application_icon import build_application_icon
+from centermanager.ui.design_system.desktop import set_role, use_app_style
 from centermanager.ui.background import run_in_background
 from centermanager_migrate.export import (
     DataNotClean,
@@ -58,16 +59,15 @@ BEHIND = {
 UNEXPECTED = "Có lỗi ngoài dự kiến. App cũ không bị thay đổi. Hãy báo Developer mã lỗi: "
 
 
-def _label(text: str = "", style: str = "") -> QLabel:
+def _label(text: str = "", role: str = "") -> QLabel:
     label = QLabel(text)
     label.setTextFormat(Qt.TextFormat.PlainText)
     label.setWordWrap(True)
-    label.setStyleSheet(style)
-    return label
+    return set_role(label, role) if role else label
 
 
 def _heading(text: str) -> QLabel:
-    return _label(text, "font-size: 18px; font-weight: bold; color: #1976d2;")
+    return _label(text, "sectionTitle")
 
 
 class ExportWindow(QWidget):
@@ -89,7 +89,7 @@ class ExportWindow(QWidget):
         self.progress = QProgressBar()
         self.progress.setRange(0, 0)
         self.progress_label = _label()
-        self.error_label = _label(style="color: #c62828;")
+        self.error_label = _label(role="error")
         self.report_edit = QPlainTextEdit()
         self.report_edit.setReadOnly(True)
         self.report_edit.setAccessibleName("Báo cáo")
@@ -135,6 +135,7 @@ class ExportWindow(QWidget):
         self.source_edit.setPlaceholderText("Thư mục có file CenterManager.exe")
         layout.addLayout(row)
         self.check_button = QPushButton("Đọc dữ liệu")
+        set_role(self.check_button, "primary")
         self.check_button.clicked.connect(self.check)
         layout.addWidget(self.check_button, alignment=Qt.AlignmentFlag.AlignRight)
         layout.addStretch()
@@ -145,7 +146,7 @@ class ExportWindow(QWidget):
         layout = QVBoxLayout(page)
         layout.addWidget(_heading("Bước 2. Đây có phải dữ liệu mới nhất không?"))
         layout.addWidget(_label("So các số sau với app cũ:"))
-        self.summary_label = _label(style="font-size: 14px;")
+        self.summary_label = _label(role="strong")
         self.unsynced_label, self.behind_label = _label(), _label()
         for label in (self.summary_label, self.unsynced_label, self.behind_label):
             layout.addWidget(label)
@@ -156,6 +157,7 @@ class ExportWindow(QWidget):
         self.back_button = QPushButton("Không đúng, chọn lại")
         self.back_button.clicked.connect(self.start_again)
         self.create_button = QPushButton("Đúng, tạo file")
+        set_role(self.create_button, "primary")
         self.create_button.clicked.connect(self.create_file)
         buttons = QHBoxLayout()
         buttons.addWidget(self.back_button)
@@ -173,8 +175,9 @@ class ExportWindow(QWidget):
             "Ghi mật khẩu này ra giấy ngay bây giờ. Nó chỉ hiện một lần, không được lưu ở đâu, "
             "và server sẽ hỏi khi nhập dữ liệu. Mất mật khẩu thì tạo lại file khác."
         ))
-        self.password_label = _label(
-            style="font-family: Consolas, monospace; font-size: 24px; font-weight: bold;"
+        self.password_label = _label()
+        self.password_label.setStyleSheet(
+            "font-family: Consolas, monospace; font-size: 24px; font-weight: bold;"
         )
         self.password_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(self.password_label)
@@ -252,10 +255,7 @@ class ExportWindow(QWidget):
             (self.behind_label, BEHIND, prepared.sync.behind),
         ):
             label.setText(texts[state])
-            label.setStyleSheet({
-                True: "color: #c62828; font-weight: bold;", False: "color: #2e7d32;",
-                None: "color: #b26a00;",
-            }[state])
+            set_role(label, {True: "error", False: "done", None: "attention"}[state])
         self.pages.setCurrentWidget(self.confirm_page)
 
     def start_again(self) -> None:
@@ -309,6 +309,7 @@ class ExportWindow(QWidget):
 
 def main() -> int:
     application = QApplication(sys.argv)
+    use_app_style(application)
     window = ExportWindow()
     window.show()
     return application.exec()

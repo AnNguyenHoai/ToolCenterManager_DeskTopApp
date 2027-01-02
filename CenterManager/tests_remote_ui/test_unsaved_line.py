@@ -81,7 +81,8 @@ def _press_save(dialog) -> None:
 
 def _press_ok(dialog) -> None:
     box = dialog.findChild(QDialogButtonBox)
-    box.button(QDialogButtonBox.StandardButton.Ok).click()
+    (box.button(QDialogButtonBox.StandardButton.Ok)
+     or box.button(QDialogButtonBox.StandardButton.Save)).click()
 
 
 def _student_page(d):
@@ -241,7 +242,7 @@ FORMS = {
     "end finance period": Form(
         _period_form, lambda f: f.table.setCurrentCell(0, 0),
         lambda f: f.deactivate_btn.click(), "FinancePeriodService.deactivate",
-        "Chưa kết thúc cấu hình", ("Kết thúc Finance Period configuration",),
+        "Chưa kết thúc cấu hình", ("Kết thúc cấu hình kỳ",),
     ),
     "wallet transfer": Form(
         lambda d: WalletTransferFormDialog(d.window._wallet_transfer_service, parent=d.window),
@@ -256,7 +257,7 @@ FORMS = {
     "confirm settlement": Form(
         lambda d: d.open_finance("settlement", d.ids.lesson_day), _fill_settlement,
         lambda f: f.confirm_btn.click(), "FinancialSettlementService.confirm",
-        "Chưa chốt sổ", ("Confirm Settlement",),
+        "Chưa chốt sổ", ("Chốt sổ",),
     ),
     "add student": Form(
         lambda d: StudentFormDialog(d.window._student_service, parent=d.window),
@@ -291,7 +292,7 @@ FORMS = {
         lambda d: AssessmentDetailDialog(
             _student_page(d)._assessment_service, d.ids.assessment),
         lambda f: None, lambda f: f.delete_btn.click(),
-        "AssessmentService.delete_assessment", "Chưa xóa", ("Confirm Delete",),
+        "AssessmentService.delete_assessment", "Chưa xóa", ("Xóa đánh giá",),
     ),
     "add note": Form(
         lambda d: NoteDialog(_student_page(d).notes_widget._service, d.ids.student),
@@ -600,12 +601,12 @@ def test_reopen_settlement(broken, monkeypatch) -> None:
     assert _lines(page) == [
         "Chưa mở lại kỳ: mất kết nối tới máy chủ. Hãy kiểm tra mạng rồi thử lại."
     ]
-    assert broken.messages == [] and page.status_label.text() == "CONFIRMED"
+    assert broken.messages == [] and page.status_label.text() == "Đã chốt"
     broken.restore_connection()
     page.reopen_btn.click()
     QApplication.processEvents()
     assert broken.saved == ["FinancialSettlementService.reopen"]
-    assert _lines(page) == [] and page.status_label.text() == "DRAFT"
+    assert _lines(page) == [] and page.status_label.text() == "Chưa chốt"
 
 
 def test_settlement_figures_survive_the_retry_of_the_banner(broken) -> None:
@@ -624,7 +625,7 @@ def test_settlement_figures_survive_the_retry_of_the_banner(broken) -> None:
     assert not broken.window.connection_banner.isVisible()
 
     # The opening balance is not typed in, so it is the one of the server.
-    assert page.opening_cash.text() == "1,000 ₫"
+    assert page.opening_cash.text() == "1.000 đ"
 
     # Another period shows its own figures, not the ones of this form.
     other = broken.open_finance("settlement", TODAY)
@@ -764,7 +765,7 @@ def test_reason_is_offered_again(broken, monkeypatch, action) -> None:
     monkeypatch.setattr(QInputDialog, "getText", ask)
     student_list, button, student, method, line = (
         (dialog.enrolled_list, dialog.remove_btn, broken.ids.student,
-         "ClassService.withdraw_student", "Chưa rút học sinh")
+         "ClassService.withdraw_student", "Chưa cho nghỉ")
         if action == "withdraw" else
         (dialog.available_list, dialog.enroll_btn, broken.ids.withdrawn,
          "ClassService.restore_student", "Chưa ghi danh")

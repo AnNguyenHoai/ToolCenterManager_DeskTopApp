@@ -5,7 +5,19 @@ Rating widget for overall score (0-5 stars).
 from typing import Optional
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QWidget, QHBoxLayout, QPushButton, QLabel
+from PySide6.QtWidgets import QWidget, QHBoxLayout, QPushButton
+
+from centermanager.ui.design_system.desktop import set_role
+from centermanager.ui.design_system.tokens import COLORS
+
+
+_STAR = f"""
+    QPushButton {{
+        font-size: 18px; border: none; background: transparent; color: {COLORS["action_accent"]};
+        min-width: 28px; max-width: 28px; min-height: 28px; max-height: 28px; padding: 0;
+    }}
+    QPushButton:hover {{ background: {COLORS["surface_hover"]}; }}
+"""
 
 
 class RatingWidget(QWidget):
@@ -23,38 +35,25 @@ class RatingWidget(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(2)
         self.buttons = []
-        for i in range(5):
+        for number in range(1, 6):
             btn = QPushButton("☆")
-            btn.setFixedSize(28, 28)
-            btn.setStyleSheet("""
-                QPushButton {
-                    font-size: 18px;
-                    border: none;
-                    background: transparent;
-                }
-                QPushButton:hover {
-                    background: #e8e8e8;
-                }
-            """)
-            btn.clicked.connect(lambda checked, idx=i+1: self.set_value(idx))
+            btn.setAccessibleName(f"{number} sao")
+            btn.setStyleSheet(_STAR)
+            btn.clicked.connect(lambda _checked=False, idx=number: self.set_value(idx))
             layout.addWidget(btn)
             self.buttons.append(btn)
 
-        self.clear_btn = QPushButton("✕")
-        self.clear_btn.setFixedSize(28, 28)
-        self.clear_btn.setStyleSheet("""
-            QPushButton {
-                font-size: 14px;
-                border: none;
-                background: transparent;
-                color: #999;
-            }
-            QPushButton:hover {
-                color: #333;
-            }
-        """)
+        self.clear_btn = set_role(QPushButton("Xóa điểm"), "link")
         self.clear_btn.clicked.connect(lambda: self.set_value(0))
         layout.addWidget(self.clear_btn)
+        layout.addStretch()
+
+    def show_only(self) -> None:
+        """A score to read: no buttons to press, in the same colors."""
+        self.clear_btn.hide()
+        for btn in self.buttons:
+            btn.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+            btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
 
     def set_value(self, value: int) -> None:
         """Set rating value (0-5)."""
@@ -69,26 +68,5 @@ class RatingWidget(QWidget):
         return self._value
 
     def _update_display(self) -> None:
-        for i, btn in enumerate(self.buttons):
-            if i < self._value:
-                btn.setText("★")
-                btn.setStyleSheet("""
-                    QPushButton {
-                        font-size: 18px;
-                        border: none;
-                        background: transparent;
-                        color: #f5b342;
-                    }
-                """)
-            else:
-                btn.setText("☆")
-                btn.setStyleSheet("""
-                    QPushButton {
-                        font-size: 18px;
-                        border: none;
-                        background: transparent;
-                    }
-                    QPushButton:hover {
-                        background: #e8e8e8;
-                    }
-                """)
+        for number, btn in enumerate(self.buttons, start=1):
+            btn.setText("★" if number <= self._value else "☆")

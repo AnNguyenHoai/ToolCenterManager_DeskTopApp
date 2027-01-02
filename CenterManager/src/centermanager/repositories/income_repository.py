@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from contextlib import contextmanager
 from datetime import date, datetime, time
 from decimal import Decimal
-from typing import List, Optional, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 from sqlalchemy import and_, asc, case, desc, func, or_, select
 from sqlalchemy.orm import Session, aliased, joinedload
@@ -393,7 +393,9 @@ class IncomeRepository(BaseRepository[Income]):
         """Normalize an individual ledger value to the canonical money scale."""
         return IncomeRepository._money(value)
 
-    def _non_cash_query(self, enrollment_id: int, as_of_date: Optional[date], *entities):
+    def _non_cash_query(
+        self, enrollment_ids: Sequence[int], as_of_date: Optional[date], *entities
+    ):
         """Credits and their reversals. ``refund_income`` belongs to the refund of a reversal.
 
         A reversal follows that Income: voiding or deleting the refund gives the
@@ -419,7 +421,7 @@ class IncomeRepository(BaseRepository[Income]):
             .outerjoin(refund, refund.id == TuitionAdjustment.origin_adjustment_id)
             .outerjoin(refund_income, refund_income.id == refund.linked_income_id)
             .filter(
-                TuitionAdjustment.enrollment_id == enrollment_id,
+                TuitionAdjustment.enrollment_id.in_(enrollment_ids),
                 or_(and_(*is_credit), and_(*is_reversal)),
             )
         )
@@ -465,7 +467,7 @@ class IncomeRepository(BaseRepository[Income]):
                 )
             )
 
-        for adjustment, effective_date in self._non_cash_query(enrollment_id, as_of_date).all():
+        for adjustment, effective_date in self._non_cash_query([enrollment_id], as_of_date).all():
             is_credit = adjustment.kind == TuitionAdjustment.KIND_CREDIT
             components.append(
                 TuitionSettlementComponent(
@@ -553,61 +555,82 @@ class IncomeRepository(BaseRepository[Income]):
     def get_settled_tuition(
         self, enrollment_id: int, *, as_of_date: Optional[date] = None
     ) -> SettledTuition:
-        """Return effective settled tuition without materializing ledger ORM rows.
+        """Return effective settled tuition without materializing ledger ORM rows."""
+        return self.get_settled_tuition_of([enrollment_id], as_of_date=as_of_date)[enrollment_id]
+
+    def get_settled_tuition_of(
+        self, enrollment_ids: Sequence[int], *, as_of_date: Optional[date] = None
+    ) -> Dict[int, SettledTuition]:
+        """Settled tuition of each of these Enrollments, in four statements for all.
 
         The filters intentionally mirror ``list_active_tuition_settlement_components``.
         TUITION-19 regression tests assert that both paths reconcile, while this
         aggregate path remains efficient for OutstandingService list/batch reads.
         """
-        payment_query = self._session.query(func.coalesce(func.sum(Income.amount), 0)).filter(
+        enrollment_ids = list(enrollment_ids)
+        if not enrollment_ids:
+            return {}
+        payment_query = self._session.query(
+            Income.enrollment_id, func.coalesce(func.sum(Income.amount), 0)
+        ).filter(
             Income.deleted_at.is_(None),
             Income.status == Income.STATUS_ACTIVE,
             Income.income_type == "Tuition",
-            Income.enrollment_id == enrollment_id,
+            Income.enrollment_id.in_(enrollment_ids),
         )
         if as_of_date is not None:
             payment_query = payment_query.filter(Income.payment_date <= as_of_date)
-        paid = self._decimal(payment_query.scalar())
+        paid = dict(payment_query.group_by(Income.enrollment_id).all())
 
         signed_credit = case(
             (TuitionAdjustment.kind == TuitionAdjustment.KIND_CREDIT, TuitionAdjustment.amount),
             else_=-TuitionAdjustment.amount,
         )
-        non_cash_credit = self._decimal(self._non_cash_query(
-            enrollment_id, as_of_date, func.coalesce(func.sum(signed_credit), 0)
-        ).scalar())
+        non_cash_credit = dict(self._non_cash_query(
+            enrollment_ids, as_of_date,
+            TuitionAdjustment.enrollment_id, func.coalesce(func.sum(signed_credit), 0),
+        ).group_by(TuitionAdjustment.enrollment_id).all())
 
-        moved = (
+        incoming = self._moved_credit(
+            EnrollmentTransfer.target_enrollment_id, enrollment_ids, as_of_date
+        )
+        outgoing = self._moved_credit(
+            EnrollmentTransfer.source_enrollment_id, enrollment_ids, as_of_date
+        )
+        nothing = (0, 0, 0)
+        result = {}
+        for enrollment_id in enrollment_ids:
+            money = self._decimal(paid.get(enrollment_id))
+            total_in, cash_in, unknown_in = incoming.get(enrollment_id, nothing)
+            total_out, cash_out, unknown_out = outgoing.get(enrollment_id, nothing)
+            total = (
+                money
+                + self._decimal(non_cash_credit.get(enrollment_id))
+                + self._decimal(total_in)
+                - self._decimal(total_out)
+            )
+            cash = None
+            if not unknown_in and not unknown_out:
+                cash = money + self._decimal(cash_in) - self._decimal(cash_out)
+            result[enrollment_id] = SettledTuition(total=total, cash=cash)
+        return result
+
+    def _moved_credit(
+        self, side, enrollment_ids: Sequence[int], as_of_date: Optional[date]
+    ) -> Dict[int, tuple]:
+        """By Enrollment on that side: credit moved, its real money, and how many rows
+        do not say how much money they moved."""
+        query = self._session.query(
+            side,
             func.coalesce(func.sum(EnrollmentTransfer.transferred_credit), 0),
             func.coalesce(func.sum(EnrollmentTransfer.transferred_cash), 0),
-            # Rows that do not say how much money they moved.
             func.count(EnrollmentTransfer.id) - func.count(EnrollmentTransfer.transferred_cash),
-        )
-        incoming_query = self._session.query(*moved).filter(
-            EnrollmentTransfer.target_enrollment_id == enrollment_id,
-            EnrollmentTransfer.transferred_credit != 0,
-        )
-        outgoing_query = self._session.query(*moved).filter(
-            EnrollmentTransfer.source_enrollment_id == enrollment_id,
-            EnrollmentTransfer.transferred_credit != 0,
-        )
+        ).filter(side.in_(enrollment_ids), EnrollmentTransfer.transferred_credit != 0)
         if as_of_date is not None:
-            cutoff = datetime.combine(as_of_date, time.max)
-            incoming_query = incoming_query.filter(EnrollmentTransfer.transferred_at <= cutoff)
-            outgoing_query = outgoing_query.filter(EnrollmentTransfer.transferred_at <= cutoff)
-
-        total_in, cash_in, unknown_in = incoming_query.one()
-        total_out, cash_out, unknown_out = outgoing_query.one()
-        total = (
-            paid
-            + non_cash_credit
-            + self._decimal(total_in)
-            - self._decimal(total_out)
-        )
-        cash = None
-        if not unknown_in and not unknown_out:
-            cash = paid + self._decimal(cash_in) - self._decimal(cash_out)
-        return SettledTuition(total=total, cash=cash)
+            query = query.filter(
+                EnrollmentTransfer.transferred_at <= datetime.combine(as_of_date, time.max)
+            )
+        return {row[0]: tuple(row[1:]) for row in query.group_by(side).all()}
 
     def aggregate_active_tuition_by_student_class(self, *, finance_period_start: date, date_from: date,
                                                   date_to: date, income_type: str = "Tuition",

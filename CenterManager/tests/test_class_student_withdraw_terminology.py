@@ -13,19 +13,19 @@ def test_class_detail_uses_withdraw_not_remove_for_students():
     ).read_text(encoding="utf-8")
 
     student_block = source.split("def _update_students", 1)[1].split(
-        "def _clear_layout", 1
+        "def _teacher_actions", 1
     )[0]
     handler_block = source.split("def _on_withdraw_student", 1)[1].split(
         "def _on_add_session", 1
     )[0]
 
-    assert 'QPushButton("Withdraw")' in student_block
-    assert 'QPushButton("Remove")' not in student_block
+    assert 'QPushButton("Cho nghỉ")' in student_block
+    assert 'QPushButton("Gỡ")' not in student_block
     assert "_on_remove_student" not in source
     assert "withdraw_student(" in handler_block
     assert "remove_student(" not in handler_block
-    assert "A withdrawal reason is required." in handler_block
-    assert "keeps attendance, tuition" in handler_block
+    assert "Cần nhập lý do nghỉ." in handler_block
+    assert "lịch sử ghi danh vẫn được giữ" in handler_block
 
 
 def test_class_enrollment_dialog_uses_canonical_withdraw_student_api():
@@ -33,7 +33,7 @@ def test_class_enrollment_dialog_uses_canonical_withdraw_student_api():
         SRC / "ui" / "class_workspace" / "class_enrollment_dialog.py"
     ).read_text(encoding="utf-8")
 
-    assert 'QPushButton("← Withdraw")' in source
+    assert 'QPushButton("Cho nghỉ")' in source
     assert "self._class_service.withdraw_student(" in source
     assert "self._class_service.remove_student(" not in source
 
@@ -61,5 +61,5 @@ def test_teacher_remove_action_remains_assignment_semantics():
     teacher_block = source.split("def _update_teachers", 1)[1].split(
         "def _update_students", 1
     )[0]
-    assert 'QPushButton("Remove")' in teacher_block
+    assert 'QPushButton("Gỡ")' in teacher_block
     assert "_on_remove_teacher" in teacher_block

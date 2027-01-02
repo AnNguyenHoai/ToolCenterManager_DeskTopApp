@@ -61,7 +61,7 @@ class RecordNavigator:
     @staticmethod
     def can_open_student() -> bool:
         return holds(Capability.STUDENT_VIEW) and can(
-            "StudentService.search_students_page", "StudentService.get_student"
+            "StudentOverviewService.list_student_page", "StudentService.get_student"
         )
 
     @staticmethod
@@ -101,7 +101,7 @@ class RecordNavigator:
         if self.can_open_student():
             # Shown first: the workspace notes the page that is still in front.
             self._window.student_workspace.show_student(student_id)
-            self._bring_to_front(self._window.student_workspace, "student", "Student Workspace")
+            self._bring_to_front(self._window.student_workspace, "student")
 
     def open_student_finance(self, student_id: int) -> None:
         if self.can_open_student() and self.can_view_finance():
@@ -111,23 +111,22 @@ class RecordNavigator:
     def open_class(self, class_id: int) -> None:
         if self.can_open_class():
             self._window.class_workspace.show_class(class_id)
-            self._bring_to_front(self._window.class_workspace, "class", "Class Workspace")
+            self._bring_to_front(self._window.class_workspace, "class")
 
     def open_teacher(self, teacher_id: int) -> None:
         if self.can_open_teacher():
             self._window.teacher_workspace.show_record(teacher_id)
-            self._bring_to_front(self._window.teacher_workspace, "teacher", "Teacher Workspace")
+            self._bring_to_front(self._window.teacher_workspace, "teacher")
 
     def open_employee(self, employee_id: int) -> None:
         # A profile that cannot be read is told, and the page in front stays.
         if self.can_open_employee() and self._window.employee_workspace.show_employee(employee_id):
-            self._bring_to_front(self._window.employee_workspace, "employee", "Employee Workspace")
+            self._bring_to_front(self._window.employee_workspace, "employee")
 
-    def _bring_to_front(self, workspace: QWidget, item: str, message: str) -> None:
+    def _bring_to_front(self, workspace: QWidget, item: str) -> None:
         window = self._window
         window.global_sidebar.set_active(item)
         window.central_stack.setCurrentWidget(workspace)
-        window.statusBar().showMessage(message)
         window._update_waiting_status()
 
     # ---- Back ----
@@ -257,8 +256,26 @@ class RecordNavigator:
         self._open(
             parent, lambda: IncomeDetailDialog(service, income_id, parent=parent),
             Read(service, "get_income", income_id),
-            title="Chi tiết thu nhập", size=(520, 560),
+            title="Chi tiết khoản thu", size=(520, 560),
         )
+
+    def record_income(self, student_code: str, parent: QWidget) -> Generator:
+        """The form for a payment of this student, over the page in front; True if saved."""
+        from centermanager.ui.finance_workspace.income_form_dialog import IncomeFormDialog
+
+        window = self._window
+        dialog = yield opening(
+            lambda: IncomeFormDialog(
+                window._income_service, window._student_service, window._class_service,
+                parent=parent, attachment_service=window._attachment_service,
+                search_for=student_code,
+            ),
+            lambda: IncomeFormDialog.reads(
+                window._income_service, window._attachment_service, search_for=student_code
+            ),
+            title="Ghi khoản thu", size=(620, 760),
+        )
+        return dialog.exec() == QDialog.DialogCode.Accepted
 
     def view_vouchers(self, income_id: int, parent: QWidget) -> None:
         """The vouchers to look at; they are added and removed on the Income page."""

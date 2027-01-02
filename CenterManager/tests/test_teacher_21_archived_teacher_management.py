@@ -6,7 +6,7 @@ SERVICE = Path("src/centermanager/services/teacher_service.py").read_text(encodi
 
 
 def test_archived_filter_is_available_and_loads_archived_teachers():
-    assert '"options": ["Active", "Inactive", "Archived"]' in LIST
+    assert '"options": ["Đang dạy", "Tạm ngưng", "Đã lưu trữ"]' in LIST
     assert 'self.status_filter = self.search_bar.filter_controls["status"]' in LIST
     assert 'self._teacher_service.list_archived_teachers()' in LIST
     assert 'self._status_filter == "ARCHIVED"' in LIST
@@ -16,7 +16,7 @@ def test_archived_teacher_context_menu_restores_instead_of_editing():
     start = LIST.index("def _on_context_menu")
     end = LIST.index("def _restore_teacher", start)
     body = LIST[start:end]
-    assert "Restore Teacher" in body
+    assert "Khôi phục" in body
     assert "if teacher.deleted_at is not None:" in body
 
 
@@ -30,8 +30,8 @@ def test_restore_requires_write_and_uses_service():
 
 def test_detail_can_load_archived_teacher_and_exposes_restore():
     assert "get_archived_teacher(teacher_id)" in DETAIL
-    assert 'PrimaryButton("Restore")' in DETAIL
-    assert 'EntityHeader(' in DETAIL
+    assert 'Button("Khôi phục")' in DETAIL
+    assert 'PageHead(' in DETAIL
     assert "def _on_restore" in DETAIL
     assert "restore_teacher(self._current_teacher_id)" in DETAIL
 

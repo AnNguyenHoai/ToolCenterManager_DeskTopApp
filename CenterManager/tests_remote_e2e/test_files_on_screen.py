@@ -76,7 +76,7 @@ def test_documents_of_the_other_user_appear_and_vanish_on_the_open_page(
     somebody_else.wait()
 
     def look(app) -> None:
-        widget = app.open_student(database.ids.student).documents_widget
+        widget = app.open_student(database.ids.student, "documents_tab").documents_widget
 
         def names() -> set[str]:
             return {item.file_name for item in widget._documents}
@@ -194,7 +194,7 @@ def test_closing_during_an_upload_asks_and_then_exits_at_once(
         return act
 
     def use(app) -> None:
-        widget = app.open_student(database.ids.student).documents_widget
+        widget = app.open_student(database.ids.student, "documents_tab").documents_widget
         network.bytes_per_second = FIVE_MB // 18
         app.answer(UploadDocumentDialog, lambda dialog: dialog.accept())
         widget.upload_btn.click()

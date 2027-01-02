@@ -9,7 +9,7 @@ from typing import Optional
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
-    QScrollArea, QFrame, QSizePolicy, QMessageBox
+    QScrollArea, QFrame, QMessageBox
 )
 
 from centermanager.core.data_areas import DataArea
@@ -20,11 +20,11 @@ from centermanager.services.teacher_service import TeacherService
 from centermanager.services.teacher_assignment_service import TeacherAssignmentService
 from centermanager.services.teacher_document_service import TeacherDocumentService
 from centermanager.services.teacher_timeline_service import TeacherTimelineService
-from centermanager.ui.design_system import SectionHeader, PrimaryButton, SecondaryButton
-from centermanager.ui.design_system.foundation import ButtonVariant, EmptyState, Toolbar
+from centermanager.ui.design_system.desktop import set_role
+from centermanager.ui.design_system.foundation import Button, ButtonVariant, EmptyState
+from centermanager.ui.design_system.page import FactLine, PageHead
 from centermanager.ui.page_loading import Read, at_once, show_change
-from centermanager.ui.shared import EntityHeader
-from centermanager.ui.design_system.tokens import COLORS, SPACING
+from centermanager.ui.design_system.tokens import SPACING
 from centermanager.ui.teacher_workspace.teacher_form_dialog import TeacherFormDialog
 from centermanager.ui.teacher_workspace.teacher_assignment_dialog import TeacherAssignmentDialog
 from centermanager.ui.teacher_workspace.teacher_documents_widget import TeacherDocumentsWidget
@@ -35,6 +35,7 @@ from centermanager.ui.remote_errors import shown_by_main_window
 from centermanager.platform.collaboration import CollaborationManager
 from centermanager.platform.notification import NotificationService
 from centermanager.ui.background_action import in_background, opening
+from centermanager.ui.words import state_tone, teacher_state_text
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +49,8 @@ _ASSIGNMENT_METHODS = (
 
 class TeacherDetailPage(QWidget):
     SHOWN_AREAS = frozenset({DataArea.TEACHERS, DataArea.CLASSES})
+
+    HAS_OWN_HEAD = True
 
     back_clicked = Signal()
     teacher_updated = Signal()
@@ -78,149 +81,77 @@ class TeacherDetailPage(QWidget):
 
     def _setup_ui(self) -> None:
         main_layout = QVBoxLayout(self)
-        main_layout.setContentsMargins(0, 0, 0, 0)
-        main_layout.setSpacing(0)
+        main_layout.setContentsMargins(0, SPACING["xs"], 0, 0)
+        main_layout.setSpacing(SPACING["md"])
 
-        toolbar = Toolbar(self)
-        self.back_btn = toolbar.add_action(
-            "Back",
-            self.back_clicked.emit,
-            variant=ButtonVariant.GHOST,
-            align="start",
-        )
-        main_layout.addWidget(toolbar)
+        self.head = PageHead("Giáo viên", back="Quay lại", parent=self)
+        self.back_btn = self.head.back_button
+        self.head.back_clicked.connect(self.back_clicked)
+        self.name_label = self.head.title_label
+        self.status_badge = self.head.status_badge
+        self.edit_btn = self.head.add(Button("Sửa"))
+        self.edit_btn.clicked.connect(self._on_edit)
+        self.restore_btn = self.head.add(Button("Khôi phục"))
+        self.restore_btn.clicked.connect(self._on_restore)
+        self.restore_btn.setVisible(False)
+        main_layout.addWidget(self.head)
 
         self.not_loaded_state = EmptyState(icon=None, title="", description="", parent=self)
         self.not_loaded_state.setVisible(False)
-        main_layout.addWidget(self.not_loaded_state)
+        main_layout.addWidget(self.not_loaded_state, 1)
 
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.professional_widget = FactLine(self)
+        self.code_label = self.professional_widget.add("Mã")
+        self.phone_label = self.professional_widget.add("Điện thoại")
+        self.email_label = self.professional_widget.add("Email", share=1)
+        self.join_date_label = self.professional_widget.add("Ngày vào làm")
+        main_layout.addWidget(self.professional_widget)
+
+        self.content = QScrollArea()
+        self.content.setWidgetResizable(True)
+        self.content.setFrameShape(QFrame.Shape.NoFrame)
         container = QWidget()
         container_layout = QVBoxLayout(container)
-        container_layout.setContentsMargins(SPACING['md'], SPACING['lg'], SPACING['md'], SPACING['lg'])
-        container_layout.setSpacing(SPACING['xl'])
+        container_layout.setContentsMargins(0, SPACING["xs"], SPACING["sm"], 0)
+        container_layout.setSpacing(SPACING["xl"])
 
-        self.entity_header = EntityHeader(
-            icon="teacher",
-            parent=container,
-        )
-        self.profile_widget = self.entity_header
-        self.name_label = self.entity_header.title_label
-        self.code_label = self.entity_header.identifier_label
-        self.status_badge = self.entity_header
-        self.email_phone_label = self.entity_header.subtitle_label
-
-        self.edit_btn = PrimaryButton("Edit")
-        self.edit_btn.setFixedHeight(34)
-        self.edit_btn.clicked.connect(self._on_edit)
-        self.entity_header.add_action(self.edit_btn)
-
-        self.restore_btn = PrimaryButton("Restore")
-        self.restore_btn.setFixedHeight(34)
-        self.restore_btn.clicked.connect(self._on_restore)
-        self.restore_btn.setVisible(False)
-        self.entity_header.add_action(self.restore_btn)
-        container_layout.addWidget(self.entity_header)
-
-        # Divider
-        container_layout.addWidget(self._divider())
-
-        # Professional Info
-        self.professional_widget = self._create_info_panel("Professional Information", [
-            ("Join Date", ""),
-            ("Status", ""),
-        ])
-        container_layout.addWidget(self.professional_widget)
-
-        # Assigned Classes
         self.classes_widget = QWidget()
         classes_layout = QVBoxLayout(self.classes_widget)
         classes_layout.setContentsMargins(0, 0, 0, 0)
+        classes_layout.setSpacing(SPACING["sm"])
         classes_header_row = QHBoxLayout()
-        classes_header = SectionHeader("Assigned Classes")
-        classes_header_row.addWidget(classes_header)
+        classes_header_row.addWidget(set_role(QLabel("Lớp đang dạy"), "sectionTitle"))
         classes_header_row.addStretch()
-        self.manage_classes_btn = SecondaryButton("Manage Classes")
-        self.manage_classes_btn.setFixedHeight(32)
+        self.manage_classes_btn = Button("Phân công lớp", variant=ButtonVariant.SECONDARY)
         self.manage_classes_btn.clicked.connect(self._on_manage_classes)
         classes_header_row.addWidget(self.manage_classes_btn)
         classes_layout.addLayout(classes_header_row)
         self.classes_container = QWidget()
         self.classes_container_layout = QVBoxLayout(self.classes_container)
-        self.classes_container_layout.setSpacing(SPACING['sm'])
+        self.classes_container_layout.setSpacing(SPACING["xs"])
         self.classes_container_layout.setContentsMargins(0, 0, 0, 0)
         classes_layout.addWidget(self.classes_container)
         container_layout.addWidget(self.classes_widget)
 
-        # Documents
         self.documents_widget = TeacherDocumentsWidget(self._document_service)
         self.documents_widget.document_changed.connect(self._on_data_changed)
         container_layout.addWidget(self.documents_widget)
 
-        # Timeline
+        container_layout.addWidget(set_role(QLabel("Lịch sử"), "sectionTitle"))
         self.timeline_widget = TimelineWidget()
-        timeline_section = self._create_section("Timeline")
-        timeline_section.layout().addWidget(self.timeline_widget)
-        container_layout.addWidget(timeline_section)
+        container_layout.addWidget(self.timeline_widget)
 
         container_layout.addStretch()
-        scroll.setWidget(container)
-        main_layout.addWidget(scroll)
-
-    def _divider(self) -> QFrame:
-        line = QFrame()
-        line.setFrameShape(QFrame.Shape.HLine)
-        line.setFrameShadow(QFrame.Shadow.Sunken)
-        line.setStyleSheet(f"background-color: {COLORS['border_default']}; height: 1px;")
-        return line
-
-    def _create_section(self, title: str) -> QWidget:
-        section = QWidget()
-        layout = QVBoxLayout(section)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(SPACING['xs'])
-        title_label = QLabel(title)
-        title_label.setStyleSheet(f"font-size: 16px; font-weight: 600; color: {COLORS['text_primary']};")
-        layout.addWidget(title_label)
-        layout.addWidget(self._divider())
-        return section
-
-    def _create_info_panel(self, title: str, fields: list) -> QWidget:
-        widget = QWidget()
-        layout = QVBoxLayout(widget)
-        layout.setContentsMargins(0, 0, 0, 0)
-        header = SectionHeader(title)
-        layout.addWidget(header)
-
-        grid = QWidget()
-        grid_layout = QHBoxLayout(grid)
-        grid_layout.setSpacing(SPACING['xl'])
-
-        for i, (label, value) in enumerate(fields):
-            item = QWidget()
-            item_layout = QVBoxLayout(item)
-            item_layout.setSpacing(SPACING['xs'])
-            label_w = QLabel(label)
-            label_w.setStyleSheet(f"font-size: 11px; color: {COLORS['text_muted']}; font-weight: 500; letter-spacing: 0.2px;")
-            value_w = QLabel(value)
-            value_w.setStyleSheet(f"font-size: 14px; color: {COLORS['text_primary']}; font-weight: 500;")
-            setattr(self, f"_field_{i}", value_w)
-            item_layout.addWidget(label_w)
-            item_layout.addWidget(value_w)
-            grid_layout.addWidget(item)
-
-        grid_layout.addStretch()
-        layout.addWidget(grid)
-        return widget
+        self.content.setWidget(container)
+        main_layout.addWidget(self.content, 1)
 
     def _show_empty(self) -> None:
-        self.profile_widget.setVisible(False)
         self.professional_widget.setVisible(False)
-        self.classes_widget.setVisible(False)
-        self.documents_widget.setVisible(False)
-        self.timeline_widget.setVisible(False)
+        self.content.setVisible(False)
+        self.edit_btn.setVisible(False)
+        self.restore_btn.setVisible(False)
+        self.head.set_title("Giáo viên")
+        self.head.set_status("")
 
     def _show_not_loaded(self, title: str, text: str) -> None:
         self._show_empty()
@@ -231,11 +162,8 @@ class TeacherDetailPage(QWidget):
 
     def _show_detail(self) -> None:
         self.not_loaded_state.setVisible(False)
-        self.profile_widget.setVisible(True)
         self.professional_widget.setVisible(True)
-        self.classes_widget.setVisible(True)
-        self.documents_widget.setVisible(True)
-        self.timeline_widget.setVisible(True)
+        self.content.setVisible(True)
 
     def reads_for(self, teacher_id: int):
         """What ``load_teacher`` reads."""
@@ -263,22 +191,22 @@ class TeacherDetailPage(QWidget):
             logger.warning("Teacher %s not found", teacher_id)
             self._show_not_loaded(
                 "Giáo viên này không còn trong dữ liệu",
-                "Có thể người khác vừa xóa. Bấm Back để quay lại.",
+                "Có thể người khác vừa xóa. Bấm “Quay lại” để quay lại.",
             )
         except Exception:
             logger.exception("Error loading teacher %s", teacher_id)
             self._show_not_loaded(
-                "Chưa tải được giáo viên", "Bấm Back để quay lại rồi mở lại."
+                "Chưa tải được giáo viên", "Bấm “Quay lại” để quay lại rồi mở lại."
             )
 
     def _populate(self, teacher: Teacher) -> None:
-        status_text = "ARCHIVED" if teacher.deleted_at is not None else (teacher.status or "")
-        self.entity_header.set_identity(
-            title=teacher.full_name,
-            identifier=teacher.teacher_code,
-            status=status_text,
-            subtitle=f"{teacher.email or '-'}  •  {teacher.phone or '-'}",
-        )
+        state = "ARCHIVED" if teacher.deleted_at is not None else teacher.status
+        self.head.set_title(teacher.full_name)
+        self.head.set_status(teacher_state_text(state), state_tone(state))
+        self.code_label.setText(teacher.teacher_code)
+        self.phone_label.setText(teacher.phone or "—")
+        self.email_label.setText(teacher.email or "—")
+        self.join_date_label.setText(f"{teacher.join_date:%d/%m/%Y}" if teacher.join_date else "—")
         self.restore_btn.setVisible(teacher.deleted_at is not None)
         self.edit_btn.setVisible(teacher.deleted_at is None)
         self.manage_classes_btn.setEnabled(
@@ -289,10 +217,6 @@ class TeacherDetailPage(QWidget):
         if server_mode():
             # No edit session tells when to look at the buttons again.
             self.set_write_enabled(True)
-
-        # Professional info
-        self._field_0.setText(teacher.join_date.strftime("%d/%m/%Y") if teacher.join_date else "-")
-        self._field_1.setText(teacher.status or "-")
 
         # Assigned classes
         self._update_classes(teacher.assigned_classes)
@@ -309,35 +233,21 @@ class TeacherDetailPage(QWidget):
         while self.classes_container_layout.count():
             child = self.classes_container_layout.takeAt(0)
             if child.widget():
+                child.widget().hide()  # It is only deleted by the next round of events.
                 child.widget().deleteLater()
 
         if not classes:
-            label = QLabel("No classes assigned.")
-            label.setStyleSheet(f"font-size: 14px; color: {COLORS['text_secondary']}; padding: 8px 0;")
+            label = QLabel("Chưa dạy lớp nào.")
+            set_role(label, "quiet")
             self.classes_container_layout.addWidget(label)
             return
 
         for cls in classes:
             btn = QPushButton(cls.name)
-            btn.setStyleSheet(f"""
-                QPushButton {{
-                    text-align: left;
-                    background: {COLORS['surface_hover']};
-                    border: 1px solid {COLORS['border_default']};
-                    border-radius: 4px;
-                    padding: 8px 12px;
-                    font-size: 14px;
-                    color: {COLORS['action_primary']};
-                }}
-                QPushButton:hover {{
-                    background: {COLORS['blue_50']};
-                    border-color: {COLORS['action_primary']};
-                }}
-            """)
-            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            set_role(btn, "link")
             restrict(btn, "ClassService.get_class_with_details")
             btn.clicked.connect(lambda checked, cid=cls.id: self.class_clicked.emit(cid))
-            self.classes_container_layout.addWidget(btn)
+            self.classes_container_layout.addWidget(btn, 0, Qt.AlignmentFlag.AlignLeft)
 
     def _can_manage_class_assignments(self) -> bool:
         """Only administrators and managers may change teacher assignments."""
@@ -358,7 +268,7 @@ class TeacherDetailPage(QWidget):
     def _on_manage_classes(self) -> None:
         if not self._can_manage_class_assignments():
             self._notification_service.notify(
-                "Only Admin or Manager accounts can manage teacher class assignments.",
+                "Chỉ quản trị viên hoặc quản lý được phân công lớp.",
                 "warning",
             )
             return
@@ -366,7 +276,7 @@ class TeacherDetailPage(QWidget):
             return
         if self._current_teacher.deleted_at is not None:
             self._notification_service.notify(
-                "Archived teachers must be restored before managing classes.", "warning"
+                "Hãy khôi phục giáo viên trước khi phân công lớp.", "warning"
             )
             return
 
@@ -385,7 +295,7 @@ class TeacherDetailPage(QWidget):
                 Read(self._assignment_service, "list_available_classes"),
                 Read(self._assignment_service, "get_assigned_classes", self._current_teacher_id),
             ),
-            title="Manage Classes", size=(480, 420),
+            title="Phân công lớp", size=(480, 420),
         )
         dialog.assignments_changed.connect(self._on_assignment_changed)
         dialog.exec()
@@ -401,13 +311,13 @@ class TeacherDetailPage(QWidget):
             return
         if not self._collaboration_manager.ensure_write():
             self._notification_service.notify(
-                "You must be in WRITE mode to restore a teacher.", "warning"
+                "Bấm “Bắt đầu sửa” trước khi khôi phục.", "warning"
             )
             return
         reply = QMessageBox.question(
             self,
-            "Confirm Restore",
-            "Restore this teacher?",
+            "Khôi phục giáo viên",
+            "Khôi phục giáo viên này?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
         )
         if reply != QMessageBox.StandardButton.Yes:
@@ -416,23 +326,23 @@ class TeacherDetailPage(QWidget):
             yield lambda: self._teacher_service.restore_teacher(self._current_teacher_id)
             show_change(self, lambda: self.load_teacher(self._current_teacher_id))
             self.teacher_updated.emit()
-            self._notification_service.notify("Teacher restored successfully.", "success")
+            self._notification_service.notify("Đã khôi phục giáo viên.", "success")
         except Exception as exc:
             logger.exception("Restore teacher failed")
             if not shown_by_main_window(exc):
-                QMessageBox.critical(self, "Error", "Failed to restore teacher.")
+                QMessageBox.critical(self, "Lỗi", "Chưa khôi phục được giáo viên.")
 
     @in_background()
     def _on_edit(self) -> None:
         if self._current_teacher_id is None:
             return
         if not self._collaboration_manager.ensure_write():
-            self._notification_service.notify("You must be in WRITE mode to edit.", "warning")
+            self._notification_service.notify("Bấm “Bắt đầu sửa” trước khi sửa.", "warning")
             return
         dialog = yield opening(
             lambda: TeacherFormDialog(self._teacher_service, self._current_teacher_id, parent=self),
             lambda: at_once(Read(self._teacher_service, "get_teacher", self._current_teacher_id)),
-            title="Edit Teacher", size=(450, 480),
+            title="Sửa giáo viên", size=(450, 480),
         )
         if dialog.exec() == TeacherFormDialog.DialogCode.Accepted:
             show_change(self, lambda: self.load_teacher(self._current_teacher_id))

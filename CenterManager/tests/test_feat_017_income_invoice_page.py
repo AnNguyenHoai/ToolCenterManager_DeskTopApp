@@ -165,13 +165,13 @@ def _rows(page) -> dict[str, tuple[str, str]]:
 def test_the_rows_below_the_income_show_its_parts(settlement, center) -> None:  # noqa: F811
     center.other(1000, YES)
     settlement.refresh(target_date=FEB)
-    assert _rows(settlement)["invoiced"] == ("1,000 ₫", "0 ₫")
+    assert _rows(settlement)["invoiced"] == ("1.000 đ", "0 đ")
     assert all(widget.isHidden() for widget in settlement._unclassified_row)
     _fill(center)
     settlement.refresh(target_date=FEB)
     assert _rows(settlement) == {
-        "invoiced": ("1,900 ₫", "0 ₫"), "not_invoiced": ("50.25 ₫", "180 ₫"),
-        "unclassified": ("30 ₫", "7 ₫"),
+        "invoiced": ("1.900 đ", "0 đ"), "not_invoiced": ("50,25 đ", "180 đ"),
+        "unclassified": ("30 đ", "7 đ"),
     }
     assert not any(widget.isHidden() for widget in settlement._unclassified_row)
 
@@ -187,11 +187,11 @@ def test_unclassified_income_is_announced_and_does_not_stop_the_closing(
     settlement.actual_bank.setText("0")
     settlement.confirm_btn.click()
     assert len(asked) == 1 and "Còn 2 khoản thu chưa phân loại" in asked[0]
-    assert settlement.status_label.text() != "CONFIRMED"
+    assert settlement.status_label.text() != "Đã chốt"
     asked.answer = QMessageBox.StandardButton.Yes
     settlement.confirm_btn.click()
-    assert settlement.status_label.text() == "CONFIRMED"
-    assert _rows(settlement)["unclassified"] == ("17 ₫", "0 ₫")
+    assert settlement.status_label.text() == "Đã chốt"
+    assert _rows(settlement)["unclassified"] == ("17 đ", "0 đ")
 
 
 def test_a_fully_classified_period_is_closed_with_the_usual_question(
@@ -211,8 +211,8 @@ def test_a_period_closed_before_says_that_there_are_no_data(settlement, center) 
     with center.factory.begin() as db:
         db.query(FinancialSettlement).update(dict.fromkeys(INVOICE_SPLIT_FIELDS))
     settlement.refresh(target_date=JAN)
-    assert settlement.status_label.text() == "CONFIRMED"
-    assert settlement.income_cash.text() == "8 ₫"
+    assert settlement.status_label.text() == "Đã chốt"
+    assert settlement.income_cash.text() == "8 đ"
     rows = _rows(settlement)
     assert rows["invoiced"] == rows["not_invoiced"] == ("Không có dữ liệu",) * 2
     assert all(widget.isHidden() for widget in settlement._unclassified_row)

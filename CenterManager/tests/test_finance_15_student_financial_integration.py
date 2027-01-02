@@ -54,9 +54,9 @@ def test_student_financial_widget_uses_outstanding_source_of_truth():
 
 def test_student_financial_widget_shows_per_class_status():
     source = (ROOT / "src" / "centermanager" / "ui" / "student_workspace" / "student_financial_widget.py").read_text(encoding="utf-8")
-    assert '"label": "Status"' in source
-    assert "detail.status" in source
-    assert '"Not configured"' in source
+    assert '"label": "Tình trạng"' in source
+    assert "self._state_text(detail)" in source
+    assert '"Chưa có học phí"' in source
     assert "self.detail_data_table.set_data(rows, len(rows))" in source
 
 

@@ -8,8 +8,10 @@ from collections.abc import Generator
 from typing import Any, Optional
 
 from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QColor, QFont
 from PySide6.QtWidgets import (
-    QDialog, QGridLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QVBoxLayout, QWidget,
+    QDialog, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QPushButton,
+    QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
 from centermanager.core.capabilities import Capability
@@ -21,21 +23,25 @@ from centermanager.services.enrollment_service import (
     EnrollmentError,
     EnrollmentStatus,
 )
-from centermanager.services.enrollment_transfer_service import EnrollmentTransferError
 from centermanager.services.permission_service import PermissionDeniedError
 from centermanager.services.tuition_adjustment_service import TuitionAdjustmentValidationError
+from centermanager.ui.attendance_labels import ATTENDANCE_LABELS
 from centermanager.ui.background_action import in_background, opening
+from centermanager.ui.design_system.desktop import ElidedLabel, set_role
 from centermanager.ui.design_system.feedback import ConfirmationDialog, FeedbackController
-from centermanager.ui.design_system.form_detail import EditStateBanner
 from centermanager.ui.design_system.foundation import (
-    Badge, Button, ButtonVariant, Card, ComponentSize, Select,
+    Badge, Button, ButtonVariant, Card, Select,
 )
-from centermanager.ui.design_system.tokens import COLORS, FONT_WEIGHTS, SPACING, TYPOGRAPHY
+from centermanager.ui.design_system.flow import FlowRow
+from centermanager.ui.design_system.page import NoticeStrip
+from centermanager.ui.design_system.tokens import COLORS, SPACING
 from centermanager.ui.student_workspace.enrollment_pricing_dialog import EnrollmentPricingDialog
 from centermanager.ui.contract_renewal_dialog import ContractRenewalDialog, may_renew
 from centermanager.ui.enrollment_transfer_dialog import EnrollmentTransferDialog
 from centermanager.ui.edit_access import restrict
 from centermanager.ui.record_navigation import RecordNavigator
+from centermanager.ui.shared.column_widths import dress_table, fit_rows
+from centermanager.ui.shared.row_actions import RowAction, offer_row_actions
 from centermanager.ui.former_student import (
     FOR_MANAGER_TEXT, FOR_MANAGER_TITLE, ask_existing_enrollment_action, ask_restore_reason,
     may_enroll_former_student, reads_before_asking,
@@ -43,14 +49,20 @@ from centermanager.ui.former_student import (
 from centermanager.ui.page_loading import show_change
 from centermanager.ui.save_errors import already_recorded_text
 from centermanager.ui.submission_keys import SubmissionKeys
+from centermanager.ui.words import amount_text, dates_text, money_text, state_text, state_tone
 
 _MONEY_INPUT = re.compile(r"(\d{1,3}(,\d{3})+|\d+)(\.\d{1,2})?")
+
+_COLUMNS = ["Lớp", "Buổi", "Tình trạng", "Thời gian", "Đã đóng", "Còn lại"]
+_MONEY_COLUMNS = (4, 5)
+_RECENT_COLUMNS = ["Ngày", "Lớp", "Buổi", "Điểm danh", "Ghi chú"]
 
 
 class EnrollmentWidget(QWidget):
     """Student-facing projection of the canonical Enrollment lifecycle."""
 
     enrollment_changed = Signal()
+    all_attendance_clicked = Signal()
 
     def __init__(
         self,
@@ -74,6 +86,10 @@ class EnrollmentWidget(QWidget):
         self._write_enabled = False
         # Reasons of restores that the server could not confirm, by enrollment.
         self._unsaved_restore_reasons: dict[int, str] = {}
+        self._history: list = []
+        self._classes: dict[int, dict] = {}
+        self._balances: Optional[dict] = None
+        self._recent: list = []
         self._build_ui()
 
     def set_feedback_controller(self, controller: FeedbackController) -> None:
@@ -81,59 +97,82 @@ class EnrollmentWidget(QWidget):
 
     def _build_ui(self) -> None:
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(SPACING["lg"], SPACING["lg"], SPACING["lg"], SPACING["lg"])
-        layout.setSpacing(SPACING["lg"])
-        self.edit_state_banner = EditStateBanner("readonly", parent=self)
-        layout.addWidget(self.edit_state_banner)
-        self.overview_section = Card(
-            "Academic summary",
-            "Current learning, completed classes, and enrollment history.",
-            parent=self,
-        )
-        overview_wrap = QWidget(self.overview_section)
-        self.overview_layout = QGridLayout(overview_wrap)
-        self.overview_layout.setContentsMargins(0, 0, 0, 0)
-        self.overview_layout.setHorizontalSpacing(SPACING["sm"])
-        self.overview_layout.setVerticalSpacing(SPACING["sm"])
-        self.overview_layout.setColumnStretch(0, 1)
-        self.overview_layout.setColumnStretch(1, 1)
-        self.overview_section.add_widget(overview_wrap)
-        layout.addWidget(self.overview_section)
-        action_card = Card(
-            "Enroll in a class",
-            "Choose an active class that the student is not currently enrolled in.",
-            parent=self,
-        )
-        action_wrap = QWidget(action_card)
-        action = QHBoxLayout(action_wrap)
-        action.setContentsMargins(0, 0, 0, 0)
-        action.setSpacing(SPACING["sm"])
-        self.class_combo = Select([], parent=action_wrap)
-        self.class_combo.setMinimumWidth(220)
-        self.class_combo.setAccessibleName("Class to enroll into")
-        self.class_combo.setToolTip("Select an active class to enroll into")
-        self.enroll_btn = Button("Enroll in class", variant=ButtonVariant.PRIMARY, parent=action_wrap)
-        self.enroll_btn.clicked.connect(self._enroll_selected)
-        self.class_combo.currentIndexChanged.connect(self._update_action_state)
-        action.addWidget(self.class_combo, 1)
-        action.addWidget(self.enroll_btn)
-        action_card.add_widget(action_wrap)
-        layout.addWidget(action_card)
-        self.current_section = Card("Current enrollment", parent=self)
-        self.current_container = QWidget(self.current_section)
+        layout.setContentsMargins(0, SPACING["md"], SPACING["sm"], 0)
+        layout.setSpacing(SPACING["md"])
+
+        self.contract_strip = NoticeStrip(parent=self)
+        self.contract_strip.action_clicked.connect(self._renew_ended)
+        self.contract_strip.hide()
+        layout.addWidget(self.contract_strip)
+
+        self.table = QTableWidget(0, len(_COLUMNS))
+        self.table.setHorizontalHeaderLabels(_COLUMNS)
+        dress_table(self.table)
+        self.table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
+        for column in _MONEY_COLUMNS:
+            self.table.horizontalHeaderItem(column).setTextAlignment(
+                Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+            )
+        offer_row_actions(self.table, self._row_actions)
+        self.table.itemSelectionChanged.connect(self._show_chosen)
+        layout.addWidget(self.table)
+        self.empty_label = set_role(QLabel("", self), "quiet")
+        layout.addWidget(self.empty_label)
+
+        # The enrollment chosen in the table, with everything that can be done to it.
+        self.current_container = QWidget(self)
         self.current_layout = QVBoxLayout(self.current_container)
         self.current_layout.setContentsMargins(0, 0, 0, 0)
-        self.current_layout.setSpacing(SPACING["sm"])
-        self.current_section.add_widget(self.current_container)
-        layout.addWidget(self.current_section)
-        self.history_section = Card("Academic history", parent=self)
-        self.history_container = QWidget(self.history_section)
-        self.history_layout = QVBoxLayout(self.history_container)
-        self.history_layout.setContentsMargins(0, 0, 0, 0)
-        self.history_layout.setSpacing(SPACING["sm"])
-        self.history_section.add_widget(self.history_container)
-        layout.addWidget(self.history_section)
+        layout.addWidget(self.current_container)
+
+        enroll = QHBoxLayout()
+        enroll.setSpacing(SPACING["sm"])
+        enroll.addWidget(set_role(QLabel("Ghi danh vào lớp khác"), "quiet"))
+        self.class_combo = Select([], parent=self)
+        self.class_combo.setMinimumWidth(220)
+        self.class_combo.setAccessibleName("Lớp để ghi danh")
+        self.class_combo.currentIndexChanged.connect(self._update_action_state)
+        enroll.addWidget(self.class_combo, 1)
+        self.enroll_btn = Button("Ghi danh", variant=ButtonVariant.SECONDARY, parent=self)
+        self.enroll_btn.clicked.connect(self._enroll_selected)
+        enroll.addWidget(self.enroll_btn)
+        layout.addLayout(enroll)
+
+        self.recent_block = QWidget()
+        recent = QVBoxLayout(self.recent_block)
+        recent.setContentsMargins(0, 0, 0, 0)
+        recent_head = QHBoxLayout()
+        recent_head.addWidget(set_role(QLabel("Điểm danh gần đây"), "sectionTitle"))
+        recent_head.addStretch()
+        self.all_attendance_btn = set_role(QPushButton("Xem tất cả"), "link")
+        self.all_attendance_btn.clicked.connect(self.all_attendance_clicked)
+        recent_head.addWidget(self.all_attendance_btn)
+        recent.addLayout(recent_head)
+        self.recent_table = QTableWidget(0, len(_RECENT_COLUMNS))
+        self.recent_table.setHorizontalHeaderLabels(_RECENT_COLUMNS)
+        dress_table(self.recent_table)
+        offer_row_actions(self.recent_table, self._recent_actions)
+        recent.addWidget(self.recent_table)
+        layout.addWidget(self.recent_block)
         layout.addStretch()
+
+    # ---- What the page has read for the whole profile ----
+
+    def set_facts(self, classes: list[dict], tuition, attendances) -> None:
+        """Sessions left by class, tuition and attendance (None: not for this user).
+
+        They are shown by the next ``set_student``.
+        """
+        self._classes = {item["id"]: item for item in classes}
+        self._balances = (
+            None if tuition is None else {item.enrollment_id: item for item in tuition.details}
+        )
+        self.recent_block.setVisible(attendances is not None)
+        self._recent = sorted(
+            attendances or [],
+            key=lambda item: (item.session.scheduled_date, item.session.session_number),
+            reverse=True,
+        )[:5]
 
     def set_student(self, student_id: int) -> None:
         self._student_id = student_id
@@ -141,13 +180,9 @@ class EnrollmentWidget(QWidget):
 
     def set_write_enabled(self, enabled: bool) -> None:
         self._write_enabled = bool(enabled)
-        self.edit_state_banner.set_state("editing" if enabled else "readonly")
         self._update_action_state()
 
     def refresh(self) -> None:
-        self._clear(self.overview_layout)
-        self._clear(self.current_layout)
-        self._clear(self.history_layout)
         history, history_error = [], None
         if self._student_id is not None:
             try:
@@ -155,57 +190,192 @@ class EnrollmentWidget(QWidget):
             except Exception as exc:
                 history_error = exc
         self._reload_classes(history, history_error)
-        if self._student_id is None:
-            self._update_action_state()
-            return
         if history_error is not None:
-            self._add_message(self.current_layout, "Enrollment history could not be loaded.")
             self._feedback.system_error(
                 history_error,
-                message="Enrollment history could not be loaded.",
+                message="Chưa tải được các lớp của học sinh.",
                 retry_action_id="student-enrollment-refresh",
                 key="student-enrollment-load",
             )
-            self._update_action_state()
-            return
-        active = [item for item in history if item.status == EnrollmentStatus.ACTIVE.value]
-        completed = [item for item in history if item.status == EnrollmentStatus.COMPLETED.value]
-        withdrawn = [item for item in history if item.status == EnrollmentStatus.WITHDRAWN.value]
-        past = [item for item in history if item.status != EnrollmentStatus.ACTIVE.value]
-        self._populate_overview(active, completed, withdrawn, history)
-        if active:
-            for enrollment in active:
-                self.current_layout.addWidget(self._card(enrollment, current=True))
-        else:
-            self._add_message(self.current_layout, "No active enrollment.")
-        if past:
-            for enrollment in past:
-                self.history_layout.addWidget(self._card(enrollment, current=False))
-        else:
-            self._add_message(self.history_layout, "No academic history yet.")
+        # The classes of today first; the repository gives the newest first.
+        self._history = sorted(
+            history, key=lambda item: item.status != EnrollmentStatus.ACTIVE.value
+        )
+        self._fill_table()
+        self.empty_label.setText(
+            "Chưa tải được các lớp của học sinh." if history_error is not None
+            else "Học sinh chưa vào lớp nào."
+        )
+        self.empty_label.setVisible(not history)
+        self._show_ended()
+        self._fill_recent()
         self._update_action_state()
 
-    def _populate_overview(self, active, completed, withdrawn, history) -> None:
-        metrics = (("Active", len(active)), ("Completed", len(completed)), ("Withdrawn", len(withdrawn)), ("Total records", len(history)))
-        for index, (label, value) in enumerate(metrics):
-            metric = Card(parent=self)
-            value_label = QLabel(str(value), metric)
-            value_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            value_label.setStyleSheet(
-                f"color: {COLORS['text_primary']}; font-size: {TYPOGRAPHY['section_title']}px; font-weight: {FONT_WEIGHTS['semibold']};"
+    def _fill_table(self) -> None:
+        chosen = self._chosen()
+        self.table.blockSignals(True)
+        self.table.setRowCount(len(self._history))
+        for column in _MONEY_COLUMNS:
+            self.table.setColumnHidden(column, self._balances is None)
+        for row, item in enumerate(self._history):
+            current = item.status == EnrollmentStatus.ACTIVE.value
+            state, state_color = self._state_of(item)
+            paid, left, left_color = self._money_of(item)
+            cells = (
+                (item.class_name or f"Lớp #{item.class_id}", "text_primary"),
+                (self._sessions_of(item), None),
+                (state, state_color),
+                (dates_text(item.start_date, item.end_date), None),
+                (paid, None),
+                (left, left_color),
             )
-            text_label = QLabel(label, metric)
-            text_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            text_label.setStyleSheet(f"color: {COLORS['text_muted']}; font-size: {TYPOGRAPHY['caption']}px;")
-            metric.add_widget(value_label)
-            metric.add_widget(text_label)
-            self.overview_layout.addWidget(metric, index // 2, index % 2)
+            for column, (text, color) in enumerate(cells):
+                cell = QTableWidgetItem(text)
+                cell.setToolTip(text)
+                if column == 0 and current:
+                    font = QFont(self.table.font())
+                    font.setWeight(QFont.Weight.DemiBold)
+                    cell.setFont(font)
+                if color or not current:
+                    cell.setForeground(QColor(COLORS[color or "text_secondary"]))
+                if column in _MONEY_COLUMNS:
+                    cell.setTextAlignment(
+                        Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+                    )
+                self.table.setItem(row, column, cell)
+        self.table.setVisible(bool(self._history))
+        fit_rows(self.table)
+        ids = [item.id for item in self._history]
+        if ids:
+            self.table.selectRow(ids.index(chosen.id) if chosen and chosen.id in ids else 0)
+        self.table.blockSignals(False)
+        self._show_chosen()
+
+    @staticmethod
+    def _sessions_of(item) -> str:
+        first = getattr(item, "enrolled_from_session", None)
+        last = getattr(item, "enrolled_until_session", None)
+        if first is None:
+            return "—"
+        return f"{first}–{last}" if last is not None else f"từ {first}"
+
+    def _state_of(self, item) -> tuple[str, Optional[str]]:
+        if item.status != EnrollmentStatus.ACTIVE.value:
+            return state_text(item.status), None
+        if any(freeze.is_open for freeze in getattr(item, "freezes", None) or []):
+            return "Đang tạm dừng", "state_warning"
+        fact = self._classes.get(item.class_id) or {}
+        left = fact.get("sessions_left")
+        if left is None:
+            return state_text(item.status), None
+        if left == 0:
+            return "Đã hết buổi", "state_warning"
+        return f"Còn {left} buổi", "state_warning" if fact["ending"] else None
+
+    def _money_of(self, item) -> tuple[str, str, Optional[str]]:
+        """Paid and left of this one contract; another class never fills its debt."""
+        balance = (self._balances or {}).get(item.id)
+        if balance is None:
+            return "—", "—", None
+        paid = amount_text(balance.paid)
+        if not balance.tuition_configured:
+            return paid, "Chưa có học phí", "state_warning"
+        if balance.debt_amount > 0:
+            return paid, f"Nợ {amount_text(balance.debt_amount)}", "state_danger"
+        if balance.prepaid_amount > 0:
+            return paid, f"Trả trước {amount_text(balance.prepaid_amount)}", None
+        return paid, "Đã đủ", None
+
+    def _ended(self) -> list:
+        """Who still attends the class, but has no session of the contract left."""
+        return [
+            item for item in self._history
+            if item.status == EnrollmentStatus.ACTIVE.value
+            and (self._classes.get(item.class_id) or {}).get("sessions_left") == 0
+        ]
+
+    def _show_ended(self) -> None:
+        ended = self._ended()
+        names = ", ".join(
+            f"{item.class_name} ở buổi {item.enrolled_until_session}"
+            if getattr(item, "enrolled_until_session", None) else str(item.class_name)
+            for item in ended
+        )
+        self.contract_strip.say(
+            f"Hết hợp đồng {names}." if ended else "",
+            "Gia hạn" if ended and may_renew() else "",
+        )
+
+    def _renew_ended(self) -> None:
+        ended = self._ended()
+        if ended:
+            self._renew(ended[0])
+
+    def _chosen(self):
+        rows = self.table.selectionModel().selectedRows()
+        row = rows[0].row() if rows else -1
+        return self._history[row] if 0 <= row < len(self._history) else None
+
+    def _show_chosen(self) -> None:
+        self._clear(self.current_layout)
+        chosen = self._chosen()
+        if chosen is not None:
+            self.current_layout.addWidget(
+                self._card(chosen, current=chosen.status == EnrollmentStatus.ACTIVE.value)
+            )
+
+    def _row_actions(self, row: int) -> list[RowAction]:
+        records = RecordNavigator.of(self)
+        if records is None or not 0 <= row < len(self._history):
+            return []
+        item = self._history[row]
+        actions = records.class_action(item.class_id, main=True)
+        if records.can_view_finance():
+            actions.append(RowAction(
+                "Xem chi tiết học phí",
+                lambda: records.view_tuition(item.id, self, may_open_student=False),
+            ))
+        return actions
+
+    def _fill_recent(self) -> None:
+        self.recent_table.setRowCount(len(self._recent) or 1)
+        self.recent_table.clearSpans()
+        self.recent_table.clearContents()  # No row of the student before.
+        for row, item in enumerate(self._recent):
+            session = item.session
+            cells = (
+                f"{session.scheduled_date:%d/%m/%Y}",
+                session.class_.name if session.class_ else "—", str(session.session_number),
+                ATTENDANCE_LABELS.get(item.status, item.status), item.teacher_note or "",
+            )
+            for column, text in enumerate(cells):
+                cell = QTableWidgetItem(text)
+                cell.setToolTip(text)
+                if column == 3 and item.status in ("Absent", "Excused"):
+                    cell.setForeground(QColor(COLORS["state_danger"]))
+                self.recent_table.setItem(row, column, cell)
+        if not self._recent:
+            self.recent_table.setItem(0, 0, QTableWidgetItem("Chưa có buổi nào được điểm danh"))
+            self.recent_table.setSpan(0, 0, 1, len(_RECENT_COLUMNS))
+        fit_rows(self.recent_table)
+
+    def _recent_actions(self, row: int) -> list[RowAction]:
+        records = RecordNavigator.of(self)
+        if records is None or not 0 <= row < len(self._recent):
+            return []
+        session = self._recent[row].session
+        actions = []
+        if records.can_view_session():
+            actions.append(RowAction(
+                "Xem buổi học", lambda: records.view_session(session.id, self), main=True
+            ))
+        return actions + records.class_action(session.class_id)
 
     def _reload_classes(self, history, history_error: Optional[Exception]) -> None:
         current = self.class_combo.currentData()
         self.class_combo.blockSignals(True)
         self.class_combo.clear()
-        self.class_combo.addItem("Select class", None)
+        self.class_combo.addItem("Chọn lớp", None)
         try:
             # Without the history, classes the student already attends cannot be left out.
             if history_error is not None:
@@ -217,11 +387,11 @@ class EnrollmentWidget(QWidget):
             }
             for class_obj in self._class_service.list_classes():
                 if getattr(class_obj, "status", "ACTIVE") == "ACTIVE" and class_obj.id not in active_class_ids:
-                    self.class_combo.addItem(f"{class_obj.name} — {class_obj.course or 'No course'}", class_obj.id)
+                    self.class_combo.addItem(f"{class_obj.name} — {class_obj.course or 'chưa ghi khóa học'}", class_obj.id)
         except Exception as exc:
             self.class_combo.clear()
-            self.class_combo.addItem("Classes unavailable", None)
-            self._feedback.system_error(exc, message="Available classes could not be loaded.", key="student-enrollment-classes")
+            self.class_combo.addItem("Chưa tải được lớp", None)
+            self._feedback.system_error(exc, message="Chưa tải được danh sách lớp.", key="student-enrollment-classes")
         self.class_combo.blockSignals(False)
         if current is not None:
             index = self.class_combo.findData(current)
@@ -233,74 +403,55 @@ class EnrollmentWidget(QWidget):
         header = QWidget(card)
         header_layout = QHBoxLayout(header)
         header_layout.setContentsMargins(0, 0, 0, 0)
-        name = QLabel(enrollment.class_name or f"Class #{enrollment.class_id}", header)
-        name.setWordWrap(True)
-        name.setStyleSheet(
-            f"color: {COLORS['text_primary']}; font-size: {TYPOGRAPHY['body']}px; font-weight: {FONT_WEIGHTS['semibold']};"
+        header_layout.addWidget(set_role(
+            ElidedLabel(enrollment.class_name or f"Lớp #{enrollment.class_id}", parent=header),
+            "strong",
+        ))
+        header_layout.addWidget(
+            Badge(state_text(enrollment.status), tone=state_tone(enrollment.status), parent=header)
         )
-        header_layout.addWidget(name, 1)
-        header_layout.addWidget(Badge.from_status(enrollment.status, parent=header))
+        header_layout.addStretch(1)
         records = RecordNavigator.of(self)
         if records is not None and enrollment.class_id is not None and records.can_open_class():
-            open_class = Button(
-                "Mở lớp", variant=ButtonVariant.GHOST, size=ComponentSize.SMALL, parent=header
-            )
+            open_class = set_role(QPushButton("Mở lớp", header), "link")
             open_class.clicked.connect(
                 lambda _=False, class_id=enrollment.class_id: records.open_class(class_id)
             )
             header_layout.addWidget(open_class)
         card.add_widget(header)
-        metadata = []
+        facts = []
         if enrollment.course_name:
-            metadata.append(f"Course: {enrollment.course_name}")
+            facts.append(f"Khóa học: {enrollment.course_name}")
         if enrollment.teacher_name:
-            metadata.append(f"Teacher: {enrollment.teacher_name}")
+            facts.append(f"Giáo viên: {enrollment.teacher_name}")
         if enrollment.level:
-            metadata.append(f"Level: {enrollment.level}")
-        withdrawn_from = getattr(enrollment, "withdrawn_from_session", None)
-        if withdrawn_from is not None:
-            metadata.append(f"Withdrawn effective from Session #{withdrawn_from}")
-        if getattr(enrollment, "reconciled_into_enrollment_id", None) is not None:
-            metadata.append(
-                f"Reconciled into Enrollment #{enrollment.reconciled_into_enrollment_id}"
-            )
-        if metadata:
-            metadata_label = QLabel(" • ".join(metadata), card)
-            metadata_label.setWordWrap(True)
-            card.add_widget(metadata_label)
-        dates = []
-        if enrollment.start_date:
-            dates.append(f"Start: {enrollment.start_date.strftime('%d/%m/%Y')}")
-        if enrollment.end_date:
-            dates.append(f"End: {enrollment.end_date.strftime('%d/%m/%Y')}")
-        if dates:
-            dates_label = QLabel("   ".join(dates), card)
-            dates_label.setWordWrap(True)
-            card.add_widget(dates_label)
+            facts.append(f"Trình độ: {enrollment.level}")
         duration = self._format_duration(enrollment.start_date, enrollment.end_date, current)
         if duration:
-            duration_label = QLabel(duration, card)
-            duration_label.setStyleSheet(f"color: {COLORS['text_muted']};")
-            card.add_widget(duration_label)
+            facts.append(duration)
+        withdrawn_from = getattr(enrollment, "withdrawn_from_session", None)
+        if withdrawn_from is not None:
+            facts.append(f"Nghỉ từ buổi {withdrawn_from}")
+        if getattr(enrollment, "reconciled_into_enrollment_id", None) is not None:
+            facts.append(f"Đã gộp vào ghi danh #{enrollment.reconciled_into_enrollment_id}")
         freezes = list(getattr(enrollment, "freezes", None) or [])
         open_freeze = next((item for item in freezes if item.is_open), None)
-        if freezes:
+        if open_freeze is not None:
+            facts.append(
+                f"Tạm dừng học phí từ buổi {open_freeze.start_session}: {open_freeze.reason}"
+            )
+        elif freezes:
             latest = freezes[-1]
-            if open_freeze is not None:
-                text = f"Tuition paused from session {open_freeze.start_session} — {open_freeze.reason}"
-            else:
-                text = f"Latest tuition pause: sessions {latest.start_session}–{latest.end_session}"
-            pause_label = QLabel(text, card)
-            pause_label.setWordWrap(True)
-            pause_label.setStyleSheet(f"color: {COLORS['text_muted']};")
-            card.add_widget(pause_label)
+            facts.append(
+                f"Lần tạm dừng gần nhất: buổi {latest.start_session}–{latest.end_session}"
+            )
+        if facts:
+            facts_label = set_role(QLabel(" · ".join(facts), card), "quiet")
+            facts_label.setWordWrap(True)
+            card.add_widget(facts_label)
         if current:
-            actions = QWidget(card)
-            actions_layout = QGridLayout(actions)
-            actions_layout.setContentsMargins(0, 0, 0, 0)
-            actions_layout.setHorizontalSpacing(SPACING["sm"])
-            actions_layout.setVerticalSpacing(SPACING["sm"])
-            transfer_btn = Button("Transfer class", variant=ButtonVariant.SECONDARY, parent=actions)
+            actions = FlowRow(card)
+            transfer_btn = Button("Chuyển lớp", variant=ButtonVariant.SECONDARY, parent=actions)
             transfer_btn.setEnabled(self._write_enabled and open_freeze is None)
             restrict(
                 transfer_btn,
@@ -309,7 +460,7 @@ class EnrollmentWidget(QWidget):
                 needs=Capability.ENROLLMENT_MANAGE.value,
             )
             transfer_btn.clicked.connect(lambda _=False, item=enrollment: self._transfer(item))
-            refund_btn = Button("Refund tuition", variant=ButtonVariant.SECONDARY, parent=actions)
+            refund_btn = Button("Hoàn học phí", variant=ButtonVariant.SECONDARY, parent=actions)
             refund_btn.setEnabled(self._write_enabled)
             restrict(
                 refund_btn,
@@ -317,23 +468,23 @@ class EnrollmentWidget(QWidget):
                 "TuitionAdjustmentService.refund",
             )
             refund_btn.clicked.connect(lambda _=False, item=enrollment: self._refund(item))
-            credit_btn = Button("Tuition credit", variant=ButtonVariant.SECONDARY, parent=actions)
+            credit_btn = Button("Giảm học phí", variant=ButtonVariant.SECONDARY, parent=actions)
             credit_btn.setEnabled(self._write_enabled)
             restrict(credit_btn, "TuitionAdjustmentService.credit_adjustment")
             credit_btn.clicked.connect(lambda _=False, item=enrollment: self._credit_adjustment(item))
-            freeze_btn = Button("Pause tuition", variant=ButtonVariant.SECONDARY, parent=actions)
+            freeze_btn = Button("Tạm dừng học phí", variant=ButtonVariant.SECONDARY, parent=actions)
             freeze_btn.setEnabled(self._write_enabled and open_freeze is None)
             restrict(freeze_btn, "EnrollmentService.freeze", needs=Capability.ENROLLMENT_MANAGE.value)
             freeze_btn.clicked.connect(lambda _=False, item=enrollment: self._freeze(item))
-            resume_btn = Button("Resume tuition", variant=ButtonVariant.SECONDARY, parent=actions)
+            resume_btn = Button("Tính lại học phí", variant=ButtonVariant.SECONDARY, parent=actions)
             resume_btn.setEnabled(self._write_enabled and open_freeze is not None)
             restrict(resume_btn, "EnrollmentService.resume", needs=Capability.ENROLLMENT_MANAGE.value)
             resume_btn.clicked.connect(lambda _=False, item=enrollment, freeze=open_freeze: self._resume(item, freeze))
-            complete = Button("Complete", variant=ButtonVariant.SECONDARY, parent=actions)
+            complete = Button("Hoàn thành khóa", variant=ButtonVariant.SECONDARY, parent=actions)
             complete.setEnabled(self._write_enabled and open_freeze is None)
             restrict(complete, "EnrollmentService.complete")
             complete.clicked.connect(lambda _=False, eid=enrollment.id: self._transition(eid, "complete"))
-            withdraw = Button("Withdraw", variant=ButtonVariant.DANGER, parent=actions)
+            withdraw = Button("Cho nghỉ", variant=ButtonVariant.DANGER, parent=actions)
             withdraw.setEnabled(self._write_enabled and open_freeze is None)
             restrict(withdraw, "EnrollmentService.withdraw")
             withdraw.clicked.connect(lambda _=False, eid=enrollment.id: self._transition(eid, "withdraw"))
@@ -344,10 +495,8 @@ class EnrollmentWidget(QWidget):
                 restrict(renew, "ClassService.preview_renewals", "ClassService.renew_student")
                 renew.clicked.connect(lambda _=False, item=enrollment: self._renew(item))
                 buttons.append(renew)
-            for index, button in enumerate(buttons):
-                actions_layout.addWidget(button, index // 3, index % 3)
-            for column in range(3):
-                actions_layout.setColumnStretch(column, 1)
+            for button in buttons:
+                actions.add(button)
             card.add_widget(actions)
         return card
 
@@ -357,8 +506,7 @@ class EnrollmentWidget(QWidget):
             return ""
         end = end_date or get_clock().today()
         days = max((end - start_date).days, 0)
-        suffix = "ongoing" if current and end_date is None else "duration"
-        return f"{days} day(s) {suffix}"
+        return f"Đã học {days} ngày" if current and end_date is None else f"Học trong {days} ngày"
 
     @in_background()
     def _renew(self, enrollment) -> None:
@@ -393,7 +541,7 @@ class EnrollmentWidget(QWidget):
                 parent=self,
             ),
             lambda: EnrollmentTransferDialog.reads(self._class_service, enrollment),
-            title="Transfer student", size=(520, 480),
+            title="Chuyển lớp", size=(520, 480),
         )
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
@@ -401,7 +549,7 @@ class EnrollmentWidget(QWidget):
         show_change(self, self.refresh)
         self.enrollment_changed.emit()
         self._feedback.success(
-            "Student transferred to target class",
+            "Đã chuyển lớp",
             key="student-enrollment",
         )
 
@@ -416,31 +564,31 @@ class EnrollmentWidget(QWidget):
     def _refund_basis(preview: dict) -> str:
         """The figures behind the refundable amount."""
         lines = [
-            f"Tiền thật đã thu (đã trừ các lần hoàn): {preview['cash_collected']:,.0f}",
-            f"Phần giảm giá: {preview['credit_balance']:,.0f}",
-            f"Học phí đã học: {preview['accrued_tuition']:,.0f}",
-            f"Được hoàn tối đa: {preview['refundable_amount']:,.2f}",
+            f"Tiền thật đã thu (đã trừ các lần hoàn): {money_text(preview['cash_collected'])}",
+            f"Phần giảm giá: {money_text(preview['credit_balance'])}",
+            f"Học phí đã học: {money_text(preview['accrued_tuition'])}",
+            f"Được hoàn tối đa: {money_text(preview['refundable_amount'], exact=True)}",
         ]
         if preview["credit_reversed"] > 0:
             lines.append(
-                f"Phần giảm giá bị thu hồi nếu hoàn tối đa: {preview['credit_reversed']:,.0f} "
-                "(hoàn ít hơn thì thu hồi theo cùng tỉ lệ)"
+                "Phần giảm giá bị thu hồi nếu hoàn tối đa: "
+                f"{money_text(preview['credit_reversed'])} (hoàn ít hơn thì thu hồi theo cùng tỉ lệ)"
             )
         return "\n".join(lines) + "\n\n"
 
     def _ask_refund_amount(self, available: Decimal, basis: str = "") -> Optional[Decimal]:
         """Ask until the amount is valid; None when the user cancels."""
-        label = f"{basis}Số tiền hoàn (tối đa {available:,.2f}, là phần đã đóng mà chưa học):"
-        text, problem = f"{available:,.2f}", ""
+        label = f"{basis}Số tiền hoàn (tối đa {money_text(available, exact=True)}, là phần đã đóng mà chưa học):"
+        text, problem = f"{available:.2f}".removesuffix(".00"), ""
         while True:
             text, ok = QInputDialog.getText(
-                self, "Refund tuition", problem + label, QLineEdit.EchoMode.Normal, text
+                self, "Hoàn học phí", problem + label, QLineEdit.EchoMode.Normal, text
             )
             if not ok:
                 return None
             # Strict, because "300.000" could mean 300 or 300,000.
             if _MONEY_INPUT.fullmatch(text.strip()) is None:
-                problem = "Số tiền chưa đúng. Hãy nhập như 300000 hoặc 300,000.50.\n"
+                problem = "Số tiền chưa đúng. Hãy nhập như 300000 hoặc 300000.50.\n"
                 continue
             amount = Decimal(text.strip().replace(",", ""))
             if 0 < amount <= available:
@@ -453,7 +601,7 @@ class EnrollmentWidget(QWidget):
         problem = ""
         while True:
             label, ok = QInputDialog.getItem(
-                self, "Refund tuition",
+                self, "Hoàn học phí",
                 f"{problem}Khoản thu được hoàn đã xuất hóa đơn chưa?",
                 ["— Chọn —", *labels], 0, False,
             )
@@ -471,46 +619,50 @@ class EnrollmentWidget(QWidget):
             preview = yield lambda: self._adjustment_service.preview(enrollment.id)
             available = Decimal(preview["refundable_amount"])
         except TuitionAdjustmentValidationError as exc:
-            self._feedback.warning(str(exc), title="Refund unavailable", key="student-enrollment")
+            self._feedback.warning(str(exc), title="Chưa hoàn được", key="student-enrollment")
             return
         if available <= 0:
             self._feedback.info(
                 "Ghi danh này không còn tiền thật chưa học để hoàn. "
                 "Phần giảm giá không được hoàn bằng tiền."
                 if preview["credit_balance"] > 0
-                else "This enrollment has no refundable tuition balance.",
+                else "Ghi danh này không còn học phí để hoàn.",
                 key="student-enrollment",
             )
             return
         amount = self._ask_refund_amount(available, self._refund_basis(preview))
         if amount is None:
             return
-        wallet_label = "Refund from wallet:"
+        wallet_label = "Hoàn tiền từ ví:"
         if preview["credit_balance"] > 0:
             try:
                 chosen = yield lambda: self._adjustment_service.preview(enrollment.id, amount=amount)
             except TuitionAdjustmentValidationError as exc:
-                self._feedback.warning(str(exc), title="Refund unavailable", key="student-enrollment")
+                self._feedback.warning(str(exc), title="Chưa hoàn được", key="student-enrollment")
                 return
             wallet_label = (
-                f"Hoàn {amount:,.2f} và thu hồi {chosen['credit_reversed']:,.0f} giảm giá.\n{wallet_label}"
+                f"Hoàn {money_text(amount, exact=True)} và thu hồi {money_text(chosen['credit_reversed'])} giảm giá.\n{wallet_label}"
             )
-        wallet, ok = QInputDialog.getItem(self, "Refund tuition", wallet_label, ["CASH", "BANK"], 0, False)
+        wallets = {"Tiền mặt": "CASH", "Ngân hàng": "BANK"}
+        chosen_wallet, ok = QInputDialog.getItem(
+            self, "Hoàn học phí", wallet_label, list(wallets), 0, False
+        )
         if not ok:
             return
+        wallet = wallets[chosen_wallet]
         invoice_status = self._ask_refund_invoice()
         if invoice_status is None:
             return
-        reason, ok = QInputDialog.getMultiLineText(self, "Refund tuition", "Refund reason:")
+        reason, ok = QInputDialog.getMultiLineText(self, "Hoàn học phí", "Lý do hoàn:")
         if not ok:
             return
-        command = ("ui-refund", enrollment.id, amount, str(wallet), invoice_status, reason.strip())
+        command = ("ui-refund", enrollment.id, amount, wallet, invoice_status, reason.strip())
         key, effective_date = self._submission_keys.begin(*command)
         try:
             recorded = yield lambda: self._adjustment_service.refund(
                 enrollment.id,
                 amount,
-                str(wallet),
+                wallet,
                 effective_date,
                 reason=reason,
                 idempotency_key=key,
@@ -518,23 +670,23 @@ class EnrollmentWidget(QWidget):
             )
             self._submission_keys.settle(*command)
             self.enrollment_changed.emit()
-            self._report_recorded(recorded, "Tuition refund recorded")
+            self._report_recorded(recorded, "Đã ghi hoàn học phí")
         except TuitionAdjustmentValidationError as exc:
             self._submission_keys.settle(*command)
-            self._feedback.warning(str(exc), title="Refund unavailable", key="student-enrollment")
+            self._feedback.warning(str(exc), title="Chưa hoàn được", key="student-enrollment")
         except Exception as exc:
-            self._feedback.system_error(exc, message="The tuition refund could not be recorded.", key="student-enrollment")
+            self._feedback.system_error(exc, message="Chưa ghi được khoản hoàn học phí.", key="student-enrollment")
 
     @in_background("Đang lưu…")
     def _credit_adjustment(self, enrollment) -> None:
         if not self._require_write():
             return
         amount, ok = QInputDialog.getDouble(
-            self, "Tuition credit", "Non-cash credit amount:", 0.0, 0.01, 999999999.0, 2,
+            self, "Giảm học phí", "Số tiền giảm (không phải tiền thật):", 0.0, 0.01, 999999999.0, 2,
         )
         if not ok:
             return
-        reason, ok = QInputDialog.getMultiLineText(self, "Tuition credit", "Credit reason:")
+        reason, ok = QInputDialog.getMultiLineText(self, "Giảm học phí", "Lý do giảm:")
         if not ok:
             return
         command = ("ui-credit", enrollment.id, amount, reason.strip())
@@ -549,12 +701,12 @@ class EnrollmentWidget(QWidget):
             )
             self._submission_keys.settle(*command)
             self.enrollment_changed.emit()
-            self._report_recorded(recorded, "Tuition credit recorded")
+            self._report_recorded(recorded, "Đã ghi giảm học phí")
         except TuitionAdjustmentValidationError as exc:
             self._submission_keys.settle(*command)
-            self._feedback.warning(str(exc), title="Tuition credit unavailable", key="student-enrollment")
+            self._feedback.warning(str(exc), title="Chưa giảm được", key="student-enrollment")
         except Exception as exc:
-            self._feedback.system_error(exc, message="The tuition credit could not be recorded.", key="student-enrollment")
+            self._feedback.system_error(exc, message="Chưa ghi được khoản giảm học phí.", key="student-enrollment")
 
     @in_background("Đang lưu…")
     def _freeze(self, enrollment) -> None:
@@ -564,26 +716,26 @@ class EnrollmentWidget(QWidget):
         last = int(enrollment.enrolled_until_session or first)
         start, ok = QInputDialog.getInt(
             self,
-            "Pause tuition",
-            "First session to pause tuition from:",
+            "Tạm dừng học phí",
+            "Tạm dừng từ buổi số:",
             first,
             first,
             last,
         )
         if not ok:
             return
-        reason, ok = QInputDialog.getMultiLineText(self, "Pause tuition", "Reason:")
+        reason, ok = QInputDialog.getMultiLineText(self, "Tạm dừng học phí", "Lý do:")
         if not ok:
             return
         try:
             yield lambda: self._enrollment_service.freeze(enrollment.id, start, reason)
             show_change(self, self.refresh)
             self.enrollment_changed.emit()
-            self._feedback.success("Tuition paused", key="student-enrollment")
+            self._feedback.success("Đã tạm dừng học phí", key="student-enrollment")
         except EnrollmentError as exc:
-            self._feedback.warning(str(exc), title="Tuition pause unavailable", key="student-enrollment")
+            self._feedback.warning(str(exc), title="Chưa tạm dừng được", key="student-enrollment")
         except Exception as exc:
-            self._feedback.system_error(exc, message="Tuition could not be paused.", key="student-enrollment")
+            self._feedback.system_error(exc, message="Chưa tạm dừng được học phí.", key="student-enrollment")
 
     @in_background("Đang lưu…")
     def _resume(self, enrollment, freeze) -> None:
@@ -592,26 +744,26 @@ class EnrollmentWidget(QWidget):
         last = int(enrollment.enrolled_until_session or freeze.start_session)
         end, ok = QInputDialog.getInt(
             self,
-            "Resume tuition",
-            "Last session that remains paused:",
+            "Tính lại học phí",
+            "Buổi cuối cùng còn tạm dừng:",
             int(freeze.start_session),
             int(freeze.start_session),
             last,
         )
         if not ok:
             return
-        reason, ok = QInputDialog.getMultiLineText(self, "Resume tuition", "Resume reason:")
+        reason, ok = QInputDialog.getMultiLineText(self, "Tính lại học phí", "Lý do:")
         if not ok:
             return
         try:
             yield lambda: self._enrollment_service.resume(enrollment.id, end, reason)
             show_change(self, self.refresh)
             self.enrollment_changed.emit()
-            self._feedback.success("Tuition resumed", key="student-enrollment")
+            self._feedback.success("Đã tính lại học phí", key="student-enrollment")
         except EnrollmentError as exc:
-            self._feedback.warning(str(exc), title="Tuition resume unavailable", key="student-enrollment")
+            self._feedback.warning(str(exc), title="Chưa tính lại được", key="student-enrollment")
         except Exception as exc:
-            self._feedback.system_error(exc, message="Tuition could not be resumed.", key="student-enrollment")
+            self._feedback.system_error(exc, message="Chưa tính lại được học phí.", key="student-enrollment")
 
     @in_background("Đang ghi danh…")
     def _enroll_selected(self) -> None:
@@ -619,7 +771,7 @@ class EnrollmentWidget(QWidget):
             return
         class_id = self.class_combo.currentData()
         if class_id is None:
-            self._feedback.info("Select a class before enrolling the student.", key="student-enrollment")
+            self._feedback.info("Hãy chọn lớp trước khi ghi danh.", key="student-enrollment")
             return
         try:
             former = yield lambda: self._class_service.get_latest_restorable_enrollment(
@@ -636,7 +788,7 @@ class EnrollmentWidget(QWidget):
             else:
                 action = self._ask_about(former)
         except Exception as exc:
-            self._feedback.system_error(exc, message="The earlier enrollments of this class could not be checked.", key="student-enrollment")
+            self._feedback.system_error(exc, message="Chưa kiểm tra được các lần học trước ở lớp này.", key="student-enrollment")
             return
         if action == "restore":
             yield from self._restore(former)
@@ -647,7 +799,7 @@ class EnrollmentWidget(QWidget):
                 self._enrollment_service, int(class_id), parent=self, student_ids=[self._student_id]
             ),
             lambda: EnrollmentPricingDialog.reads(self._enrollment_service, int(class_id), [self._student_id]),
-            title="Enrollment tuition terms", size=(480, 460),
+            title="Học phí khi ghi danh", size=(480, 460),
         )
         # Terms that could not be saved are offered again as the user left them.
         while pricing.exec() == QDialog.DialogCode.Accepted:
@@ -671,7 +823,7 @@ class EnrollmentWidget(QWidget):
         if reason is None:
             return
         operation_id = "student-enrollment-restore"
-        if not self._feedback.begin_operation(operation_id, "Restoring enrollment…"):
+        if not self._feedback.begin_operation(operation_id, "Đang khôi phục ghi danh…"):
             return
         try:
             yield lambda: self._class_service.restore_student(
@@ -680,17 +832,17 @@ class EnrollmentWidget(QWidget):
             show_change(self, self.refresh)
             self.enrollment_changed.emit()
             self._feedback.finish_operation(operation_id)
-            self._feedback.success("Enrollment restored", key="student-enrollment")
+            self._feedback.success("Đã khôi phục ghi danh", key="student-enrollment")
         except EnrollmentError as exc:
             self._feedback.finish_operation(operation_id)
-            self._feedback.warning(str(exc), title="Enrollment unavailable", key="student-enrollment")
+            self._feedback.warning(str(exc), title="Chưa ghi danh được", key="student-enrollment")
         except PermissionDeniedError:
             self._feedback.finish_operation(operation_id)
             self._leave_to_manager()
         except Exception as exc:
             self._feedback.finish_operation(operation_id)
             self._unsaved_restore_reasons[former.id] = reason
-            self._feedback.system_error(exc, message="The enrollment could not be restored.", key="student-enrollment")
+            self._feedback.system_error(exc, message="Chưa khôi phục được ghi danh.", key="student-enrollment")
 
     def _leave_to_manager(self) -> None:
         """The service refused; its text may name a permission, so it is not shown."""
@@ -704,7 +856,7 @@ class EnrollmentWidget(QWidget):
     ) -> Generator[Any, Any, bool]:
         """Save the accepted terms; True asks to open them again."""
         operation_id = "student-enrollment-create"
-        if not self._feedback.begin_operation(operation_id, "Enrolling student…"):
+        if not self._feedback.begin_operation(operation_id, "Đang ghi danh…"):
             return False
         try:
             yield lambda: self._enrollment_service.enroll(
@@ -713,16 +865,16 @@ class EnrollmentWidget(QWidget):
             show_change(self, self.refresh)
             self.enrollment_changed.emit()
             self._feedback.finish_operation(operation_id)
-            self._feedback.success("Student enrolled", key="student-enrollment")
+            self._feedback.success("Đã ghi danh", key="student-enrollment")
         except (EnrollmentAlreadyActiveError, EnrollmentCapacityError, EnrollmentError) as exc:
             self._feedback.finish_operation(operation_id)
-            self._feedback.warning(str(exc), title="Enrollment unavailable", key="student-enrollment")
+            self._feedback.warning(str(exc), title="Chưa ghi danh được", key="student-enrollment")
         except PermissionDeniedError:
             self._feedback.finish_operation(operation_id)
             self._leave_to_manager()
         except Exception as exc:
             self._feedback.finish_operation(operation_id)
-            self._feedback.system_error(exc, message="The student could not be enrolled.", key="student-enrollment")
+            self._feedback.system_error(exc, message="Chưa ghi danh được học sinh.", key="student-enrollment")
             return pricing.unsaved_line.explain(exc)
         return False
 
@@ -730,10 +882,13 @@ class EnrollmentWidget(QWidget):
     def _transition(self, enrollment_id: int, action: str) -> None:
         if not self._require_write():
             return
-        verb = "Complete" if action == "complete" else "Withdraw"
+        verb, question = (
+            ("Hoàn thành khóa", "Ghi là em này đã học xong khóa?") if action == "complete"
+            else ("Cho nghỉ", "Cho em này nghỉ lớp?")
+        )
         dialog = ConfirmationDialog(
-            f"{verb} enrollment",
-            f"{verb} this enrollment record?",
+            verb,
+            question,
             confirm_text=verb,
             dangerous=action == "withdraw",
             parent=self,
@@ -741,32 +896,32 @@ class EnrollmentWidget(QWidget):
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
         operation_id = f"student-enrollment-{action}-{enrollment_id}"
-        if not self._feedback.begin_operation(operation_id, f"{verb}ing enrollment…"):
+        if not self._feedback.begin_operation(operation_id, "Đang lưu…"):
             return
         try:
             if action == "complete":
                 yield lambda: self._enrollment_service.complete(enrollment_id)
-                success_text = "Enrollment completed"
+                success_text = "Đã hoàn thành khóa"
             else:
                 yield lambda: self._enrollment_service.withdraw(enrollment_id)
-                success_text = "Enrollment withdrawn"
+                success_text = "Đã cho nghỉ"
             show_change(self, self.refresh)
             self.enrollment_changed.emit()
             self._feedback.finish_operation(operation_id)
             self._feedback.success(success_text, key="student-enrollment")
         except EnrollmentError as exc:
             self._feedback.finish_operation(operation_id)
-            self._feedback.warning(str(exc), title="Enrollment unavailable", key="student-enrollment")
+            self._feedback.warning(str(exc), title="Chưa ghi danh được", key="student-enrollment")
         except Exception as exc:
             self._feedback.finish_operation(operation_id)
-            self._feedback.system_error(exc, message="The enrollment could not be updated.", key="student-enrollment")
+            self._feedback.system_error(exc, message="Chưa cập nhật được ghi danh.", key="student-enrollment")
 
     def _require_write(self) -> bool:
         if self._write_enabled:
             return True
         self._feedback.warning(
-            "Start editing before changing enrollment.",
-            title="Read-only mode",
+            "Bấm “Bắt đầu sửa” trước khi thay đổi ghi danh.",
+            title="Đang ở chế độ chỉ xem",
             key="student-enrollment-write",
         )
         return False
@@ -783,10 +938,5 @@ class EnrollmentWidget(QWidget):
         while layout.count():
             item = layout.takeAt(0)
             if item.widget():
+                item.widget().hide()  # It is only deleted by the next round of events.
                 item.widget().deleteLater()
-
-    @staticmethod
-    def _add_message(layout, text: str) -> None:
-        label = QLabel(text)
-        label.setStyleSheet(f"color: {COLORS['text_muted']}; font-size: {TYPOGRAPHY['body_small']}px;")
-        layout.addWidget(label)

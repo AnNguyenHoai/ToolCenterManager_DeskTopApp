@@ -4,7 +4,6 @@ Permission helpers for UI components - menu visibility, route guards, etc.
 """
 from typing import Optional, List, Callable
 
-from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QWidget, QMenu, QPushButton
 
@@ -73,37 +72,3 @@ class UIPermissionHelper:
                 return
             return callback(*args, **kwargs)
         return wrapped
-
-
-def get_menu_items_for_role(role_name: Optional[str]) -> List[dict]:
-    all_items = [
-        {"id": "dashboard", "icon": "📊", "label": "Dashboard", "permission": None},
-        {"id": "student", "icon": "👨‍🎓", "label": "Student Workspace", "permission": None},
-        {"id": "teacher", "icon": "👨‍🏫", "label": "Teacher Workspace", "permission": "teacher.view"},
-        {"id": "class", "icon": "📚", "label": "Class Workspace", "permission": "class.view"},
-        {"id": "finance", "icon": "💰", "label": "Finance Workspace", "permission": "finance.view"},
-        {"id": "reports", "icon": "📈", "label": "Reports", "permission": "report.view"},
-        {"id": "settings", "icon": "⚙️", "label": "Settings", "permission": "setting.update"},
-    ]
-
-    if role_name is None:
-        return [item for item in all_items if item["permission"] is None]
-
-    if role_name == "admin":
-        return all_items
-
-    if role_name == "teacher":
-        return [
-            item for item in all_items
-            if item["permission"] is None
-            or item["permission"] in ["teacher.view", "class.view", "report.view"]
-        ]
-
-    if role_name == "reception":
-        return [
-            item for item in all_items
-            if item["permission"] is None
-            or item["permission"] in ["class.view"]
-        ]
-
-    return [item for item in all_items if item["permission"] is None]

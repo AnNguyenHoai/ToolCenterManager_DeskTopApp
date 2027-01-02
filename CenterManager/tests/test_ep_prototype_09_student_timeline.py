@@ -25,14 +25,14 @@ def _method_node(node: ast.ClassDef, name: str) -> ast.FunctionDef:
 def test_ep_prototype_09_student_detail_exposes_timeline():
     source = _read(STUDENT_DETAIL)
     cls = _class_node(source, "StudentDetailPage")
-    profile = _method_node(cls, "_create_profile_tab")
-    populate = _method_node(cls, "_populate_profile")
+    profile = _method_node(cls, "_create_documents_tab")
+    populate = _method_node(cls, "_populate_documents")
     profile_source = ast.unparse(profile)
     populate_source = ast.unparse(populate)
 
     assert "TimelineWidget" in source
-    assert "timeline_section" in profile_source
-    assert "Timeline" in profile_source
+    assert "timeline_widget" in profile_source
+    assert "Lịch sử hồ sơ" in profile_source
     assert "get_student_timeline" in populate_source
     assert "timeline_widget.set_events" in populate_source
 

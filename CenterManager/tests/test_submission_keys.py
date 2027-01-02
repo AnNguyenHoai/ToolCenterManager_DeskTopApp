@@ -116,7 +116,7 @@ def test_the_refund_amount_is_entered_as_a_decimal(monkeypatch, entries, amount,
     monkeypatch.setattr(enrollment_widget, "QInputDialog", type("D", (), {"getText": staticmethod(ask)}))
     result = enrollment_widget.EnrollmentWidget._ask_refund_amount(None, Decimal("2100000.50"))
     assert result == amount and type(result) is type(amount)
-    assert all("2,100,000.50" in label for label in labels)
+    assert all("2.100.000,50 đ" in label for label in labels)
     assert not labels[0].startswith("Số tiền chưa")
     for label, problem in zip(labels[1:], problems, strict=True):
         assert problem in label

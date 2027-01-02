@@ -7,10 +7,11 @@ import json
 from pathlib import Path
 
 from PySide6.QtWidgets import (
-    QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QListWidget,
+    QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QListWidget,
     QMessageBox, QFileDialog,
 )
 
+from centermanager.ui.design_system.foundation import AppDialog
 from centermanager.platform.recovery_case_registry import RecoveryCaseRegistry
 from centermanager.platform.write_recovery import WriteRecoveryJournal
 from centermanager.platform.recovery_change_classification import classify_case
@@ -39,19 +40,19 @@ def _summary(case):
     }
 
 
-class RecoveryCasesDialog(QDialog):
+class RecoveryCasesDialog(AppDialog):
     def __init__(self, parent=None, *, pending_only=False, registry=None, provider=None, permission_checker=None):
         super().__init__(parent)
         self._registry = registry or RecoveryCaseRegistry(WriteRecoveryJournal())
         self._pending_only = pending_only
         self._provider = provider
         self._permission_checker = permission_checker
-        self.setWindowTitle("Recovery Case — Kiểm tra dữ liệu")
+        self.setWindowTitle("Khôi phục: kiểm tra dữ liệu")
         self.setMinimumSize(650, 410)
         layout = QVBoxLayout(self)
         description = QLabel(
-            "Các thay đổi được lưu trong bản recovery để đối chiếu thủ công. "
-            "Danh sách này KHÔNG xác nhận thay đổi đã mất hay chưa có trên MAIN. "
+            "Các thay đổi được lưu trong bản khôi phục để đối chiếu thủ công. "
+            "Danh sách này KHÔNG xác nhận thay đổi đã mất hay chưa có trên bản chung. "
             "Kiểm tra giao dịch thu/chi và công nợ trước khi nhập lại để tránh trùng."
         )
         description.setWordWrap(True)
@@ -71,7 +72,7 @@ class RecoveryCasesDialog(QDialog):
         export = QPushButton("Xuất tóm tắt", self)
         export.clicked.connect(self._export)
         actions.addWidget(export)
-        compare_button = QPushButton("Đối chiếu thu/chi với MAIN", self)
+        compare_button = QPushButton("Đối chiếu thu/chi với bản chung", self)
         compare_button.setEnabled(
             self._provider is not None
             and callable(self._permission_checker)
@@ -79,7 +80,7 @@ class RecoveryCasesDialog(QDialog):
         )
         compare_button.clicked.connect(self._compare_finance)
         actions.addWidget(compare_button)
-        skip = QPushButton("Skip / Để lần sau", self)
+        skip = QPushButton("Để lần sau", self)
         skip.clicked.connect(self.reject)
         actions.addWidget(skip)
         layout.addLayout(actions)
@@ -102,7 +103,7 @@ class RecoveryCasesDialog(QDialog):
         if self._cases:
             self._list.setCurrentRow(0)
         else:
-            self._details.setText("Không có Recovery Case trong danh sách.")
+            self._details.setText("Không có mục khôi phục trong danh sách.")
             self._review.setEnabled(False)
 
     def _selected(self):
@@ -115,16 +116,16 @@ class RecoveryCasesDialog(QDialog):
             bool(case and case["status"] == "PENDING_REVIEW")
         )
         if case is None:
-            self._details.setText("Không có Recovery Case được chọn.")
+            self._details.setText("Không có mục khôi phục được chọn.")
             return
         self._details.setText(
-            f"Mã case: {case['case_id'][:16]}…\n"
+            f"Mã: {case['case_id'][:16]}…\n"
             f"Trạng thái công bố: {case.get('publication', 'UNVERIFIED')}\n"
-            f"Mức độ đầy đủ Change Log: {case.get('change_log_coverage', 'UNKNOWN')}\n"
+            f"Mức độ đầy đủ của nhật ký thay đổi: {case.get('change_log_coverage', 'UNKNOWN')}\n"
             f"Phân loại: {classify_case(case).classification}\n"
             f"Lý do: {classify_case(case).message}\n"
             "Danh sách thao tác có thể không đầy đủ. "
-            "Không suy đoán các khoản đã mất; liên hệ hỗ trợ kỹ thuật để kiểm tra backup."
+            "Không suy đoán các khoản đã mất; liên hệ hỗ trợ kỹ thuật để kiểm tra bản lưu."
         )
 
     def _mark_reviewed(self):
@@ -133,9 +134,9 @@ class RecoveryCasesDialog(QDialog):
             return
         confirmed = QMessageBox.question(
             self, "Xác nhận đã kiểm tra",
-            "Anh/chị đã kiểm tra bản recovery và đối chiếu với dữ liệu hiện tại?\n"
-            "Đánh dấu chỉ tắt nhắc nhở cho case này, KHÔNG nhập lại dữ liệu, "
-            "không xóa backup và không xác nhận khoản nào đã mất.",
+            "Anh/chị đã kiểm tra bản khôi phục và đối chiếu với dữ liệu hiện tại?\n"
+            "Đánh dấu chỉ tắt nhắc nhở cho mục này, KHÔNG nhập lại dữ liệu, "
+            "không xóa bản lưu và không xác nhận khoản nào đã mất.",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
@@ -147,18 +148,18 @@ class RecoveryCasesDialog(QDialog):
         except Exception:
             QMessageBox.warning(
                 self, "Không thể xác nhận",
-                "Không xác minh/ghi được Recovery Case. Không đánh dấu đã kiểm tra. "
-                "Hãy giữ nguyên dữ liệu recovery và liên hệ hỗ trợ kỹ thuật."
+                "Không xác minh/ghi được mục khôi phục. Không đánh dấu đã kiểm tra. "
+                "Hãy giữ nguyên dữ liệu khôi phục và liên hệ hỗ trợ kỹ thuật."
             )
 
     def _compare_finance(self):
         """On-demand privileged comparison, never part of startup or login."""
         case = self._selected()
         if not case or not callable(self._permission_checker) or not self._permission_checker():
-            QMessageBox.warning(self, "Từ chối truy cập", "Cần quyền finance.view để đối chiếu dữ liệu.")
+            QMessageBox.warning(self, "Từ chối truy cập", "Cần quyền xem tài chính để đối chiếu dữ liệu.")
             return
         if self._provider is None:
-            QMessageBox.warning(self, "Recovery", "Không có kết nối Git MAIN để kiểm chứng.")
+            QMessageBox.warning(self, "Khôi phục dữ liệu", "Không có kết nối bản chung trên Git để kiểm chứng.")
             return
         confirmed = QMessageBox.question(
             self, "Xuất dữ liệu tài chính",
@@ -172,7 +173,7 @@ class RecoveryCasesDialog(QDialog):
             return
         path, _ = QFileDialog.getSaveFileName(
             self, "Xuất đối chiếu thu/chi", "recovery-finance-compare.json",
-            "JSON (*.json)"
+            "Tệp JSON (*.json)"
         )
         if not path:
             return
@@ -187,7 +188,7 @@ class RecoveryCasesDialog(QDialog):
             )
             write_secure_report(Path(path), render_report_json(report))
             QMessageBox.information(
-                self, "Recovery",
+                self, "Khôi phục dữ liệu",
                 "Đã xuất kết quả đối chiếu. NOT_FOUND không có nghĩa là giao dịch bị mất; "
                 "cần kiểm tra công nợ/ví trước khi nhập lại."
             )
@@ -196,16 +197,16 @@ class RecoveryCasesDialog(QDialog):
             logging.getLogger(__name__).exception("Verified finance comparison unavailable")
             QMessageBox.warning(
                 self, "Đối chiếu chưa khả dụng",
-                "Không xác minh được backup, khóa SQLCipher hoặc MAIN hiện tại. "
-                "Không xuất dữ liệu suy đoán; các bản backup được giữ nguyên."
+                "Không xác minh được bản lưu, khóa dữ liệu hoặc bản chung hiện tại. "
+                "Không xuất dữ liệu suy đoán; các bản lưu được giữ nguyên."
             )
 
     def _export(self):
         if not self._cases:
             return
         path, _ = QFileDialog.getSaveFileName(
-            self, "Xuất báo cáo Recovery Case", "recovery-case-summary.json",
-            "JSON (*.json)"
+            self, "Xuất báo cáo mục khôi phục", "recovery-case-summary.json",
+            "Tệp JSON (*.json)"
         )
         if not path:
             return
@@ -220,7 +221,7 @@ class RecoveryCasesDialog(QDialog):
         except Exception:
             QMessageBox.warning(
                 self, "Xuất báo cáo thất bại",
-                "Không thể xác minh case hoặc lưu tệp. Chưa xuất báo cáo."
+                "Không thể xác minh mục này hoặc lưu tệp. Chưa xuất báo cáo."
             )
 
 

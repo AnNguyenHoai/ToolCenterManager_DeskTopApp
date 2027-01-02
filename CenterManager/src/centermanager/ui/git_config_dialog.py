@@ -8,7 +8,6 @@ from typing import Optional
 
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
-    QDialog,
     QFileDialog,
     QHBoxLayout,
     QLabel,
@@ -18,6 +17,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from centermanager.ui.design_system.desktop import set_role
+from centermanager.ui.design_system.foundation import AppDialog
 from centermanager.services.git_config_service import GitConfig, GitConfigService
 from centermanager.services.git_provisioning import (
     ProvisioningError,
@@ -30,7 +31,7 @@ from centermanager.services.git_provisioning import (
 logger = logging.getLogger(__name__)
 
 
-class GitConfigDialog(QDialog):
+class GitConfigDialog(AppDialog):
     """Provision destination Git access and, when required, the shared DB key."""
 
     config_saved = Signal()
@@ -45,7 +46,7 @@ class GitConfigDialog(QDialog):
         super().__init__(parent)
         self._git_config_service = git_config_service
         self._require_database_key = bool(require_database_key)
-        self.setWindowTitle("Workstation Provisioning")
+        self.setWindowTitle("Cấp quyền cho máy này")
         self.setMinimumSize(660, 380)
         self.setModal(True)
         self._setup_ui()
@@ -54,56 +55,56 @@ class GitConfigDialog(QDialog):
         layout = QVBoxLayout(self)
         layout.setSpacing(16)
 
-        header = QLabel("🔐 Secure Workstation Provisioning")
-        header.setStyleSheet("font-size: 20px; font-weight: bold;")
+        header = QLabel("Cấp quyền cho máy này")
+        set_role(header, "sectionTitle")
         layout.addWidget(header)
 
         secret_description = (
-            "Git credential and the shared encrypted-database workspace key"
+            "tài khoản Git và khóa dữ liệu chung"
             if self._require_database_key
-            else "Git credential"
+            else "tài khoản Git"
         )
         desc = QLabel(
-            f"This Windows user/machine does not yet have usable {secret_description}.\n\n"
-            "1. Export a provisioning request and send only that public request to the administrator.\n"
-            "2. Ask the administrator to create a destination-bound workstation bundle from an "
-            "already-authorized CenterManager installation.\n"
-            "3. Import the encrypted bundle returned by the administrator.\n\n"
-            "Secrets are never displayed or entered on this computer. After import they are "
-            "protected locally with Windows DPAPI."
+            f"Máy này, với người dùng Windows đang dùng, chưa có {secret_description}.\n\n"
+            "1. Xuất tệp yêu cầu rồi gửi riêng tệp đó cho quản trị viên.\n"
+            "2. Nhờ quản trị viên tạo gói cấp quyền cho máy này từ một máy "
+            "đã được cấp quyền.\n"
+            "3. Nhập gói đã mã hóa mà quản trị viên gửi lại.\n\n"
+            "Mật khẩu và khóa không hiện ra và cũng không phải gõ trên máy này. Nhập xong, chúng được "
+            "Windows mã hóa và giữ trên máy."
         )
         desc.setWordWrap(True)
-        desc.setStyleSheet("color: #555; font-size: 13px;")
+        set_role(desc, "quiet")
         layout.addWidget(desc)
 
         portable = self._git_config_service.get_portable_config()
         if portable is not None:
             metadata = QLabel(
-                f"Repository: {portable.repository_url}\n"
-                f"Username: {portable.username}\n"
-                f"Branch: {portable.branch or 'main'}"
+                f"Kho dữ liệu: {portable.repository_url}\n"
+                f"Tên đăng nhập: {portable.username}\n"
+                f"Nhánh: {portable.branch or 'main'}"
             )
             metadata.setWordWrap(True)
-            metadata.setStyleSheet("background: #f4f6f8; padding: 10px; border-radius: 4px;")
+            set_role(metadata, "note")
             layout.addWidget(metadata)
 
         self.status_label = QLabel(
-            "Provisioning status: secrets are not ready for this Windows identity."
+            "Máy này chưa được cấp quyền."
         )
         self.status_label.setWordWrap(True)
-        self.status_label.setStyleSheet("color: #a15c00; font-size: 13px;")
+        set_role(self.status_label, "attention")
         layout.addWidget(self.status_label)
 
         buttons = QHBoxLayout()
-        self.export_btn = QPushButton("Export Provisioning Request…")
-        self.import_btn = QPushButton("Import Encrypted Bundle…")
-        self.cancel_btn = QPushButton("Cancel")
-        buttons.addWidget(self.export_btn)
-        buttons.addWidget(self.import_btn)
+        self.export_btn = QPushButton("Xuất yêu cầu…")
+        self.import_btn = set_role(QPushButton("Nhập gói cấp quyền…"), "primary")
+        self.cancel_btn = QPushButton("Hủy")
         buttons.addStretch()
         buttons.addWidget(self.cancel_btn)
-        layout.addLayout(buttons)
+        buttons.addWidget(self.export_btn)
+        buttons.addWidget(self.import_btn)
         layout.addStretch()
+        layout.addLayout(buttons)
 
         self.export_btn.clicked.connect(self._export_request)
         self.import_btn.clicked.connect(self._import_bundle)
@@ -116,28 +117,28 @@ class GitConfigDialog(QDialog):
     def _export_request(self) -> None:
         path, _ = QFileDialog.getSaveFileName(
             self,
-            "Export Workstation Provisioning Request",
+            "Xuất yêu cầu cấp quyền",
             "CenterManager_Workstation_Provisioning_Request.json",
-            "JSON files (*.json)",
+            "Tệp JSON (*.json)",
         )
         if not path:
             return
         try:
             write_destination_request(self._config_path, Path(path))
             self.status_label.setText(
-                "✅ Provisioning request exported. Send this public request to the administrator."
+                "Đã xuất yêu cầu. Hãy gửi tệp này cho quản trị viên."
             )
-            self.status_label.setStyleSheet("color: #2e7d32; font-size: 13px;")
+            set_role(self.status_label, "done")
         except Exception:
             logger.exception("Failed to export workstation provisioning request")
-            QMessageBox.critical(self, "Export Error", "Could not create the provisioning request.")
+            QMessageBox.critical(self, "Chưa xuất được", "Chưa tạo được tệp yêu cầu.")
 
     def _import_bundle(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
             self,
-            "Import Workstation Provisioning Bundle",
+            "Nhập gói cấp quyền",
             "",
-            "JSON files (*.json)",
+            "Tệp JSON (*.json)",
         )
         if not path:
             return
@@ -153,8 +154,8 @@ class GitConfigDialog(QDialog):
 
             if self._require_database_key and workspace_key is None:
                 raise ProvisioningError(
-                    "This legacy Git-only bundle does not contain the shared workspace database key. "
-                    "Ask the administrator to create a new workstation provisioning bundle."
+                    "Gói này là loại cũ, không có khóa dữ liệu chung. "
+                    "Hãy nhờ quản trị viên tạo gói mới."
                 )
 
             # Re-wrap the authenticated shared key for this destination first.
@@ -168,19 +169,19 @@ class GitConfigDialog(QDialog):
             # token only as destination-local DPAPI secret material.
             if not self._git_config_service.save_config(config):
                 raise ProvisioningError(
-                    "The encrypted credential was opened, but Git validation failed."
+                    "Đã mở được gói nhưng chưa kết nối được với Git."
                 )
 
-            self.status_label.setText("✅ Workstation secrets provisioned successfully.")
-            self.status_label.setStyleSheet("color: #2e7d32; font-size: 13px;")
+            self.status_label.setText("Đã cấp quyền cho máy này.")
+            set_role(self.status_label, "done")
             self.config_saved.emit()
             self.accept()
         except (ProvisioningError, ValueError, KeyError, json.JSONDecodeError) as exc:
             logger.warning("Workstation provisioning bundle rejected: %s", exc)
-            QMessageBox.warning(self, "Provisioning Failed", str(exc))
+            QMessageBox.warning(self, "Chưa cấp quyền được", str(exc))
         except Exception:
             logger.exception("Failed to import workstation provisioning bundle")
-            QMessageBox.critical(self, "Provisioning Error", "Could not provision this workstation.")
+            QMessageBox.critical(self, "Chưa cấp quyền được", "Chưa cấp quyền được cho máy này.")
         finally:
             config = None
             payload = None

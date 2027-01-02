@@ -330,11 +330,11 @@ def test_expense_repayment_ui_exposes_direct_button_and_both_dates():
     root = ROOT / "src" / "centermanager" / "ui" / "finance_workspace"
     listing = (root / "expense_list_page.py").read_text(encoding="utf-8")
     detail = (root / "expense_detail_dialog.py").read_text(encoding="utf-8")
-    assert 'SecondaryButton("Hoàn trả khoản đã chọn")' in listing
+    assert 'SecondaryButton("Hoàn trả")' in listing
     assert 'self.data_table.selection_changed.connect(self._on_expense_selection_changed)' in listing
     assert 'self.reimburse_btn.clicked.connect(self._reimburse_selected)' in listing
     assert '"label": "Ngày phát sinh"' in listing
-    assert '"label": "Ngày thanh toán"' in listing
+    assert '"label": "Ngày chi"' in listing
     assert 'domain_allowed=True' in listing
-    assert 'form.addRow("Ngày phát sinh:", self.incurred_date_label)' in detail
-    assert 'form.addRow("Ngày thanh toán:", self.date_label)' in detail
+    assert 'form.addRow("Ngày phát sinh", self.incurred_date_label)' in detail
+    assert 'form.addRow("Ngày thanh toán", self.date_label)' in detail

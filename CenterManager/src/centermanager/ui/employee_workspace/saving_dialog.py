@@ -14,13 +14,14 @@ from PySide6.QtWidgets import (
     QAbstractButton,
     QAbstractSpinBox,
     QComboBox,
-    QDialog,
     QDialogButtonBox,
     QFormLayout,
     QLineEdit,
     QMessageBox,
 )
 
+from centermanager.ui.find_widgets import widgets_in
+from centermanager.ui.design_system.foundation import AppDialog
 from centermanager.ui.background_action import in_background
 from centermanager.ui.edit_access import server_mode
 from centermanager.ui.unsaved_line import UnsavedLine, found
@@ -28,7 +29,7 @@ from centermanager.ui.unsaved_line import UnsavedLine, found
 logger = logging.getLogger(__name__)
 
 
-class SavingDialog(QDialog):
+class SavingDialog(AppDialog):
     """A dialog that can save its content itself before it closes."""
 
     # The saved row that the dialog shows, None for a new one.
@@ -48,9 +49,9 @@ class SavingDialog(QDialog):
         """Show the saved row to a user who may not change it."""
         self.setWindowTitle(f"{title} (chỉ xem)")
         for kind in (QAbstractSpinBox, QComboBox, QAbstractButton):
-            for field in self.findChildren(kind):
+            for field in widgets_in(self, kind):
                 field.setEnabled(False)
-        for field in self.findChildren(QLineEdit):
+        for field in widgets_in(self, QLineEdit):
             field.setReadOnly(True)
             field.setPlaceholderText("")
         self.findChild(QDialogButtonBox).setStandardButtons(QDialogButtonBox.StandardButton.Close)
