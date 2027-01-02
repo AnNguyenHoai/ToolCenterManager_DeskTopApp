@@ -235,4 +235,5 @@
 - **Quyết định:** một menu bên trái, bỏ khung trên đầu và cột menu thứ hai; một bộ màu, nút và bảng; mọi chữ hiển thị bằng tiếng Việt. Quy chuẩn và hình mẫu: `CenterManager/docs/design/ui-2027/`.
 - **Phát hành:** làm hết mọi trang rồi phát hành một lần trong `rc4`, cùng #142. Lỗi nặng của `rc3` thì sửa và phát hành riêng, không chờ.
 - **Cách giao việc (PO, 2027-01-02):** cả phần giao diện là một Issue (#152), một PR, review một lần; thay cho bốn Issue #152–#155.
+- **Đăng nhập, đăng xuất (PO duyệt mẫu 2027-01-02):** trang đăng nhập là cửa sổ lớn theo `mockup-login.png`; nút Đăng xuất luôn hiện ở chân menu.
 - **Font:** Segoe UI có sẵn trên Windows, không đóng gói thêm font (Reviewer chọn).
