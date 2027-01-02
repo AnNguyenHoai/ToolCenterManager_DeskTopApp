@@ -11,7 +11,6 @@ from PySide6.QtWidgets import (
     QMenu, QComboBox, QDateEdit, QFileDialog,
 )
 
-from centermanager.client.read_ahead import Read
 from centermanager.core.capabilities import Capability
 from centermanager.core.clock import get_clock
 from centermanager.core.data_areas import DataArea

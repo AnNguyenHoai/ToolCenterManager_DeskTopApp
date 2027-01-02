@@ -7,7 +7,7 @@ widget shows the rows, knows what was entered and saves it as one sheet.
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Generator
 from typing import Any, Dict, List, Optional
 
 from PySide6.QtCore import Qt, Signal
@@ -27,7 +27,6 @@ from centermanager.ui.background_action import in_background, opening
 from centermanager.ui.contract_renewal_dialog import ContractRenewalDialog, may_renew
 from centermanager.ui.design_system.tokens import COLORS, SPACING
 from centermanager.ui.edit_access import can, holds, restrict
-from collections.abc import Generator
 
 SAVE_METHOD = "AttendanceService.save_session_attendance"
 

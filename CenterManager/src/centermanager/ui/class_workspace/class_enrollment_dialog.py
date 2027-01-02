@@ -246,7 +246,9 @@ class ClassEnrollmentDialog(QDialog):
                                 parent=self,
                                 student_ids=student_ids[position:],
                             ),
-                            lambda: EnrollmentPricingDialog.reads(self._class_service, self._class_id, student_ids[position:]),
+                            lambda: EnrollmentPricingDialog.reads(
+                                self._class_service, self._class_id, student_ids[position:]
+                            ),
                             title="Enrollment tuition terms", size=(480, 460),
                         )
                     if pricing.exec() != QDialog.DialogCode.Accepted:

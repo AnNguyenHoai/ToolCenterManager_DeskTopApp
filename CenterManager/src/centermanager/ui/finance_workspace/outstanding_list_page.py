@@ -18,7 +18,6 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from centermanager.client.read_ahead import Read
 from centermanager.core.capabilities import Capability
 from centermanager.core.clock import get_clock
 from centermanager.core.data_areas import DataArea
@@ -548,7 +547,11 @@ class OutstandingListPage(QWidget):
                     class_id=self.class_combo.currentData(),
                     parent=self,
                 ),
-                lambda: at_once(Read(self._tuition_period_movement_service, "build", period_start=self._period_start, period_end=self._period_end, class_id=self.class_combo.currentData())),
+                lambda: at_once(Read(
+                    self._tuition_period_movement_service, "build",
+                    period_start=self._period_start, period_end=self._period_end,
+                    class_id=self.class_combo.currentData(),
+                )),
                 title="Biến động công nợ học phí theo kỳ", size=(1150, 660),
             )).exec()
         except Exception as exc:

@@ -131,8 +131,8 @@ class DesktopApp:
         self.number_of: Callable[..., int] = lambda proposed, *_limits: proposed
         self.chosen: list[Path] = []  # what the user picks in every file dialog
         self.opened: list[Path] = []  # by the program that Windows has for it
-        # Each click through ``click()`` waits for what it has started, the page too. A test that looks at
-        # the meantime turns this off.
+        # Each click through ``click()`` waits for what it has started, the page too.
+        # A test that looks at the meantime turns this off.
         self.waits_after_clicks = True
         self.stood_still_for: list[str] = []
         self._answers: dict[type, deque[Callable]] = {}

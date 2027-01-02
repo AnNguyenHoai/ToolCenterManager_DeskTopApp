@@ -12,7 +12,6 @@ from typing import Optional
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QDialog, QFrame, QScrollArea, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget
 
-from centermanager.client.read_ahead import Read
 from centermanager.core.clock import get_clock
 from centermanager.core.data_areas import DataArea
 from centermanager.models.student import Student

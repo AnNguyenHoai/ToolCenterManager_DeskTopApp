@@ -12,7 +12,6 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtGui import QAction
 
-from centermanager.client.read_ahead import Read
 from centermanager.core.data_areas import DataArea
 from centermanager.models.teacher import Teacher
 from centermanager.services.teacher_service import TeacherService

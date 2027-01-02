@@ -6,7 +6,6 @@ from PySide6.QtCore import Signal
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QMenu, QMessageBox
 
-from centermanager.client.read_ahead import Read
 from centermanager.core.data_areas import DataArea
 from centermanager.models.role import Role
 from centermanager.services.permission_service import PermissionService, RoleLifecycleError
@@ -128,7 +127,10 @@ class RoleListPage(QWidget):
         """Open the role to look at; its "Edit" button lets a user with the right change it."""
         dialog = yield opening(
             lambda: RoleFormDialog(self._service, role_id, self, viewing=True, may_edit=self._write_enabled),
-            lambda: at_once(Read(self._service, "get_role", role_id), Read(self._service, "get_permissions_by_category")),
+            lambda: at_once(
+                Read(self._service, "get_role", role_id),
+                Read(self._service, "get_permissions_by_category"),
+            ),
             title="Edit Role", size=(720, 650),
         )
         if dialog.exec(): show_change(self, self.refresh)

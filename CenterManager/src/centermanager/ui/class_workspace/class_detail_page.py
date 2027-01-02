@@ -13,7 +13,6 @@ from PySide6.QtWidgets import (
     QScrollArea, QFrame, QSizePolicy, QMessageBox, QTabWidget, QInputDialog, QDialog
 )
 
-from centermanager.client.read_ahead import Read
 from centermanager.core.capabilities import Capability
 from centermanager.core.data_areas import DataArea
 from centermanager.models.class_ import Class

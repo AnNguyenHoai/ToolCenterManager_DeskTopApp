@@ -85,7 +85,8 @@ def _students(app: DesktopApp, watch: Watch, ids) -> None:
     watch.does("Học sinh: sắp xếp", lambda: _sort(page))
     status = next(iter(page.search_bar.filter_controls.values()))
     watch.does("Học sinh: lọc trạng thái", lambda: status.setCurrentIndex(1))
-    watch.does("Học sinh: đổi số dòng mỗi trang", lambda: page.data_table.page_requested.emit(1, 25))
+    watch.does(
+        "Học sinh: đổi số dòng mỗi trang", lambda: page.data_table.page_requested.emit(1, 25))
     app.answer(StudentFormDialog, _save(
         watch, "Học sinh: lưu em mới", lambda f: f.full_name_edit.setText("Zoe New")))
     page.add_btn.click()
@@ -97,7 +98,8 @@ def _students(app: DesktopApp, watch: Watch, ids) -> None:
     app.answer(ConfirmationDialog, watch.confirms)
     watch.does("Học sinh: lưu trữ", _from_row_menu(page, page._archive_student, ids.bulk_payer))
     app.answer(ConfirmationDialog, watch.confirms)
-    watch.does("Học sinh: kích hoạt lại", _from_row_menu(page, page._activate_student, ids.bulk_payer))
+    watch.does(
+        "Học sinh: kích hoạt lại", _from_row_menu(page, page._activate_student, ids.bulk_payer))
 
 
 def _student_record(app: DesktopApp, watch: Watch, ids) -> None:
@@ -164,7 +166,8 @@ def _classes(app: DesktopApp, watch: Watch, ids) -> None:
         watch.does("Lớp: phân công giáo viên", dialog.assign_btn.click)
         dialog.accept()
 
-    watch.opens("Lớp: mở phân công giáo viên", page._on_assign_teacher, ClassAssignmentDialog, assign)
+    watch.opens(
+        "Lớp: mở phân công giáo viên", page._on_assign_teacher, ClassAssignmentDialog, assign)
     watch.opens("Lớp: mở ghi danh", page._on_enroll_student, ClassEnrollmentDialog)
 
     page = app.open_class(ids.class_)
@@ -187,7 +190,8 @@ def _income_and_expense(app: DesktopApp, watch: Watch, ids) -> None:
     watch.does("Khoản thu: lọc hình thức", lambda: page.method_combo.setCurrentIndex(1))
     watch.does("Khoản thu: bỏ lọc", page._clear_filters)
     watch.does("Khoản thu: sắp xếp", lambda: _sort(page, 0))
-    watch.does("Khoản thu: đổi số dòng mỗi trang", lambda: page.data_table.page_requested.emit(1, 100))
+    watch.does(
+        "Khoản thu: đổi số dòng mỗi trang", lambda: page.data_table.page_requested.emit(1, 100))
     watch.does("Khoản thu: xuất CSV", page.export_btn.click)
 
     def pay(dialog) -> None:
@@ -198,7 +202,8 @@ def _income_and_expense(app: DesktopApp, watch: Watch, ids) -> None:
 
     watch.opens("Khoản thu: mở form thêm", page.add_btn.click, IncomeFormDialog,
                 _save(watch, "Khoản thu: lưu khoản mới", pay))
-    watch.opens("Khoản thu: mở form sửa", lambda: page._show_edit_dialog(ids.income), IncomeFormDialog)
+    watch.opens(
+        "Khoản thu: mở form sửa", lambda: page._show_edit_dialog(ids.income), IncomeFormDialog)
     watch.does("Khoản thu: hủy", _from_row_menu(page, page._void_income, ids.income))
 
     page = app.open_finance("expense")
@@ -231,7 +236,8 @@ def _books(app: DesktopApp, watch: Watch, ids) -> None:
     page = app.open_finance("outstanding")
     watch.does("Công nợ: tìm kiếm", lambda: _type(page, "Main"))
     watch.does("Công nợ: sắp xếp", lambda: _sort(page))
-    watch.opens("Công nợ: mở chi tiết", lambda: page._show_detail(page._items[0]), TuitionDetailDialog)
+    watch.opens(
+        "Công nợ: mở chi tiết", lambda: page._show_detail(page._items[0]), TuitionDetailDialog)
 
     page = app.open_finance("settlement")
     page.actual_cash.setText("1000")
@@ -240,7 +246,8 @@ def _books(app: DesktopApp, watch: Watch, ids) -> None:
     watch.does("Chốt sổ: lưu nháp", page.save_btn.click)
     watch.does("Tài chính: đổi kỳ", lambda: shell.period_combo.setCurrentIndex(
         (shell.period_combo.currentIndex() + 1) % shell.period_combo.count()))
-    watch.opens("Tài chính: mở cấu hình kỳ", shell.period_config_btn.click, FinancePeriodConfigDialog)
+    watch.opens(
+        "Tài chính: mở cấu hình kỳ", shell.period_config_btn.click, FinancePeriodConfigDialog)
 
 
 def _staff(app: DesktopApp, watch: Watch, ids) -> None:

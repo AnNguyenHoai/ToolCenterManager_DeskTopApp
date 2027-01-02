@@ -12,7 +12,6 @@ from PySide6.QtWidgets import (
     QScrollArea, QFrame, QSizePolicy, QMessageBox
 )
 
-from centermanager.client.read_ahead import Read
 from centermanager.core.data_areas import DataArea
 from centermanager.models.teacher import Teacher
 from centermanager.core.current_user import get_current_user
@@ -382,7 +381,10 @@ class TeacherDetailPage(QWidget):
                 ),
                 parent=self,
             ),
-            lambda: at_once(Read(self._assignment_service, "list_available_classes"), Read(self._assignment_service, "get_assigned_classes", self._current_teacher_id)),
+            lambda: at_once(
+                Read(self._assignment_service, "list_available_classes"),
+                Read(self._assignment_service, "get_assigned_classes", self._current_teacher_id),
+            ),
             title="Manage Classes", size=(480, 420),
         )
         dialog.assignments_changed.connect(self._on_assignment_changed)

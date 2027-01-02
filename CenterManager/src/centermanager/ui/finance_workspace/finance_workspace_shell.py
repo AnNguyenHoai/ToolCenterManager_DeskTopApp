@@ -14,7 +14,6 @@ from PySide6.QtWidgets import (
     QPushButton,
 )
 
-from centermanager.client.read_ahead import Read
 from centermanager.core.clock import get_clock
 from centermanager.core.capabilities import Capability
 from centermanager.core.current_user import get_current_user
