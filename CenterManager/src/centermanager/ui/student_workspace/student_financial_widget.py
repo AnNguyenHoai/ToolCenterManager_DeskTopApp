@@ -187,7 +187,9 @@ class StudentFinancialWidget(QWidget):
 
     def _create_summary_card(self, label: str) -> Card:
         card = Card(parent=self.content)
-        card.add_widget(set_role(QLabel(label, card), "quiet"))
+        name = set_role(QLabel(label, card), "quiet")
+        name.setWordWrap(True)
+        card.add_widget(name)
         value_widget = set_role(QLabel("—", card), "sectionTitle")
         value_widget.setWordWrap(True)
         card.add_widget(value_widget)

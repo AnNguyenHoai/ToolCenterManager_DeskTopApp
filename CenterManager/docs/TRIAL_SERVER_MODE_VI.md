@@ -83,7 +83,7 @@ Trang Nhật ký không tự cập nhật; khi cần, mở **Khác** rồi bấm
 ### Tài chính
 
 Đăng nhập `ketoan`, mở Tài chính. 1. **Thu học phí:** ở trang Thu bấm "Ghi khoản thu", tìm `HS003`, nhập số tiền, chọn "Hóa đơn" rồi Lưu. Nếu chưa chọn "Hóa đơn", app báo và không lưu. Mở trang Công nợ: công nợ của học sinh này giảm đúng số vừa thu.
-2. **Chi:** ở trang Chi bấm "Ghi khoản chi". Trang Tổng quan và Chốt sổ đổi theo ngay. Chọn khoản "Giáo viên mua dây cáp" rồi bấm "Hoàn trả khoản đã chọn".
+2. **Chi:** ở trang Chi bấm "Ghi khoản chi". Trang Tổng quan và Chốt sổ đổi theo ngay. Chọn khoản "Giáo viên mua dây cáp" rồi bấm "Hoàn trả".
 3. **Lưu nháp chốt sổ:** ở trên cùng chọn kỳ tháng trước, vào trang Chốt sổ, nhập số dư đầu kỳ (chỉ kỳ đầu tiên phải nhập tay), số dư thực tế và bấm "Lưu nháp". Nút "Chốt sổ" bị khóa với kế toán là đúng.
 4. **Chốt sổ:** đăng nhập `admin`, chọn cùng kỳ đó rồi bấm "Chốt sổ". Nút thêm thu, chi của kỳ này bị khóa, rê chuột vào nút sẽ thấy lý do. Bấm "Mở lại kỳ" để sửa tiếp.
    - **Số dư đầu kỳ:** chốt lại kỳ tháng trước rồi chọn kỳ hiện tại. Số dư đầu kỳ đúng bằng số thực tế vừa chốt, không sửa tay được, và trang Tổng quan hiện cùng số đó.

@@ -6,7 +6,7 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QComboBox, QDialogButtonBox, QFileDialog, QInputDialog,
+    QComboBox, QDialogButtonBox, QFileDialog, QFrame, QInputDialog, QScrollArea,
     QGroupBox, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QTextEdit,
     QVBoxLayout, QWidget,
 )
@@ -82,7 +82,8 @@ class EmployeeProfileDialog(AppDialog):
             self.setWindowFlags(Qt.WindowType.Widget)
 
         self.setWindowTitle("Hồ sơ của tôi" if self.self_mode else "Hồ sơ nhân viên")
-        self.setMinimumSize(900, 620)
+        if not self.embedded:
+            self.setMinimumSize(900, 620)
         self._setup_ui()
         self._load()
 
@@ -198,7 +199,11 @@ class EmployeeProfileDialog(AppDialog):
         root.addWidget(employment)
 
         root.addStretch()
-        self.tabs.addTab(page, "Hồ sơ")
+        scroll = QScrollArea(self)  # the form is higher than a small screen
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setWidget(page)
+        self.tabs.addTab(scroll, "Hồ sơ")
 
     @staticmethod
     def _add_field(grid, row, label_col, label, widget, span=1):
@@ -382,7 +387,8 @@ class EmployeeProfileDialog(AppDialog):
         try:
             for doc in self.ds.list_documents(self.employee.id):
                 item = QListWidgetItem()
-                item.setText(f"{doc.original_filename}\n{"CV" if doc.document_type == "CV" else "Tài liệu khác"}")
+                kind = "CV" if doc.document_type == "CV" else "Tài liệu khác"
+                item.setText(f"{doc.original_filename}\n{kind}")
                 item.setData(Qt.ItemDataRole.UserRole, doc)
                 self.docs.addItem(item)
                 if selected is not None and selected.id == doc.id:

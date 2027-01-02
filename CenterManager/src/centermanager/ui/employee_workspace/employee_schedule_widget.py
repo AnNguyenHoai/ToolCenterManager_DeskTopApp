@@ -406,7 +406,7 @@ class EmployeeScheduleWidget(QWidget):
 
         self.weekly = QTableWidget(0, 4)
         self.weekly.setHorizontalHeaderLabels(["Ngày", "Giờ", "Nguồn", "Ghi chú"])
-        configure_employee_table(self.weekly, WEEK_COLUMNS, row_height=38, minimum_height=180)
+        configure_employee_table(self.weekly, WEEK_COLUMNS, row_height=38, minimum_height=120)
         layout.addWidget(self.weekly, 1)
 
         self.planning_actions = QWidget(page)

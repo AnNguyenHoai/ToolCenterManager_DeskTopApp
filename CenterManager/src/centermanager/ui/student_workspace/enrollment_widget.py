@@ -10,7 +10,7 @@ from typing import Any, Optional
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor, QFont
 from PySide6.QtWidgets import (
-    QDialog, QGridLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QPushButton,
+    QDialog, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QPushButton,
     QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
@@ -32,6 +32,7 @@ from centermanager.ui.design_system.feedback import ConfirmationDialog, Feedback
 from centermanager.ui.design_system.foundation import (
     Badge, Button, ButtonVariant, Card, Select,
 )
+from centermanager.ui.design_system.flow import FlowRow
 from centermanager.ui.design_system.page import NoticeStrip
 from centermanager.ui.design_system.tokens import COLORS, SPACING
 from centermanager.ui.student_workspace.enrollment_pricing_dialog import EnrollmentPricingDialog
@@ -449,11 +450,7 @@ class EnrollmentWidget(QWidget):
             facts_label.setWordWrap(True)
             card.add_widget(facts_label)
         if current:
-            actions = QWidget(card)
-            actions_layout = QGridLayout(actions)
-            actions_layout.setContentsMargins(0, 0, 0, 0)
-            actions_layout.setHorizontalSpacing(SPACING["sm"])
-            actions_layout.setVerticalSpacing(SPACING["sm"])
+            actions = FlowRow(card)
             transfer_btn = Button("Chuyển lớp", variant=ButtonVariant.SECONDARY, parent=actions)
             transfer_btn.setEnabled(self._write_enabled and open_freeze is None)
             restrict(
@@ -498,10 +495,8 @@ class EnrollmentWidget(QWidget):
                 restrict(renew, "ClassService.preview_renewals", "ClassService.renew_student")
                 renew.clicked.connect(lambda _=False, item=enrollment: self._renew(item))
                 buttons.append(renew)
-            for index, button in enumerate(buttons):
-                actions_layout.addWidget(button, index // 4, index % 4)
-            for column in range(4):
-                actions_layout.setColumnStretch(column, 1)
+            for button in buttons:
+                actions.add(button)
             card.add_widget(actions)
         return card
 

@@ -82,7 +82,8 @@ class ExpenseListPage(QWidget):
         restrict(self.export_action, "ExpenseService.export_expenses_csv_text")
         # The ZIP has an endpoint of its own, so no RPC method stands for it.
         restrict(self.zip_export_action, capability=Capability.FINANCE_VIEW)
-        self.reimburse_btn = self.head_bar.add(SecondaryButton("Hoàn trả khoản đã chọn"))
+        self.reimburse_btn = self.head_bar.add(SecondaryButton("Hoàn trả"))
+        self.reimburse_btn.setToolTip("Hoàn trả khoản chi đang chọn trong bảng")
         self.reimburse_btn.clicked.connect(self._reimburse_selected)
         self.add_btn = self.head_bar.add(PrimaryButton("Ghi khoản chi"))
         self.add_btn.clicked.connect(self._show_add_dialog)

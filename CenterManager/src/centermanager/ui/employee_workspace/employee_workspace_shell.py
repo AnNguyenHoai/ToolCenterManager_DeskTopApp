@@ -286,8 +286,8 @@ class MyEmployeeProfilePage(QWidget):
             return
         self.title.setText(employee.full_name or "Hồ sơ của tôi")
         self.summary.setText(
-            f"{employee.employee_code}  ·  {employee.position or "Chưa có chức vụ"}  ·  "
-            f"{employee.department or "Chưa có bộ phận"}"
+            f"{employee.employee_code}  ·  {employee.position or 'Chưa có chức vụ'}  ·  "
+            f"{employee.department or 'Chưa có bộ phận'}"
         )
         for key, field in self.fields.items():
             value = getattr(employee, key, None)

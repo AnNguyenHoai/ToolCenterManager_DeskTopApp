@@ -8,7 +8,7 @@ WORKING = Path("src/centermanager/ui/employee_workspace/employee_working_time_wi
 
 def test_management_profile_is_tabbed_and_embedded():
     assert 'self.tabs = Tabs(self)' in PROFILE
-    assert 'self.tabs.addTab(page, "Hồ sơ")' in PROFILE
+    assert 'self.tabs.addTab(scroll, "Hồ sơ")' in PROFILE
     assert 'self.tabs.addTab(page, "Lịch làm việc")' in PROFILE
     assert 'self.tabs.addTab(page, "Chấm công")' in PROFILE
     assert 'self.tabs.addTab(page, "Tài liệu")' in PROFILE

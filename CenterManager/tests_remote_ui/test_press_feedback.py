@@ -7,7 +7,6 @@ action by action: tests_remote_e2e/test_actions.py.
 from __future__ import annotations
 
 import threading
-from types import SimpleNamespace
 
 import pytest
 from PySide6.QtCore import QPropertyAnimation
@@ -17,7 +16,7 @@ from PySide6.QtWidgets import QApplication, QLabel, QTableWidget, QWidget
 import test_background_action as actions
 import test_page_loader as pages
 from centermanager.client.progress import report_progress
-from centermanager.ui import file_transfer, page_loading
+from centermanager.ui import file_transfer
 from centermanager.ui.design_system import motion
 from centermanager.ui.design_system.foundation import AppDialog, Tabs
 from centermanager.ui.page_loading import load_page, load_rows

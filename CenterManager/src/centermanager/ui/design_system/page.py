@@ -36,6 +36,9 @@ class MoreButton(Button):
         return QSize(hint.width() + SPACING["lg"], hint.height())
 
 
+_SHORTEST_TITLE = 110
+
+
 class HeadBar(QWidget):
     """What a page puts into the line of its name: a short note, its buttons, "Khác".
 
@@ -99,6 +102,7 @@ class PageHead(QWidget):
             self._row.addWidget(self.back_button)
         self.title_label = ElidedLabel(title, parent=self)
         set_role(self.title_label, "pageTitle")
+        self._keep_title()
         self._row.addWidget(self.title_label)
         self.status_badge = Badge("", parent=self)
         self.status_badge.hide()
@@ -113,6 +117,13 @@ class PageHead(QWidget):
 
     def set_title(self, title: str) -> None:
         self.title_label.setText(title)
+        self._keep_title()
+
+    def _keep_title(self) -> None:
+        """The line may cut a long name short, but not leave out a name such as "Chi"."""
+        self.title_label.ensurePolished()
+        self.title_label.setMinimumWidth(
+            min(self.title_label.sizeHint().width(), _SHORTEST_TITLE))
 
     def set_status(self, text: str, tone: Union[BadgeTone, str] = BadgeTone.NEUTRAL) -> None:
         self.status_badge.set_tone(tone)

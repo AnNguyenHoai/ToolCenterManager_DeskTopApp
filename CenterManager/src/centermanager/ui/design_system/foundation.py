@@ -31,6 +31,7 @@ from centermanager.ui.assets import asset_path
 
 from .desktop import set_role
 from .motion import PageFade, fade_in
+from .small_screen import fit_to_screen
 from .tokens import (
     BADGE_COLORS,
     COLORS,
@@ -682,7 +683,7 @@ class Tabs(QTabWidget):
 
 
 class AppDialog(QDialog):
-    """Every dialog of the app: no "?" in the title bar, and it fades in."""
+    """Every dialog of the app: no "?" in the title bar, fits the screen, and fades in."""
 
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
@@ -690,7 +691,10 @@ class AppDialog(QDialog):
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
-        if not event.spontaneous() and not self.property("replacesStandIn"):
+        if event.spontaneous():
+            return
+        fit_to_screen(self)
+        if not self.property("replacesStandIn"):
             fade_in(self)
 
 

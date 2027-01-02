@@ -155,10 +155,11 @@ class NoteCard(QFrame):
         layout.addWidget(content_label)
 
         footer = QHBoxLayout()
-        footer.addWidget(set_role(QLabel(
+        kind = set_role(QLabel(
             f"{choice_text(NOTE_TYPES, note.note_type)} · {note.created_at:%d/%m/%Y}"
-        ), "caption"))
-        footer.addStretch()
+        ), "caption")
+        kind.setWordWrap(True)
+        footer.addWidget(kind, 1)
         self.edit_btn = set_role(QPushButton("Sửa"), "link")
         self.edit_btn.setAccessibleName("Sửa ghi chú")
         self.edit_btn.clicked.connect(self._edit)

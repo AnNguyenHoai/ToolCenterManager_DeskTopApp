@@ -68,6 +68,7 @@ logger = logging.getLogger(__name__)
 
 ATTENDANCE_METHOD = "AttendanceService.get_attendance_for_student"
 ASIDE_WIDTH = 290
+_NARROW_ASIDE, _NARROW_PAGE = 228, 1000  # 1366 x 768 at 125 %
 
 
 class StudentDetailPage(QWidget):
@@ -261,6 +262,10 @@ class StudentDetailPage(QWidget):
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setWidget(content)
         return scroll
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt
+        super().resizeEvent(event)
+        self.aside.setFixedWidth(_NARROW_ASIDE if self.width() < _NARROW_PAGE else ASIDE_WIDTH)
 
     def _create_aside(self) -> QWidget:
         """Balance, parents, facts and notes: in sight beside every tab."""

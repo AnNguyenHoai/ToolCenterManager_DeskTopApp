@@ -48,10 +48,10 @@ def test_shared_workspace_tables_stretch_columns_evenly():
     assert "setStretchLastSection(False)" in source
 
 
-def test_student_enrollment_uses_grid_layout_for_summary_and_actions():
+def test_student_enrollment_actions_go_on_below_in_a_narrow_window():
     source = _source("ui/student_workspace/enrollment_widget.py")
-    assert "actions_layout = QGridLayout" in source
-    assert "index // 4, index % 4" in source
+    assert "actions = FlowRow(card)" in source
+    assert "actions.add(button)" in source
 
 
 def test_student_finance_uses_grid_summary_and_even_table_columns():
