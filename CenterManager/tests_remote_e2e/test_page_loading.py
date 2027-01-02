@@ -109,7 +109,7 @@ def _content(page) -> list[str]:
             f"{kind.__name__}: {text(item)}" for item in page.findChildren(kind)
             if not item.isHidden()
         ]
-    return sorted(re.sub(r"Detected UTC: \S+", "", text) for text in found)
+    return sorted(re.sub(r"Chạy lúc \(UTC\): \S+ \S+", "", text) for text in found)
 
 
 @pytest.fixture

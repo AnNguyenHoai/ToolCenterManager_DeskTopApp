@@ -211,8 +211,14 @@ class FileTransfer(QFrame):
             else:
                 done(result)
 
+        def tell(moved: int, total: int) -> None:
+            try:
+                self._moved.emit(moved, total)
+            except RuntimeError:
+                pass  # The screen was closed; the transfer itself goes on.
+
         def watched() -> Any:
-            with watch_progress(self._moved.emit):
+            with watch_progress(tell):
                 return work()
 
         self._set_busy(True)

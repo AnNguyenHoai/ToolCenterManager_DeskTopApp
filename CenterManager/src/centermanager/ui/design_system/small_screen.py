@@ -22,6 +22,11 @@ def fit_to_screen(dialog: QDialog) -> None:
     room = room_for(dialog)
     if max(dialog.height(), dialog.minimumSizeHint().height()) <= room:
         return
+    if (
+        dialog.windowFlags() & Qt.WindowType.WindowMaximizeButtonHint
+        and dialog.minimumSizeHint().height() <= room
+    ):
+        return  # A window of its own, such as the sign-in page: the user sizes it.
     layout = dialog.layout()
     if dialog.minimumSizeHint().height() > room and isinstance(layout, QVBoxLayout):
         _let_scroll(dialog, layout)

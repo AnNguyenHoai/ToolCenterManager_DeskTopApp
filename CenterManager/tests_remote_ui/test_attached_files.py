@@ -80,7 +80,12 @@ def open_as(desktop, monkeypatch, tmp_path):
                 return send(method, path, **kwargs)
             opened.file_calls.append(f"{method} {path.removeprefix(FILES)}")
             if opened.on_file is not None:
-                return opened.on_file(lambda: send(method, path, **kwargs), method)
+                sent = []
+                answer = opened.on_file(
+                    lambda: sent.append(1) or send(method, path, **kwargs), method)
+                if kwargs.get("save_to") and not sent and answer.status_code == 200:
+                    kwargs["save_to"].write_bytes(answer.content)  # as the transport does
+                return answer
             return send(method, path, **kwargs)
 
         opened.uploads = lambda: [call for call in opened.file_calls if call.startswith("POST")]
