@@ -2,7 +2,7 @@
 """Column widths that follow the content, for every table of the app."""
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, QObject, QTimer
+from PySide6.QtCore import QEvent, QObject, Qt, QTimer
 from PySide6.QtWidgets import QHeaderView, QTableWidget
 
 from centermanager.ui.design_system.tokens import COMPONENT_METRICS, SPACING
@@ -79,4 +79,28 @@ def fit_columns(table: QTableWidget) -> None:
         _ColumnWidths(table)
 
 
-__all__ = ["fit_columns"]
+def dress_table(table: QTableWidget) -> None:
+    """The look of a ``DataTable`` for a plain table that the page fills itself."""
+    table.setShowGrid(False)
+    table.setWordWrap(False)
+    table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+    table.verticalHeader().setVisible(False)
+    table.verticalHeader().setDefaultSectionSize(
+        COMPONENT_METRICS["data_table_row_height_comfortable"]
+    )
+    header = table.horizontalHeader()
+    header.setFixedHeight(COMPONENT_METRICS["data_table_header_height"])
+    header.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+    header.setHighlightSections(False)
+    fit_columns(table)
+
+
+def fit_rows(table: QTableWidget) -> None:
+    """As high as its rows, for a short table on a page that scrolls as a whole."""
+    rows = sum(table.rowHeight(row) for row in range(table.rowCount()))
+    table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+    bar = table.horizontalScrollBar().sizeHint().height()
+    table.setFixedHeight(table.horizontalHeader().height() + rows + 2 * table.frameWidth() + bar)
+
+
+__all__ = ["dress_table", "fit_columns", "fit_rows"]

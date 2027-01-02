@@ -8,10 +8,9 @@ P=Path("src/centermanager/export/pdf/student_report_generator.py").read_text(enc
 SR=Path("src/centermanager/repositories/student_repository.py").read_text(encoding="utf-8")
 
 def test_archived_filter_uses_status(): assert 'Student.status == "ARCHIVED"' in SR
-def test_ui_preserves_filter_base():
-    assert "self._filtered_base" in L
-    assert "self._filter_service.filter_students(filter_criteria)" in L
-    assert "self._advanced_filter_active = True" in L
+def test_ui_exports_what_the_filters_found():
+    assert 'self._matching_ids = answer["matching_ids"]' in L
+    assert "self._export_service.list_rows(student_ids=student_ids)" in L
 def test_latest_report_singleton_and_atomic():
     assert '"StudentProfile.pdf"' in R
     assert '_install(temporary, destination)' in R

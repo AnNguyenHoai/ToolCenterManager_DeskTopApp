@@ -58,8 +58,8 @@ def test_class_list_defaults_to_active_and_name_sort():
     page = _source("ui/class_workspace/class_list_page.py")
 
     assert 'self._sort_key: Optional[str] = "name"' in page
-    assert '"options": ["Active", "Inactive", "Archived"]' in page
-    assert 'self.search_bar.set_filter_value("status", "Active")' in page
+    assert '"options": list(_STATUS_FILTERS)' in page
+    assert 'self.search_bar.set_filter_value("status", state_text("ACTIVE"))' in page
     assert "self.status_filter = status_control" in page
 
 
@@ -70,8 +70,8 @@ def test_class_search_preserves_selected_status_filter():
     )[0]
 
     assert 'status_label = self.search_bar.filters().get("status", "")' in filter_block
-    assert 'status = status_map.get(status_label, "ALL")' in filter_block
-    assert 'if status_label == "Archived":' in filter_block
+    assert 'status = _STATUS_FILTERS.get(status_label, "ALL")' in filter_block
+    assert 'if status == "ARCHIVED":' in filter_block
     assert 'if class_obj.deleted_at is not None' in filter_block
     assert 'class_obj.deleted_at is None' in filter_block
     assert "teacher_names" in filter_block

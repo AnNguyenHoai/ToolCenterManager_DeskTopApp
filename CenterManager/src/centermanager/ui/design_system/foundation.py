@@ -7,7 +7,7 @@ migrations.  Visual values come exclusively from ``tokens.py``.
 from __future__ import annotations
 
 from enum import Enum
-from typing import Callable, Iterable, Optional, Tuple, Union
+from typing import Callable, Iterable, Optional, Sequence, Tuple, Union
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
@@ -29,6 +29,7 @@ from PySide6.QtWidgets import (
 
 from centermanager.ui.assets import asset_path
 
+from .desktop import set_role
 from .motion import PageFade, fade_in
 from .tokens import (
     BADGE_COLORS,
@@ -579,9 +580,7 @@ class Toolbar(QFrame):
         self.setObjectName("DesignSystemToolbar")
         self.setMinimumHeight(COMPONENT_METRICS["toolbar_height"])
         self._layout = QHBoxLayout(self)
-        self._layout.setContentsMargins(
-            SPACING["md"], SPACING["sm"], SPACING["md"], SPACING["sm"]
-        )
+        self._layout.setContentsMargins(0, 0, 0, SPACING["md"])
         self._layout.setSpacing(SPACING["sm"])
 
         self.start_zone = QHBoxLayout()
@@ -594,11 +593,7 @@ class Toolbar(QFrame):
 
         self.setStyleSheet(
             f"""
-            QFrame#DesignSystemToolbar {{
-                background-color: {COLORS["surface_page"]};
-                border: none;
-                border-bottom: {COMPONENT_METRICS["border_width"]}px solid {COLORS["border_default"]};
-            }}
+            QFrame#DesignSystemToolbar {{ background-color: transparent; border: none; }}
             """
         )
 
@@ -697,6 +692,24 @@ class AppDialog(QDialog):
         super().showEvent(event)
         if not event.spontaneous() and not self.property("replacesStandIn"):
             fade_in(self)
+
+
+def button_row(
+    *buttons: QPushButton, main: Optional[QPushButton] = None, left: Sequence[QWidget] = ()
+) -> QHBoxLayout:
+    """The last line of a dialog: ``left`` apart, the rest at the right, ``main`` last."""
+    row = QHBoxLayout()
+    row.setContentsMargins(0, SPACING["sm"], 0, 0)
+    row.setSpacing(SPACING["sm"])
+    for widget in left:
+        row.addWidget(widget)
+    row.addStretch()
+    for button in buttons:
+        row.addWidget(button)
+    if main is not None:
+        set_role(main, "primary")
+        row.addWidget(main)
+    return row
 
 
 class Dialog(AppDialog):
@@ -1029,6 +1042,7 @@ __all__ = [
     "Toolbar",
     "Tabs",
     "AppDialog",
+    "button_row",
     "Dialog",
     "Skeleton",
     "StateView",

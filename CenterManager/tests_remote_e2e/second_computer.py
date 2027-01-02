@@ -48,26 +48,26 @@ def work_with(app: DesktopApp, name: str) -> None:
         dialog._save()
 
     app.answer(NoteDialog, note)
-    page.quick_actions.add_note_btn.click()
+    page.notes_widget.add_btn.click()
 
     def enroll(dialog) -> None:
         rows = [dialog.available_list.item(row) for row in range(dialog.available_list.count())]
         next(row for row in rows if row.text().startswith(name)).setSelected(True)
         dialog.enroll_btn.click()
-        button(dialog, "Done").click()
+        button(dialog, "Đóng").click()
 
     app.answer(ClassEnrollmentDialog, enroll)
     app.answer(EnrollmentPricingDialog, lambda dialog: dialog.buttons.button(
         QDialogButtonBox.StandardButton.Ok
     ).click())
-    button(app.open_class(int(class_id)), "+ Enroll Another Student").click()
+    button(app.open_class(int(class_id)), "Ghi danh học sinh").click()
     app.settle()
 
     page = app.open_student(students[0].id)
     page.tab_widget.setCurrentWidget(page.enrollment_tab)
     app.settle()
     app.answer(ConfirmationDialog, lambda dialog: dialog.primary_button.click())
-    button(page.enrollment_widget, "Withdraw").click()
+    button(page.enrollment_widget, "Cho nghỉ").click()
     app.settle()
 
 

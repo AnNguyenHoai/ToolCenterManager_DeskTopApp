@@ -153,6 +153,8 @@ def desktop_stylesheet() -> str:
         }}
         QPushButton:pressed {{ background: {COLORS['surface_pressed']}; }}
         QPushButton:focus {{ border: 2px solid {COLORS['focus_ring']}; }}
+        /* The main button is the rightmost one, as in every dialog of the app. */
+        QDialogButtonBox {{ button-layout: 3; }}
         QPushButton[role="primary"], QMessageBox QPushButton:default,
         QDialogButtonBox QPushButton[role="primary"] {{
             background: {COLORS['action_primary']}; color: {COLORS['text_inverse']};
@@ -340,6 +342,10 @@ def desktop_stylesheet() -> str:
         }}
         QProgressBar::chunk {{
             background: {COLORS['brand_blue_300']}; border-radius: {RADIUS['sm']}px;
+        }}
+        QProgressBar[role="thin"] {{ min-height: 6px; max-height: 6px; border-radius: 3px; }}
+        QProgressBar[role="thin"]::chunk {{
+            background: {COLORS['action_primary']}; border-radius: 3px;
         }}
         QScrollArea {{ background: transparent; border: none; }}
         QScrollBar:vertical {{ background: transparent; width: {SPACING['md']}px; margin: 0; }}

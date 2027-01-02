@@ -31,10 +31,10 @@ def _enrollment(paused: bool = False):
 
 
 @pytest.mark.parametrize("user, paused, editing, enabled", [
-    (MANAGER, False, True, {"Transfer class", "Pause tuition", "Complete", "Withdraw"}),
-    (MANAGER, True, True, {"Resume tuition"}),
+    (MANAGER, False, True, {"Chuyển lớp", "Tạm dừng học phí", "Hoàn thành khóa", "Cho nghỉ"}),
+    (MANAGER, True, True, {"Tính lại học phí"}),
     (MANAGER, False, False, set()),
-    (STAFF, False, True, {"Complete", "Withdraw"}),
+    (STAFF, False, True, {"Hoàn thành khóa", "Cho nghỉ"}),
     (STAFF, True, True, set()),
 ])
 def test_the_student_profile_locks_them(qapplication_session, user, paused, editing, enabled) -> None:
@@ -46,14 +46,14 @@ def test_the_student_profile_locks_them(qapplication_session, user, paused, edit
         widget.set_write_enabled(editing)
         widget.set_student(1)
         buttons = {button.text(): button for button in widget.findChildren(QPushButton)}
-    money = {"Refund tuition", "Tuition credit"}  # follow finance permissions, not this one
-    managed = ("Transfer class", "Pause tuition", "Resume tuition")
+    money = {"Hoàn học phí", "Giảm học phí"}  # follow finance permissions, not this one
+    managed = ("Chuyển lớp", "Tạm dừng học phí", "Tính lại học phí")
     shown = {name for name, button in buttons.items()
-             if button.isEnabled() and name in {*managed, "Complete", "Withdraw"} - money}
+             if button.isEnabled() and name in {*managed, "Hoàn thành khóa", "Cho nghỉ"} - money}
     assert shown == enabled
     for name in managed:
         assert (buttons[name].toolTip() == NOT_PERMITTED_TEXT) is (user is STAFF), name
-    assert buttons["Withdraw"].toolTip() != NOT_PERMITTED_TEXT
+    assert buttons["Cho nghỉ"].toolTip() != NOT_PERMITTED_TEXT
     widget.deleteLater()
 
 
@@ -64,14 +64,15 @@ def test_the_class_page_locks_the_transfer(qapplication_session, user) -> None:
         page = SimpleNamespace(
             _write_enabled=True, _archived_read_only=False, _can_manage_teacher_assignments=lambda: False,
             teacher_container=QWidget(), student_container=host,
+            contract_strip=SimpleNamespace(action_button=QPushButton()),
         )
-        for text, needs in (("Transfer", "enrollment.manage"), ("Withdraw", None)):
+        for text, needs in (("Chuyển lớp", "enrollment.manage"), ("Cho nghỉ", None)):
             button = QPushButton(text, host)
             button.setProperty("rpcMethods", ["X.y"])
             button.setProperty("needs", needs)
         ClassDetailPage._apply_dynamic_write_state(page)
     states = {button.text(): button.isEnabled() for button in host.findChildren(QPushButton)}
-    assert states == {"Transfer": user is MANAGER, "Withdraw": True}
+    assert states == {"Chuyển lớp": user is MANAGER, "Cho nghỉ": True}
 
 
 class _Classes:

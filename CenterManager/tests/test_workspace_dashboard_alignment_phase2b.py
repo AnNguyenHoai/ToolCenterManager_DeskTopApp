@@ -38,29 +38,29 @@ def test_shared_activity_and_warning_components_accept_vector_icons():
     assert "if AppIcon.supports(icon):" in activity
     assert "if AppIcon.supports(icon):" in warning
     assert 'tile_color=COLORS["blue_50"]' in activity
-    assert "tile_color=fg" in warning
+    assert "color=fg" in warning
 
 
 def test_student_dashboard_uses_semantic_icons_and_tones():
     source = _source("student_workspace/student_dashboard_page.py")
 
-    assert '{"icon": "student", "label": "Total Students"' in source
-    assert '{"icon": "check", "label": "Active"' in source
-    assert '{"icon": "archive", "label": "Archived"' in source
-    assert '{"icon": "star", "label": "New This Month"' in source
+    assert '{"icon": "student", "label": "Tổng số học sinh"' in source
+    assert '{"icon": "check", "label": "Đang học"' in source
+    assert '{"icon": "archive", "label": "Đã lưu trữ"' in source
+    assert '{"icon": "star", "label": "Mới trong tháng"' in source
     assert '"tone": "success"' in source
     assert 'icon="warning"' in source
-    assert 'PrimaryButton("Add Student")' in source
-    assert 'PrimaryButton("➕ Add Student")' not in source
+    assert 'Button("Thêm học sinh")' in source
+    assert 'Button("➕ Thêm học sinh")' not in source
 
 
 def test_class_dashboard_uses_existing_data_with_aligned_visual_language():
     source = _source("class_workspace/class_dashboard_page.py")
 
-    assert '{"icon": "class", "label": "Total Classes"' in source
-    assert '{"icon": "check", "label": "Active Classes"' in source
-    assert '"label": "Students in Active Classes"' in source
-    assert '{"icon": "calendar", "label": "Upcoming Sessions (7d)"' in source
+    assert '{"icon": "class", "label": "Tổng số lớp"' in source
+    assert '{"icon": "check", "label": "Lớp đang học"' in source
+    assert '"label": "Học sinh đang học"' in source
+    assert '{"icon": "calendar", "label": "Buổi học trong 7 ngày"' in source
     assert '"StudentEnrolled": "student"' in source
     assert '"ScheduleUpdated": "calendar"' in source
 

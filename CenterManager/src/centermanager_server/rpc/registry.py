@@ -243,6 +243,7 @@ RPC_METHODS: Mapping[str, Mapping[str, Requires | ServiceEnforced]] = MappingPro
     "StudentOverviewService": MappingProxyType(_reads(
         Capability.STUDENT_VIEW,
         "list_rows",
+        "list_student_page",
     )),
     "StudentExportService": MappingProxyType(_reads(Capability.STUDENT_EXPORT, "list_rows")),
     "StudentImportService": MappingProxyType({

@@ -18,7 +18,7 @@ def test_student_toolbar_search_is_debounced_and_server_paginated():
     assert "setInterval(300)" in source
     assert "search_changed.connect(self._on_search_text_changed)" in source
     assert "self._search_debounce.start()" in source
-    assert "search_students_page(" in source
+    assert "list_student_page(" in source
     assert "set_server_data(" in source
     assert "page_requested.connect(self._on_page_requested)" in source
 
@@ -56,11 +56,7 @@ def test_advanced_student_filter_fallback_batch_loads_parents():
     method = repository.split("def filter_students(", 1)[1]
     assert "selectinload(Student.parents)" in method
 
-    fallback = page.split("def _filter_students", 1)[1].split(
-        "def _populate_table", 1
-    )[0]
-    assert 'getattr(student, "parents", None)' in fallback
-    assert "get_parents_for_student" not in fallback
+    assert "get_parents_for_student" not in page
 
 
 def test_income_text_search_is_debounced_but_filters_remain_immediate():

@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 )
 
 from centermanager.core.data_areas import DataArea
+from centermanager.ui.design_system.desktop import set_role
 from centermanager.ui.design_system.foundation import (
     Button,
     ButtonVariant,
@@ -23,13 +24,7 @@ from centermanager.ui.design_system.foundation import (
     Input,
 )
 from centermanager.ui.design_system.tokens import (
-    COLORS,
-    COMPONENT_METRICS,
-    FONT_FAMILY,
-    FONT_WEIGHTS,
-    RADIUS,
     SPACING,
-    TYPOGRAPHY,
 )
 from centermanager.ui.edit_access import server_mode
 from centermanager.ui.page_loading import Read
@@ -56,42 +51,25 @@ class ClassOverviewPage(QWidget):
 
     def _setup_ui(self) -> None:
         root = QVBoxLayout(self)
-        root.setContentsMargins(SPACING["lg"], SPACING["lg"], SPACING["lg"], SPACING["lg"])
+        root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(SPACING["md"])
 
-        title = QLabel("Active Class Overview", self)
-        title.setStyleSheet(
-            f"font-family:{FONT_FAMILY}; font-size:{TYPOGRAPHY['section_title']}px; "
-            f"font-weight:{FONT_WEIGHTS['semibold']}; color:{COLORS['text_primary']};"
-        )
-        root.addWidget(title)
-
-        subtitle = QLabel(
-            "See active classes and their current students without opening each class.",
-            self,
-        )
-        subtitle.setStyleSheet(
-            f"font-family:{FONT_FAMILY}; font-size:{TYPOGRAPHY['body']}px; "
-            f"color:{COLORS['text_muted']};"
-        )
-        root.addWidget(subtitle)
-
         self.search_input = Input(
-            "Search class, course, teacher, student code or student name...",
+            "Tìm theo lớp, khóa học, giáo viên, tên hoặc mã học sinh…",
             size=ComponentSize.MEDIUM,
             clearable=True,
             parent=self,
         )
         self.search_input.setMinimumWidth(360)
         self.search_input.textChanged.connect(self._render)
-        root.addWidget(self.search_input)
-
-        self.summary_label = QLabel("", self)
-        self.summary_label.setStyleSheet(
-            f"font-family:{FONT_FAMILY}; font-size:{TYPOGRAPHY['body_small']}px; "
-            f"font-weight:{FONT_WEIGHTS['medium']}; color:{COLORS['text_secondary']};"
-        )
-        root.addWidget(self.summary_label)
+        self.search_input.setMaximumWidth(520)
+        self.summary_label = set_role(QLabel("", self), "quiet")
+        line = QHBoxLayout()
+        line.setSpacing(SPACING["md"])
+        line.addWidget(self.search_input, 1)
+        line.addWidget(self.summary_label)
+        line.addStretch()
+        root.addLayout(line)
 
         self.scroll = QScrollArea(self)
         self.scroll.setWidgetResizable(True)
@@ -115,13 +93,14 @@ class ClassOverviewPage(QWidget):
         except Exception:
             logger.exception("Failed to load active class overview")
             self._overview = []
-            self._render(error_message="Unable to load active classes.")
+            self._render(error_message="Chưa tải được danh sách lớp.")
 
     def _clear_cards(self) -> None:
         while self.cards_layout.count():
             item = self.cards_layout.takeAt(0)
             widget = item.widget()
             if widget is not None:
+                widget.hide()  # It is only deleted by the next round of events.
                 widget.deleteLater()
 
     @staticmethod
@@ -168,12 +147,9 @@ class ClassOverviewPage(QWidget):
         self._clear_cards()
 
         if error_message:
-            message = QLabel(error_message, self.container)
+            message = set_role(QLabel(error_message, self.container), "error")
             message.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            message.setStyleSheet(
-                f"padding:{SPACING['xl']}px; color:{COLORS['state_danger']}; "
-                f"font-size:{TYPOGRAPHY['body']}px;"
-            )
+            message.setMargin(SPACING["xl"])
             self.cards_layout.addWidget(message)
             self.cards_layout.addStretch()
             self.summary_label.setText("")
@@ -183,16 +159,13 @@ class ClassOverviewPage(QWidget):
         visible = [item for item in self._overview if self._matches_class(item, term)]
         total_students = sum(item.get("active_student_count", 0) for item in visible)
         self.summary_label.setText(
-            f"{len(visible)} active class(es) · {total_students} active student(s)"
+            f"{len(visible)} lớp đang học · {total_students} học sinh"
         )
 
         if not visible:
-            message = QLabel("No active classes match the current search.", self.container)
+            message = set_role(QLabel("Không có lớp nào khớp từ tìm.", self.container), "quiet")
             message.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            message.setStyleSheet(
-                f"padding:{SPACING['xl']}px; color:{COLORS['text_muted']}; "
-                f"font-size:{TYPOGRAPHY['body']}px;"
-            )
+            message.setMargin(SPACING["xl"])
             self.cards_layout.addWidget(message)
             self.cards_layout.addStretch()
             return
@@ -202,52 +175,23 @@ class ClassOverviewPage(QWidget):
         self.cards_layout.addStretch()
 
     def _build_class_card(self, item: dict, term: str) -> QFrame:
-        card = QFrame(self.container)
-        card.setObjectName("ClassOverviewCard")
-        card.setStyleSheet(
-            f"""
-            QFrame#ClassOverviewCard {{
-                background: {COLORS['surface_card']};
-                border: {COMPONENT_METRICS['border_width']}px solid {COLORS['border_default']};
-                border-radius: {RADIUS['lg']}px;
-            }}
-            QLabel#ClassOverviewName {{
-                color: {COLORS['text_primary']};
-                font-family: {FONT_FAMILY};
-                font-size: {TYPOGRAPHY['card_title']}px;
-                font-weight: {FONT_WEIGHTS['semibold']};
-            }}
-            QLabel#ClassOverviewMeta {{
-                color: {COLORS['text_muted']};
-                font-family: {FONT_FAMILY};
-                font-size: {TYPOGRAPHY['body_small']}px;
-            }}
-            QLabel#ClassOverviewStudent {{
-                color: {COLORS['text_primary']};
-                font-family: {FONT_FAMILY};
-                font-size: {TYPOGRAPHY['body']}px;
-                padding: {SPACING['xs']}px 0;
-            }}
-            """
-        )
+        card = set_role(QFrame(self.container), "card")
         layout = QVBoxLayout(card)
         layout.setContentsMargins(SPACING["lg"], SPACING["md"], SPACING["lg"], SPACING["md"])
         layout.setSpacing(SPACING["sm"])
 
         header = QHBoxLayout()
-        name = QLabel(item.get("class_name", ""), card)
-        name.setObjectName("ClassOverviewName")
+        name = set_role(QLabel(item.get("class_name", ""), card), "sectionTitle")
         header.addWidget(name, 1)
 
         count = item.get("active_student_count", 0)
         capacity = item.get("capacity")
-        count_text = f"{count} students" if capacity is None else f"{count} / {capacity} students"
-        count_label = QLabel(count_text, card)
-        count_label.setObjectName("ClassOverviewMeta")
+        count_text = f"{count} em" if capacity is None else f"{count} / {capacity} em"
+        count_label = set_role(QLabel(count_text, card), "quiet")
         header.addWidget(count_label)
 
         open_btn = Button(
-            "Open class →",
+            "Mở lớp",
             variant=ButtonVariant.GHOST,
             size=ComponentSize.SMALL,
             parent=card,
@@ -263,20 +207,18 @@ class ClassOverviewPage(QWidget):
         if item.get("course"):
             meta_parts.append(item["course"])
         if item.get("teachers"):
-            meta_parts.append("Teacher: " + ", ".join(item["teachers"]))
-        meta = QLabel(" · ".join(meta_parts) if meta_parts else "No course/teacher information", card)
-        meta.setObjectName("ClassOverviewMeta")
+            meta_parts.append("Giáo viên: " + ", ".join(item["teachers"]))
+        meta = set_role(QLabel(" · ".join(meta_parts) if meta_parts else "Chưa có khóa học và giáo viên", card), "quiet")
         layout.addWidget(meta)
 
         students = self._visible_students(item, term)
         if not students:
-            empty = QLabel("No active students.", card)
-            empty.setObjectName("ClassOverviewMeta")
+            empty = set_role(QLabel("Chưa có học sinh.", card), "quiet")
             layout.addWidget(empty)
         else:
             for student in students:
                 code = student.get("student_code") or "—"
-                full_name = student.get("full_name") or "Unnamed student"
+                full_name = student.get("full_name") or "Chưa có tên"
                 student_label = QLabel(f"{code}   {full_name}", card)
                 student_label.setObjectName("ClassOverviewStudent")
                 layout.addWidget(student_label)

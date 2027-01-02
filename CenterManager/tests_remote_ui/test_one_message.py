@@ -245,11 +245,14 @@ SAVES = {
     ),
     NoteDialog: (
         _fill_note, _open_student,
-        lambda page: page._on_add_note(), "StudentNoteService.create_note",
+        lambda page: page.notes_widget.add_btn.click(), "StudentNoteService.create_note",
     ),
     AssessmentDialog: (
         lambda dialog: dialog._save(), _open_student,
-        lambda page: page._on_add_assessment(), "AssessmentService.create_assessment",
+        lambda page: (
+            page.tab_widget.setCurrentWidget(page.assessment_tab),
+            page.assessment_section.add_btn.click(),
+        ), "AssessmentService.create_assessment",
     ),
     IncomeFormDialog: (
         _fill_income, lambda d: d.open_finance("income"),
@@ -412,5 +415,5 @@ def test_several_students_stop_at_the_first_lost_answer(broken, monkeypatch, act
     assert len(writes) == 1
     assert broken.unknown == [OUTCOME_UNKNOWN_TEXT]
     assert [title for title, _text in broken.messages] == (
-        [] if action == "enroll" else ["Withdraw from class"]
+        [] if action == "enroll" else ["Cho nghỉ lớp"]
     ), "only the question before the withdrawal"

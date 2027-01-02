@@ -23,12 +23,12 @@ from centermanager.models.parent import Parent
 from centermanager.models.student import Student
 from centermanager.ui.remote_errors import CONNECTION_LOST_TEXT
 from centermanager_server.auth.models import AuthSession
-from desktop_app import DesktopApp, button, until
+from desktop_app import DesktopApp, until
 from test_outages import _expire_access_token
 from test_rpc_reads import PASSWORD
 
 AWAY = 0.15
-SEARCH = "StudentService.search_students_page"
+SEARCH = "StudentOverviewService.list_student_page"
 
 
 def _pages(app: DesktopApp, ids, role: str):
@@ -71,7 +71,10 @@ def _pages(app: DesktopApp, ids, role: str):
             continue
         if workspace == "student":
             yield "student/profile", lambda: window.student_workspace.show_student(ids.student)
-            for name in ("enrollment_tab", "finance_scroll_tab", "attendance_widget"):
+            for name in (
+                "enrollment_tab", "finance_scroll_tab", "attendance_widget", "assessment_tab",
+                "documents_tab",
+            ):
                 yield f"student/{name}", lambda n=name: tab(n)
         elif workspace == "class":
             yield "class/detail", lambda: window.class_workspace.show_class(ids.class_)
@@ -207,7 +210,7 @@ def test_an_unchanged_page_opens_again_without_asking(link, start_other, databas
             assert time.perf_counter() - started < 0.15, name
 
         # The button asks in any case.
-        button(app.students.list_page, "Refresh").click()
+        app.students.list_page.refresh_action.trigger()
         app.settle()
         assert app.transport.sent == [SEARCH]
 
@@ -352,7 +355,7 @@ def test_a_student_tab_left_while_loading_is_there_afterwards(link, database, pa
         )
         page = app.open_student(student)
         for leave in ways:
-            page.tab_widget.setCurrentWidget(page.profile_tab)
+            page.tab_widget.setCurrentWidget(page.enrollment_tab)
             app.settle()
             page = app.open_student(student)
             # Every tab but the one in front has to be read again.
@@ -409,8 +412,8 @@ def test_a_tab_left_for_one_student_shows_only_the_next_one(link, database) -> N
         of_first = _content(page.enrollment_tab)
         assert of_first != of_second
 
-        # The profile of the first student, left at once for the second one.
-        page.tab_widget.setCurrentWidget(page.profile_tab)
+        # The assessments of the first student, left at once for the second one.
+        page.tab_widget.setCurrentWidget(page.assessment_tab)
         QTest.qWait(50)
         assert page_loading.is_loading(page)
         app.students.show_student(second_id)
@@ -419,7 +422,7 @@ def test_a_tab_left_for_one_student_shows_only_the_next_one(link, database) -> N
             assert time.monotonic() < deadline
             assert not [text for text in _on_screen(page) if parent in text]
             QApplication.processEvents()
-        assert not [text for text in _content(page.profile_tab) if parent in text]
+        assert not [text for text in _content(page.aside) if parent in text]
         page.tab_widget.setCurrentWidget(page.enrollment_tab)
         _uncovered(app, page)
         assert _content(page.enrollment_tab) == of_second
@@ -444,7 +447,7 @@ def test_what_the_user_sees_while_a_page_is_read_again(link) -> None:
         page = app.open_classes().list_page
         rows = page.data_table.table.rowCount()
         page.data_table.table.selectRow(0)
-        button(page, "Refresh").click()
+        page.refresh_action.trigger()
         bars = lambda: page.findChildren(page_loading.RunningLine)  # noqa: E731
         assert bars() == [] and not page.add_btn.isEnabled()
         QTest.qWait(page_loading.SHOW_WAITING_AFTER_MS + 60)
@@ -467,7 +470,7 @@ def test_a_quick_answer_shows_no_sign_of_waiting(app) -> None:
         page_loading.PageLoader._show_waiting = lambda loader: signs.append(1) or show(loader)
         try:
             for _ in range(3):
-                button(page, "Refresh").click()
+                page.refresh_action.trigger()
                 app.settle()
         finally:
             page_loading.PageLoader._show_waiting = show

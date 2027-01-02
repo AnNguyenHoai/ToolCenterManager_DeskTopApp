@@ -6,15 +6,13 @@ import logging
 from typing import Optional
 
 from PySide6.QtWidgets import (
-    QVBoxLayout, QFormLayout, QLineEdit,
-    QComboBox, QPlainTextEdit, QPushButton, QHBoxLayout,
-    QMessageBox, QLabel, QWidget
+    QVBoxLayout, QFormLayout, QComboBox, QPlainTextEdit, QPushButton, QMessageBox, QWidget
 )
 
-from centermanager.ui.design_system.foundation import AppDialog
+from centermanager.ui.design_system.foundation import AppDialog, button_row
 from centermanager.core.based_on import based_on
 from centermanager.core.clock import get_clock
-from centermanager.models.assessment import Assessment, AssessmentType
+from centermanager.models.assessment import Assessment
 from centermanager.services.assessment_service import AssessmentService, AssessmentValidationError
 from centermanager.ui.assessment.rating_widget import RatingWidget
 from centermanager.ui.background_action import in_background
@@ -22,6 +20,7 @@ from centermanager.ui.optional_date import OptionalDateEdit
 from centermanager.ui.save_errors import save_error_text
 from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
 from centermanager.ui.unsaved_line import UnsavedLine
+from centermanager.ui.words import ASSESSMENT_TYPES
 
 logger = logging.getLogger(__name__)
 
@@ -41,7 +40,7 @@ class AssessmentDialog(AppDialog):
         self._is_edit = assessment_id is not None
         self._assessment: Optional[Assessment] = None
 
-        self.setWindowTitle("Edit Assessment" if self._is_edit else "Add Assessment")
+        self.setWindowTitle("Sửa đánh giá" if self._is_edit else "Thêm đánh giá")
         self.setMinimumWidth(500)
         self.setModal(True)
 
@@ -60,41 +59,41 @@ class AssessmentDialog(AppDialog):
         # Date
         self.date_edit = OptionalDateEdit(clearable=False)
         self.date_edit.set_value(get_clock().today())
-        form.addRow("Assessment Date *", self.date_edit)
+        form.addRow("Ngày *", self.date_edit)
 
         # Type
         self.type_combo = QComboBox()
-        for t in AssessmentType.choices():
-            self.type_combo.addItem(t)
-        form.addRow("Assessment Type *", self.type_combo)
+        for text, value in ASSESSMENT_TYPES:
+            self.type_combo.addItem(text, value)
+        form.addRow("Loại *", self.type_combo)
 
         # Score
         self.rating_widget = RatingWidget()
-        form.addRow("Overall Score", self.rating_widget)
+        form.addRow("Điểm chung", self.rating_widget)
 
         # Strengths
         self.strengths_edit = QPlainTextEdit()
-        self.strengths_edit.setPlaceholderText("What the student did well...")
+        self.strengths_edit.setPlaceholderText("Em làm tốt điều gì")
         self.strengths_edit.setMaximumHeight(80)
-        form.addRow("Strengths *", self.strengths_edit)
+        form.addRow("Điểm mạnh *", self.strengths_edit)
 
         # Improvements
         self.improvements_edit = QPlainTextEdit()
-        self.improvements_edit.setPlaceholderText("Areas needing improvement...")
+        self.improvements_edit.setPlaceholderText("Điều em cần làm tốt hơn")
         self.improvements_edit.setMaximumHeight(80)
-        form.addRow("Need Improvement *", self.improvements_edit)
+        form.addRow("Cần cải thiện *", self.improvements_edit)
 
         # Next Goal
         self.next_goal_edit = QPlainTextEdit()
-        self.next_goal_edit.setPlaceholderText("What should the student focus on next?")
+        self.next_goal_edit.setPlaceholderText("Sắp tới em nên tập trung vào điều gì")
         self.next_goal_edit.setMaximumHeight(80)
-        form.addRow("Next Goal *", self.next_goal_edit)
+        form.addRow("Mục tiêu tiếp theo *", self.next_goal_edit)
 
         # Teacher Comment (optional)
         self.comment_edit = QPlainTextEdit()
-        self.comment_edit.setPlaceholderText("Additional comments (optional)")
+        self.comment_edit.setPlaceholderText("Không bắt buộc")
         self.comment_edit.setMaximumHeight(80)
-        form.addRow("Teacher Comment", self.comment_edit)
+        form.addRow("Nhận xét của giáo viên", self.comment_edit)
 
         layout.addLayout(form)
 
@@ -102,15 +101,9 @@ class AssessmentDialog(AppDialog):
         layout.addWidget(self.unsaved_line)
 
         # Buttons
-        btn_layout = QHBoxLayout()
-        btn_layout.addStretch()
-        self.save_btn = QPushButton("Save")
-        self.save_btn.setFixedWidth(100)
-        self.cancel_btn = QPushButton("Cancel")
-        self.cancel_btn.setFixedWidth(100)
-        btn_layout.addWidget(self.save_btn)
-        btn_layout.addWidget(self.cancel_btn)
-        layout.addLayout(btn_layout)
+        self.save_btn = QPushButton("Lưu")
+        self.cancel_btn = QPushButton("Hủy")
+        layout.addLayout(button_row(self.cancel_btn, main=self.save_btn))
 
         self.save_btn.clicked.connect(self._save)
         self.cancel_btn.clicked.connect(self.reject)
@@ -123,7 +116,7 @@ class AssessmentDialog(AppDialog):
             if shown_by_main_window(e):
                 close_unloaded(self)
                 return
-            QMessageBox.critical(self, "Error", "Could not load assessment data.")
+            QMessageBox.critical(self, "Lỗi", "Chưa tải được đánh giá.")
             self.reject()
 
     def _reload(self) -> None:
@@ -133,7 +126,7 @@ class AssessmentDialog(AppDialog):
         self._assessment = assessment
         self.date_edit.set_value(assessment.assessment_date)
         self.type_combo.setCurrentIndex(
-            max(self.type_combo.findText(assessment.assessment_type or ""), 0)
+            max(self.type_combo.findData(assessment.assessment_type or ""), 0)
         )
         self.rating_widget.set_value(assessment.overall_score or 0)
         self.strengths_edit.setPlainText(assessment.strengths or "")
@@ -145,7 +138,7 @@ class AssessmentDialog(AppDialog):
     def _save(self) -> None:
         self.unsaved_line.clear()
         assessment_date = self.date_edit.value()
-        assessment_type = self.type_combo.currentText()
+        assessment_type = self.type_combo.currentData()
         overall_score = self.rating_widget.value()
         strengths = self.strengths_edit.toPlainText().strip()
         improvements = self.improvements_edit.toPlainText().strip()
@@ -178,10 +171,10 @@ class AssessmentDialog(AppDialog):
                 )
             self.accept()
         except AssessmentValidationError as e:
-            QMessageBox.warning(self, "Validation Error", str(e))
+            QMessageBox.warning(self, "Kiểm tra lại thông tin", str(e))
         except Exception as e:
             logger.exception("Error saving assessment")
             if not self.unsaved_line.explain(e):
                 QMessageBox.critical(
-                    self, "Error", save_error_text(e, "An unexpected error occurred.")
+                    self, "Lỗi", save_error_text(e, "Chưa lưu được đánh giá.")
                 )

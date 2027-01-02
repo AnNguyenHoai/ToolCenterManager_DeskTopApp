@@ -78,9 +78,11 @@ def _screens(app: DesktopApp, ids):
         ("Học sinh: Overview theo tháng", lambda: students.navigate_to("overview")),
         ("Học sinh: phân tích", lambda: students.navigate_to("analytics")),
         ("Hồ sơ một học sinh", lambda: students.show_student(ids.student)),
-        ("Hồ sơ: tab ghi danh", lambda: tab("enrollment_tab")),
-        ("Hồ sơ: tab tài chính", lambda: tab("finance_scroll_tab")),
+        # The tab "Lớp và hợp đồng" is the first one: it is part of the line above.
+        ("Hồ sơ: tab học phí", lambda: tab("finance_scroll_tab")),
         ("Hồ sơ: tab điểm danh", lambda: tab("attendance_widget")),
+        ("Hồ sơ: tab đánh giá", lambda: tab("assessment_tab")),
+        ("Hồ sơ: tab tài liệu", lambda: tab("documents_tab")),
         ("Lớp: tổng quan", lambda: window._on_workspace_selected("class")),
         ("Lớp: lớp đang học", lambda: classes.navigate_to("overview")),
         ("Lớp: danh sách", lambda: classes.navigate_to("classes")),

@@ -152,11 +152,11 @@ def test_class_enrollment_ui_distinguishes_restore_reenroll_and_withdraw():
     question = (ROOT / "ui/former_student.py").read_text(encoding="utf-8")
     profile = (ROOT / "ui/student_workspace/enrollment_widget.py").read_text(encoding="utf-8")
 
-    assert '"← Withdraw"' in source
-    assert '"Restore existing"' in question
-    assert '"Create new Enrollment"' in question
-    assert "A restore reason is required." in question
-    assert "A withdrawal reason is required." in source
+    assert '"Cho nghỉ"' in source
+    assert '"Khôi phục ghi danh cũ"' in question
+    assert '"Tạo ghi danh mới"' in question
+    assert "Hãy nhập lý do khôi phục." in question
+    assert "Hãy nhập lý do nghỉ." in source
     for screen in (source, profile):
         assert "get_latest_restorable_enrollment" in screen
         assert "ask_existing_enrollment_action(self, self._class_service" in screen

@@ -131,7 +131,7 @@ def _lines(opened) -> str:
 
 
 def _student_documents(opened):
-    return opened.open_student(opened.ids.student).documents_widget
+    return opened.open_student(opened.ids.student, "documents_tab").documents_widget
 
 
 def _teacher_documents(opened):
@@ -186,7 +186,7 @@ def _good_file(opened, kind: str) -> Path:
 @pytest.mark.parametrize("role", SCREEN_ROLES)
 def test_the_buttons_of_students_and_teachers_follow_the_approved_table(open_as, role) -> None:
     opened = open_as(role)
-    page = opened.open_student(opened.ids.student)
+    page = opened.open_student(opened.ids.student, "documents_tab")
     documents = page.documents_widget
     card = documents.container_layout.itemAt(0).widget()
     photo = _photo_dialog(opened)
@@ -194,10 +194,9 @@ def test_the_buttons_of_students_and_teachers_follow_the_approved_table(open_as,
     teacher_card = teacher.container_layout.itemAt(0).widget()
     found = {
         "document add": (documents.upload_btn, KINDS["student_document"].add),
-        "document add above": (page.quick_actions.upload_doc_btn, KINDS["student_document"].add),
         "document delete": (
             card.delete_btn, ALLOWED_ROLES["StudentDocumentService.delete_document"]),
-        "photo": (page.quick_actions.upload_photo_btn, KINDS["student_photo"].add),
+        "photo": (page.profile_widget.photo_btn, KINDS["student_photo"].add),
         "photo remove": (
             photo.remove_btn, ALLOWED_ROLES["StudentService.remove_profile_image"]),
         "teacher add": (teacher.upload_btn, KINDS["teacher_document"].add),
@@ -251,8 +250,7 @@ def test_a_role_that_only_reads_students_adds_nothing(open_as, server) -> None:
         role.permissions = [item for item in role.permissions if item.name != "student.update"]
     opened = open_as("reception")
     page = opened.open_student(opened.ids.student)
-    for button in (page.documents_widget.upload_btn, page.quick_actions.upload_doc_btn,
-                   page.quick_actions.upload_photo_btn):
+    for button in (page.documents_widget.upload_btn, page.profile_widget.photo_btn):
         assert not button.isEnabled() and button.toolTip() == NOT_PERMITTED_TEXT
 
 
@@ -334,7 +332,7 @@ def test_the_window_works_during_an_upload_and_the_buttons_wait(
     _until(lambda: not screen.transfer.busy)
     assert button.isEnabled() and screen.transfer.isHidden()
     assert len(opened.uploads()) == 1
-    assert [text for text in opened.messages if text[0] != "Success"] == []
+    assert [text for text in opened.messages if text != ("Ảnh học sinh", "Đã đổi ảnh.")] == []
 
 
 BAD_FILES = {
@@ -468,7 +466,7 @@ def test_another_student_opened_during_an_upload_does_not_get_the_file(
     opened.on_file = refuse_late
     _choose(monkeypatch, _good_file(opened, "student_document"))
     screen.upload_btn.click()
-    opened.open_student(opened.ids.withdrawn)
+    opened.open_student(opened.ids.withdrawn, "documents_tab")
     assert screen.transfer.isVisible() and not screen.upload_btn.isEnabled()
     go_on.set()
     _until(lambda: not screen.transfer.busy)
@@ -479,7 +477,7 @@ def test_another_student_opened_during_an_upload_does_not_get_the_file(
     screen.transfer.retry_button.click()
     _until(lambda: not screen.transfer.busy)
     assert screen._documents == []
-    opened.open_student(opened.ids.student)
+    opened.open_student(opened.ids.student, "documents_tab")
     assert "good.pdf" in {document.file_name for document in screen._documents}
 
 
@@ -759,8 +757,8 @@ def test_the_photo_button_opens_one_dialog_and_the_page_shows_the_new_photo(
 
     _choose(monkeypatch, _photo(opened.folder, "me.png", "red"))
     monkeypatch.setattr(ProfileImageDialog, "exec", use)
-    page.quick_actions.upload_photo_btn.click()
-    assert len(dialogs) == 1 and opened.messages == [("Success", "Profile image updated.")]
+    page.profile_widget.photo_btn.click()
+    assert len(dialogs) == 1 and opened.messages == [("Ảnh học sinh", "Đã đổi ảnh.")]
     _until(lambda: _shown_color(opened) == "#ff0000")
 
 

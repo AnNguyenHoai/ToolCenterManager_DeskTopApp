@@ -9,12 +9,13 @@ from typing import Optional
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
-    QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
+    QVBoxLayout, QLabel, QPushButton,
     QFileDialog, QMessageBox, QWidget
 )
 from shiboken6 import isValid
 
-from centermanager.ui.design_system.foundation import AppDialog
+from centermanager.ui.design_system.desktop import set_role
+from centermanager.ui.design_system.foundation import AppDialog, button_row
 from centermanager.client import WriteOutcomeUnknown
 from centermanager.core.stored_files import StoredFile, StoredFileNotFoundError
 from centermanager.models.student import Student
@@ -65,8 +66,8 @@ class ProfileImageDialog(AppDialog):
         self._service = student_service
         self._student = student
 
-        self.setWindowTitle("Profile Image")
-        self.setMinimumSize(400, 500)
+        self.setWindowTitle("Ảnh học sinh")
+        self.setMinimumSize(400, 340)
         self.setModal(True)
 
         self._setup_ui()
@@ -80,39 +81,24 @@ class ProfileImageDialog(AppDialog):
         self.image_label = QLabel()
         self.image_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.image_label.setFixedSize(200, 200)
-        self.image_label.setStyleSheet("""
-            QLabel {
-                border: 1px solid #ddd;
-                border-radius: 4px;
-                background: #f5f5f5;
-            }
-        """)
+        set_role(self.image_label, "card")
         self.image_label.setScaledContents(True)
         layout.addWidget(self.image_label, alignment=Qt.AlignmentFlag.AlignCenter)
 
-        self.transfer = FileTransfer(self, title="Profile Image")
+        self.transfer = FileTransfer(self, title="Ảnh học sinh")
         self.transfer.busy_changed.connect(self._lock_buttons)
         layout.addWidget(self.transfer)
 
-        # Buttons
-        btn_layout = QHBoxLayout()
-        btn_layout.setSpacing(8)
-
-        self.upload_btn = QPushButton("📷 Upload")
+        self.upload_btn = QPushButton("Chọn ảnh…")
         self.upload_btn.clicked.connect(self._on_upload)
-        btn_layout.addWidget(self.upload_btn)
-
-        self.remove_btn = QPushButton("🗑️ Remove")
+        self.remove_btn = QPushButton("Gỡ ảnh")
         self.remove_btn.clicked.connect(self._on_remove)
-        btn_layout.addWidget(self.remove_btn)
-
-        btn_layout.addStretch()
-
-        self.close_btn = QPushButton("Close")
+        self.close_btn = QPushButton("Đóng")
         self.close_btn.clicked.connect(self.accept)
-        btn_layout.addWidget(self.close_btn)
-
-        layout.addLayout(btn_layout)
+        layout.addStretch()
+        layout.addLayout(button_row(
+            self.close_btn, main=self.upload_btn, left=(self.remove_btn,)
+        ))
         self._lock_buttons(False)
 
     def _lock_buttons(self, busy: bool) -> None:
@@ -152,16 +138,7 @@ class ProfileImageDialog(AppDialog):
             ))
             return
         # Fallback: placeholder
-        self.image_label.setText("📷\nNo Image")
-        self.image_label.setStyleSheet("""
-            QLabel {
-                border: 1px solid #ddd;
-                border-radius: 4px;
-                background: #f5f5f5;
-                font-size: 24px;
-                color: #999;
-            }
-        """)
+        self.image_label.setText("Chưa có ảnh")
 
     def _set_student(self, student: Student) -> None:
         self._student = student
@@ -172,7 +149,7 @@ class ProfileImageDialog(AppDialog):
         # The server keeps only what every program can show (D-019).
         types = "*.png *.jpg *.jpeg" if server_mode() else "*.png *.jpg *.jpeg *.gif *.bmp"
         file_path, _ = QFileDialog.getOpenFileName(
-            self, "Select Profile Image", "", f"Image Files ({types})"
+            self, "Chọn ảnh", "", f"File ảnh ({types})"
         )
         if not file_path:
             return
@@ -180,10 +157,10 @@ class ProfileImageDialog(AppDialog):
         # Validate image
         pixmap = QPixmap(file_path)
         if pixmap.isNull():
-            QMessageBox.warning(self, "Error", "Invalid image file.")
+            QMessageBox.warning(self, "Chưa dùng được ảnh này", "File này không phải là ảnh.")
             return
         if pixmap.width() < 100 or pixmap.height() < 100:
-            QMessageBox.warning(self, "Error", "Image too small. Minimum 100x100.")
+            QMessageBox.warning(self, "Chưa dùng được ảnh này", "Ảnh quá nhỏ. Ảnh cần ít nhất 100×100 điểm.")
             return
         name = Path(file_path).name
         self._send(Path(shrink_large_photo(file_path) if server_mode() else file_path), name)
@@ -201,11 +178,11 @@ class ProfileImageDialog(AppDialog):
 
         def done(student: Student) -> None:
             self._set_student(student)
-            QMessageBox.information(self, "Success", "Profile image updated.")
+            QMessageBox.information(self, "Ảnh học sinh", "Đã đổi ảnh.")
 
         def failed(error: Exception) -> None:
             if not server_mode():
-                QMessageBox.critical(self, "Error", f"Failed to upload image: {error}")
+                QMessageBox.critical(self, "Lỗi", f"Chưa đổi được ảnh: {error}")
             elif isinstance(error, _PhotoChangedMeanwhile):
                 self._set_student(error.student)
                 self.transfer.show_note(str(error))
@@ -221,7 +198,7 @@ class ProfileImageDialog(AppDialog):
 
         def closed(error: Optional[Exception], _student: Optional[Student]) -> None:
             if not isinstance(error, _PhotoChangedMeanwhile):
-                tell_closed_upload(error, f"ảnh của {before.student_code}", "Profile Image")
+                tell_closed_upload(error, f"ảnh của {before.student_code}", "Ảnh học sinh")
             if isValid(self):  # closed only, so the page behind it can still listen
                 self.photo_changed.emit()
 
@@ -230,13 +207,13 @@ class ProfileImageDialog(AppDialog):
     @in_background("Đang gỡ…")
     def _on_remove(self) -> Generator:
         if not self._student.profile_image_path:
-            QMessageBox.information(self, "Info", "No image to remove.")
+            QMessageBox.information(self, "Ảnh học sinh", "Học sinh này chưa có ảnh.")
             return
 
         reply = QMessageBox.question(
             self,
-            "Confirm Remove",
-            "Remove profile image?",
+            "Gỡ ảnh",
+            "Gỡ ảnh của học sinh này?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
         )
         if reply != QMessageBox.StandardButton.Yes:
@@ -249,8 +226,8 @@ class ProfileImageDialog(AppDialog):
             if shown_by_main_window(exc):
                 self.transfer.show_problem(unsaved_text(exc, "Chưa gỡ được ảnh"))
             else:
-                QMessageBox.critical(self, "Error", f"Failed to remove image: {exc}")
+                QMessageBox.critical(self, "Lỗi", f"Chưa gỡ được ảnh: {exc}")
             return
         self._student.profile_image_path = None
         self._set_student(self._student)
-        QMessageBox.information(self, "Success", "Profile image removed.")
+        QMessageBox.information(self, "Ảnh học sinh", "Đã gỡ ảnh.")

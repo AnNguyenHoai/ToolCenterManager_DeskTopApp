@@ -151,7 +151,8 @@ class DataTable(QWidget):
         sort_local_data: bool = False,
     ) -> None:
         """``sort_local_data``: rows given to ``set_data`` are ordered here, for a page that
-        holds them all. A row may carry ``"_tones": {key: name of a color}`` and ``"_sort": {key: value}`` where the text of a cell
+        holds them all. A row may carry ``"_tones": {key: name of a color}``,
+        ``"_tips": {key: tooltip}`` and ``"_sort": {key: value}`` where the text of a cell
         does not order well, such as a date or money.
         """
         super().__init__(parent)
@@ -482,7 +483,7 @@ class DataTable(QWidget):
                 value = item.get(key, "")
                 cell = QTableWidgetItem(str(value))
                 cell.setFlags(cell.flags() & ~Qt.ItemFlag.ItemIsEditable)
-                cell.setToolTip(str(value))
+                cell.setToolTip(item.get("_tips", {}).get(key) or str(value))
                 cell.setTextAlignment(self._alignment(col_def))
                 tone = item.get("_tones", {}).get(key)
                 if tone:

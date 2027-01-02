@@ -218,6 +218,48 @@ class OutstandingService:
             int(enrollment.id),
             as_of_date=cutoff,
         )
+        return self._balance_row(
+            enrollment, student, class_obj, accrued, paid, configured,
+            resolved_period_start, resolved_period_end,
+        )
+
+    def balances_of(self, session, enrollments, sessions_by_class) -> List[OutstandingDTO]:
+        """Today's balance of each Enrollment, with a fixed number of statements (FEAT-023).
+
+        The same accrual, settlement and day as ``get_outstanding_page`` in the view
+        of all courses; only the reading is done for all of them at once.
+        """
+        cutoff = self._balance_date(self.VIEW_COURSE_BALANCES, None, None)
+        paid = self._repository_provider.incomes(session).get_settled_tuition_of(
+            [int(item.id) for item in enrollments], as_of_date=cutoff
+        )
+        attendance: Dict[int, Dict[int, str]] = defaultdict(dict)
+        for student_id, session_id, status in self._repository_provider.attendance(
+            session
+        ).list_statuses({item.student_id for item in enrollments}):
+            attendance[student_id][session_id] = status
+        rows = []
+        for enrollment in enrollments:
+            if enrollment.class_ is None or enrollment.student is None:
+                continue
+            try:
+                accrued, configured = self._amount(TuitionAccrualService.calculate_from_records(
+                    enrollment, sessions_by_class.get(enrollment.class_id, []), cutoff,
+                    attendance_by_session_id=attendance[enrollment.student_id],
+                ).net_accrued), True
+            except TuitionAccrualUnresolvedError:
+                accrued, configured = Decimal("0"), False
+            rows.append(self._balance_row(
+                enrollment, enrollment.student, enrollment.class_, accrued,
+                self._amount(paid[int(enrollment.id)].total), configured,
+            ))
+        return rows
+
+    @staticmethod
+    def _balance_row(
+        enrollment, student, class_obj, accrued: Decimal, paid: Decimal, configured: bool,
+        period_start: Optional[date] = None, period_end: Optional[date] = None,
+    ) -> OutstandingDTO:
         return OutstandingDTO.create(
             student_id=enrollment.student_id,
             student_name=student.full_name,
@@ -227,8 +269,8 @@ class OutstandingService:
             expected_tuition=accrued,
             paid=paid,
             tuition_configured=configured,
-            period_start=resolved_period_start,
-            period_end=resolved_period_end,
+            period_start=period_start,
+            period_end=period_end,
             course_name=enrollment.course_name or class_obj.course,
             enrollment_id=int(enrollment.id),
             enrollment_status=getattr(enrollment, "status", None),

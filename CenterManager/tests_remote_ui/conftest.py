@@ -120,10 +120,14 @@ class Desktop:
         shell.navigate_to(page_id)
         return shell.content_stack.currentWidget()
 
-    def open_student(self, student_id: int):
+    def open_student(self, student_id: int, tab: str = ""):
+        """The profile of a student, with the tab of this name in front (``documents_tab``)."""
         self.window._on_workspace_selected("student")
         self.student.show_student(student_id)
-        return self.student.detail_page
+        page = self.student.detail_page
+        if tab:
+            page.tab_widget.setCurrentWidget(getattr(page, tab))
+        return page
 
     def open_page(self, workspace: str, page_id: str):
         """A page of the Teacher, Employee or Administration workspace."""

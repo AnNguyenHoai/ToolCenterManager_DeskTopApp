@@ -43,3 +43,13 @@ def count_sessions(first: int, last: int, cancelled: Collection[int]) -> int:
     if last < first:
         return 0
     return last - first + 1 - sum(1 for number in cancelled if first <= number <= last)
+
+
+def sessions_left(enrollment, sessions: Iterable) -> list[int]:
+    """The numbers of the contract that are neither completed nor cancelled."""
+    settled = {
+        int(item.session_number) for item in sessions
+        if item.status in (SessionStatus.COMPLETED.value, SessionStatus.CANCELLED.value)
+    }
+    first, last = int(enrollment.enrolled_from_session), int(enrollment.enrolled_until_session)
+    return [number for number in range(first, last + 1) if number not in settled]

@@ -62,21 +62,19 @@ def test_student_toolbar_clear_is_atomic_and_advanced_filter_is_visible():
     page = _source("student_workspace/student_list_page.py")
 
     assert "clicked.disconnect(self.search_bar.clear)" in page
-    assert "clicked.connect(self._clear_toolbar_filters)" in page
-    clear = page.split("def _clear_toolbar_filters", 1)[1].split(
-        "def _on_filter_changed", 1
+    assert "clicked.connect(self._clear_filters)" in page
+    clear = page.split("def _clear_filters", 1)[1].split(
+        "def _on_sort", 1
     )[0]
     assert "blockSignals(True)" in clear
-    assert clear.count("self._load_server_page") == 1
+    assert clear.count("self._show_first_page()") == 1
 
-    assert 'self.filter_btn.setText("More filters • Active")' in page
-    assert 'self.filter_btn.setText("More filters")' in page
+    assert 'self.filter_btn.setText(f"Lọc thêm ({count})" if count else "Lọc thêm")' in page
 
 
 def test_student_refresh_preserves_current_list_context():
     page = _source("student_workspace/student_list_page.py")
-    refresh = page.split("def refresh", 1)[1].split("def _load_server_page", 1)[0]
+    refresh = page.split("def refresh", 1)[1].split("def _offer_classes", 1)[0]
 
     assert "self._current_page = 1" not in refresh
-    assert "self._advanced_filter_criteria" in refresh
-    assert "self._filter_service.filter_students(" in refresh
+    assert "self._page_request()" in refresh

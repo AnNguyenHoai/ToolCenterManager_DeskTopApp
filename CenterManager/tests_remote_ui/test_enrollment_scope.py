@@ -82,15 +82,15 @@ def test_the_archive_question_is_shown_whole(desktop) -> None:
         for n in range(4)
     ]}
     dialog = ConfirmationDialog(
-        "Archive student", type(window.student.list_page)._archive_question(preview),
+        "Lưu trữ học sinh", type(window.student.list_page)._archive_question(preview),
         parent=window.window,
     )
     dialog.show()
     QApplication.processEvents()
     (label,) = dialog.findChildren(QLabel, "DesignSystemDialogDescription")
-    assert "class number 0: còn dư 1,200,000" in label.text()
+    assert "class number 0: còn dư 1.200.000" in label.text()
     assert "class number 1: không nợ, không dư" in label.text()
-    assert "class number 3: còn nợ 2,400,000" in label.text()
+    assert "class number 3: còn nợ 2.400.000" in label.text()
     assert label.height() >= label.heightForWidth(label.width())
     dialog.close()
 
@@ -162,7 +162,7 @@ def _restore_box(window, monkeypatch) -> tuple[str, bool]:
 
     def show(box) -> int:
         button = next(item for item in box.findChildren(QPushButton)
-                      if item.text() == "Restore existing")
+                      if item.text() == "Khôi phục ghi danh cũ")
         seen.append((box.informativeText() + box.text(), button.isEnabled()))
         return 0
 

@@ -188,7 +188,7 @@ def _month_title(db, table, row):
 
 CASES = {
     "classes": Case(_listed("class", "classes", "name"), _named("class", Class, "name", 0),
-                    ("View Class",)),
+                    ("Xem lớp",)),
     "teachers": Case(_listed("teacher", "teachers", "full_name"),
                      _named("teacher", Teacher, "full_name", 1), ("View Teacher",)),
     "employees": Case(_listed("employee", "employees", "name"),
@@ -399,7 +399,7 @@ BACK = {
     "employees": ("employees", "Xem hồ sơ"), "accounts": ("accounts", "Mở hồ sơ nhân viên"),
     "month to student": ("month by student", "Mở học sinh"),
     "month to class": ("month by student", "Mở lớp"),
-    "class list": ("classes", "View Class"), "teacher list": ("teachers", "View Teacher"),
+    "class list": ("classes", "Xem lớp"), "teacher list": ("teachers", "View Teacher"),
 }
 
 

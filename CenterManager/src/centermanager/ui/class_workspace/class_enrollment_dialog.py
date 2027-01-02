@@ -12,7 +12,8 @@ from PySide6.QtWidgets import (
     QPushButton, QLabel, QLineEdit, QMessageBox, QInputDialog
 )
 
-from centermanager.ui.design_system.foundation import AppDialog
+from centermanager.ui.design_system.desktop import set_role
+from centermanager.ui.design_system.foundation import AppDialog, button_row
 from centermanager.client.read_ahead import Read
 from centermanager.services.class_service import ClassService
 from centermanager.platform.collaboration import CollaborationManager
@@ -63,7 +64,7 @@ class ClassEnrollmentDialog(AppDialog):
         self._unsaved_restore_reasons: dict[int, str] = {}
         self._unsaved_withdrawal: Optional[tuple[set, str]] = None
 
-        self.setWindowTitle("Manage Students")
+        self.setWindowTitle("Ghi danh học sinh")
         self.setMinimumSize(450, 400)
         self.setModal(True)
 
@@ -77,55 +78,54 @@ class ClassEnrollmentDialog(AppDialog):
         # Search
         search_layout = QHBoxLayout()
         self.search_edit = QLineEdit()
-        self.search_edit.setPlaceholderText("Search students...")
+        self.search_edit.setPlaceholderText("Tìm tên hoặc mã học sinh")
         self.search_edit.textChanged.connect(self._filter_students)
         search_layout.addWidget(self.search_edit)
         layout.addLayout(search_layout)
 
         # Available students
-        layout.addWidget(QLabel("Available Students"))
+        layout.addWidget(set_role(QLabel("Chưa học lớp này"), "strong"))
         self.available_list = QListWidget()
         self.available_list.setSelectionMode(QListWidget.SelectionMode.MultiSelection)
         layout.addWidget(self.available_list)
 
         # Buttons
         btn_layout = QHBoxLayout()
-        self.enroll_btn = QPushButton("→ Enroll / Restore")
+        self.enroll_btn = QPushButton("Ghi danh")
         self.enroll_btn.clicked.connect(self._enroll_selected)
         btn_layout.addStretch()
         btn_layout.addWidget(self.enroll_btn)
+        layout.addLayout(btn_layout)
 
         # Enrolled students
-        layout.addWidget(QLabel("Enrolled Students"))
+        layout.addWidget(set_role(QLabel("Đang học lớp này"), "strong"))
         self.enrolled_list = QListWidget()
         self.enrolled_list.setSelectionMode(QListWidget.SelectionMode.MultiSelection)
         layout.addWidget(self.enrolled_list)
 
-        self.remove_btn = QPushButton("← Withdraw")
+        self.remove_btn = QPushButton("Cho nghỉ")
         self.remove_btn.clicked.connect(self._remove_selected)
 
-        self.reconcile_btn = QPushButton("Repair legacy duplicates")
+        self.reconcile_btn = QPushButton("Gộp ghi danh trùng cũ")
         self.reconcile_btn.clicked.connect(self._repair_legacy_duplicates)
 
         btn_layout2 = QHBoxLayout()
-        btn_layout2.addWidget(self.reconcile_btn)
         btn_layout2.addStretch()
         btn_layout2.addWidget(self.remove_btn)
 
-        layout.addLayout(btn_layout)
         layout.addLayout(btn_layout2)
 
         self.unsaved_line = UnsavedLine(self)
         layout.addWidget(self.unsaved_line)
 
         # Done
-        done_btn = QPushButton("Done")
+        done_btn = QPushButton("Đóng")
         done_btn.clicked.connect(self.accept)
-        layout.addWidget(done_btn)
+        layout.addLayout(button_row(done_btn, left=(self.reconcile_btn,)))
 
     def _ensure_enrollment_write(self, action: str) -> bool:
         if not self._collaboration_manager.ensure_write():
-            self._notification_service.notify(f"You must be in WRITE mode to {action}.", "warning")
+            self._notification_service.notify(f"Bấm “Bắt đầu sửa” trước khi {action}.", "warning")
             return False
         return True
 
@@ -185,11 +185,11 @@ class ClassEnrollmentDialog(AppDialog):
 
     @in_background("Đang ghi danh…")
     def _enroll_selected(self) -> None:
-        if not self._ensure_enrollment_write("enroll students"):
+        if not self._ensure_enrollment_write("ghi danh"):
             return
         items = self.available_list.selectedItems()
         if not items:
-            QMessageBox.warning(self, "Warning", "Please select at least one student.")
+            QMessageBox.warning(self, "Chưa chọn", "Hãy chọn ít nhất một học sinh.")
             return
 
         self.unsaved_line.clear()
@@ -250,7 +250,7 @@ class ClassEnrollmentDialog(AppDialog):
                             lambda: EnrollmentPricingDialog.reads(
                                 self._class_service, self._class_id, student_ids[position:]
                             ),
-                            title="Enrollment tuition terms", size=(480, 460),
+                            title="Học phí khi ghi danh", size=(480, 460),
                         )
                     if pricing.exec() != QDialog.DialogCode.Accepted:
                         break
@@ -276,7 +276,7 @@ class ClassEnrollmentDialog(AppDialog):
                     self._unsaved_restore_reasons[student_id] = reason
                     break
                 QMessageBox.warning(
-                    self, "Enrollment Error", f"Failed to enroll/restore student: {str(e)}"
+                    self, "Chưa ghi danh", str(e)
                 )
 
         if for_manager:
@@ -295,7 +295,7 @@ class ClassEnrollmentDialog(AppDialog):
 
     @in_background("Đang xử lý…")
     def _repair_legacy_duplicates(self) -> None:
-        if not self._ensure_enrollment_write("repair legacy enrollment duplicates"):
+        if not self._ensure_enrollment_write("gộp ghi danh trùng cũ"):
             return
         self.unsaved_line.clear()
         try:
@@ -308,23 +308,23 @@ class ClassEnrollmentDialog(AppDialog):
             if not shown_by_main_window(exc):
                 QMessageBox.warning(
                     self,
-                    "Legacy Enrollment Repair",
-                    f"Could not scan legacy duplicates: {str(exc)}",
+                    "Gộp ghi danh trùng cũ",
+                    f"Chưa kiểm tra được ghi danh trùng: {exc}",
                 )
             return
 
         if not candidates:
             QMessageBox.information(
                 self,
-                "Legacy Enrollment Repair",
-                "No unresolved legacy duplicate Enrollment contracts were found for this class.",
+                "Gộp ghi danh trùng cũ",
+                "Lớp này không có ghi danh trùng nào cần xử lý.",
             )
             return
 
         changed = False
         for candidate in candidates:
             blocker_text = (
-                "\nBlockers: " + ", ".join(candidate.blockers)
+                "\nKhông gộp được vì: " + ", ".join(candidate.blockers)
                 if candidate.blockers
                 else ""
             )
@@ -332,28 +332,28 @@ class ClassEnrollmentDialog(AppDialog):
             total = candidate.tuition_income_total
             total_text = "—" if total is None else f"{total:,.0f}"
             box = QMessageBox(self)
-            box.setWindowTitle("Review legacy Enrollment")
+            box.setWindowTitle("Xem lại ghi danh trùng cũ")
             box.setIcon(QMessageBox.Icon.Warning)
             box.setText(
                 f"{candidate.student_name}\n"
                 f"{candidate.class_name}\n\n"
-                f"Active canonical Enrollment #{candidate.canonical_enrollment_id} "
-                f"(S{candidate.canonical_range[0]}–S{candidate.canonical_range[1]})\n"
-                f"Historical withdrawn Enrollment #{candidate.duplicate_enrollment_id} "
-                f"(effective S{candidate.duplicate_effective_range[0]}–"
-                f"S{candidate.duplicate_effective_range[1]})\n"
-                f"Tuition Income rows to re-attribute: {candidate.tuition_income_count}\n"
-                f"Active tuition amount: {total_text}"
+                f"Ghi danh đang học #{candidate.canonical_enrollment_id} "
+                f"(buổi {candidate.canonical_range[0]}–{candidate.canonical_range[1]})\n"
+                f"Ghi danh đã nghỉ trước đây #{candidate.duplicate_enrollment_id} "
+                f"(tính buổi {candidate.duplicate_effective_range[0]}–"
+                f"{candidate.duplicate_effective_range[1]})\n"
+                f"Số khoản thu học phí sẽ chuyển sang: {candidate.tuition_income_count}\n"
+                f"Học phí đã thu: {total_text}"
                 f"{blocker_text}\n\n"
-                "Choose Reconcile only if the historical row came from an accidental "
-                "remove/add. Choose Keep separate if it is a genuine historical contract."
+                "Chỉ chọn “Gộp vào ghi danh đang học” nếu ghi danh cũ sinh ra do lỡ gỡ rồi thêm lại. "
+                "Chọn “Giữ riêng” nếu đó là một hợp đồng cũ có thật."
             )
             reconcile_btn = box.addButton(
-                "Reconcile into active",
+                "Gộp vào ghi danh đang học",
                 QMessageBox.ButtonRole.AcceptRole,
             )
             keep_btn = box.addButton(
-                "Keep separate",
+                "Giữ riêng",
                 QMessageBox.ButtonRole.ActionRole,
             )
             box.addButton(QMessageBox.StandardButton.Cancel)
@@ -363,16 +363,16 @@ class ClassEnrollmentDialog(AppDialog):
                 if candidate.blockers:
                     QMessageBox.warning(
                         self,
-                        "Automatic repair blocked",
-                        "This Enrollment has immutable tuition history and cannot be "
-                        "reconciled automatically:\n"
+                        "Không tự gộp được",
+                        "Ghi danh này đã có lịch sử học phí không được sửa, "
+                        "nên không tự gộp được:\n"
                         + "\n".join(candidate.blockers),
                     )
                     continue
                 reason, accepted = QInputDialog.getText(
                     self,
-                    "Reconciliation reason",
-                    "Why is this an accidental duplicate?",
+                    "Lý do gộp",
+                    "Vì sao đây là ghi danh trùng do nhầm?",
                 )
                 if not accepted:
                     continue
@@ -380,8 +380,8 @@ class ClassEnrollmentDialog(AppDialog):
                 if not reason:
                     QMessageBox.warning(
                         self,
-                        "Reconciliation reason",
-                        "A reconciliation reason is required.",
+                        "Lý do gộp",
+                        "Hãy nhập lý do gộp.",
                     )
                     continue
                 try:
@@ -394,10 +394,10 @@ class ClassEnrollmentDialog(AppDialog):
                     changed = True
                     QMessageBox.information(
                         self,
-                        "Enrollment reconciled",
-                        f"Enrollment #{candidate.duplicate_enrollment_id} was reconciled "
-                        f"into #{candidate.canonical_enrollment_id}.\n"
-                        f"Re-attributed Tuition Income rows: {len(moved)}.",
+                        "Đã gộp ghi danh",
+                        f"Đã gộp ghi danh #{candidate.duplicate_enrollment_id} "
+                        f"vào #{candidate.canonical_enrollment_id}.\n"
+                        f"Số khoản thu học phí đã chuyển: {len(moved)}.",
                     )
                 except Exception as exc:
                     logger.exception("Legacy Enrollment reconciliation failed: %s", exc)
@@ -405,14 +405,14 @@ class ClassEnrollmentDialog(AppDialog):
                     if not shown_by_main_window(exc):
                         QMessageBox.warning(
                             self,
-                            "Reconciliation failed",
+                            "Chưa gộp",
                             str(exc),
                         )
             elif clicked is keep_btn:
                 reason, accepted = QInputDialog.getText(
                     self,
-                    "Keep separate",
-                    "Why are these separate legitimate Enrollment contracts?",
+                    "Giữ riêng",
+                    "Vì sao đây là hai hợp đồng riêng?",
                 )
                 if not accepted:
                     continue
@@ -420,8 +420,8 @@ class ClassEnrollmentDialog(AppDialog):
                 if not reason:
                     QMessageBox.warning(
                         self,
-                        "Review reason",
-                        "A review reason is required.",
+                        "Lý do giữ riêng",
+                        "Hãy nhập lý do giữ riêng.",
                     )
                     continue
                 try:
@@ -435,7 +435,7 @@ class ClassEnrollmentDialog(AppDialog):
                     logger.exception("Legacy Enrollment review failed: %s", exc)
                     self.unsaved_line.explain(exc, "Chưa ghi nhận ghi danh riêng")
                     if not shown_by_main_window(exc):
-                        QMessageBox.warning(self, "Review failed", str(exc))
+                        QMessageBox.warning(self, "Chưa ghi nhận", str(exc))
             else:
                 break
 
@@ -443,14 +443,13 @@ class ClassEnrollmentDialog(AppDialog):
             self.enrollment_changed.emit(self._class_id)
             yield self._load_data
 
-    @in_background("Đang rút…")
+    @in_background("Đang cho nghỉ…")
     def _remove_selected(self) -> None:
-        # Keep the legacy authorization action key stable; the user-facing action is Withdraw.
-        if not self._ensure_enrollment_write("remove students"):
+        if not self._ensure_enrollment_write("cho học sinh nghỉ"):
             return
         items = self.enrolled_list.selectedItems()
         if not items:
-            QMessageBox.warning(self, "Warning", "Please select at least one student.")
+            QMessageBox.warning(self, "Chưa chọn", "Hãy chọn ít nhất một học sinh.")
             return
 
         self.unsaved_line.clear()
@@ -462,10 +461,10 @@ class ClassEnrollmentDialog(AppDialog):
         names = ", ".join(item.text() for item in items)
         answer = QMessageBox.question(
             self,
-            "Withdraw from class",
-            "This action records a real withdrawal and keeps attendance, tuition, "
-            "payment and Enrollment history.\n\n"
-            f"Withdraw: {names}?",
+            "Cho nghỉ lớp",
+            f"Cho nghỉ: {names}?\n\n"
+            "Việc này ghi nhận em nghỉ thật và giữ nguyên lịch sử điểm danh, học phí, "
+            "khoản thu và ghi danh.",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
@@ -474,15 +473,15 @@ class ClassEnrollmentDialog(AppDialog):
 
         reason, accepted = QInputDialog.getText(
             self,
-            "Withdrawal reason",
-            "Reason for withdrawal:",
+            "Lý do nghỉ",
+            "Lý do cho nghỉ:",
             text=kept_reason if kept_for == set(student_ids) else "",
         )
         if not accepted:
             return
         reason = reason.strip()
         if not reason:
-            QMessageBox.warning(self, "Withdrawal reason", "A withdrawal reason is required.")
+            QMessageBox.warning(self, "Lý do nghỉ", "Hãy nhập lý do nghỉ.")
             return
 
         for position, student_id in enumerate(student_ids):
@@ -499,14 +498,14 @@ class ClassEnrollmentDialog(AppDialog):
                 logger.info("Successfully withdrew student %s", student_id)
             except Exception as e:
                 logger.exception("Failed to withdraw student %s: %s", student_id, e)
-                self.unsaved_line.explain(e, "Chưa rút học sinh")
+                self.unsaved_line.explain(e, "Chưa cho nghỉ")
                 if shown_by_main_window(e):
                     # The other students would only meet the same problem.
                     not_saved = student_ids[position:]
                     self._unsaved_withdrawal = (set(not_saved), reason)
                     break
                 QMessageBox.warning(
-                    self, "Withdrawal Error", f"Failed to withdraw student: {str(e)}"
+                    self, "Chưa cho nghỉ", str(e)
                 )
 
         self._update_lists()

@@ -43,9 +43,9 @@ def test_class_form_projects_complete_course_contract_to_service():
 
 def test_class_form_has_read_only_derived_preview_and_no_four_week_formula():
     source = FORM_PATH.read_text(encoding="utf-8")
-    assert "Tuition / Session" in source
-    assert "Planned End" in source
-    assert "Course Summary" in source
+    assert "Học phí mỗi buổi" in source
+    assert "Dự kiến kết thúc" in source
+    assert "Tóm tắt" in source
     assert "_unit_fee(fee, planned)" in source
     assert "_planned_end_date(start, duration)" in source
     assert "* 4" not in source
@@ -54,7 +54,7 @@ def test_class_form_has_read_only_derived_preview_and_no_four_week_formula():
 
 def test_incomplete_migrated_class_can_preserve_unresolved_contract():
     source = FORM_PATH.read_text(encoding="utf-8")
-    assert "Legacy class: course contract is incomplete" in source
+    assert "Lớp cũ chưa có đủ thông tin khóa học" in source
     assert "if not self._course_contract_was_touched():" in source
     assert "return True" in source
     assert 'if self._course_contract_was_touched():' in source

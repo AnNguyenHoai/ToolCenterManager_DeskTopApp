@@ -1,16 +1,20 @@
 """Read-only student overview for reception and center operations."""
 from __future__ import annotations
 
-from datetime import date
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QComboBox,
                                QSpinBox, QLineEdit, QPushButton, QMessageBox)
 from centermanager.core.clock import get_clock
 from centermanager.core.data_areas import DataArea
+from centermanager.ui.design_system.desktop import set_role
 from centermanager.ui.page_loading import Read, load_rows, refresh_page
 from centermanager.ui.record_navigation import RecordNavigator
-from centermanager.ui.shared import DataTable, TableDensity
+from centermanager.ui.shared import DataTable
 from centermanager.ui.shared.row_actions import RowAction, offer_row_actions
 from centermanager.ui.remote_errors import shown_by_main_window
+from centermanager.ui.words import amount_text, money_text, state_text
+
+
+_NUMBERS = ("due", "present", "absent", "missing", "attendance_rate", "debt")
 
 
 class StudentOverviewPage(QWidget):
@@ -26,6 +30,7 @@ class StudentOverviewPage(QWidget):
         self._shown = []  # the rows of the table, in its order
         now = get_clock().today()
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
         bar = QHBoxLayout()
         self.year = QSpinBox()
         self.year.setRange(2000, 2100)
@@ -34,35 +39,39 @@ class StudentOverviewPage(QWidget):
         self.month.setRange(1, 12)
         self.month.setValue(now.month)
         self.status = QComboBox()
-        self.status.addItem("Tất cả trạng thái", None)
-        self.status.addItem("Đang hoạt động", "ACTIVE")
-        self.status.addItem("Archived", "ARCHIVED")
+        self.status.addItem("Mọi tình trạng", None)
+        self.status.addItem("Đang học", "ACTIVE")
+        self.status.addItem("Đã lưu trữ", "ARCHIVED")
         # Operational views start with active students; historical data remains
         # selectable and included in independent finance/debt calculations.
         self.status.setCurrentIndex(1)
         self.search = QLineEdit()
-        self.search.setPlaceholderText("Tìm mã hoặc tên học sinh")
-        for label, control in (("Năm", self.year), ("Tháng", self.month), ("Trạng thái", self.status)):
+        self.search.setPlaceholderText("Tìm theo tên hoặc mã")
+        for label, control in (("Năm", self.year), ("Tháng", self.month), ("Tình trạng", self.status)):
             bar.addWidget(QLabel(label))
             bar.addWidget(control)
         bar.addWidget(self.search)
-        refresh = QPushButton("Làm mới")
+        refresh = QPushButton("Tải lại")
         refresh.clicked.connect(lambda: refresh_page(self))
         bar.addWidget(refresh)
         layout.addLayout(bar)
-        self.summary = QLabel("Tổng quan học sinh")
+        self.summary = set_role(QLabel(""), "quiet")
         layout.addWidget(self.summary)
         columns = [
-            {"key": key, "label": title, "sortable": False} for key, title in (
-                ("student_code", "Mã HS"), ("student_name", "Học sinh"),
-                ("status", "Trạng thái"), ("classes", "Lớp đang học"),
-                ("monthly_classes", "Lớp có buổi trong tháng"),
-                ("due", "Buổi cần học"), ("present", "Có mặt"),
+            {
+                "key": key, "label": title, "sortable": False,
+                "strong": key == "student_name",
+                "align": "right" if key in _NUMBERS else "left",
+            } for key, title in (
+                ("student_name", "Học sinh"), ("student_code", "Mã"),
+                ("status", "Tình trạng"), ("classes", "Lớp đang học"),
+                ("monthly_classes", "Lớp có buổi"),
+                ("due", "Cần học"), ("present", "Có mặt"),
                 ("absent", "Vắng"), ("missing", "Chưa nhập"),
-                ("attendance_rate", "Có mặt %"), ("debt", "Còn nợ (VND)"),
+                ("attendance_rate", "Tỷ lệ"), ("debt", "Còn nợ"),
             )
         ]
-        self.table = DataTable(columns, page_size=50, density=TableDensity.COMPACT)
+        self.table = DataTable(columns, page_size=50)
         offer_row_actions(self.table, self._row_actions)
         layout.addWidget(self.table)
         for control in (self.year, self.month):
@@ -83,7 +92,7 @@ class StudentOverviewPage(QWidget):
             self._render()
         except Exception as exc:
             if not shown_by_main_window(exc):
-                QMessageBox.critical(self, "Student Overview", str(exc))
+                QMessageBox.critical(self, "Theo dõi học tập", str(exc))
 
     def _render(self, *_args):
         keyword = self.search.text().strip().casefold()
@@ -101,7 +110,12 @@ class StudentOverviewPage(QWidget):
                 "_id": row["student_id"],
                 "attendance_rate": "—" if row["attendance_rate"] is None
                     else f'{row["attendance_rate"]:.1f}%',
-                "debt": "—" if row["debt"] is None else f'{row["debt"]:,}',
+                "status": state_text(row["status"]),
+                "debt": amount_text(row["debt"]),
+                "_tones": {
+                    **({"debt": "state_danger"} if row["debt"] else {}),
+                    **({"missing": "state_warning"} if row["missing"] else {}),
+                },
             }
             for row in rows
         ]
@@ -109,7 +123,7 @@ class StudentOverviewPage(QWidget):
         summary = f'{len(rows)} học sinh · {sum(row["missing"] for row in rows)} lượt chưa nhập'
         # The server withholds debt (None) from users without finance.view.
         if all(row["debt"] is not None for row in rows):
-            summary += f' · {sum(row["debt"] for row in rows):,} VND công nợ'
+            summary += f' · còn nợ {money_text(sum(row["debt"] for row in rows))}'
         self.summary.setText(summary)
 
     def _row_actions(self, row: int) -> list[RowAction]:

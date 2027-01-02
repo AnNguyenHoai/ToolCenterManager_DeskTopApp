@@ -22,6 +22,6 @@ def test_enrollment_and_finance_use_scroll_tabs():
     source = inspect.getsource(StudentDetailPage._setup_ui)
 
     assert "self._create_scroll_tab(self.enrollment_widget)" in source
-    assert "self.tab_widget.add_page(self.enrollment_tab, \"Enrollment\")" in source
+    assert "self.tab_widget.add_page(self.enrollment_tab, \"Lớp và hợp đồng\")" in source
     assert "self._create_scroll_tab(self.financial_tab)" in source
-    assert "self.tab_widget.add_page(self.finance_scroll_tab, \"Finance\")" in source
+    assert "self.tab_widget.add_page(self.finance_scroll_tab, \"Học phí\")" in source

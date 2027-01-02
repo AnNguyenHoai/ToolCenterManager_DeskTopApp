@@ -39,7 +39,7 @@ def test_detail_marks_history_and_disables_all_mutating_actions():
     src = source(DETAIL)
     assert "get_archived_class_with_details" in src
     assert "get_historical_enrolled_students" in src
-    assert "ARCHIVED · READ ONLY" in src
+    assert "Đã lưu trữ · chỉ xem" in src
     assert "allowed = enabled and not self._archived_read_only" in src
     assert "can_mutate = self._write_enabled and not self._archived_read_only" in src
     assert "self.schedule_widget.set_write_enabled(allowed)" in src

@@ -24,7 +24,7 @@ def dialog(center, qtbot, monkeypatch):  # noqa: F811
 
     def choose(_parent, _title, label, items, *_args):
         asked.append(label)
-        return ("CASH" if "CASH" in items else state.invoices.pop(0)), True
+        return ("Tiền mặt" if "Tiền mặt" in items else state.invoices.pop(0)), True
 
     state = SimpleNamespace(amount="750,000", asked=asked, told=told, invoices=["Không hóa đơn"])
     monkeypatch.setattr(enrollment_widget, "QInputDialog", type("Dialogs", (), {
@@ -56,11 +56,11 @@ def test_the_dialog_names_every_figure_and_the_discount_taken_back(center, dialo
     _teach(center, center.ids.old, *_lessons(6))
     dialog.refund(enrollment_id)
     amount, wallet, invoice, _reason = dialog.asked
-    for line in ("Tiền thật đã thu (đã trừ các lần hoàn): 2,000,000", "Phần giảm giá: 400,000",
-                 "Học phí đã học: 600,000", "Được hoàn tối đa: 1,500,000.00",
-                 "Phần giảm giá bị thu hồi nếu hoàn tối đa: 300,000"):
+    for line in ("Tiền thật đã thu (đã trừ các lần hoàn): 2.000.000", "Phần giảm giá: 400.000",
+                 "Học phí đã học: 600.000", "Được hoàn tối đa: 1.500.000",
+                 "Phần giảm giá bị thu hồi nếu hoàn tối đa: 300.000"):
         assert line in amount
-    assert "Hoàn 750,000.00 và thu hồi 150,000 giảm giá." in wallet
+    assert "Hoàn 750.000 đ và thu hồi 150.000 đ giảm giá." in wallet
     assert "hóa đơn" in invoice
     assert [kind for kind, _ in dialog.told] == ["success"]
     assert _reversals(center) == [150_000]

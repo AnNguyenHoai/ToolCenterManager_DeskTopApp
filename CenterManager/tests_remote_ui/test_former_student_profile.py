@@ -86,7 +86,7 @@ def test_others_still_enroll_the_student_in_another_class(desktop, monkeypatch) 
 
 def test_a_manager_restores_the_old_enrollment(desktop, monkeypatch) -> None:
     window = desktop("manager")
-    answers = _Answers(monkeypatch, "Restore existing")
+    answers = _Answers(monkeypatch, "Khôi phục ghi danh cũ")
     widget = _press(window)
     # Session 3 was taught during the absence.
     assert "1 buổi đã dạy" in answers.asked[0] and "(buổi 3)" in answers.asked[0]
@@ -97,13 +97,13 @@ def test_a_manager_restores_the_old_enrollment(desktop, monkeypatch) -> None:
 
 def test_a_manager_makes_a_new_enrollment_on_purpose(desktop, monkeypatch) -> None:
     window = desktop("manager")
-    answers = _Answers(monkeypatch, "Create new Enrollment")
+    answers = _Answers(monkeypatch, "Tạo ghi danh mới")
     _press(window)
     assert answers.priced == [window.ids.class_] and answers.offered == []
     assert _statuses(window) == ["WITHDRAWN", "ACTIVE"] and window.messages == []
 
 
-@pytest.mark.parametrize(("choice", "reason"), [("Cancel", "By mistake"), ("Restore existing", None)])
+@pytest.mark.parametrize(("choice", "reason"), [("Hủy", "By mistake"), ("Khôi phục ghi danh cũ", None)])
 def test_cancelling_saves_nothing(desktop, monkeypatch, choice, reason) -> None:
     window = desktop("manager")
     answers = _Answers(monkeypatch, choice, reason)
@@ -132,7 +132,7 @@ def test_a_refusal_of_the_server_names_no_permission(desktop, monkeypatch) -> No
 
 @pytest.mark.parametrize("problem", ["connection", "lost answer"])
 def test_the_reason_is_kept_when_the_restore_is_not_confirmed(broken, monkeypatch, problem) -> None:
-    answers = _Answers(monkeypatch, "Restore existing", "Moved back")
+    answers = _Answers(monkeypatch, "Khôi phục ghi danh cũ", "Moved back")
     first = QInputDialog.getText
 
     def enter(*args, **kwargs):

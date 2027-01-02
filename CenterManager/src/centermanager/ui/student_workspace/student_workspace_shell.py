@@ -22,7 +22,7 @@ from centermanager.ui.student_workspace.student_analytics_page import StudentAna
 from centermanager.ui.student_workspace.student_overview_page import StudentOverviewPage
 from centermanager.ui.student_workspace.student_dashboard_page import StudentDashboardPage
 from centermanager.ui.student_workspace.student_detail_page import StudentDetailPage
-from centermanager.ui.student_workspace.student_list_page import StudentListPage
+from centermanager.ui.student_workspace.student_list_page import EXPORT_ACTIVE, StudentListPage
 from centermanager.ui.workspace_base import WorkspaceBase
 from centermanager.ui.design_system.page import page_margins
 from centermanager.ui.workspace_header import WorkspaceHeader
@@ -170,8 +170,8 @@ class StudentWorkspaceShell(WorkspaceBase):
         body.setSpacing(0)
 
         pages = [
-            {"id": "dashboard", "label": "Tổng quan"},
             {"id": "students", "label": "Danh sách"},
+            {"id": "dashboard", "label": "Tổng quan"},
             {"id": "analytics", "label": "Thống kê"},
             {"id": "overview", "label": "Theo dõi học tập"},
         ]
@@ -191,13 +191,13 @@ class StudentWorkspaceShell(WorkspaceBase):
             self._student_service,
             self._parent_service,
             self._assessment_service,
-            self._filter_service,
             self._import_service,
             self._export_service,
             self._platform_context,
             self._collaboration_manager,
             self._notification_service,
             feedback_controller=self._feedback_controller,
+            overview_service=self._student_overview_service,
         )
         self.list_page.student_selected.connect(self._on_student_selected)
         self.list_page.filter_clicked.connect(self._on_filter_clicked)
@@ -226,6 +226,7 @@ class StudentWorkspaceShell(WorkspaceBase):
             platform_context=self._platform_context,
             collaboration_manager=self._collaboration_manager,
             feedback_controller=self._feedback_controller,
+            overview_service=self._student_overview_service,
         )
         self.detail_page.back_clicked.connect(self._on_back_from_detail)
         self.detail_page.student_updated.connect(self._on_student_updated)
@@ -240,6 +241,7 @@ class StudentWorkspaceShell(WorkspaceBase):
 
         self.overview_page = StudentOverviewPage(self._student_overview_service)
         self.content_stack.addWidget(self.overview_page)
+        self.header.follow(self.content_stack)
 
         body.addWidget(self.content_stack, 1)
         layout.addLayout(body)
@@ -470,7 +472,7 @@ class StudentWorkspaceShell(WorkspaceBase):
 
     def _on_export_action(self) -> None:
         self._show_list_in_server_mode()
-        self.list_page.export_students()
+        self.list_page.export_students(EXPORT_ACTIVE)
 
     def _show_list_in_server_mode(self) -> None:
         """The list page is where a line tells how the export goes on."""

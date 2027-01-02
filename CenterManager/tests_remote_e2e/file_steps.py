@@ -26,14 +26,14 @@ def _finished(transfer) -> None:
 
 
 def add_student_document(app: DesktopApp, student_id: int) -> None:
-    widget = app.open_student(student_id).documents_widget
+    widget = app.open_student(student_id, "documents_tab").documents_widget
     app.answer(UploadDocumentDialog, lambda dialog: dialog.accept())
     widget.upload_btn.click()
     _finished(widget.transfer)
 
 
 def open_newest_student_document(app: DesktopApp, student_id: int) -> None:
-    widget = app.open_student(student_id).documents_widget
+    widget = app.open_student(student_id, "documents_tab").documents_widget
     widget._open_document(max(widget._documents, key=lambda item: item.id))
     _finished(widget.transfer)
 

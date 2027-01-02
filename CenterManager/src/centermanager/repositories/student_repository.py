@@ -102,6 +102,38 @@ class StudentRepository(UploadedFileRows, BaseRepository[Student]):
         )
         return rows, total
 
+    def list_matching(
+        self,
+        *,
+        search_text: str = "",
+        status: Optional[str] = None,
+        enrollment_status: Optional[str] = None,
+        assessment_status: Optional[str] = None,
+        class_id: Optional[int] = None,
+        sort_by: str = "student_code",
+        ascending: bool = True,
+    ) -> List[Tuple[int, Optional[date]]]:
+        """Id and date of birth of every student that the list finds, in its order."""
+        q = self._search(search_text, status, enrollment_status, assessment_status)
+        if class_id is not None:
+            q = q.filter(Student.enrollments.any(and_(
+                Enrollment.class_id == class_id, *self._is_current(),
+            )))
+        return [tuple(row) for row in self._in_order(q, sort_by, ascending).with_entities(
+            Student.id, Student.date_of_birth
+        )]
+
+    def count_active(self) -> int:
+        return self._session.query(Student.id).filter(
+            Student.deleted_at.is_(None), Student.status == "ACTIVE"
+        ).count()
+
+    def list_with_parents(self, student_ids: Sequence[int]) -> Dict[int, Student]:
+        rows = self._session.query(Student).options(selectinload(Student.parents)).filter(
+            Student.id.in_(student_ids)
+        )
+        return {row.id: row for row in rows}
+
     def list_for_export(
         self,
         columns: Sequence[str],
@@ -186,12 +218,16 @@ class StudentRepository(UploadedFileRows, BaseRepository[Student]):
         return query.order_by(order, Student.id.asc())
 
     @staticmethod
-    def _filter_enrollment_status(query, enrollment_status: Optional[str]):
-        """Keep students with ("enrolled") or without ("not_enrolled") a current Enrollment."""
-        is_current = and_(
+    def _is_current() -> tuple:
+        return (
             Enrollment.status == "ACTIVE",
             Enrollment.reconciled_into_enrollment_id.is_(None),
         )
+
+    @staticmethod
+    def _filter_enrollment_status(query, enrollment_status: Optional[str]):
+        """Keep students with ("enrolled") or without ("not_enrolled") a current Enrollment."""
+        is_current = and_(*StudentRepository._is_current())
         if enrollment_status == "enrolled":
             return query.filter(Student.enrollments.any(is_current))
         if enrollment_status == "not_enrolled":

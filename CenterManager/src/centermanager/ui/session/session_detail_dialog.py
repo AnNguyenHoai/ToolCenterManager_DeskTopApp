@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
+from centermanager.ui.design_system.desktop import set_role
 from centermanager.ui.design_system.foundation import AppDialog
 from centermanager.client import WriteOutcomeUnknown
 from centermanager.client.read_ahead import Read
@@ -215,7 +216,7 @@ class SessionDetailDialog(AppDialog):
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(2)
         label = QLabel(text)
-        label.setStyleSheet(f"color: {COLORS['text_secondary']};")
+        set_role(label, "quiet")
         label.setBuddy(widget)
         column.addWidget(label)
         column.addWidget(widget)

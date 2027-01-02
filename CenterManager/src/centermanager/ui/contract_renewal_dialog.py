@@ -13,7 +13,8 @@ from PySide6.QtWidgets import (
     QPushButton, QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout,
 )
 
-from centermanager.ui.design_system.foundation import AppDialog
+from centermanager.ui.design_system.desktop import set_role
+from centermanager.ui.design_system.foundation import AppDialog, button_row
 from centermanager.client.read_ahead import Read
 from centermanager.core.capabilities import Capability
 from centermanager.services.class_service import ClassNotFoundError
@@ -21,10 +22,11 @@ from centermanager.services.enrollment_service import EnrollmentError
 from centermanager.services.permission_service import PermissionDeniedError
 from centermanager.services.tuition_discount_policy import TuitionDiscountPolicy
 from centermanager.ui.background_action import in_background
-from centermanager.ui.design_system.tokens import COLORS, SPACING
+from centermanager.ui.design_system.tokens import SPACING
 from centermanager.ui.edit_access import can, holds
 from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
 from centermanager.ui.unsaved_line import UnsavedLine
+from centermanager.ui.words import money_text
 
 logger = logging.getLogger(__name__)
 
@@ -40,10 +42,6 @@ def may_renew() -> bool:
     return holds(Capability.STUDENT_UPDATE.value) and can(
         "ClassService.preview_renewals", "ClassService.renew_student"
     )
-
-
-def _money(value) -> str:
-    return f"{Decimal(value):,.0f}"
 
 
 class ContractRenewalDialog(AppDialog):
@@ -72,7 +70,7 @@ class ContractRenewalDialog(AppDialog):
         self._results: dict[int, str] = {}  # by student, what the last attempt did
         self._may_discount = holds(Capability.TUITION_ENROLLMENT_OVERRIDE.value)
         self.setWindowTitle("Gia hạn hợp đồng")
-        self.setMinimumSize(1040, 480)
+        self.setMinimumSize(1040, 600)
         self._build_ui()
         try:
             self._load()
@@ -98,12 +96,13 @@ class ContractRenewalDialog(AppDialog):
         self.table.setHorizontalHeaderLabels(_COLUMNS)
         self.table.verticalHeader().setVisible(False)
         self.table.verticalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+        self.table.verticalHeader().setMinimumSectionSize(36)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
         self.table.setWordWrap(True)
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(_NOTE, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(_NOTE, QHeaderView.ResizeMode.Interactive)
         self.table.itemChanged.connect(self._on_checked)
         layout.addWidget(self.table, 1)
 
@@ -132,26 +131,21 @@ class ContractRenewalDialog(AppDialog):
 
         self.error_label = QLabel("", self)
         self.error_label.setWordWrap(True)
-        self.error_label.setStyleSheet(f"color: {COLORS['danger']};")
+        set_role(self.error_label, "error")
         layout.addWidget(self.error_label)
         self.unsaved_line = UnsavedLine(self)
         layout.addWidget(self.unsaved_line)
 
-        buttons = QHBoxLayout()
         self.all_btn = QPushButton("Chọn tất cả em gia hạn được", self)
         self.all_btn.setAutoDefault(False)
         self.all_btn.clicked.connect(self._choose_all)
-        buttons.addWidget(self.all_btn)
-        buttons.addStretch()
         self.renew_btn = QPushButton("Gia hạn", self)
         self.renew_btn.setAutoDefault(False)
         self.renew_btn.clicked.connect(self._renew_chosen)
-        buttons.addWidget(self.renew_btn)
         self.close_btn = QPushButton("Đóng", self)
         self.close_btn.setAutoDefault(False)
         self.close_btn.clicked.connect(self.reject)
-        buttons.addWidget(self.close_btn)
-        layout.addLayout(buttons)
+        layout.addLayout(button_row(self.close_btn, main=self.renew_btn, left=(self.all_btn,)))
 
     def _session_spin(self, unset: str) -> QSpinBox:
         spin = QSpinBox(self)
@@ -223,8 +217,8 @@ class ContractRenewalDialog(AppDialog):
                 student, old,
                 f"{terms['enrolled_from_session']}–{terms['enrolled_until_session']}" if terms else "—",
                 str(terms["planned_sessions"]) if terms else "—",
-                _money(terms["unit_fee"]) if terms else "—",
-                _money(terms["net_course_fee"]) if terms else "—",
+                money_text(terms["unit_fee"]) if terms else "—",
+                money_text(terms["net_course_fee"]) if terms else "—",
                 f"{len(taught)} buổi: {', '.join(map(str, taught))}" if taught
                 else ("Không" if terms else "—"),
                 self._balance_text(row["old_balance"]),
@@ -243,7 +237,19 @@ class ContractRenewalDialog(AppDialog):
                     )
                 self.table.setItem(number, column, item)
         self.table.blockSignals(False)
+        self._fit_note()
         self._update_button()
+
+    def _fit_note(self) -> None:
+        """The note takes what is left, but never so little that its lines fill the table."""
+        header = self.table.horizontalHeader()
+        others = sum(header.sectionSize(column) for column in range(_NOTE))
+        header.resizeSection(_NOTE, max(260, self.table.viewport().width() - others))
+        self.table.resizeRowsToContents()
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._fit_note()
 
     @staticmethod
     def _balance_text(balance) -> str:
@@ -251,7 +257,7 @@ class ContractRenewalDialog(AppDialog):
             return "—"
         if balance == 0:
             return "0"
-        return f"Còn nợ {_money(balance)}" if balance > 0 else f"Trả dư {_money(-balance)}"
+        return f"Còn nợ {money_text(balance)}" if balance > 0 else f"Trả dư {money_text(-balance)}"
 
     def _on_checked(self, item: QTableWidgetItem) -> None:
         if item.column() != 0:

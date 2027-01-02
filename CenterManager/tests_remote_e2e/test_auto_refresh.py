@@ -143,7 +143,7 @@ def test_twenty_writes_in_a_row_make_one_refresh_in_five_seconds(
     app, somebody_else, database,
 ) -> None:
     somebody_else.wait()
-    read = "StudentService.search_students_page"
+    read = "StudentOverviewService.list_student_page"
     times: list[float] = []
 
     def look(app) -> None:

@@ -61,7 +61,7 @@ class RecordNavigator:
     @staticmethod
     def can_open_student() -> bool:
         return holds(Capability.STUDENT_VIEW) and can(
-            "StudentService.search_students_page", "StudentService.get_student"
+            "StudentOverviewService.list_student_page", "StudentService.get_student"
         )
 
     @staticmethod
@@ -258,6 +258,24 @@ class RecordNavigator:
             Read(service, "get_income", income_id),
             title="Chi tiết thu nhập", size=(520, 560),
         )
+
+    def record_income(self, student_code: str, parent: QWidget) -> Generator:
+        """The form for a payment of this student, over the page in front; True if saved."""
+        from centermanager.ui.finance_workspace.income_form_dialog import IncomeFormDialog
+
+        window = self._window
+        dialog = yield opening(
+            lambda: IncomeFormDialog(
+                window._income_service, window._student_service, window._class_service,
+                parent=parent, attachment_service=window._attachment_service,
+                search_for=student_code,
+            ),
+            lambda: IncomeFormDialog.reads(
+                window._income_service, window._attachment_service, search_for=student_code
+            ),
+            title="Thêm khoản thu", size=(620, 760),
+        )
+        return dialog.exec() == QDialog.DialogCode.Accepted
 
     def view_vouchers(self, income_id: int, parent: QWidget) -> None:
         """The vouchers to look at; they are added and removed on the Income page."""

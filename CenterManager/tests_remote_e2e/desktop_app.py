@@ -264,10 +264,15 @@ class DesktopApp:
         self.settle()
         return shell.content_stack.currentWidget()
 
-    def open_student(self, student_id: int):
+    def open_student(self, student_id: int, tab: str = ""):
+        """The profile of a student, with the tab of this name in front (``documents_tab``)."""
         self.window._on_workspace_selected("student")
         self.students.show_student(student_id)
         self.settle()
+        if tab:
+            detail = self.students.detail_page
+            detail.tab_widget.setCurrentWidget(getattr(detail, tab))
+            self.settle()
         return self.students.detail_page
 
     def open_class(self, class_id: int):

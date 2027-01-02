@@ -20,6 +20,7 @@ from .tokens import (
 from .theme import DEFAULT_THEME, DesignTheme, theme
 from .foundation import (
     AppDialog,
+    button_row,
     Badge,
     BadgeTone,
     Button,
@@ -52,11 +53,13 @@ from .feedback import (
     FeedbackTone,
 )
 from .desktop import set_role, use_app_style
-from .page import MoreButton, NoticeStrip, PageHead, page_margins
+from .page import FactLine, HeadBar, MoreButton, NoticeStrip, PageHead, page_margins
 from .state_patterns import EmptySearchState, PermissionState
 from .components import DangerButton, PrimaryButton, SearchBar, SecondaryButton
 
 __all__ = [
+    "FactLine",
+    "HeadBar",
     "MoreButton",
     "NoticeStrip",
     "PageHead",
@@ -92,6 +95,7 @@ __all__ = [
     "Toolbar",
     "Tabs",
     "AppDialog",
+    "button_row",
     "Dialog",
     "Skeleton",
     "StateView",

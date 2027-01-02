@@ -63,7 +63,7 @@ def _enroll_two(dialog) -> None:
         item.setSelected(True)
     dialog.enroll_btn.click()
     assert dialog.enrolled_list.count() == 2
-    button(dialog, "Done").click()
+    button(dialog, "Đóng").click()
 
 
 def _confirm_price(dialog) -> None:
@@ -110,7 +110,7 @@ def test_a_working_day(app, server, database, username) -> None:
         )
         page = app.open_student(student)
         app.answer(ParentDialog, _new_parent)
-        page.quick_actions.add_parent_btn.click()
+        page.add_parent_btn.click()
 
         listing = app.open_classes().list_page
         app.answer(ClassFormDialog, _new_class)
@@ -121,14 +121,14 @@ def test_a_working_day(app, server, database, username) -> None:
         page = app.open_class(class_)
         app.answer(ClassEnrollmentDialog, _enroll_two)
         app.answer(EnrollmentPricingDialog, _confirm_price)
-        button(page, "Enroll Student").click()
+        button(page, "Ghi danh học sinh").click()
         app.settle()
         assert NEW_STUDENT in _texts(page.student_container)
 
         app.answer(SessionDetailDialog, _new_lesson)
         page.add_session_btn.click()
         app.answer(SessionDetailDialog, _teach)
-        view = page.schedule_widget.table.cellWidget(0, 5).findChildren(QPushButton)[0]
+        view = page.schedule_widget.table.cellWidget(0, 6).findChildren(QPushButton)[0]
         view.click()
 
         # Leave the screens and read everything again from the server.
@@ -141,10 +141,10 @@ def test_a_working_day(app, server, database, username) -> None:
         page.tab_widget.setCurrentWidget(page.attendance_widget)
         app.settle()
         assert page.attendance_widget.table.rowCount() == 1
-        assert page.attendance_widget.rate_label.text() == "Attendance rate: 100.0%"
+        assert page.attendance_widget.rate_label.text() == "Tỷ lệ có mặt: 100.0%"
         page = app.open_class(class_)
         app.answer(SessionDetailDialog, _read_the_lesson)
-        page.schedule_widget.table.cellWidget(0, 5).findChildren(QPushButton)[0].click()
+        page.schedule_widget.table.cellWidget(0, 6).findChildren(QPushButton)[0].click()
         created["token"] = app.window._backend.auth.access_token
 
     app.run(username, PASSWORD, work)

@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
+from centermanager.ui.design_system.desktop import set_role
 from centermanager.ui.design_system.foundation import AppDialog
 from centermanager.client.read_ahead import Read
 from centermanager.models.enrollment import Enrollment
@@ -27,6 +28,7 @@ from centermanager.services.enrollment_transfer_service import (
 from centermanager.ui.background_action import in_background
 from centermanager.ui.remote_errors import shown_by_main_window
 from centermanager.ui.unsaved_line import UnsavedLine
+from centermanager.ui.words import money_text
 
 
 class EnrollmentTransferDialog(AppDialog):
@@ -54,7 +56,7 @@ class EnrollmentTransferDialog(AppDialog):
         self._source = source_enrollment
         self._preview: Optional[dict] = None
 
-        self.setWindowTitle("Transfer student")
+        self.setWindowTitle("Chuyển lớp")
         self.setMinimumWidth(520)
 
         root = QVBoxLayout(self)
@@ -62,28 +64,28 @@ class EnrollmentTransferDialog(AppDialog):
         root.addLayout(form)
 
         self.source_label = QLabel(
-            source_enrollment.class_name or f"Class #{source_enrollment.class_id}"
+            source_enrollment.class_name or f"Lớp #{source_enrollment.class_id}"
         )
-        form.addRow("From class:", self.source_label)
+        form.addRow("Từ lớp", self.source_label)
 
         self.target_combo = QComboBox(self)
         self.target_combo.currentIndexChanged.connect(self._on_target_changed)
-        form.addRow("To class:", self.target_combo)
+        form.addRow("Sang lớp", self.target_combo)
 
         self.source_balance_label = QLabel("—")
-        form.addRow("Current source balance:", self.source_balance_label)
+        form.addRow("Số dư ở lớp cũ", self.source_balance_label)
 
         self.available_credit_label = QLabel("—")
-        form.addRow("Available prepaid credit:", self.available_credit_label)
+        form.addRow("Trả trước còn lại", self.available_credit_label)
 
         self.target_fee_label = QLabel("—")
-        form.addRow("Target tuition contract:", self.target_fee_label)
+        form.addRow("Học phí lớp mới", self.target_fee_label)
 
         self.kept_discount_label = QLabel("—")
-        form.addRow("Giảm giá được giữ:", self.kept_discount_label)
+        form.addRow("Giảm giá được giữ", self.kept_discount_label)
 
         self.net_fee_label = QLabel("—")
-        form.addRow("Học phí sau giảm:", self.net_fee_label)
+        form.addRow("Học phí sau giảm", self.net_fee_label)
 
         self.override_label = QLabel(
             "Lớp cũ có học phí thỏa thuận riêng. "
@@ -98,8 +100,8 @@ class EnrollmentTransferDialog(AppDialog):
         self.credit_input.setMinimum(0)
         self.credit_input.setMaximum(0)
         self.credit_input.setSingleStep(10000)
-        self.credit_input.setSuffix(" VND")
-        form.addRow("Credit to transfer:", self.credit_input)
+        self.credit_input.setSuffix(" đ")
+        form.addRow("Số tiền chuyển theo", self.credit_input)
 
         self.full_credit_label = QLabel("Toàn bộ số dư trả trước (nếu có) sẽ được chuyển theo")
         self.full_credit_label.setWordWrap(True)
@@ -107,9 +109,9 @@ class EnrollmentTransferDialog(AppDialog):
         self._show_credit(True)
 
         self.reason_input = QPlainTextEdit(self)
-        self.reason_input.setPlaceholderText("Reason for transfer")
+        self.reason_input.setPlaceholderText("Vì sao chuyển lớp")
         self.reason_input.setMaximumHeight(100)
-        form.addRow("Reason:", self.reason_input)
+        form.addRow("Lý do *", self.reason_input)
 
         self.error_label = QLabel("")
         self.error_label.setWordWrap(True)
@@ -123,7 +125,8 @@ class EnrollmentTransferDialog(AppDialog):
             parent=self,
         )
         self.transfer_button = self.buttons.button(QDialogButtonBox.StandardButton.Ok)
-        self.transfer_button.setText("Transfer")
+        self.transfer_button.setText("Chuyển lớp")
+        set_role(self.transfer_button, "primary")
         self.transfer_button.clicked.connect(self._submit)
         self.buttons.rejected.connect(self.reject)
         root.addWidget(self.buttons)
@@ -148,13 +151,12 @@ class EnrollmentTransferDialog(AppDialog):
 
     @staticmethod
     def _money_text(value) -> str:
-        amount = Decimal(str(value or 0))
-        return f"{amount:,.0f} VND"
+        return money_text(Decimal(str(value or 0)))
 
     def _load_targets(self) -> None:
         self.target_combo.blockSignals(True)
         self.target_combo.clear()
-        self.target_combo.addItem("Select target class", None)
+        self.target_combo.addItem("Chọn lớp", None)
 
         active_ids = {
             int(item.class_id)
@@ -171,7 +173,7 @@ class EnrollmentTransferDialog(AppDialog):
             if getattr(class_obj, "status", "ACTIVE") != "ACTIVE":
                 continue
             self.target_combo.addItem(
-                f"{class_obj.name} — {class_obj.course or 'No course'}",
+                f"{class_obj.name} — {class_obj.course or 'chưa có khóa học'}",
                 int(class_obj.id),
             )
 
@@ -209,14 +211,14 @@ class EnrollmentTransferDialog(AppDialog):
             return
         except Exception as exc:
             if not shown_by_main_window(exc):
-                self.error_label.setText(f"Transfer preview failed: {exc}")
+                self.error_label.setText(f"Chưa tính được học phí lớp mới: {exc}")
             return
 
         self._preview = preview
         self._show_credit(not self._credit_withheld())
         self.target_fee_label.setText(
             f"{self._money_text(preview['agreed_course_fee'])} · "
-            f"Sessions {preview['enrolled_from_session']}–"
+            f"buổi {preview['enrolled_from_session']}–"
             f"{preview['enrolled_until_session']}"
         )
         self.kept_discount_label.setText(self._money_text(preview["discount_amount"]))
@@ -239,15 +241,15 @@ class EnrollmentTransferDialog(AppDialog):
         self.unsaved_line.clear()
         target_class_id = self.target_combo.currentData()
         if target_class_id is None or self._preview is None:
-            QMessageBox.warning(self, "Transfer", "Select a valid target class.")
+            QMessageBox.warning(self, "Chuyển lớp", "Hãy chọn lớp chuyển sang.")
             return
 
         reason = self.reason_input.toPlainText().strip()
         if not reason:
             QMessageBox.warning(
                 self,
-                "Transfer reason",
-                "A transfer reason is required.",
+                "Lý do chuyển lớp",
+                "Hãy nhập lý do chuyển lớp.",
             )
             return
 
@@ -263,13 +265,13 @@ class EnrollmentTransferDialog(AppDialog):
                 **credit,
             )
         except EnrollmentTransferError as exc:
-            QMessageBox.warning(self, "Transfer unavailable", str(exc))
+            QMessageBox.warning(self, "Chưa chuyển được", str(exc))
             yield self._refresh_preview
             return
         except Exception as exc:
             self.unsaved_line.explain(exc)
             if not shown_by_main_window(exc):
-                QMessageBox.critical(self, "Transfer failed", str(exc))
+                QMessageBox.critical(self, "Chưa chuyển được", str(exc))
             return
 
         self.accept()

@@ -27,7 +27,7 @@ class TuitionEnrollmentPicker(QWidget):
 
     selection_changed = Signal()
 
-    def __init__(self, income_service: IncomeService, parent=None) -> None:
+    def __init__(self, income_service: IncomeService, parent=None, *, search_for: str = "") -> None:
         super().__init__(parent)
         self._income_service = income_service
         self._selected: Optional[TuitionEnrollmentChoice] = None
@@ -68,6 +68,10 @@ class TuitionEnrollmentPicker(QWidget):
         self._debounce.setSingleShot(True)
         self._debounce.setInterval(250)
         self._debounce.timeout.connect(self._search)
+
+        if search_for:  # An old debt of this student is offered as well.
+            self.search_edit.setText(search_for)
+            self.mode_combo.setCurrentIndex(self.mode_combo.findData("ALL"))
 
         self.search_edit.textChanged.connect(lambda _text: self._debounce.start())
         self.mode_combo.currentIndexChanged.connect(lambda _index: self._search())

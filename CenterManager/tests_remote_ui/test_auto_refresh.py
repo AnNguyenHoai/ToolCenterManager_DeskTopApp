@@ -46,7 +46,7 @@ READ_BUT_NOT_SHOWN = {
     "finance.income": {A.ENROLLMENTS},
 }
 # Read only when the user has chosen the filter for it.
-READ_WITH_A_FILTER = {StudentListPage: {A.ENROLLMENTS}}
+READ_WITH_A_FILTER: dict = {}
 
 
 @pytest.fixture
@@ -175,7 +175,7 @@ def test_only_a_change_of_what_the_page_shows_calls_the_server(
     QTest.qWait(300)
     reloads = _reloads(window, monkeypatch)
     calls = len(window.transport.paths)
-    _others_change(window, *(EVERYTHING - {A.STUDENTS, A.ENROLLMENTS}))
+    _others_change(window, *(EVERYTHING - StudentListPage.SHOWN_AREAS))
     QTest.qWait(700)
     assert reloads == [] and len(window.transport.paths) == calls
     _others_change(window, A.STUDENTS)

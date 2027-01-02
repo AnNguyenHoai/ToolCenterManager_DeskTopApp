@@ -81,7 +81,8 @@ def _press_save(dialog) -> None:
 
 def _press_ok(dialog) -> None:
     box = dialog.findChild(QDialogButtonBox)
-    box.button(QDialogButtonBox.StandardButton.Ok).click()
+    (box.button(QDialogButtonBox.StandardButton.Ok)
+     or box.button(QDialogButtonBox.StandardButton.Save)).click()
 
 
 def _student_page(d):
@@ -291,7 +292,7 @@ FORMS = {
         lambda d: AssessmentDetailDialog(
             _student_page(d)._assessment_service, d.ids.assessment),
         lambda f: None, lambda f: f.delete_btn.click(),
-        "AssessmentService.delete_assessment", "Chưa xóa", ("Confirm Delete",),
+        "AssessmentService.delete_assessment", "Chưa xóa", ("Xóa đánh giá",),
     ),
     "add note": Form(
         lambda d: NoteDialog(_student_page(d).notes_widget._service, d.ids.student),
@@ -764,7 +765,7 @@ def test_reason_is_offered_again(broken, monkeypatch, action) -> None:
     monkeypatch.setattr(QInputDialog, "getText", ask)
     student_list, button, student, method, line = (
         (dialog.enrolled_list, dialog.remove_btn, broken.ids.student,
-         "ClassService.withdraw_student", "Chưa rút học sinh")
+         "ClassService.withdraw_student", "Chưa cho nghỉ")
         if action == "withdraw" else
         (dialog.available_list, dialog.enroll_btn, broken.ids.withdrawn,
          "ClassService.restore_student", "Chưa ghi danh")

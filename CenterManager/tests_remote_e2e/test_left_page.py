@@ -160,7 +160,7 @@ def test_an_upload_that_ends_behind_another_page_leaves_its_input_alone(
     def work(app) -> None:
         ids = database.ids
         app.open_finance("settlement", ids.lesson_day)
-        widget = app.open_student(ids.student).documents_widget
+        widget = app.open_student(ids.student, "documents_tab").documents_widget
         before = len(widget._documents)
         app.answer(UploadDocumentDialog, lambda dialog: dialog.accept())
         widget.upload_btn.click()
@@ -174,7 +174,7 @@ def test_an_upload_that_ends_behind_another_page_leaves_its_input_alone(
         assert page.comment_edit.toPlainText() == "Half entered"
         assert page.has_unsaved_input()
         # The record shows the new file when it is opened again.
-        widget = app.open_student(ids.student).documents_widget
+        widget = app.open_student(ids.student, "documents_tab").documents_widget
         assert len(widget._documents) == before + 1
         app.answer(QMessageBox, lambda box: next(
             item for item in box.buttons() if item.text() == "Vẫn đóng").click())

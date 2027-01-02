@@ -29,7 +29,7 @@ def test_runtime_config_keeps_centermanager_identity():
 
 def test_student_selection_controls_do_not_add_a_dynamic_vertical_row():
     source = _source("ui/student_workspace/student_list_page.py")
-    assert 'toolbar.add_widget(self.bulk_bar, align="end")' in source
+    assert 'toolbar.add_widget(self.bulk_bar, align="start")' in source
     assert "layout.addWidget(self.bulk_bar)" not in source
 
 
@@ -50,9 +50,8 @@ def test_shared_workspace_tables_stretch_columns_evenly():
 
 def test_student_enrollment_uses_grid_layout_for_summary_and_actions():
     source = _source("ui/student_workspace/enrollment_widget.py")
-    assert "self.overview_layout = QGridLayout" in source
     assert "actions_layout = QGridLayout" in source
-    assert "index // 3, index % 3" in source
+    assert "index // 4, index % 4" in source
 
 
 def test_student_finance_uses_grid_summary_and_even_table_columns():
@@ -60,8 +59,9 @@ def test_student_finance_uses_grid_summary_and_even_table_columns():
     assert "summary_layout = QGridLayout" in source
     # Finance tabs have long amounts and class names. Explicit Interactive
     # widths plus overflow are required instead of stretching into cramped cells.
-    assert source.count("QHeaderView.ResizeMode.Interactive") >= 2
-    assert source.count("Qt.ScrollBarPolicy.ScrollBarAsNeeded") >= 4
+    # Every DataTable has them from one place.
+    assert source.count("= DataTable(") == 2
+    assert "QHeaderView.ResizeMode.Interactive" in _source("ui/shared/column_widths.py")
     assert "QHeaderView.ResizeMode.Stretch" not in source
 
 

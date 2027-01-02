@@ -73,7 +73,7 @@ def test_page_renders_debt_withheld_by_the_server(qtbot):
     page = StudentOverviewPage(SimpleNamespace(list_rows=lambda **_: [row]))
     qtbot.addWidget(page)
     page.refresh()
-    assert "170,000 VND công nợ" in page.summary.text()
+    assert "còn nợ 170.000 đ" in page.summary.text()
 
     row["debt"] = None
     page.refresh()

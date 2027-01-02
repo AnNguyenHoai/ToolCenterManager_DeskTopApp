@@ -154,5 +154,5 @@ def test_enrollment_ui_requires_pricing_preview_before_save():
     assert "pricing.enrollment_kwargs()" in widget
     assert "preview_enrollment_pricing" in dialog
     assert "TUITION_ENROLLMENT_OVERRIDE" in dialog
-    assert "A reason is required for a manual discount." in dialog
+    assert "Hãy nhập lý do giảm giá." in dialog
     assert "agreed_course_fee_override" not in dialog and "Override fee" not in dialog

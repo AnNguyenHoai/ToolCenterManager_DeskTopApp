@@ -252,7 +252,7 @@ class RemoteMainWindow(MainWindow):
 
     @staticmethod
     def _can_view_students() -> bool:
-        return can("StudentService.search_students_page")
+        return can("StudentOverviewService.list_student_page")
 
     def _employee_start_page(self) -> str:
         view_all = self._permission_helper.has_permission(EmployeeService.VIEW_ALL)

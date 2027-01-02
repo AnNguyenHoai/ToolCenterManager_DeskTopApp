@@ -36,6 +36,42 @@ class MoreButton(Button):
         return QSize(hint.width() + SPACING["lg"], hint.height())
 
 
+class HeadBar(QWidget):
+    """What a page puts into the line of its name: a short note, its buttons, "Khác".
+
+    A page below the head of its workspace has one as ``head_bar``; the head shows it
+    while the page is open (``WorkspaceHeader.follow``).
+    """
+
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self._row = QHBoxLayout(self)
+        self._row.setContentsMargins(0, 0, 0, 0)
+        self._row.setSpacing(SPACING["md"])
+        self.note_label = ElidedLabel("", parent=self)
+        set_role(self.note_label, "quiet")
+        self._row.addWidget(self.note_label)
+        self._row.addStretch(1)
+        self._more: Optional[MoreButton] = None
+
+    def set_note(self, text: str) -> None:
+        self.note_label.setText(text)
+
+    def add(self, widget: QWidget) -> QWidget:
+        """Put a button or a select at the right, before "Khác"."""
+        at = self._row.indexOf(self._more) if self._more is not None else self._row.count()
+        self._row.insertWidget(at, widget)
+        return widget
+
+    @property
+    def more(self) -> MoreButton:
+        """The "Khác" menu; it comes into being with its first entry."""
+        if self._more is None:
+            self._more = MoreButton(parent=self)
+            self._row.addWidget(self._more)
+        return self._more
+
+
 class PageHead(QWidget):
     """One line: back, the name of the page, its state, and its buttons at the right."""
 
@@ -67,8 +103,8 @@ class PageHead(QWidget):
         self.status_badge = Badge("", parent=self)
         self.status_badge.hide()
         self._row.addWidget(self.status_badge)
-        self._row.addStretch(1)
-        self._more: Optional[MoreButton] = None
+        self.bar = HeadBar(self)
+        self._row.addWidget(self.bar, 1)
 
     def set_title(self, title: str) -> None:
         self.title_label.setText(title)
@@ -78,19 +114,16 @@ class PageHead(QWidget):
         self.status_badge.setText(text)
         self.status_badge.setVisible(bool(text))
 
+    def set_note(self, text: str) -> None:
+        self.bar.set_note(text)
+
     def add(self, widget: QWidget) -> QWidget:
         """Put a button or a select at the right, before "Khác"."""
-        at = self._row.indexOf(self._more) if self._more is not None else self._row.count()
-        self._row.insertWidget(at, widget)
-        return widget
+        return self.bar.add(widget)
 
     @property
     def more(self) -> MoreButton:
-        """The "Khác" menu; it comes into being with its first entry."""
-        if self._more is None:
-            self._more = MoreButton(parent=self)
-            self._row.addWidget(self._more)
-        return self._more
+        return self.bar.more
 
 
 class NoticeStrip(QFrame):
@@ -143,10 +176,37 @@ class NoticeStrip(QFrame):
         self.setVisible(bool(text))
 
 
+class FactLine(QWidget):
+    """The few facts of a record in one line: a quiet name, then the value."""
+
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self._row = QHBoxLayout(self)
+        self._row.setContentsMargins(0, 0, 0, 0)
+        self._row.setSpacing(SPACING["sm"])
+        self._row.addStretch(1)
+
+    def add(self, name: str, *, share: int = 0) -> QLabel:
+        """Returns the label of the value. ``share``: it may be long and gives way first."""
+        if self._row.count() > 1:
+            self._row.insertSpacing(self._row.count() - 1, SPACING["xl"])
+        self._row.insertWidget(self._row.count() - 1, set_role(QLabel(name, self), "quiet"))
+        value = ElidedLabel("", parent=self)
+        self._row.insertWidget(self._row.count() - 1, value, share)
+        return value
+
+    def add_widget(self, widget: QWidget) -> QWidget:
+        """Something small right behind the last value."""
+        self._row.insertWidget(
+            self._row.count() - 1, widget, 0, Qt.AlignmentFlag.AlignVCenter
+        )
+        return widget
+
+
 def page_margins() -> tuple[int, int, int, int]:
     """Left, top, right and bottom of a page below the head of the window."""
     side = COMPONENT_METRICS["page_margin"]
     return side, SPACING["sm"], side, SPACING["md"]
 
 
-__all__ = ["MoreButton", "NoticeStrip", "PageHead", "page_margins"]
+__all__ = ["FactLine", "HeadBar", "MoreButton", "NoticeStrip", "PageHead", "page_margins"]

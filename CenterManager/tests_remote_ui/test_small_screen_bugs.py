@@ -65,7 +65,7 @@ def test_a_parent_is_stored_as_the_form_shows_it(desktop) -> None:
     assert stored(added) == (None, None, None, None, "5 Trần Phú", None)
 
     form = ParentDialog(service, window.ids.student, added)
-    form.relationship_combo.setCurrentText("Father")
+    form.relationship_combo.setCurrentText("Bố")
     for box, text in (
         (form.phone_edit, "0900000001"), (form.email_edit, "bo@example.com"),
         (form.occupation_edit, "Kế toán"), (form.address_edit, "12 Lê Lợi"),
@@ -99,10 +99,10 @@ def test_the_question_before_archiving_one_class(desktop, monkeypatch) -> None:
     _menu(
         monkeypatch, class_list_page,
         lambda: page.data_table.context_menu_requested.emit(QPoint(), row),
-    )["Archive Class"].trigger()
+    )["Lưu trữ lớp"].trigger()
     (title, text), = window.messages
-    assert title == "Confirm Archive" and "\\n" not in text
-    assert text.startswith(f"Archive this class?\n- {shown.name} ({shown.course})\n\n")
+    assert title == "Lưu trữ lớp" and "\\n" not in text
+    assert text.startswith(f"Lưu trữ lớp này?\n- {shown.name} ({shown.course})\n\n")
     with window.factory() as db:
         assert db.get(Class, window.ids.class_).deleted_at is not None
 

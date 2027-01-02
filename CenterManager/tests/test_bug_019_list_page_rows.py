@@ -110,7 +110,7 @@ def _classes(_monkeypatch) -> _List:
     listing.record("_edit_class", "_archive_class", "_restore_class")
     page.class_selected.connect(listing.reached.append)
     listing.chosen = lambda: page._selected_ids
-    listing.filter = lambda: page.search_bar.set_filter_value("status", "Active")
+    listing.filter = lambda: page.search_bar.set_filter_value("status", "Đang học")
     return listing
 
 
@@ -255,7 +255,7 @@ def test_several_selected_classes(open_list, show, name, view) -> None:
 
 
 ACTIONS = {
-    "classes": {"View Class", "Edit Class", "Archive Class", "Restore Class"},
+    "classes": {"Xem lớp", "Sửa lớp", "Lưu trữ lớp", "Khôi phục lớp"},
     "users": {
         "View Details", "Edit", "Reset Password", "Deactivate Account", "Activate Account",
         "Unlock", "Delete Account Permanently",
@@ -429,7 +429,7 @@ def test_archive_on_page_two_archives_the_class_shown(center) -> None:
 def test_archive_from_the_menu_of_page_two(center, monkeypatch) -> None:
     class Menu(QMenu):
         def exec(self, *_args):
-            next(item for item in self.actions() if item.text() == "Archive Class").trigger()
+            next(item for item in self.actions() if item.text() == "Lưu trữ lớp").trigger()
 
     monkeypatch.setattr(class_list_page, "QMenu", Menu)
     center.listing.table.next_btn.click()
@@ -444,7 +444,7 @@ def test_question_before_archiving_names_the_classes(center, count, others) -> N
     center.page.bulk_archive_btn.click()
     lines = center.asked[0][1].split("\n")
     names = [f"ZZ {n}" for n in range(20, 20 + count)]
-    assert lines[0] == f"Archive {count} classes?"
+    assert lines[0] == f"Lưu trữ {count} lớp?"
     shown = [f"- {name}" for name in names[:10]] + ([f"và {others} lớp khác"] if others else [])
     assert lines[1:lines.index("")] == shown
     assert center.changed()[0] == set(names)

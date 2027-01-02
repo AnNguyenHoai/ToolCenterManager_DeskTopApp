@@ -13,7 +13,7 @@ from centermanager.ui.design_system.tokens import COLORS, COMPONENT_METRICS
 from centermanager.ui.remote_login_dialog import RemoteLoginDialog
 from centermanager.ui.remote_server_dialog import RemoteServerDialog
 
-STUDENT = ["dashboard", "students", "analytics", "overview"]
+STUDENT = ["students", "dashboard", "analytics", "overview"]
 CLASS = ["dashboard", "overview", "classes", "monthly_attendance"]
 TEACHER = ["dashboard", "teachers"]
 FINANCE = [

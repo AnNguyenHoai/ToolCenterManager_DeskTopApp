@@ -85,18 +85,18 @@ def test_ep_prototype_11_student_flow_connects_detail_to_operational_surfaces():
     opening_source = ast.unparse(_method_node(detail_cls, "open_student"))
     assert "self.load_student(student_id)" in opening_source
     setup_detail = _method_node(detail_cls, "_setup_ui")
-    profile = _method_node(detail_cls, "_create_profile_tab")
-    populate = _method_node(detail_cls, "_populate_profile")
+    profile = _method_node(detail_cls, "_create_documents_tab")
+    populate = _method_node(detail_cls, "_populate_documents")
     setup_detail_source = ast.unparse(setup_detail)
     profile_source = ast.unparse(profile)
     populate_source = ast.unparse(populate)
 
     # These surfaces are intentionally split across StudentDetailPage helpers:
-    # Enrollment and Attendance are top-level tabs created by _setup_ui, while
-    # Assessment and Timeline belong to the Profile tab.
+    # Enrollment, Attendance and Assessment are tabs created by _setup_ui, while
+    # the Timeline belongs to the tab of the documents.
     assert "EnrollmentWidget" in setup_detail_source
     assert "StudentAttendanceWidget" in setup_detail_source
-    assert "AssessmentSection" in profile_source
+    assert "AssessmentSection" in setup_detail_source
     assert "TimelineWidget" in profile_source
     assert "get_student_timeline" in populate_source
 
@@ -109,7 +109,8 @@ def test_ep_prototype_11_class_to_session_flow_is_composed_in_class_workspace():
 
     assert "ClassScheduleWidget" in overview_source
     assert "session_service" in overview_source
-    assert "timeline" in overview_source.lower()
+    assert "self._create_info()" in overview_source
+    assert "timeline_widget" in ast.unparse(_method_node(cls, "_create_info"))
 
 
 def test_ep_prototype_11_session_to_attendance():

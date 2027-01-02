@@ -26,6 +26,7 @@ from centermanager.services.session_scope import (
     count_sessions,
     last_session,
     next_session,
+    sessions_left,
 )
 from centermanager.services.tuition_discount_policy import (
     TuitionDiscountPolicy,
@@ -588,16 +589,6 @@ class EnrollmentService:
         )
         return enrollment
 
-    @staticmethod
-    def _sessions_left(enrollment: Enrollment, sessions) -> list[int]:
-        """The numbers of the contract that are neither completed nor cancelled."""
-        settled = {
-            int(item.session_number) for item in sessions
-            if item.status in (SessionStatus.COMPLETED.value, SessionStatus.CANCELLED.value)
-        }
-        first, last = int(enrollment.enrolled_from_session), int(enrollment.enrolled_until_session)
-        return [number for number in range(first, last + 1) if number not in settled]
-
     def _require_renewable(self, class_obj, enrollment: Enrollment, sessions) -> int:
         """Refuse a renewal that is not possible now; the first session it may start with."""
         if class_obj is None or class_obj.deleted_at is not None:
@@ -614,7 +605,7 @@ class EnrollmentService:
             raise InvalidEnrollmentTransitionError(
                 "Hợp đồng đang tạm dừng học phí. Hãy mở lại học phí trước khi gia hạn."
             )
-        left = self._sessions_left(enrollment, sessions)
+        left = sessions_left(enrollment, sessions)
         if left:
             days = {int(item.session_number): session_effective_date(item) for item in sessions}
             names = ", ".join(
@@ -682,7 +673,7 @@ class EnrollmentService:
                 }
                 rows.append(row)
                 if enrollment.has_tuition_contract:
-                    row["sessions_left"] = len(self._sessions_left(enrollment, sessions))
+                    row["sessions_left"] = len(sessions_left(enrollment, sessions))
                     if sees_money:
                         row["old_balance"] = _money(contract_balance(
                             self._repository_provider, session, enrollment, sessions
@@ -792,7 +783,7 @@ class EnrollmentService:
                     or item.student.status == "ARCHIVED"
                 ):
                     continue
-                left = len(self._sessions_left(item, sessions.get(item.class_id, [])))
+                left = len(sessions_left(item, sessions.get(item.class_id, [])))
                 if left <= CONTRACT_ENDING_SESSIONS:
                     counts = alerts.setdefault(item.class_id, {"ending": 0, "ended": 0})
                     counts["ending" if left else "ended"] += 1

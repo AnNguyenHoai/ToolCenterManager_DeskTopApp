@@ -11,10 +11,12 @@ from centermanager.core.data_areas import DataArea
 from centermanager.services.student_analytics_service import StudentAnalyticsService
 from centermanager.ui.design_system.feedback import FeedbackController
 from centermanager.ui.design_system.foundation import Button, ButtonVariant
+from centermanager.ui.design_system.page import HeadBar
 from centermanager.ui.design_system.tokens import SPACING
 from centermanager.ui.page_loading import Read
 from centermanager.ui.shared import ChartCard, MetricCard
 from centermanager.ui.edit_access import lock_local_only, server_mode
+from centermanager.ui.words import ASSESSMENT_TYPES, choice_text
 
 logger = logging.getLogger(__name__)
 
@@ -47,18 +49,18 @@ class StudentAnalyticsPage(QWidget):
         container = QWidget()
         container_layout = QVBoxLayout(container)
         container_layout.setSpacing(SPACING["xl"])
-        container_layout.setContentsMargins(SPACING["lg"], SPACING["lg"], SPACING["lg"], SPACING["lg"])
+        container_layout.setContentsMargins(0, 0, SPACING["sm"], 0)
 
         self.summary_grid = QHBoxLayout()
         self.summary_grid.setSpacing(SPACING["md"])
         self.avg_score_widget = MetricCard(
-            "reports", "Average Score", "0", "", tone="info"
+            "reports", "Điểm trung bình", "0", "", tone="info"
         )
         self.total_students_widget = MetricCard(
-            "student", "Total Students", "0", "", tone="primary"
+            "student", "Tổng số học sinh", "0", "", tone="primary"
         )
         self.growth_widget = MetricCard(
-            "trend", "Monthly Growth", "0%", "", tone="success"
+            "trend", "Tăng trong tháng", "0%", "", tone="success"
         )
         self.summary_grid.addWidget(self.avg_score_widget)
         self.summary_grid.addWidget(self.total_students_widget)
@@ -67,27 +69,26 @@ class StudentAnalyticsPage(QWidget):
 
         chart_grid = QHBoxLayout()
         chart_grid.setSpacing(SPACING["md"])
-        self.enrollment_chart = ChartCard("Enrollment Trend", "bar")
-        self.assessment_chart = ChartCard("Assessment Distribution", "pie")
+        self.enrollment_chart = ChartCard("Học sinh mới theo tháng", "bar")
+        self.assessment_chart = ChartCard("Đánh giá theo mức", "pie")
         chart_grid.addWidget(self.enrollment_chart, 1)
         chart_grid.addWidget(self.assessment_chart, 1)
         container_layout.addLayout(chart_grid)
 
         chart_grid2 = QHBoxLayout()
         chart_grid2.setSpacing(SPACING["md"])
-        self.age_chart = ChartCard("Age Distribution", "bar")
-        self.score_chart = ChartCard("Score Distribution", "bar")
+        self.age_chart = ChartCard("Học sinh theo tuổi", "bar")
+        self.score_chart = ChartCard("Học sinh theo điểm", "bar")
         chart_grid2.addWidget(self.age_chart, 1)
         chart_grid2.addWidget(self.score_chart, 1)
         container_layout.addLayout(chart_grid2)
 
-        export_section = QHBoxLayout()
-        export_section.addStretch()
-        self.export_btn = Button("Export analytics report", variant=ButtonVariant.SECONDARY)
+        self.head_bar = HeadBar()
+        self.export_btn = self.head_bar.add(
+            Button("Xuất báo cáo thống kê", variant=ButtonVariant.SECONDARY)
+        )
         self.export_btn.clicked.connect(self._export_report)
         lock_local_only(self.export_btn)
-        export_section.addWidget(self.export_btn)
-        container_layout.addLayout(export_section)
 
         container_layout.addStretch()
         scroll.setWidget(container)
@@ -109,7 +110,9 @@ class StudentAnalyticsPage(QWidget):
                 self.enrollment_chart.set_data(enrollment_data)
             assessment_data = data.get("assessment_distribution", [])
             if assessment_data:
-                self.assessment_chart.set_data(assessment_data)
+                self.assessment_chart.set_data([
+                    (choice_text(ASSESSMENT_TYPES, name), count) for name, count in assessment_data
+                ])
             age_data = data.get("age_distribution", [])
             if age_data:
                 self.age_chart.set_data(age_data)
@@ -120,7 +123,7 @@ class StudentAnalyticsPage(QWidget):
             logger.exception("Failed to load analytics data")
             self._feedback.system_error(
                 exc,
-                message="Student analytics could not be loaded.",
+                message="Chưa tải được thống kê học sinh.",
                 retry_action_id="student-analytics-refresh",
                 key="student-analytics-load",
             )
@@ -128,7 +131,7 @@ class StudentAnalyticsPage(QWidget):
     def _export_report(self) -> None:
         # Export service is not part of the current Student analytics contract yet.
         self._feedback.info(
-            "Analytics report export is not available yet.",
-            title="Export unavailable",
+            "Chưa có chức năng xuất báo cáo thống kê.",
+            title="Chưa xuất được",
             key="student-analytics-export",
         )

@@ -2,30 +2,34 @@
 """StudentDashboardPage - Dashboard focuses on 'What requires my attention today?'"""
 import logging
 from functools import partial
-from typing import Optional, List
+from typing import Optional
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QScrollArea, QFrame,
-    QLabel, QPushButton, QSizePolicy, QListWidget, QListWidgetItem
+    QLabel, QSizePolicy
 )
 
 from centermanager.core.data_areas import DataArea
 from centermanager.services.student_dashboard_service import StudentDashboardService
+from centermanager.ui.design_system.desktop import set_role
+from centermanager.ui.design_system.foundation import Button, ButtonVariant
+from centermanager.ui.design_system.page import HeadBar
 from centermanager.ui.page_loading import Read
 from centermanager.ui.record_navigation import RecordNavigator
 from centermanager.ui.shared import (
-    MetricCard, StatisticGrid, ActivityCard, WarningBanner,
+    StatisticGrid, ActivityCard, WarningBanner,
     EmptyState, SectionHeader
 )
 from centermanager.ui.shared.record_list import RecordList
 from centermanager.ui.shared.row_actions import RowAction
-from centermanager.ui.design_system.tokens import COLORS, SPACING
-from centermanager.ui.design_system.components import PrimaryButton, SecondaryButton
+from centermanager.ui.design_system.tokens import SPACING
 from centermanager.ui.edit_access import restrict
 from centermanager.ui.student_workspace.student_list_page import (
     STUDENT_EXPORT_METHOD, STUDENT_IMPORT_METHOD,
 )
+
+from centermanager.ui.words import event_sentence, event_title
 
 logger = logging.getLogger(__name__)
 
@@ -53,127 +57,54 @@ class StudentDashboardPage(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
 
+        self.head_bar = HeadBar()
+        self.import_btn = self.head_bar.add(Button("Nhập từ Excel", variant=ButtonVariant.SECONDARY))
+        self.import_btn.clicked.connect(self.import_students_clicked.emit)
+        self.export_btn = self.head_bar.add(Button("Xuất danh sách", variant=ButtonVariant.SECONDARY))
+        self.export_btn.setToolTip("Xuất mọi em đang học ra Excel")
+        self.export_btn.clicked.connect(self.export_students_clicked.emit)
+        self.add_btn = self.head_bar.add(Button("Thêm học sinh"))
+        self.add_btn.clicked.connect(self.add_student_clicked.emit)
+        self.set_write_enabled(True)
+
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
-        scroll.setStyleSheet(f"background: {COLORS['background']};")
 
         container = QWidget()
-        container.setStyleSheet(f"background: {COLORS['background']};")
-        container_layout = QVBoxLayout(container)
-        container_layout.setContentsMargins(SPACING['lg'], SPACING['lg'], SPACING['lg'], SPACING['lg'])
-        container_layout.setSpacing(SPACING['xl'])
+        self._sections = QVBoxLayout(container)
+        self._sections.setContentsMargins(0, 0, SPACING['sm'], 0)
+        self._sections.setSpacing(SPACING['xl'])
 
-        # ---- KPI stats ----
         self.stats_grid = StatisticGrid()
-        container_layout.addWidget(self.stats_grid)
-
-        # ---- Today Summary ----
-        self.today_section = QWidget()
-        today_layout = QVBoxLayout(self.today_section)
-        today_layout.setContentsMargins(0, 0, 0, 0)
-        today_layout.setSpacing(SPACING['sm'])
-        today_header = SectionHeader("Today's Summary")
-        today_layout.addWidget(today_header)
-        self.today_container = QWidget()
-        self.today_container_layout = QVBoxLayout(self.today_container)
-        self.today_container_layout.setContentsMargins(0, 0, 0, 0)
-        self.today_container_layout.setSpacing(SPACING['xs'])
-        today_layout.addWidget(self.today_container)
-        container_layout.addWidget(self.today_section)
-
-        # ---- Quick Insights ----
-        self.insights_section = QWidget()
-        insights_layout = QVBoxLayout(self.insights_section)
-        insights_layout.setContentsMargins(0, 0, 0, 0)
-        insights_layout.setSpacing(SPACING['sm'])
-        insights_header = SectionHeader("Quick Insights")
-        insights_layout.addWidget(insights_header)
-        self.insights_grid = StatisticGrid()
-        insights_layout.addWidget(self.insights_grid)
-        container_layout.addWidget(self.insights_section)
-
-        # ---- Need Attention ----
-        self.attention_section = QWidget()
-        attention_layout = QVBoxLayout(self.attention_section)
-        attention_layout.setContentsMargins(0, 0, 0, 0)
-        attention_layout.setSpacing(SPACING['sm'])
-        att_header = SectionHeader("Need Attention", subtitle="Students requiring follow-up")
-        attention_layout.addWidget(att_header)
-        self.attention_container = QWidget()
-        self.attention_container_layout = QVBoxLayout(self.attention_container)
-        self.attention_container_layout.setContentsMargins(0, 0, 0, 0)
-        self.attention_container_layout.setSpacing(SPACING['sm'])
-        attention_layout.addWidget(self.attention_container)
-        container_layout.addWidget(self.attention_section)
-
-        # ---- Upcoming Events ----
-        self.events_section = QWidget()
-        events_layout = QVBoxLayout(self.events_section)
-        events_layout.setContentsMargins(0, 0, 0, 0)
-        events_layout.setSpacing(SPACING['sm'])
-        events_header = SectionHeader("Upcoming Events")
-        events_layout.addWidget(events_header)
-
-        self.events_list = QListWidget()
-        self.events_list.setVerticalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
-        self.events_list.setFrameShape(QFrame.Shape.NoFrame)
-        self.events_list.setStyleSheet("""
-            QListWidget {
-                border: none;
-                background: transparent;
-            }
-            QListWidget::item {
-                padding: 0px;
-            }
-        """)
-        self.events_list.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
-        self.events_list.setMaximumHeight(220)
-        events_layout.addWidget(self.events_list)
-        container_layout.addWidget(self.events_section)
-
-        # ---- Recent Activities ----
-        self.recent_section = QWidget()
-        recent_layout = QVBoxLayout(self.recent_section)
-        recent_layout.setContentsMargins(0, 0, 0, 0)
-        recent_layout.setSpacing(SPACING['sm'])
-        recent_header = SectionHeader("Recent Activities")
-        recent_layout.addWidget(recent_header)
+        self._sections.addWidget(self.stats_grid)
+        self.today_container_layout = self._add_section("Hôm nay")
+        self.attention_container_layout = self._add_section("Cần bổ sung hồ sơ")
+        self.events_container_layout = self._add_section("Sắp tới")
 
         self.recent_list = RecordList()
         self.recent_list.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.recent_list.setMaximumHeight(340)
-        recent_layout.addWidget(self.recent_list)
-        container_layout.addWidget(self.recent_section)
+        self._add_section("Hoạt động gần đây").addWidget(self.recent_list)
+        self.insights_grid = StatisticGrid()
+        self._add_section("Số liệu chung").addWidget(self.insights_grid)
 
-        # ---- Quick Actions ----
-        actions_section = QWidget()
-        actions_layout = QHBoxLayout(actions_section)
-        actions_layout.setContentsMargins(0, 0, 0, 0)
-        actions_layout.setSpacing(SPACING['sm'])
-
-        add_btn = PrimaryButton("Add Student")
-        add_btn.setFixedHeight(38)
-        add_btn.clicked.connect(self.add_student_clicked.emit)
-        import_btn = SecondaryButton("Import")
-        import_btn.setFixedHeight(38)
-        import_btn.clicked.connect(self.import_students_clicked.emit)
-        export_btn = SecondaryButton("Export")
-        export_btn.setFixedHeight(38)
-        export_btn.clicked.connect(self.export_students_clicked.emit)
-
-        self.add_btn, self.import_btn, self.export_btn = add_btn, import_btn, export_btn
-        self.set_write_enabled(True)
-
-        actions_layout.addWidget(add_btn)
-        actions_layout.addWidget(import_btn)
-        actions_layout.addWidget(export_btn)
-        actions_layout.addStretch()
-        container_layout.addWidget(actions_section)
-
-        container_layout.addStretch()
+        self._sections.addStretch()
         scroll.setWidget(container)
         layout.addWidget(scroll)
+
+    def _add_section(self, title: str) -> QVBoxLayout:
+        """A heading with a layout below it for what the section shows."""
+        section = QWidget()
+        rows = QVBoxLayout(section)
+        rows.setContentsMargins(0, 0, 0, 0)
+        rows.setSpacing(SPACING['sm'])
+        rows.addWidget(SectionHeader(title))
+        content = QVBoxLayout()
+        content.setSpacing(SPACING['xs'])
+        rows.addLayout(content)
+        self._sections.addWidget(section)
+        return content
 
     def set_write_enabled(self, _enabled: bool) -> None:
         """Without edit mode these buttons stay enabled and explain what is missing."""
@@ -207,10 +138,10 @@ class StudentDashboardPage(QWidget):
         try:
             stats = self._service.get_stats()
             self.stats_grid.set_metrics([
-                {"icon": "student", "label": "Total Students", "value": str(stats.total), "tone": "primary"},
-                {"icon": "check", "label": "Active", "value": str(stats.active), "tone": "success"},
-                {"icon": "archive", "label": "Archived", "value": str(stats.archived), "tone": "warning"},
-                {"icon": "star", "label": "New This Month", "value": str(stats.new_this_month), "tone": "info"},
+                {"icon": "student", "label": "Tổng số học sinh", "value": str(stats.total), "tone": "primary"},
+                {"icon": "check", "label": "Đang học", "value": str(stats.active), "tone": "success"},
+                {"icon": "archive", "label": "Đã lưu trữ", "value": str(stats.archived), "tone": "warning"},
+                {"icon": "star", "label": "Mới trong tháng", "value": str(stats.new_this_month), "tone": "info"},
             ])
         except Exception as e:
             logger.exception("Failed to get dashboard stats")
@@ -219,25 +150,22 @@ class StudentDashboardPage(QWidget):
         self._clear_layout(self.today_container_layout)
         try:
             summary = self._service.get_today_summary()
-            items = [
-                (f"{summary.today_classes} classes today", "Scheduled classes"),
-                (f"{summary.today_assessments} assessments today", "Assessments recorded"),
-                (f"{len(summary.today_birthdays)} birthdays today", ", ".join(summary.today_birthdays) if summary.today_birthdays else "None"),
-                (f"{summary.upcoming_sessions} upcoming sessions", "Next 7 days"),
-                (f"{summary.pending_tasks} pending tasks", "Students needing attention"),
-            ]
-            for label, detail in items:
-                widget = QWidget()
-                layout = QHBoxLayout(widget)
-                layout.setContentsMargins(0, 2, 0, 2)
-                label_w = QLabel(label)
-                label_w.setStyleSheet(f"font-size: 14px; font-weight: 500; color: {COLORS['text_primary']};")
-                detail_w = QLabel(detail)
-                detail_w.setStyleSheet(f"font-size: 12px; color: {COLORS['muted']};")
-                layout.addWidget(label_w)
-                layout.addWidget(detail_w)
-                layout.addStretch()
-                self.today_container_layout.addWidget(widget)
+            birthdays = summary.today_birthdays
+            for name, value in (
+                ("Buổi học hôm nay", str(summary.today_classes)),
+                ("Đánh giá ghi hôm nay", str(summary.today_assessments)),
+                ("Sinh nhật hôm nay", ", ".join(birthdays) if birthdays else "Không có"),
+                ("Buổi học trong 7 ngày tới", str(summary.upcoming_sessions)),
+                ("Hồ sơ cần bổ sung", str(summary.pending_tasks)),
+            ):
+                line = QWidget()
+                row = QHBoxLayout(line)
+                row.setContentsMargins(0, 2, 0, 2)
+                name_label = set_role(QLabel(name), "quiet")
+                name_label.setMinimumWidth(200)
+                row.addWidget(name_label)
+                row.addWidget(set_role(QLabel(value), "strong"), 1)
+                self.today_container_layout.addWidget(line)
         except Exception as e:
             logger.exception("Failed to load today summary")
 
@@ -245,9 +173,9 @@ class StudentDashboardPage(QWidget):
         try:
             insights = self._service.get_quick_insights()
             self.insights_grid.set_metrics([
-                {"icon": "reports", "label": "Avg Assessment", "value": f"{insights.avg_assessment_score}/5", "tone": "info"},
-                {"icon": "student", "label": "Avg Age", "value": str(insights.avg_age), "tone": "neutral"},
-                {"icon": "student", "label": "Parent Coverage", "value": f"{insights.parent_coverage_rate}%", "tone": "primary"},
+                {"icon": "reports", "label": "Điểm đánh giá trung bình", "value": f"{insights.avg_assessment_score}/5", "tone": "info"},
+                {"icon": "student", "label": "Tuổi trung bình", "value": str(insights.avg_age), "tone": "neutral"},
+                {"icon": "student", "label": "Đã có phụ huynh", "value": f"{insights.parent_coverage_rate}%", "tone": "primary"},
             ], columns=3)
         except Exception as e:
             logger.exception("Failed to load insights")
@@ -259,53 +187,33 @@ class StudentDashboardPage(QWidget):
             if attention:
                 for item in attention:
                     banner = WarningBanner(
-                        message=f"{item.full_name} ({item.student_code}) – {item.reason}",
+                        message=f"{item.full_name} ({item.student_code}): {event_sentence(item.reason)}",
                         icon="warning",
                         severity="warning",
-                        action_text="Open →",
+                        action_text="Mở hồ sơ",
                         action_data=item.student_id
                     )
                     banner.clicked.connect(lambda sid: self.student_selected.emit(sid))
                     self.attention_container_layout.addWidget(banner)
             else:
-                empty = EmptyState(
-                    icon="✅",
-                    title="All good!",
-                    description="No students require attention."
-                )
+                empty = set_role(QLabel("Mọi hồ sơ đều đã đủ phụ huynh và đánh giá."), "quiet")
                 self.attention_container_layout.addWidget(empty)
         except Exception as e:
             logger.exception("Failed to load attention students")
 
     def _refresh_events(self) -> None:
-        self.events_list.clear()
+        self._clear_layout(self.events_container_layout)
         try:
             events = self._service.get_upcoming_events()
-            if events:
-                for ev in events[:10]:
-                    label_text = f"{ev.details} – {ev.date.strftime('%d/%m/%Y')}"
-                    if ev.student_name:
-                        label_text = f"{ev.student_name} ({ev.student_code}) – {ev.details} – {ev.date.strftime('%d/%m/%Y')}"
-                    label = QLabel(label_text)
-                    label.setStyleSheet(f"""
-                        font-size: 13px;
-                        color: {COLORS['text_secondary']};
-                        padding: 4px 0;
-                    """)
-                    list_item = QListWidgetItem()
-                    list_item.setSizeHint(label.sizeHint())
-                    self.events_list.addItem(list_item)
-                    self.events_list.setItemWidget(list_item, label)
-            else:
-                empty = EmptyState(
-                    icon="📅",
-                    title="No upcoming events",
-                    description="Events will appear here when scheduled."
+            for ev in events[:10]:
+                who = f"{ev.student_name} ({ev.student_code}): " if ev.student_name else ""
+                self.events_container_layout.addWidget(
+                    QLabel(f"{ev.date:%d/%m/%Y}   {who}{event_sentence(ev.details)}")
                 )
-                list_item = QListWidgetItem()
-                list_item.setSizeHint(empty.sizeHint())
-                self.events_list.addItem(list_item)
-                self.events_list.setItemWidget(list_item, empty)
+            if not events:
+                self.events_container_layout.addWidget(
+                    set_role(QLabel("Chưa có buổi học hay sinh nhật nào sắp tới."), "quiet")
+                )
         except Exception as e:
             logger.exception("Failed to load upcoming events")
 
@@ -317,8 +225,8 @@ class StudentDashboardPage(QWidget):
                 for act in activities:
                     card = ActivityCard(
                         icon="reports",
-                        title=act["title"],
-                        subtitle=f"Class: {act['class_name']}",
+                        title=event_title(act["title"]),
+                        subtitle=f"Lớp {act['class_name']}",
                         time=act["time"]
                     )
                     self.recent_list.add_row(
@@ -326,9 +234,8 @@ class StudentDashboardPage(QWidget):
                     )
             else:
                 empty = EmptyState(
-                    icon="📭",
-                    title="No recent activities",
-                    description="Activities will appear here when students are updated."
+                    title="Chưa có hoạt động nào",
+                    description="Thay đổi của các lớp sẽ hiện ở đây."
                 )
                 self.recent_list.add_row(empty)
         except Exception as e:
@@ -342,4 +249,5 @@ class StudentDashboardPage(QWidget):
         while layout.count():
             child = layout.takeAt(0)
             if child.widget():
+                child.widget().hide()  # It is only deleted by the next round of events.
                 child.widget().deleteLater()

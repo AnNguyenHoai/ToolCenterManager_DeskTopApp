@@ -47,6 +47,7 @@ def profile(center, qapplication_session, monkeypatch, tmp_path):  # noqa: F811
             AttendanceService(factory, timeline, permissions), None, FinancePeriodService(factory),
             TuitionAdjustmentService(factory), center.transfers, None,
             SimpleNamespace(ensure_write=lambda: True, is_write_mode=lambda: True),
+            overview_service=SimpleNamespace(list_student_page=lambda **_kwargs: {"rows": []}),
         )
         pages.append(page)
         widget = page.enrollment_widget
@@ -107,24 +108,24 @@ def test_others_are_referred_to_a_manager_before_the_terms(center, profile, role
 
 @pytest.mark.parametrize("role", ["manager", "deputy"])
 def test_the_old_enrollment_is_restored(center, profile, role) -> None:  # noqa: F811
-    seen = profile(role, "Restore existing")
+    seen = profile(role, "Khôi phục ghi danh cũ")
     assert len(seen.asked) == 1 and "không có buổi nào đã dạy" in seen.asked[0]
     assert seen.priced == [] and _statuses(center) == ["ACTIVE"]
-    assert [item.message for item in seen.feedback] == ["Enrollment restored"]
+    assert [item.message for item in seen.feedback] == ["Đã khôi phục ghi danh"]
 
 
 @pytest.mark.parametrize("role", ["manager", "deputy"])
 def test_a_new_enrollment_is_made_on_purpose(center, profile, role) -> None:  # noqa: F811
-    seen = profile(role, "Create new Enrollment")
+    seen = profile(role, "Tạo ghi danh mới")
     assert seen.priced == [center.one] and _statuses(center) == ["WITHDRAWN", "ACTIVE"]
-    assert [item.message for item in seen.feedback] == ["Student enrolled"]
+    assert [item.message for item in seen.feedback] == ["Đã ghi danh"]
 
 
 @pytest.mark.parametrize("options", [
     {"answer": "Cancel"},
-    {"answer": "Restore existing", "reason": ("", False)},
-    {"answer": "Restore existing", "reason": ("   ", True)},
-    {"answer": "Create new Enrollment", "pricing": False},
+    {"answer": "Khôi phục ghi danh cũ", "reason": ("", False)},
+    {"answer": "Khôi phục ghi danh cũ", "reason": ("   ", True)},
+    {"answer": "Tạo ghi danh mới", "pricing": False},
 ], ids=["question", "reason", "no reason", "terms"])
 def test_cancelling_saves_nothing(center, profile, options) -> None:  # noqa: F811
     before = _rows(center)

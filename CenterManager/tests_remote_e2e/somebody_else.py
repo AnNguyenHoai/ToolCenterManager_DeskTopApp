@@ -78,7 +78,7 @@ def add_document(app: DesktopApp, path: str) -> None:
 
 
 def delete_document(app: DesktopApp, name: str) -> None:
-    widget = app.open_student(int(student_id)).documents_widget
+    widget = app.open_student(int(student_id), "documents_tab").documents_widget
     row = next(n for n, item in enumerate(widget._documents) if item.file_name == name)
     widget.container_layout.itemAt(row).widget().delete_btn.click()
 

@@ -83,7 +83,7 @@ def test_student_finance_remains_read_only():
     assert "update_income(" not in source
     assert "delete_income(" not in source
     assert "void_income(" not in source
-    assert "Open Finance Workspace" in source
+    assert "Mở mục Tài chính" in source
     assert "open_finance_clicked" in source
 
 

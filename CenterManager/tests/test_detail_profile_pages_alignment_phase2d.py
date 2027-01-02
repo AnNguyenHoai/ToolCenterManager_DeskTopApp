@@ -27,24 +27,19 @@ def test_student_detail_remains_v2_reference_surface():
     source = _source("student_workspace/student_detail_page.py")
     profile = _source("student_workspace/profile_widget.py")
 
-    assert "toolbar = Toolbar(self)" in source
+    assert "self.head = PageHead(" in source
     assert "self.tab_widget = Tabs(" in source
-    assert "DetailSection(" in source
-    assert "self.profile_section = DetailSection(" in profile
-    assert "DetailRow(" in profile
+    assert "self.details_grid = QGridLayout()" in profile
 
 
 def test_class_detail_uses_shared_entity_header_and_canonical_toolbar():
     source = _source("class_workspace/class_detail_page.py")
 
-    assert "toolbar = Toolbar(self)" in source
-    assert 'self.entity_header = EntityHeader(' in source
-    assert 'icon="class"' in source
-    assert 'self.edit_btn = PrimaryButton("Edit")' in source
-    assert 'self.entity_header.add_action(self.edit_btn)' in source
-    assert '"Assigned Teachers"' in source
-    assert '"Enrolled Students"' in source
-    assert '"Timeline"' in source
+    assert "self.head = PageHead(" in source
+    assert 'self.edit_btn = self.head.add(Button("Sửa lớp"' in source
+    assert '"Giáo viên"' in source
+    assert '"Học sinh"' in source
+    assert '"Lịch sử"' in source
     assert "📚" not in source
     assert "✏️" not in source
 

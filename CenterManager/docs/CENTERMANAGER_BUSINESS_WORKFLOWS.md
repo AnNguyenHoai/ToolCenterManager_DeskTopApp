@@ -92,9 +92,9 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 **Actors:** receptionist/manager/teacher according to capabilities. **Requirements:** STU-001..006/011/012.
 
 1. Open Student Workspace dashboard or list. Normal Student List and Student Overview **default to Active**; user can intentionally choose All or Archived.
-2. Search by code/name/guardian contact, apply filters/sort/pagination; exact Student ID is kept for detail navigation.
+2. Search by code/name/guardian contact, apply filters (status, class, tuition)/sort/pagination; exact Student ID is kept for detail navigation. The row shows classes, sessions left, debt **and** prepaid (not netted) and the guardian to call (STU-005).
 3. Create/update Student profile and guardian links under authorized WRITE; validate required name, code identity and uniqueness.
-4. In Detail view, inspect enrollments, session attendance, assessments, notes, timeline, related financial view. A row of the attendance and finance tables opens its session, tuition or income to be looked at; “Mở lớp” goes on to the class, and Back returns (SYS-010).
+4. In Detail view, the left column holds debt/prepaid, guardians, information and notes; the tabs hold enrollments, session attendance, assessments, notes, timeline, related financial view. A row of the attendance and finance tables opens its session, tuition or income to be looked at; “Mở lớp” goes on to the class, and Back returns (SYS-010).
 5. Archive a Student through lifecycle command; archive hides it from normal Active list **but not** historical debt, payment, audit or completed session records. The question names the classes whose Enrollments end, with debt or prepaid balance only for users with `finance.view`; the same transaction ends them like a withdrawal. A Student with an open tuition pause is refused until the pause ends. Reactivate explicitly; the question says that Enrollments stay ended (D-021, BUG-027).
 6. Export selected/filtered records under permitted READ without altering database.
 

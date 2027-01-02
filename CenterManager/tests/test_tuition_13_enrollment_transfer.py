@@ -104,7 +104,7 @@ def test_ui_requires_explicit_target_credit_and_reason():
         root / "src/centermanager/ui/enrollment_transfer_dialog.py"
     ).read_text(encoding="utf-8")
 
-    assert 'Button("Transfer class"' in widget
+    assert 'Button("Chuyển lớp"' in widget
     assert "self._transfer_service = transfer_service" in widget
     assert "EnrollmentTransferService.from_enrollment_service" not in widget
     assert "EnrollmentTransferDialog(" in widget
@@ -112,8 +112,8 @@ def test_ui_requires_explicit_target_credit_and_reason():
 
     assert "available_prepaid_credit" in dialog
     assert "transferred_credit=self._chosen_credit()" in dialog
-    assert "A transfer reason is required." in dialog
-    assert "Select target class" in dialog
+    assert "Hãy nhập lý do chuyển lớp." in dialog
+    assert "Chọn lớp" in dialog
 
 def test_transfer_uses_same_exact_withdrawal_session_boundary_as_manual_withdraw():
     root = Path(__file__).resolve().parents[1]

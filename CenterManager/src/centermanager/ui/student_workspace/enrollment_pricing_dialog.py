@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
+from centermanager.ui.design_system.desktop import set_role
 from centermanager.ui.design_system.foundation import AppDialog
 from centermanager.client.read_ahead import Read
 from centermanager.core.capabilities import Capability
@@ -28,6 +29,7 @@ from centermanager.ui.background_action import in_background
 from centermanager.ui.design_system.tokens import SPACING
 from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
 from centermanager.ui.unsaved_line import UnsavedLine
+from centermanager.ui.words import money_text
 
 
 class EnrollmentPricingDialog(AppDialog):
@@ -55,7 +57,7 @@ class EnrollmentPricingDialog(AppDialog):
         self._can_discount = AuthorizationService.allows(
             get_current_user(), Capability.TUITION_ENROLLMENT_OVERRIDE
         )
-        self.setWindowTitle("Enrollment tuition terms")
+        self.setWindowTitle("Học phí khi ghi danh")
         self.setMinimumWidth(480)
         self._build_ui()
         self._load_default_preview()
@@ -69,27 +71,27 @@ class EnrollmentPricingDialog(AppDialog):
         self.start_session = QSpinBox(self)
         self.start_session.setMinimum(1)
         self.start_session.valueChanged.connect(self._on_terms_changed)
-        form.addRow("Start from session", self.start_session)
+        form.addRow("Bắt đầu từ buổi", self.start_session)
 
         self.session_range = QLabel("—", self)
-        form.addRow("Effective range", self.session_range)
+        form.addRow("Các buổi của hợp đồng", self.session_range)
         self.remaining_sessions = QLabel("—", self)
-        form.addRow("Contracted sessions", self.remaining_sessions)
+        form.addRow("Số buổi", self.remaining_sessions)
         self.unit_fee = QLabel("—", self)
-        form.addRow("Gross unit fee", self.unit_fee)
+        form.addRow("Học phí mỗi buổi", self.unit_fee)
         self.suggested_fee = QLabel("—", self)
-        form.addRow("Gross agreed fee", self.suggested_fee)
+        form.addRow("Học phí trước giảm", self.suggested_fee)
         self.discount_amount_label = QLabel("—", self)
-        form.addRow("Discount snapshot", self.discount_amount_label)
+        form.addRow("Giảm giá", self.discount_amount_label)
         self.net_fee = QLabel("—", self)
-        form.addRow("Net contract fee", self.net_fee)
+        form.addRow("Học phí sau giảm", self.net_fee)
         layout.addLayout(form)
         self.start_note = QLabel("", self)
         self.start_note.setWordWrap(True)
         self.start_note.setVisible(False)
         layout.addWidget(self.start_note)
 
-        self.discount_enabled = QCheckBox("Apply manual enrollment discount", self)
+        self.discount_enabled = QCheckBox("Giảm học phí cho lần ghi danh này", self)
         self.discount_enabled.setVisible(self._can_discount)
         self.discount_enabled.toggled.connect(self._update_discount_state)
         self.discount_enabled.toggled.connect(self._on_terms_changed)
@@ -97,17 +99,17 @@ class EnrollmentPricingDialog(AppDialog):
 
         discount_form = QFormLayout()
         self.discount_type = QComboBox(self)
-        self.discount_type.addItem("Fixed amount", "FIXED")
-        self.discount_type.addItem("Percentage", "PERCENT")
+        self.discount_type.addItem("Số tiền", "FIXED")
+        self.discount_type.addItem("Phần trăm", "PERCENT")
         self.discount_type.currentIndexChanged.connect(self._on_terms_changed)
-        discount_form.addRow("Discount type", self.discount_type)
+        discount_form.addRow("Kiểu giảm", self.discount_type)
         self.discount_value = QLineEdit(self)
-        self.discount_value.setPlaceholderText("Amount or percent")
+        self.discount_value.setPlaceholderText("Số tiền hoặc phần trăm")
         self.discount_value.textChanged.connect(self._on_terms_changed)
-        discount_form.addRow("Discount value", self.discount_value)
+        discount_form.addRow("Mức giảm", self.discount_value)
         self.discount_reason = QLineEdit(self)
-        self.discount_reason.setPlaceholderText("Required audit reason")
-        discount_form.addRow("Discount reason", self.discount_reason)
+        self.discount_reason.setPlaceholderText("Bắt buộc nhập")
+        discount_form.addRow("Lý do giảm", self.discount_reason)
         layout.addLayout(discount_form)
         self._update_discount_state(False)
 
@@ -123,14 +125,16 @@ class EnrollmentPricingDialog(AppDialog):
             QDialogButtonBox.StandardButton.Cancel | QDialogButtonBox.StandardButton.Ok,
             parent=self,
         )
+        ok_button = self.buttons.button(QDialogButtonBox.StandardButton.Ok)
+        ok_button.setText("Ghi danh")
+        set_role(ok_button, "primary")
         self.buttons.accepted.connect(self._accept_if_valid)
         self.buttons.rejected.connect(self.reject)
         layout.addWidget(self.buttons)
 
     @staticmethod
     def _money_text(value) -> str:
-        amount = Decimal(value)
-        return f"{amount:,.0f}"
+        return money_text(Decimal(value))
 
     def _discount_preview_kwargs(self) -> dict:
         if not self.discount_enabled.isChecked():
@@ -186,7 +190,7 @@ class EnrollmentPricingDialog(AppDialog):
         self._preview = preview
         self.error_label.setText("")
         self.session_range.setText(
-            f"#{preview['enrolled_from_session']} → #{preview['enrolled_until_session']}"
+            f"{preview['enrolled_from_session']}–{preview['enrolled_until_session']}"
         )
         self.remaining_sessions.setText(str(preview["planned_sessions"]))
         self.unit_fee.setText(self._money_text(preview["unit_fee"]))
@@ -225,13 +229,13 @@ class EnrollmentPricingDialog(AppDialog):
             return
         if self.discount_enabled.isChecked() and self._preview["discount_amount"] > 0:
             if not self.discount_reason.text().strip():
-                self.error_label.setText("A reason is required for a manual discount.")
+                self.error_label.setText("Hãy nhập lý do giảm giá.")
                 return
         self.accept()
 
     def enrollment_kwargs(self) -> dict:
         if self._preview is None:
-            raise EnrollmentValidationError("Enrollment pricing is unavailable.")
+            raise EnrollmentValidationError("Chưa tính được học phí của lần ghi danh này.")
         # The service sets the last session, also when a session was cancelled meanwhile.
         result = {"enrolled_from_session": self._preview["enrolled_from_session"]}
         if self.discount_enabled.isChecked():

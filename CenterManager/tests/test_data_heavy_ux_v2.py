@@ -164,7 +164,7 @@ def test_student_list_is_representative_data_heavy_v2_migration():
 
     assert "SearchToolbar" in source
     assert "BulkActionBar" in source
-    assert "TableDensity.COMPACT" in source
+    assert "self.data_table = DataTable(" in source
     assert "filters_changed.connect" in source
     assert "data_index_for_visible_row" in source
     assert "set_loading" in source

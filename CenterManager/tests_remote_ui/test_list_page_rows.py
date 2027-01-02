@@ -69,7 +69,7 @@ def test_archive_on_page_two_archives_the_class_shown(desktop) -> None:
     page.data_table.table.selectRow(3)
     key, name = _key(page.data_table.table, 3), page.data_table.table.item(3, 0).text()
     page.bulk_archive_btn.click()
-    assert [title for title, _text in window.messages] == ["Confirm Archive"]
+    assert [title for title, _text in window.messages] == ["Lưu trữ lớp"]
     assert f"- {name}\n" in window.messages[0][1]
     with window.factory() as db:
         assert db.get(Class, key).deleted_at is not None

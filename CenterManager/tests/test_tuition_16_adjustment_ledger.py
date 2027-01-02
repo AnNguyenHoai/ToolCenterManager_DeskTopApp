@@ -119,8 +119,8 @@ def test_legacy_refund_api_routes_through_first_class_ledger():
 
 def test_active_enrollment_ui_exposes_refund_and_non_cash_credit_actions():
     source = (_root() / "src/centermanager/ui/student_workspace/enrollment_widget.py").read_text(encoding="utf-8")
-    assert 'Button("Refund tuition"' in source
-    assert 'Button("Tuition credit"' in source
+    assert 'Button("Hoàn học phí"' in source
+    assert 'Button("Giảm học phí"' in source
     assert "self._adjustment_service.preview(enrollment.id)" in source
     assert "self._adjustment_service.refund(" in source
     assert "self._adjustment_service.credit_adjustment(" in source
@@ -128,4 +128,4 @@ def test_active_enrollment_ui_exposes_refund_and_non_cash_credit_actions():
     assert 'command = ("ui-refund", enrollment.id, amount' in source
     assert 'command = ("ui-credit", enrollment.id, amount' in source
     assert source.count("idempotency_key=key") == 2
-    assert '["CASH", "BANK"]' in source
+    assert '{"Tiền mặt": "CASH", "Ngân hàng": "BANK"}' in source

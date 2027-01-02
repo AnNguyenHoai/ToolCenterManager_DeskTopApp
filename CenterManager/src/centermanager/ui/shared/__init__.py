@@ -3,7 +3,6 @@
 from .metric_card import MetricCard
 from .statistic_grid import StatisticGrid
 from .activity_card import ActivityCard
-from .timeline_card import TimelineCard
 from .warning_banner import WarningBanner
 from .empty_state import EmptyState
 from .error_state import ErrorState
@@ -20,7 +19,6 @@ __all__ = [
     "MetricCard",
     "StatisticGrid",
     "ActivityCard",
-    "TimelineCard",
     "WarningBanner",
     "EmptyState",
     "ErrorState",

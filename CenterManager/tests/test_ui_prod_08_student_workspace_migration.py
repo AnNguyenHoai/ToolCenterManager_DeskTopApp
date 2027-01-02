@@ -41,7 +41,7 @@ def test_student_list_uses_v2_table_states_feedback_and_confirmation() -> None:
 
 def test_student_list_parent_search_uses_server_query_contract() -> None:
     text = assert_parses("student_workspace/student_list_page.py")
-    assert "search_students_page(" in text
+    assert "list_student_page(" in text
     assert "get_parents_for_student" not in text
     assert "set_server_data(" in text
     assert "page_requested.connect" in text
@@ -49,14 +49,14 @@ def test_student_list_parent_search_uses_server_query_contract() -> None:
 
 def test_student_form_uses_canonical_save_flow_and_inline_validation() -> None:
     text = assert_parses("students/student_form_dialog.py")
-    for expected in ("FormSection", "FormField", "begin_save", "Saving…", "save_succeeded", "Student saved ✓", "full_name_field.set_error"):
+    for expected in ("FormSection", "FormField", "begin_save", "Đang lưu…", "save_succeeded", "Đã lưu hồ sơ học sinh", "full_name_field.set_error"):
         assert expected in text
     assert "QMessageBox" not in text
 
 
 def test_student_detail_uses_v2_tabs_detail_sections_and_content_states() -> None:
     text = assert_parses("student_workspace/student_detail_page.py")
-    for expected in ("Tabs(", "DetailSection", "EditStateBanner", "EmptyState", "ErrorState", "ConfirmationDialog"):
+    for expected in ("Tabs(", "ProfileWidget(", "EditStateBanner", "EmptyState", "ErrorState", "ConfirmationDialog"):
         assert expected in text
     assert "QTabWidget" not in text
     assert "QMessageBox" not in text
@@ -64,7 +64,7 @@ def test_student_detail_uses_v2_tabs_detail_sections_and_content_states() -> Non
 
 def test_enrollment_uses_design_system_and_safe_transition_feedback() -> None:
     text = assert_parses("student_workspace/enrollment_widget.py")
-    for expected in ("Card(", "Badge.from_status", "EditStateBanner", "ConfirmationDialog", "Enrollment completed", "Enrollment withdrawn"):
+    for expected in ("Card(", "state_tone(", "NoticeStrip", "ConfirmationDialog", "Đã hoàn thành khóa", "Đã cho nghỉ"):
         assert expected in text
     assert "QMessageBox" not in text
 

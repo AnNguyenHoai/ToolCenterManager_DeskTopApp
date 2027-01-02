@@ -14,7 +14,7 @@ from centermanager.ui.design_system.foundation import (
     Input,
     Select,
 )
-from centermanager.ui.design_system.tokens import COLORS, COMPONENT_METRICS, RADIUS, SPACING
+from centermanager.ui.design_system.tokens import COMPONENT_METRICS, SPACING
 
 
 class SearchToolbar(QWidget):
@@ -75,7 +75,7 @@ class SearchToolbar(QWidget):
             options = list(filter_config.get("options") or [])
             combo = Select(
                 options,
-                placeholder="Tất cả",
+                placeholder=str(filter_config.get("all") or f"{label}: tất cả"),
                 size=ComponentSize.MEDIUM,
                 parent=self,
             )
@@ -98,6 +98,13 @@ class SearchToolbar(QWidget):
         self.clear_btn.setAccessibleName("Xóa từ tìm và bộ lọc")
         self.clear_btn.clicked.connect(self.clear)
         layout.addWidget(self.clear_btn)
+
+    def add_button(self, text: str, callback) -> Button:
+        """A button for what the selects do not hold, before the one that clears."""
+        button = Button(text, variant=ButtonVariant.SECONDARY, size=ComponentSize.MEDIUM, parent=self)
+        button.clicked.connect(lambda _checked=False: callback())
+        self.layout().insertWidget(self.layout().indexOf(self.clear_btn), button)
+        return button
 
     def _on_filter_changed(self, key: str, text: str) -> None:
         combo = self.filter_controls[key]

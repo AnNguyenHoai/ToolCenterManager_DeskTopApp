@@ -79,7 +79,7 @@ def _press(box: QMessageBox, text: str) -> None:
 
 
 def _upload(window):
-    widget = window.open_student(window.ids.student).documents_widget
+    widget = window.open_student(window.ids.student, "documents_tab").documents_widget
     widget.upload_btn.click()
     assert widget.transfer.busy
     return widget
@@ -154,7 +154,7 @@ def test_a_failure_after_closing_opens_no_box(opened, monkeypatch) -> None:
         failed.append(1)
         raise httpx.ConnectError("refused")
 
-    page = opened.open_student(opened.ids.student)
+    page = opened.open_student(opened.ids.student, "documents_tab")
     monkeypatch.setattr(opened.transport, "request", fail)
     page.documents_widget.upload_btn.click()
     opened.answer = lambda box: _press(box, CLOSE)
@@ -187,7 +187,7 @@ def test_an_export_is_named_in_the_question(opened, monkeypatch, tmp_path) -> No
     target = tmp_path / "Học sinh.xlsx"
     monkeypatch.setattr(QFileDialog, "getSaveFileName", staticmethod(
         lambda *_args, **_kwargs: (str(target), "")))
-    line = opened.open_student(opened.ids.student).documents_widget.transfer
+    line = opened.open_student(opened.ids.student, "documents_tab").documents_widget.transfer
 
     def write(path) -> None:
         assert opened.go_on.wait(30)

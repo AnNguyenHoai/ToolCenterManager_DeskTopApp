@@ -61,7 +61,7 @@ def test_transfer_dialog_moves_the_whole_credit_when_it_is_withheld(qtbot) -> No
     assert dialog.full_credit_label.text() == (
         "Toàn bộ số dư trả trước (nếu có) sẽ được chuyển theo"
     )
-    assert "800,000 VND" in dialog.target_fee_label.text()
+    assert "800.000 đ" in dialog.target_fee_label.text()
     dialog.transfer_button.click()
     assert transfers.commands == [
         {"source": 7, "target": 20, "reason": "Level", "transfer_all_credit": True}
@@ -73,7 +73,7 @@ def test_transfer_dialog_is_unchanged_when_the_credit_is_visible(qtbot, credit) 
     dialog, transfers = _transfer_dialog(qtbot, credit)
 
     assert dialog.credit_input.isVisible() and not dialog.full_credit_label.isVisible()
-    assert dialog.available_credit_label.text() == f"{credit:,.0f} VND"
+    assert dialog.available_credit_label.text() == f"{credit:,.0f} đ".replace(",", ".")
     dialog.transfer_button.click()
     assert transfers.commands == [
         {"source": 7, "target": 20, "reason": "Level", "transferred_credit": credit}
@@ -97,8 +97,8 @@ def test_transfer_dialog_sends_the_exact_balance_or_the_entered_amount(qtbot) ->
 def test_transfer_dialog_shows_the_kept_discount(qtbot, credit, overridden) -> None:
     """BUG-024: also to a user who may not see the balances."""
     dialog, _ = _transfer_dialog(qtbot, credit, overridden)
-    assert dialog.kept_discount_label.text() == "160,000 VND"
-    assert dialog.net_fee_label.text() == "640,000 VND"
+    assert dialog.kept_discount_label.text() == "160.000 đ"
+    assert dialog.net_fee_label.text() == "640.000 đ"
     assert dialog.override_label.isVisible() is overridden
     dialog.target_combo.setCurrentIndex(0)
     assert dialog.kept_discount_label.text() == dialog.net_fee_label.text() == "—"
@@ -116,7 +116,7 @@ def test_timeline_shows_a_payment_without_its_withheld_details(qtbot) -> None:
                       description="Kept", created_at=now - timedelta(hours=1)),
     ])
     texts = [label.text() for label in widget.findChildren(QLabel)]
-    assert "Income Recorded" in texts and "Kept" in texts
+    assert "Ghi thu" in texts and "Kept" in texts
     assert "None" not in texts
 
 
@@ -144,5 +144,5 @@ def test_duplicate_review_shows_a_dash_for_a_withheld_total(monkeypatch, qtbot, 
     dialog._repair_legacy_duplicates()
 
     assert len(texts) == 1
-    assert f"Active tuition amount: {shown}\n" in texts[0]
-    assert "Tuition Income rows to re-attribute: 1" in texts[0]
+    assert f"Học phí đã thu: {shown}\n" in texts[0]
+    assert "Số khoản thu học phí sẽ chuyển sang: 1" in texts[0]

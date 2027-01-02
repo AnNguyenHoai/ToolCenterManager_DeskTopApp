@@ -9,8 +9,8 @@ from typing import Optional, List
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
-    QScrollArea, QFrame, QSizePolicy, QMessageBox, QTabWidget, QInputDialog, QDialog
+    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QProgressBar, QPushButton,
+    QScrollArea, QFrame, QMessageBox, QInputDialog, QDialog
 )
 
 from centermanager.ui.find_widgets import widgets_in
@@ -18,16 +18,16 @@ from centermanager.core.capabilities import Capability
 from centermanager.core.data_areas import DataArea
 from centermanager.models.class_ import Class
 from centermanager.models.teacher import Teacher
-from centermanager.models.student import Student
 from centermanager.services.class_service import ClassService, ClassNotFoundError
 from centermanager.services.class_timeline_service import ClassTimelineService
 from centermanager.services.teacher_assignment_service import TeacherAssignmentService
 from centermanager.services.session_service import SessionService
 from centermanager.services.attendance_service import AttendanceService
-from centermanager.ui.design_system import PrimaryButton, SecondaryButton
-from centermanager.ui.design_system.foundation import ButtonVariant, EmptyState, Toolbar
+from centermanager.ui.design_system.desktop import set_role
+from centermanager.ui.design_system.form_detail import DetailSection
+from centermanager.ui.design_system.foundation import Button, ButtonVariant, EmptyState, Tabs
+from centermanager.ui.design_system.page import FactLine, NoticeStrip, PageHead
 from centermanager.ui.page_loading import Read, at_once, show_change
-from centermanager.ui.shared import EntityHeader
 from centermanager.ui.design_system.tokens import COLORS, SPACING
 from centermanager.ui.class_workspace.class_form_dialog import ClassFormDialog
 from centermanager.ui.class_workspace.class_assignment_dialog import ClassAssignmentDialog
@@ -46,6 +46,7 @@ from centermanager.ui.shared.record_list import RecordList
 from centermanager.ui.shared.row_actions import RowAction
 from centermanager.ui.edit_access import can, restrict, server_mode
 from centermanager.ui.remote_errors import shown_by_main_window
+from centermanager.ui.words import dates_text, state_text, state_tone
 
 logger = logging.getLogger(__name__)
 
@@ -55,6 +56,8 @@ class ClassDetailPage(QWidget):
         DataArea.CLASSES, DataArea.ENROLLMENTS, DataArea.SESSIONS, DataArea.STUDENTS,
         DataArea.TEACHERS,
     })
+
+    HAS_OWN_HEAD = True
 
     back_clicked = Signal()
     class_updated = Signal()
@@ -91,101 +94,45 @@ class ClassDetailPage(QWidget):
 
     def _setup_ui(self) -> None:
         main_layout = QVBoxLayout(self)
-        main_layout.setContentsMargins(0, 0, 0, 0)
-        main_layout.setSpacing(0)
+        main_layout.setContentsMargins(0, SPACING["xs"], 0, 0)
+        main_layout.setSpacing(SPACING["md"])
 
-        toolbar = Toolbar(self)
-        self.back_btn = toolbar.add_action(
-            "Back",
-            self.back_clicked.emit,
-            variant=ButtonVariant.GHOST,
-            align="start",
+        self.head = PageHead("Lớp học", back="Quay lại", parent=self)
+        self.back_btn = self.head.back_button
+        self.head.back_clicked.connect(self.back_clicked)
+        self.name_label = self.head.title_label
+        self.status_badge = self.head.status_badge
+        self.edit_btn = self.head.add(Button("Sửa lớp", variant=ButtonVariant.SECONDARY))
+        self.edit_btn.clicked.connect(self._on_edit)
+        self.add_session_btn = self.head.add(Button("Thêm buổi học"))
+        self.add_session_btn.clicked.connect(self._on_add_session)
+        self.head.more.add(
+            "Tải lại", lambda: show_change(self, lambda: self.load_class(self._current_class_id))
         )
-        main_layout.addWidget(toolbar)
+        main_layout.addWidget(self.head)
 
-        # Overview tab (no tabs, just scroll)
         self.overview_tab = self._create_overview_tab()
-        main_layout.addWidget(self.overview_tab)
+        main_layout.addWidget(self.overview_tab, 1)
 
         self.not_loaded_state = EmptyState(icon=None, title="", description="", parent=self)
         self.not_loaded_state.setVisible(False)
-        main_layout.addWidget(self.not_loaded_state)
+        main_layout.addWidget(self.not_loaded_state, 1)
 
     def _create_overview_tab(self) -> QWidget:
-        tab = QWidget()
-        layout = QVBoxLayout(tab)
+        """The facts of the class, what needs attention, and the three tabs."""
+        content = QWidget()
+        layout = QVBoxLayout(content)
         layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(SPACING["md"])
 
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
-        container = QWidget()
-        container_layout = QVBoxLayout(container)
-        container_layout.setContentsMargins(SPACING['md'], SPACING['lg'], SPACING['md'], SPACING['lg'])
-        container_layout.setSpacing(SPACING['xl'])
-
-        self.entity_header = EntityHeader(
-            icon="class",
-            parent=container,
-        )
-        self.profile_widget = self.entity_header
-        self.name_label = self.entity_header.title_label
-        self.code_label = self.entity_header.identifier_label
-        self.status_badge = self.entity_header
-        self.course_label = self.entity_header.subtitle_label
-
-        self.edit_btn = PrimaryButton("Edit")
-        self.edit_btn.setFixedHeight(34)
-        self.edit_btn.clicked.connect(self._on_edit)
-        self.entity_header.add_action(self.edit_btn)
-        container_layout.addWidget(self.entity_header)
-
-        # Divider
-        container_layout.addWidget(self._divider())
-
-        # Stats
         self.stats_widget = self._create_stats()
-        container_layout.addWidget(self.stats_widget)
+        layout.addWidget(self.stats_widget)
 
-        # Teacher Assignment
-        self.teacher_section = self._create_section("Assigned Teachers")
-        self.teacher_container = QWidget()
-        self.teacher_layout = QVBoxLayout(self.teacher_container)
-        self.teacher_layout.setSpacing(SPACING['sm'])
-        self.teacher_layout.setContentsMargins(0, 0, 0, 0)
-        self.teacher_list = RecordList()
-        self.teacher_layout.addWidget(self.teacher_list)
-        self.teacher_section.layout().addWidget(self.teacher_container)
-        container_layout.addWidget(self.teacher_section)
-
-        # Students
-        self.student_section = self._create_section("Enrolled Students")
-        self.student_container = QWidget()
-        self.student_layout = QVBoxLayout(self.student_container)
-        self.student_layout.setSpacing(SPACING['sm'])
-        self.student_layout.setContentsMargins(0, 0, 0, 0)
-        self.student_list = RecordList()
-        self.student_layout.addWidget(self.student_list)
-        self.student_section.layout().addWidget(self.student_container)
-        container_layout.addWidget(self.student_section)
-
-        # Schedule with Add button
-        schedule_section = QWidget()
-        schedule_layout = QVBoxLayout(schedule_section)
-        schedule_layout.setContentsMargins(0, 0, 0, 0)
-        schedule_layout.setSpacing(SPACING['xs'])
-
-        schedule_header = QHBoxLayout()
-        title_label = QLabel("Weekly Schedule")
-        title_label.setStyleSheet(f"font-size: 16px; font-weight: 600; color: {COLORS['text_primary']};")
-        schedule_header.addWidget(title_label)
-        schedule_header.addStretch()
-        self.add_session_btn = PrimaryButton("Add Session")
-        self.add_session_btn.setFixedHeight(30)
-        self.add_session_btn.clicked.connect(self._on_add_session)
-        schedule_header.addWidget(self.add_session_btn)
-        schedule_layout.addLayout(schedule_header)
-        schedule_layout.addWidget(self._divider())
+        self.contract_strip = NoticeStrip(parent=content)
+        self.contract_label = self.contract_strip.label
+        self.contract_strip.action_clicked.connect(self._on_renew_contracts)
+        self.contract_strip.hide()
+        layout.addWidget(self.contract_strip)
 
         self.schedule_widget = ClassScheduleWidget(
             self._session_service,
@@ -194,61 +141,93 @@ class ClassDetailPage(QWidget):
             self._collaboration_manager,
         )
         self.schedule_widget.session_updated.connect(self._on_data_changed)
-        schedule_layout.addWidget(self.schedule_widget)
-        container_layout.addWidget(schedule_section)
 
-        # Timeline
+        self.student_container = QWidget()
+        self.student_layout = QVBoxLayout(self.student_container)
+        self.student_layout.setContentsMargins(0, 0, 0, 0)
+        self.student_layout.setSpacing(SPACING["sm"])
+        self.student_list = RecordList()
+        self.student_layout.addWidget(self.student_list)
+
+        self.tabs = Tabs(content)
+        self.tabs.addTab(self._tab(self.schedule_widget), "Buổi học")
+        self.tabs.addTab(self._scrolling_tab(self.student_container), "Học sinh")
+        self.tabs.addTab(self._scrolling_tab(self._create_info()), "Thông tin lớp")
+        layout.addWidget(self.tabs, 1)
+        return content
+
+    def _create_info(self) -> QWidget:
+        info = QWidget()
+        layout = QVBoxLayout(info)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(SPACING["xl"])
+
+        contract = DetailSection("Khóa học", parent=info)
+        self.course_row = contract.add_row("Khóa học")
+        self.capacity_row = contract.add_row("Sĩ số tối đa")
+        self.dates_row = contract.add_row("Thời gian")
+        self.course_label = self.course_row.value_label
+        self.capacity_label = self.capacity_row.value_label
+        layout.addWidget(contract)
+
+        self.teacher_container = QWidget()
+        self.teacher_layout = QVBoxLayout(self.teacher_container)
+        self.teacher_layout.setContentsMargins(0, 0, 0, 0)
+        self.teacher_layout.setSpacing(SPACING["sm"])
+        self.teacher_list = RecordList()
+        self.teacher_layout.addWidget(self.teacher_list)
+        layout.addWidget(self._section("Giáo viên", self.teacher_container))
+
         self.timeline_widget = TimelineWidget()
-        timeline_section = self._create_section("Timeline")
-        timeline_section.layout().addWidget(self.timeline_widget)
-        container_layout.addWidget(timeline_section)
+        layout.addWidget(self._section("Lịch sử", self.timeline_widget))
+        layout.addStretch()
+        return info
 
-        container_layout.addStretch()
-        scroll.setWidget(container)
-        layout.addWidget(scroll)
+    @staticmethod
+    def _tab(content: QWidget) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(0, SPACING["md"], 0, 0)
+        layout.addWidget(content)
+        return page
 
-        return tab
+    def _scrolling_tab(self, content: QWidget) -> QWidget:
+        inside = QWidget()
+        layout = QVBoxLayout(inside)
+        layout.setContentsMargins(0, 0, SPACING["sm"], 0)
+        layout.addWidget(content)
+        layout.addStretch()
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setWidget(inside)
+        return self._tab(scroll)
 
-    def _divider(self) -> QFrame:
-        line = QFrame()
-        line.setFrameShape(QFrame.Shape.HLine)
-        line.setFrameShadow(QFrame.Shadow.Sunken)
-        line.setStyleSheet(f"background-color: {COLORS['border_default']}; height: 1px;")
-        return line
-
-    def _create_section(self, title: str) -> QWidget:
+    @staticmethod
+    def _section(title: str, content: QWidget) -> QWidget:
         section = QWidget()
         layout = QVBoxLayout(section)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(SPACING['xs'])
-        title_label = QLabel(title)
-        title_label.setStyleSheet(f"font-size: 16px; font-weight: 600; color: {COLORS['text_primary']};")
-        layout.addWidget(title_label)
-        layout.addWidget(self._divider())
+        layout.setSpacing(SPACING["sm"])
+        layout.addWidget(set_role(QLabel(title), "sectionTitle"))
+        layout.addWidget(content)
         return section
 
     def _create_stats(self) -> QWidget:
-        widget = QWidget()
-        layout = QHBoxLayout(widget)
-        layout.setSpacing(SPACING['xl'])
-        self.students_label = QLabel("0 students")
-        self.students_label.setStyleSheet(f"font-size: 14px; color: {COLORS['text_secondary']};")
-        self.capacity_label = QLabel("Capacity: Unlimited")
-        self.capacity_label.setStyleSheet(f"font-size: 14px; color: {COLORS['text_secondary']};")
-        layout.addWidget(self.students_label)
-        layout.addWidget(self.capacity_label)
-        self.contract_label = QLabel()
-        self.contract_label.setStyleSheet(
-            f"font-size: 14px; color: {COLORS['text_primary']}; "
-            f"background: {COLORS['warning_bg']}; padding: 2px 8px; border-radius: 4px;"
-        )
-        self.contract_label.setVisible(False)
-        layout.addWidget(self.contract_label)
-        layout.addStretch()
-        return widget
+        facts = FactLine(self)
+        self.teachers_label = facts.add("Giáo viên", share=1)
+        self.schedule_label = facts.add("Lịch", share=1)
+        self.students_label = facts.add("Sĩ số")
+        self.taught_label = facts.add("Đã dạy")
+        self.taught_bar = facts.add_widget(set_role(QProgressBar(), "thin"))
+        self.taught_bar.setTextVisible(False)
+        self.taught_bar.setFixedWidth(96)
+        return facts
 
     def _show_empty(self) -> None:
         self.overview_tab.setVisible(False)
+        self.edit_btn.setVisible(False)
+        self.add_session_btn.setVisible(False)
 
     def _show_not_loaded(self, title: str, text: str) -> None:
         self._show_empty()
@@ -260,6 +239,8 @@ class ClassDetailPage(QWidget):
     def _show_detail(self) -> None:
         self.not_loaded_state.setVisible(False)
         self.overview_tab.setVisible(True)
+        self.edit_btn.setVisible(True)
+        self.add_session_btn.setVisible(True)
 
     def reads_for(self, class_id: int):
         """What ``load_class`` reads; an archived class is only known as such afterwards."""
@@ -283,6 +264,8 @@ class ClassDetailPage(QWidget):
                 class_obj = self._class_service.get_class_with_details(class_id)
             except ClassNotFoundError:
                 class_obj = self._class_service.get_archived_class_with_details(class_id)
+            if class_obj.id != self._current_class_id:
+                self.tabs.setCurrentIndex(0)
             self._archived_read_only = class_obj.deleted_at is not None
             self._current_class_id = class_obj.id
             self._current_class = class_obj
@@ -292,24 +275,31 @@ class ClassDetailPage(QWidget):
         except ClassNotFoundError:
             logger.warning("Class %s not found", class_id)
             self._show_not_loaded(
-                "Lớp này không còn trong dữ liệu", "Có thể người khác vừa xóa. Bấm Back để quay lại."
+                "Lớp này không còn trong dữ liệu", "Có thể người khác vừa xóa. Bấm nút quay lại ở đầu trang."
             )
         except Exception as e:
             logger.exception(f"Error loading class {class_id}")
-            self._show_not_loaded("Chưa tải được lớp", "Bấm Back để quay lại rồi mở lại.")
+            self._show_not_loaded("Chưa tải được lớp", "Quay lại rồi mở lại lớp.")
 
     def _populate(self, class_obj: Class) -> None:
-        self.entity_header.set_identity(
-            title=class_obj.name,
-            identifier=class_obj.name,
-            status="ARCHIVED · READ ONLY" if self._archived_read_only else (class_obj.status or ""),
-            subtitle=f"Course: {class_obj.course or '-'}",
+        archived = self._archived_read_only
+        self.head.set_title(class_obj.name)
+        state = "ARCHIVED" if archived else class_obj.status
+        self.head.set_status(
+            "Đã lưu trữ · chỉ xem" if archived else state_text(state), state_tone(state)
         )
+        capacity = class_obj.capacity
         self.students_label.setText(
-            "Historical enrollment roster" if self._archived_read_only
-            else f"{class_obj.student_count} students"
+            "Học sinh cũ của lớp" if archived
+            else f"{class_obj.student_count} / {capacity} em" if capacity
+            else f"{class_obj.student_count} em"
         )
-        self.capacity_label.setText(f"Capacity: {class_obj.capacity if class_obj.capacity else 'Unlimited'}")
+        self.teachers_label.setText(
+            ", ".join(teacher.full_name for teacher in class_obj.teachers) or "Chưa phân công"
+        )
+        self.course_label.setText(class_obj.course or "—")
+        self.capacity_label.setText(f"{capacity} em" if capacity else "Không giới hạn")
+        self.dates_row.set_value(dates_text(class_obj.start_date, class_obj.end_date))
 
         self._update_contract_alert(class_obj.id)
 
@@ -321,18 +311,30 @@ class ClassDetailPage(QWidget):
 
         # Schedule
         self.schedule_widget.set_class(class_obj.id)
+        self._show_progress()
 
         # Timeline
         events = self._timeline_service.get_class_timeline(class_obj.id)
         self.timeline_widget.set_events(events)
 
+    def _show_progress(self) -> None:
+        """Said by the list of the lessons, which has just been read."""
+        self.schedule_label.setText(self.schedule_widget.schedule_text())
+        taught = self.schedule_widget.taught_count()
+        planned = self._current_class.planned_sessions if self._current_class else None
+        self.taught_label.setText(f"{taught} / {planned} buổi" if planned else f"{taught} buổi")
+        self.taught_bar.setVisible(bool(planned))
+        if planned:
+            self.taught_bar.setRange(0, planned)
+            self.taught_bar.setValue(min(taught, planned))
+
     def _update_contract_alert(self, class_id: int) -> None:
         alerts = (
             {} if self._archived_read_only else self._class_service.get_contract_alerts([class_id])
         )
-        text = alert_text(alerts.get(class_id))
-        self.contract_label.setText(text)
-        self.contract_label.setVisible(bool(text))
+        self.contract_strip.say(
+            alert_text(alerts.get(class_id)), "Gia hạn hợp đồng" if may_renew() else ""
+        )
 
     def _can_manage_teacher_assignments(self) -> bool:
         if server_mode():
@@ -352,37 +354,53 @@ class ClassDetailPage(QWidget):
         for button in widgets_in(self.student_container, QPushButton):
             button.setEnabled(can_mutate)
             restrict(button, *button.property("rpcMethods"), needs=button.property("needs") or "")
+        self.contract_strip.action_button.setEnabled(can_mutate)
+
+    def _row(self, name: str, code: str, *buttons: QPushButton) -> QWidget:
+        row = QWidget()
+        row.setObjectName("ClassPersonRow")
+        row.setStyleSheet(
+            f"QWidget#ClassPersonRow {{ border-bottom: 1px solid {COLORS['border_subtle']}; }}"
+        )
+        layout = QHBoxLayout(row)
+        layout.setContentsMargins(SPACING["md"], SPACING["xs"], SPACING["sm"], SPACING["xs"])
+        layout.setSpacing(SPACING["md"])
+        name_label = set_role(QLabel(name), "strong")
+        name_label.setTextFormat(Qt.TextFormat.PlainText)
+        name_label.setMinimumWidth(240)
+        layout.addWidget(name_label)
+        layout.addWidget(set_role(QLabel(code), "quiet"))
+        layout.addStretch()
+        for button in buttons:
+            button.setAccessibleName(f"{button.text()}: {name}")
+            layout.addWidget(button)
+        return row
+
+    @staticmethod
+    def _buttons_below(layout, *buttons: QPushButton) -> None:
+        line = QWidget()
+        row = QHBoxLayout(line)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(SPACING["sm"])
+        for button in buttons:
+            row.addWidget(button)
+        row.addStretch()
+        layout.addWidget(line)
 
     def _update_teachers(self, teachers: List[Teacher]) -> None:
         self._clear_rows(self.teacher_list, self.teacher_layout)
-
-        if not teachers:
-            btn = QPushButton("Assign Teacher")
-            btn.setStyleSheet(f"color: {COLORS['action_primary']}; background: transparent; border: none; font-size: 14px;")
-            btn.clicked.connect(self._on_assign_teacher)
-            self.teacher_layout.addWidget(btn)
-            self._apply_dynamic_write_state()
-            return
-
         for teacher in teachers:
-            w = QWidget()
-            layout = QHBoxLayout(w)
-            layout.setContentsMargins(0, 2, 0, 2)
-            label = QLabel(f"{teacher.full_name} ({teacher.teacher_code})")
-            label.setStyleSheet(f"font-size: 14px; color: {COLORS['text_primary']};")
-            layout.addWidget(label)
-            layout.addStretch()
-            remove_btn = QPushButton("Remove")
-            remove_btn.setStyleSheet("color: #d32f2f; background: transparent; border: none;")
+            remove_btn = set_role(QPushButton("Gỡ"), "link")
             remove_btn.clicked.connect(lambda checked, tid=teacher.id: self._on_remove_teacher(tid))
-            layout.addWidget(remove_btn)
-            self.teacher_list.add_row(w, teacher.id, partial(self._teacher_actions, teacher.id))
+            self.teacher_list.add_row(
+                self._row(teacher.full_name, teacher.teacher_code, remove_btn),
+                teacher.id, partial(self._teacher_actions, teacher.id),
+            )
         self.teacher_list.show_all_rows()
 
-        add_btn = QPushButton("Assign Another Teacher")
-        add_btn.setStyleSheet(f"color: {COLORS['action_primary']}; background: transparent; border: none; font-size: 14px;")
+        add_btn = QPushButton("Phân công giáo viên")
         add_btn.clicked.connect(self._on_assign_teacher)
-        self.teacher_layout.addWidget(add_btn)
+        self._buttons_below(self.teacher_layout, add_btn)
         self._apply_dynamic_write_state()
 
     def _update_students(self) -> None:
@@ -394,32 +412,14 @@ class ClassDetailPage(QWidget):
             students = (self._class_service.get_historical_enrolled_students(self._current_class_id)
                         if self._archived_read_only
                         else self._class_service.get_enrolled_students(self._current_class_id))
-        except Exception as e:
+        except Exception:
             logger.exception("Error loading students")
             students = []
 
-        if not students:
-            btn = QPushButton("Enroll Student")
-            btn.setStyleSheet(f"color: {COLORS['action_primary']}; background: transparent; border: none; font-size: 14px;")
-            btn.clicked.connect(self._on_enroll_student)
-            btn.setProperty("rpcMethods", ["ClassService.enroll_student"])
-            self.student_layout.addWidget(btn)
-            self._apply_dynamic_write_state()
-            return
-
+        self.tabs.setTabText(1, f"Học sinh ({len(students)})")
         for student in students:
-            w = QWidget()
-            layout = QHBoxLayout(w)
-            layout.setContentsMargins(0, 2, 0, 2)
-            label = QLabel(f"{student.full_name} ({student.student_code})")
-            label.setStyleSheet(f"font-size: 14px; color: {COLORS['text_primary']};")
-            layout.addWidget(label)
-            layout.addStretch()
-            transfer_btn = QPushButton("Transfer")
-            transfer_btn.setStyleSheet(
-                f"color: {COLORS['action_primary']}; background: transparent; border: none;"
-            )
-            transfer_btn.setToolTip("Transfer this student to another active class.")
+            transfer_btn = set_role(QPushButton("Chuyển lớp"), "link")
+            transfer_btn.setToolTip("Chuyển học sinh sang lớp đang mở khác.")
             transfer_btn.clicked.connect(
                 lambda checked, sid=student.id: self._on_transfer_student(sid)
             )
@@ -427,34 +427,33 @@ class ClassDetailPage(QWidget):
                 "EnrollmentTransferService.preview", "EnrollmentTransferService.transfer",
             ])
             transfer_btn.setProperty("needs", Capability.ENROLLMENT_MANAGE.value)
-            layout.addWidget(transfer_btn)
-            withdraw_btn = QPushButton("Withdraw")
-            withdraw_btn.setStyleSheet("color: #d32f2f; background: transparent; border: none;")
+            withdraw_btn = set_role(QPushButton("Cho nghỉ"), "link")
             withdraw_btn.setToolTip(
-                "Withdraw from this class while preserving attendance, tuition, "
-                "payment, and Enrollment history."
+                "Cho học sinh nghỉ lớp này. Điểm danh, học phí, khoản đã đóng "
+                "và lịch sử ghi danh vẫn được giữ."
             )
             withdraw_btn.clicked.connect(
                 lambda checked, sid=student.id: self._on_withdraw_student(sid)
             )
             withdraw_btn.setProperty("rpcMethods", ["ClassService.withdraw_student"])
-            layout.addWidget(withdraw_btn)
-            self.student_list.add_row(w, student.id, partial(self._student_actions, student.id))
+            self.student_list.add_row(
+                self._row(student.full_name, student.student_code, transfer_btn, withdraw_btn),
+                student.id, partial(self._student_actions, student.id),
+            )
         self.student_list.show_all_rows()
 
-        add_btn = QPushButton("+ Enroll Another Student")
-        add_btn.setStyleSheet(f"color: {COLORS['action_primary']}; background: transparent; border: none; font-size: 14px;")
+        add_btn = QPushButton("Ghi danh học sinh")
         add_btn.clicked.connect(self._on_enroll_student)
         add_btn.setProperty("rpcMethods", ["ClassService.enroll_student"])
-        self.student_layout.addWidget(add_btn)
-        if may_renew():
+        buttons = [add_btn]
+        if students and may_renew():
             renew_btn = QPushButton("Gia hạn hợp đồng")
-            renew_btn.setStyleSheet(add_btn.styleSheet())
             renew_btn.clicked.connect(self._on_renew_contracts)
             renew_btn.setProperty("rpcMethods", [
                 "ClassService.preview_renewals", "ClassService.renew_student",
             ])
-            self.student_layout.addWidget(renew_btn)
+            buttons.append(renew_btn)
+        self._buttons_below(self.student_layout, *buttons)
         self._apply_dynamic_write_state()
 
     def _teacher_actions(self, teacher_id: int) -> list[RowAction]:
@@ -478,6 +477,7 @@ class ClassDetailPage(QWidget):
         while layout.count() > 1:
             child = layout.takeAt(1)
             if child.widget():
+                child.widget().hide()  # It is only deleted by the next round of events.
                 child.widget().deleteLater()
 
     @in_background()
@@ -485,12 +485,12 @@ class ClassDetailPage(QWidget):
         if self._current_class_id is None:
             return
         if not self._collaboration_manager.ensure_write():
-            self._notification_service.notify("You must be in WRITE mode to edit.", "warning")
+            self._notification_service.notify("Bấm “Bắt đầu sửa” trước khi sửa lớp.", "warning")
             return
         dialog = yield opening(
             lambda: ClassFormDialog(self._class_service, self._current_class_id, parent=self),
             lambda: at_once(Read(self._class_service, "get_class", self._current_class_id)),
-            title="Edit Class", size=(560, 620),
+            title="Sửa lớp", size=(560, 620),
         )
         if dialog.exec() == ClassFormDialog.DialogCode.Accepted:
             show_change(self, lambda: self.load_class(self._current_class_id))
@@ -501,7 +501,7 @@ class ClassDetailPage(QWidget):
         if self._current_class_id is None:
             return
         if not self._collaboration_manager.ensure_write():
-            self._notification_service.notify("You must be in WRITE mode to assign a teacher.", "warning")
+            self._notification_service.notify("Bấm “Bắt đầu sửa” trước khi phân công giáo viên.", "warning")
             return
         dialog = yield opening(
             lambda: ClassAssignmentDialog(
@@ -512,7 +512,7 @@ class ClassDetailPage(QWidget):
                 parent=self
             ),
             lambda: ClassAssignmentDialog.reads(self._class_service, self._current_class_id),
-            title="Assign Teachers", size=(450, 400),
+            title="Phân công giáo viên", size=(450, 400),
         )
         dialog.assignment_changed.connect(self._on_assignment_changed)
         if dialog.exec() == ClassAssignmentDialog.DialogCode.Accepted:
@@ -524,11 +524,11 @@ class ClassDetailPage(QWidget):
         if self._current_class_id is None:
             return
         if not self._collaboration_manager.ensure_write():
-            self._notification_service.notify("You must be in WRITE mode to remove a teacher.", "warning")
+            self._notification_service.notify("Bấm “Bắt đầu sửa” trước khi gỡ giáo viên.", "warning")
             return
         reply = QMessageBox.question(
-            self, "Confirm Remove",
-            "Remove this teacher from the class?",
+            self, "Gỡ giáo viên",
+            "Gỡ giáo viên này khỏi lớp?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
         )
         if reply == QMessageBox.StandardButton.Yes:
@@ -538,14 +538,14 @@ class ClassDetailPage(QWidget):
                 self.class_updated.emit()
             except Exception as e:
                 if not shown_by_main_window(e):
-                    QMessageBox.critical(self, "Error", str(e))
+                    QMessageBox.critical(self, "Chưa gỡ được", str(e))
 
     @in_background()
     def _on_renew_contracts(self) -> None:
         if self._current_class_id is None:
             return
         if not self._collaboration_manager.ensure_write():
-            self._notification_service.notify("You must be in WRITE mode to renew contracts.", "warning")
+            self._notification_service.notify("Bấm “Bắt đầu sửa” trước khi gia hạn hợp đồng.", "warning")
             return
         dialog = yield opening(
             lambda: ContractRenewalDialog(self._class_service, self._current_class_id, self),
@@ -564,7 +564,7 @@ class ClassDetailPage(QWidget):
         if self._current_class_id is None:
             return
         if not self._collaboration_manager.ensure_write():
-            self._notification_service.notify("You must be in WRITE mode to enroll a student.", "warning")
+            self._notification_service.notify("Bấm “Bắt đầu sửa” trước khi ghi danh.", "warning")
             return
         dialog = yield opening(
             lambda: ClassEnrollmentDialog(
@@ -575,7 +575,7 @@ class ClassDetailPage(QWidget):
                 parent=self
             ),
             lambda: ClassEnrollmentDialog.reads(self._class_service, self._current_class_id),
-            title="Manage Students", size=(450, 400),
+            title="Ghi danh học sinh", size=(450, 400),
         )
         dialog.enrollment_changed.connect(self._on_enrollment_changed)
         if dialog.exec() == ClassEnrollmentDialog.DialogCode.Accepted:
@@ -588,7 +588,7 @@ class ClassDetailPage(QWidget):
             return
         if not self._collaboration_manager.ensure_write():
             self._notification_service.notify(
-                "You must be in WRITE mode to transfer a student.",
+                "Bấm “Bắt đầu sửa” trước khi chuyển lớp.",
                 "warning",
             )
             return
@@ -601,8 +601,8 @@ class ClassDetailPage(QWidget):
             if enrollment is None:
                 QMessageBox.warning(
                     self,
-                    "Transfer unavailable",
-                    "Active enrollment not found for this student.",
+                    "Chưa chuyển được",
+                    "Học sinh này không còn ghi danh đang học trong lớp.",
                 )
                 return
             if any(
@@ -611,8 +611,8 @@ class ClassDetailPage(QWidget):
             ):
                 QMessageBox.warning(
                     self,
-                    "Transfer unavailable",
-                    "Resume the open tuition freeze before transferring.",
+                    "Chưa chuyển được",
+                    "Học sinh đang tạm dừng học phí. Hãy cho tính lại học phí trước khi chuyển lớp.",
                 )
                 return
 
@@ -624,7 +624,7 @@ class ClassDetailPage(QWidget):
                     parent=self,
                 ),
                 lambda: EnrollmentTransferDialog.reads(self._class_service, enrollment),
-                title="Transfer student", size=(520, 480),
+                title="Chuyển lớp", size=(520, 480),
             )
             if dialog.exec() != QDialog.DialogCode.Accepted:
                 return
@@ -632,13 +632,13 @@ class ClassDetailPage(QWidget):
             show_change(self, lambda: self.load_class(self._current_class_id))
             self.class_updated.emit()
             self._notification_service.notify(
-                "Student transferred to target class.",
+                "Đã chuyển học sinh sang lớp mới.",
                 "success",
             )
         except Exception as exc:
             logger.exception("Failed to transfer student %s: %s", student_id, exc)
             if not shown_by_main_window(exc):
-                QMessageBox.critical(self, "Transfer failed", str(exc))
+                QMessageBox.critical(self, "Chưa chuyển được", str(exc))
 
     @in_background("Đang rút…", done="Đã rút khỏi lớp")
     def _on_withdraw_student(self, student_id: int) -> None:
@@ -646,17 +646,17 @@ class ClassDetailPage(QWidget):
             return
         if not self._collaboration_manager.ensure_write():
             self._notification_service.notify(
-                "You must be in WRITE mode to withdraw a student.",
+                "Bấm “Bắt đầu sửa” trước khi cho nghỉ.",
                 "warning",
             )
             return
 
         reply = QMessageBox.question(
             self,
-            "Withdraw from class",
-            "This records a real withdrawal and keeps attendance, tuition, "
-            "payment, and Enrollment history.\n\n"
-            "Withdraw this student from the class?",
+            "Cho nghỉ học",
+            "Ghi nhận học sinh nghỉ thật sự. Điểm danh, học phí, khoản đã đóng "
+            "và lịch sử ghi danh vẫn được giữ.\n\n"
+            "Cho học sinh này nghỉ lớp?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
@@ -665,8 +665,8 @@ class ClassDetailPage(QWidget):
 
         reason, accepted = QInputDialog.getText(
             self,
-            "Withdrawal reason",
-            "Reason for withdrawal:",
+            "Lý do nghỉ",
+            "Lý do nghỉ:",
         )
         if not accepted:
             return
@@ -674,8 +674,8 @@ class ClassDetailPage(QWidget):
         if not reason:
             QMessageBox.warning(
                 self,
-                "Withdrawal reason",
-                "A withdrawal reason is required.",
+                "Lý do nghỉ",
+                "Cần nhập lý do nghỉ.",
             )
             return
 
@@ -689,14 +689,14 @@ class ClassDetailPage(QWidget):
             self.class_updated.emit()
         except Exception as e:
             if not shown_by_main_window(e):
-                QMessageBox.critical(self, "Withdrawal Error", str(e))
+                QMessageBox.critical(self, "Chưa cho nghỉ được", str(e))
 
     def _on_add_session(self) -> None:
         if self._current_class_id is None:
-            QMessageBox.warning(self, "Error", "No class selected.")
+            QMessageBox.warning(self, "Chưa chọn lớp", "Hãy mở một lớp trước.")
             return
         if not self._collaboration_manager.ensure_write():
-            self._notification_service.notify("You must be in WRITE mode to add a session.", "warning")
+            self._notification_service.notify("Bấm “Bắt đầu sửa” trước khi thêm buổi học.", "warning")
             return
         try:
             dialog = SessionDetailDialog(
@@ -710,10 +710,11 @@ class ClassDetailPage(QWidget):
         except Exception as e:
             logger.exception("Error adding session")
             if not shown_by_main_window(e):
-                QMessageBox.critical(self, "Error", f"Could not add session: {str(e)}")
+                QMessageBox.critical(self, "Chưa thêm được", f"Chưa thêm được buổi học: {e}")
 
     def _refresh_sessions(self) -> None:
         self.schedule_widget.refresh()
+        self._show_progress()
         if self._current_class_id:
             events = self._timeline_service.get_class_timeline(self._current_class_id)
             self.timeline_widget.set_events(events)

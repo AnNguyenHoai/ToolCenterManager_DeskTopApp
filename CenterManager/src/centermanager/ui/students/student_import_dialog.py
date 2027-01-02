@@ -9,13 +9,13 @@ import logging
 from pathlib import Path
 from typing import Optional
 
-from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QFileDialog, QTextEdit, QProgressBar, QMessageBox
 )
 
-from centermanager.ui.design_system.foundation import AppDialog
+from centermanager.ui.design_system.desktop import set_role
+from centermanager.ui.design_system.foundation import AppDialog, button_row
 from centermanager.client import WriteOutcomeUnknown
 from centermanager.services.student_import_service import (
     StudentImportPreview, StudentImportResult, StudentImportRow, StudentImportService,
@@ -48,7 +48,7 @@ class StudentImportDialog(AppDialog):
     ) -> None:
         super().__init__(parent)
         self._service = import_service
-        self.setWindowTitle("Import Students")
+        self.setWindowTitle("Nhập học sinh từ Excel")
         self.setMinimumSize(500, 400)
         self.setModal(True)
 
@@ -62,9 +62,8 @@ class StudentImportDialog(AppDialog):
         layout = QVBoxLayout(self)
 
         file_layout = QHBoxLayout()
-        self.file_label = QLabel("No file selected")
-        self.file_label.setStyleSheet("color: #666;")
-        self.browse_btn = QPushButton("Browse...")
+        self.file_label = set_role(QLabel("Chưa chọn file"), "quiet")
+        self.browse_btn = QPushButton("Chọn file…")
         self.browse_btn.clicked.connect(self._browse)
         file_layout.addWidget(self.file_label)
         file_layout.addWidget(self.browse_btn)
@@ -74,25 +73,21 @@ class StudentImportDialog(AppDialog):
         self.progress.setVisible(False)
         layout.addWidget(self.progress)
 
-        self.transfer = FileTransfer(self, title="Import Students")
+        self.transfer = FileTransfer(self, title="Nhập học sinh từ Excel")
         self.transfer.busy_changed.connect(self._set_busy)
         layout.addWidget(self.transfer)
 
         self.log_text = QTextEdit()
         self.log_text.setReadOnly(True)
-        self.log_text.setPlaceholderText("Import log will appear here...")
+        self.log_text.setPlaceholderText("Kết quả nhập sẽ hiện ở đây.")
         layout.addWidget(self.log_text)
 
-        btn_layout = QHBoxLayout()
-        self.import_btn = QPushButton("Import")
+        self.import_btn = QPushButton("Nhập")
         self.import_btn.setEnabled(False)
         self.import_btn.clicked.connect(self._import)
-        self.close_btn = QPushButton("Close")
+        self.close_btn = QPushButton("Đóng")
         self.close_btn.clicked.connect(self._close)
-        btn_layout.addStretch()
-        btn_layout.addWidget(self.import_btn)
-        btn_layout.addWidget(self.close_btn)
-        layout.addLayout(btn_layout)
+        layout.addLayout(button_row(self.close_btn, main=self.import_btn))
 
     def _close(self) -> None:
         if self._did_import:
@@ -103,16 +98,16 @@ class StudentImportDialog(AppDialog):
     def _browse(self) -> None:
         file_path, _ = QFileDialog.getOpenFileName(
             self,
-            "Select Excel File",
+            "Chọn file Excel",
             "",
-            "Excel Files (*.xlsx)"
+            "File Excel (*.xlsx)"
         )
         if file_path:
             self._file_path = Path(file_path)
             self.file_label.setText(self._file_path.name)
             self.import_btn.setEnabled(True)
             self.log_text.clear()
-            self.log_text.append(f"Selected: {self._file_path}")
+            self.log_text.append(f"Đã chọn: {self._file_path}")
             self.transfer.clear()
 
     def _set_busy(self, busy: bool) -> None:
@@ -133,19 +128,19 @@ class StudentImportDialog(AppDialog):
             self._check_file(self._file_path)
             return
         if not self._file_path or not self._file_path.exists():
-            QMessageBox.warning(self, "Error", "File does not exist.")
+            QMessageBox.warning(self, "Chưa nhập được", "Không tìm thấy file.")
             return
 
         try:
             total, validation_errors = self._service.preview_from_excel(self._file_path)
             if validation_errors:
-                QMessageBox.warning(self, "Invalid import file",
+                QMessageBox.warning(self, "File chưa dùng được",
                     "\n".join(validation_errors[:15]))
                 return
             answer = QMessageBox.question(
-                self, "Confirm Student import",
-                f"{total} students will be imported. Existing Student codes will be skipped; "
-                "no Enrollment or tuition data will be created. Continue?",
+                self, "Xác nhận nhập học sinh",
+                f"Sẽ nhập {total} học sinh. Mã học sinh đã có sẽ được bỏ qua. "
+                "Không tạo ghi danh hay học phí. Tiếp tục?",
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No,
             )
@@ -153,7 +148,7 @@ class StudentImportDialog(AppDialog):
                 return
         except Exception as exc:
             logger.exception("Student import preview failed")
-            QMessageBox.critical(self, "Invalid import file", str(exc))
+            QMessageBox.critical(self, "File chưa dùng được", str(exc))
             return
 
         self.import_btn.setEnabled(False)
@@ -164,21 +159,21 @@ class StudentImportDialog(AppDialog):
             success, errors, error_list = self._service.import_from_excel(self._file_path)
             self.log_text.clear()
             self._did_import = self._did_import or success > 0
-            self.log_text.append(f"Import completed: {success} succeeded, {errors} failed.")
+            self.log_text.append(f"Đã nhập {success} học sinh, {errors} dòng lỗi.")
             if error_list:
-                self.log_text.append("\n--- Errors ---")
+                self.log_text.append("\nCác dòng lỗi:")
                 for err in error_list:
                     self.log_text.append(f"• {err}")
             else:
-                self.log_text.append("All records imported successfully.")
+                self.log_text.append("Mọi dòng đều đã nhập.")
             QMessageBox.information(
                 self,
-                "Import Summary",
-                f"Imported {success} students.\n{errors} errors."
+                "Kết quả nhập",
+                f"Đã nhập {success} học sinh.\n{errors} dòng lỗi."
             )
         except Exception as e:
             logger.exception("Import failed")
-            QMessageBox.critical(self, "Error", f"Import failed: {str(e)}")
+            QMessageBox.critical(self, "Chưa nhập được", str(e))
         finally:
             self.progress.setVisible(False)
             self.import_btn.setEnabled(True)
@@ -195,7 +190,7 @@ class StudentImportDialog(AppDialog):
             self.log_text.clear()
             if errors:
                 self.transfer.show_problem(
-                    "Chưa nhập học sinh nào. Hãy sửa các lỗi dưới đây trong file rồi bấm Import lại."
+                    "Chưa nhập học sinh nào. Hãy sửa các lỗi dưới đây trong file rồi bấm “Nhập” lại."
                 )
                 self._log(errors)
             elif preview.already_there == len(rows):

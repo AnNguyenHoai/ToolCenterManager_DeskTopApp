@@ -37,7 +37,6 @@ def test_read_only_keeps_the_button_locked(widget) -> None:
     widget.class_combo.setCurrentIndex(widget.class_combo.findData(7))
     assert not widget.class_combo.isEnabled()
     assert not widget.enroll_btn.isEnabled()
-    assert widget.edit_state_banner.state == "readonly"
 
     widget.set_write_enabled(True)
     assert widget.enroll_btn.isEnabled()

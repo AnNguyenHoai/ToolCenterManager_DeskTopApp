@@ -63,7 +63,7 @@ def test_activity_card_uses_consistent_icon_title_subtitle_time_hierarchy():
     assert 'title_label.setObjectName("ActivityTitle")' in source
     assert 'sub_label.setObjectName("ActivitySubtitle")' in source
     assert 'time_label.setObjectName("ActivityTime")' in source
-    assert 'return f"Yesterday {dt.strftime(\'%H:%M\')}"' in source
+    assert 'return f"Hôm qua {dt.strftime(\'%H:%M\')}"' in source
 
 
 def test_data_table_has_explicit_focus_and_selected_row_states():

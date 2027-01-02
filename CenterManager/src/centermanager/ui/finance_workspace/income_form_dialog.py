@@ -47,7 +47,8 @@ logger = logging.getLogger(__name__)
 class IncomeFormDialog(AppDialog):
     @staticmethod
     def reads(
-        income_service, attachment_service, income_id: Optional[int] = None
+        income_service, attachment_service, income_id: Optional[int] = None,
+        *, search_for: str = "",
     ) -> Iterator[list[Read]]:
         """What the constructor reads."""
         reads = [
@@ -56,7 +57,8 @@ class IncomeFormDialog(AppDialog):
         ]
         if income_id is None:
             reads.append(Read(
-                income_service, "search_tuition_enrollment_choices", "", mode="ACTIVE", limit=20
+                income_service, "search_tuition_enrollment_choices", search_for,
+                mode="ALL" if search_for else "ACTIVE", limit=20,
             ))
             yield reads
             return
@@ -81,8 +83,12 @@ class IncomeFormDialog(AppDialog):
         initial_payment_date: Optional[date] = None,
         parent: Optional[QWidget] = None,
         attachment_service=None,
+        *,
+        search_for: str = "",
     ) -> None:
+        """``search_for``: the code of the student whose contracts are offered first."""
         super().__init__(parent)
+        self._search_for = search_for
         self._attachment_service = attachment_service
         self.voucher_widget = None
         self._income_service = income_service
@@ -149,7 +155,9 @@ class IncomeFormDialog(AppDialog):
         form.addRow("Identity đã lưu", self.identity_label)
         form.labelForField(self.identity_label).setVisible(self._is_edit)
 
-        self.tuition_picker = TuitionEnrollmentPicker(self._income_service, self)
+        self.tuition_picker = TuitionEnrollmentPicker(
+            self._income_service, self, search_for=self._search_for
+        )
         form.addRow("Học phí cho *", self.tuition_picker)
 
         self.other_source_edit = QLineEdit()

@@ -11,7 +11,8 @@ from PySide6.QtWidgets import (
     QPushButton, QLabel, QMessageBox
 )
 
-from centermanager.ui.design_system.foundation import AppDialog
+from centermanager.ui.design_system.desktop import set_role
+from centermanager.ui.design_system.foundation import AppDialog, button_row
 from centermanager.client.read_ahead import Read
 from centermanager.services.class_service import ClassService
 from centermanager.platform.collaboration import CollaborationManager
@@ -50,7 +51,7 @@ class ClassAssignmentDialog(AppDialog):
         self._all_teachers: List = []
         self._assigned_ids: List[int] = []
 
-        self.setWindowTitle("Assign Teacher to Class")
+        self.setWindowTitle("Phân công giáo viên")
         self.setMinimumSize(400, 300)
         self.setModal(True)
 
@@ -62,41 +63,40 @@ class ClassAssignmentDialog(AppDialog):
         layout = QVBoxLayout(self)
 
         # Available teachers
-        layout.addWidget(QLabel("Available Teachers"))
+        layout.addWidget(set_role(QLabel("Giáo viên có thể phân công"), "strong"))
         self.available_list = QListWidget()
         self.available_list.setSelectionMode(QListWidget.SelectionMode.SingleSelection)
         layout.addWidget(self.available_list)
 
         # Buttons
         btn_layout = QHBoxLayout()
-        self.assign_btn = QPushButton("→ Assign")
+        self.assign_btn = QPushButton("Phân công")
         self.assign_btn.clicked.connect(self._assign_selected)
         btn_layout.addStretch()
         btn_layout.addWidget(self.assign_btn)
+        layout.addLayout(btn_layout)
 
         # Assigned teachers
-        layout.addWidget(QLabel("Assigned Teachers"))
+        layout.addWidget(set_role(QLabel("Đang dạy lớp này"), "strong"))
         self.assigned_list = QListWidget()
         self.assigned_list.setSelectionMode(QListWidget.SelectionMode.SingleSelection)
         layout.addWidget(self.assigned_list)
 
-        self.unassign_btn = QPushButton("← Unassign")
+        self.unassign_btn = QPushButton("Gỡ khỏi lớp")
         self.unassign_btn.clicked.connect(self._unassign_selected)
 
         btn_layout2 = QHBoxLayout()
         btn_layout2.addStretch()
         btn_layout2.addWidget(self.unassign_btn)
-
-        layout.addLayout(btn_layout)
         layout.addLayout(btn_layout2)
 
         self.unsaved_line = UnsavedLine(self)
         layout.addWidget(self.unsaved_line)
 
         # Done
-        done_btn = QPushButton("Done")
+        done_btn = QPushButton("Đóng")
         done_btn.clicked.connect(self.accept)
-        layout.addWidget(done_btn)
+        layout.addLayout(button_row(done_btn))
 
     def _can_manage_assignments(self) -> bool:
         if server_mode():
@@ -108,12 +108,12 @@ class ClassAssignmentDialog(AppDialog):
     def _ensure_assignment_write(self, action: str) -> bool:
         if not self._can_manage_assignments():
             self._notification_service.notify(
-                "Only Admin or Manager accounts can manage teacher class assignments.",
+                "Chỉ quản trị viên và quản lý được phân công giáo viên.",
                 "warning",
             )
             return False
         if not self._collaboration_manager.ensure_write():
-            self._notification_service.notify(f"You must be in WRITE mode to {action}.", "warning")
+            self._notification_service.notify(f"Bấm “Bắt đầu sửa” trước khi {action}.", "warning")
             return False
         return True
 
@@ -146,11 +146,11 @@ class ClassAssignmentDialog(AppDialog):
 
     @in_background("Đang phân công…", done="Đã phân công")
     def _assign_selected(self) -> None:
-        if not self._ensure_assignment_write("assign a teacher"):
+        if not self._ensure_assignment_write("phân công giáo viên"):
             return
         items = self.available_list.selectedItems()
         if not items:
-            QMessageBox.warning(self, "Warning", "Please select a teacher.")
+            QMessageBox.warning(self, "Chưa chọn", "Hãy chọn một giáo viên.")
             return
         item = items[0]
         teacher_id = item.data(Qt.ItemDataRole.UserRole)
@@ -164,15 +164,15 @@ class ClassAssignmentDialog(AppDialog):
         except Exception as e:
             self.unsaved_line.explain(e, "Chưa phân công giáo viên")
             if not shown_by_main_window(e):
-                QMessageBox.warning(self, "Error", str(e))
+                QMessageBox.warning(self, "Chưa lưu", str(e))
 
     @in_background("Đang gỡ…", done="Đã gỡ")
     def _unassign_selected(self) -> None:
-        if not self._ensure_assignment_write("remove a teacher"):
+        if not self._ensure_assignment_write("gỡ giáo viên"):
             return
         items = self.assigned_list.selectedItems()
         if not items:
-            QMessageBox.warning(self, "Warning", "Please select a teacher.")
+            QMessageBox.warning(self, "Chưa chọn", "Hãy chọn một giáo viên.")
             return
         item = items[0]
         teacher_id = item.data(Qt.ItemDataRole.UserRole)
@@ -186,4 +186,4 @@ class ClassAssignmentDialog(AppDialog):
         except Exception as e:
             self.unsaved_line.explain(e, "Chưa gỡ giáo viên")
             if not shown_by_main_window(e):
-                QMessageBox.warning(self, "Error", str(e))
+                QMessageBox.warning(self, "Chưa lưu", str(e))

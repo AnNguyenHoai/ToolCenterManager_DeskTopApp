@@ -67,8 +67,8 @@ class ActivityItem(QFrame):
     def _format_time(self, dt: datetime) -> str:
         now = datetime.now()
         if dt.date() == now.date():
-            return f"Today {dt.strftime('%H:%M')}"
+            return f"Hôm nay {dt.strftime('%H:%M')}"
         elif (now - dt).days == 1:
-            return f"Yesterday {dt.strftime('%H:%M')}"
+            return f"Hôm qua {dt.strftime('%H:%M')}"
         else:
             return dt.strftime("%d/%m/%Y %H:%M")

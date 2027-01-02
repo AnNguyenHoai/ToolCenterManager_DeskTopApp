@@ -5,6 +5,7 @@ Here: the finance tables and those of the students; test_row_actions_staff.py ha
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import timedelta
@@ -206,21 +207,21 @@ def _profile(desktop, tab: str):
 
 
 def _attendance(desktop):
-    table = _profile(desktop, "Attendance").attendance_widget.data_table
+    table = _profile(desktop, "Điểm danh").attendance_widget.data_table
     _sort(table, "date")
     _second_page(table)
     return table
 
 
 def _tuition(desktop):
-    table = _profile(desktop, "Finance").financial_tab.detail_data_table
+    table = _profile(desktop, "Học phí").financial_tab.detail_data_table
     _sort(table, "class", ascending=False)
     _second_page(table)
     return table
 
 
 def _payments(desktop):
-    table = _profile(desktop, "Finance").financial_tab.payment_table
+    table = _profile(desktop, "Học phí").financial_tab.payment_table
     _sort(table, "amount", ascending=False)
     _second_page(table)
     return table
@@ -304,7 +305,8 @@ def _cell(table, row: int, column: int) -> str:
 
 
 def _amount(text: str) -> Decimal:
-    return Decimal("".join(char for char in text if char.isdigit() or char == "."))
+    """``1,200,000.00 VND`` of the pages of before, and ``Nợ 1.200.000`` of the new ones."""
+    return Decimal(re.sub(r"\D", "", re.sub(r"\.00\b(?!\d)", "", text)))
 
 
 @dataclass(frozen=True)
@@ -317,7 +319,7 @@ class Case:
 
 
 def _attendance_target(db, table, row):
-    title = _cell(table, row, 2).split(" - ", 1)[1]
+    title = _cell(table, row, 2).split(" · ", 1)[1]
     return "SessionDetailDialog", _by_name(Session, "title", title)(db)
 
 
@@ -345,7 +347,7 @@ CASES = {
     "student overview": Case(
         _overview,
         lambda db, table, row: (
-            "student", _by_name(Student, "student_code", _cell(table, row, 0))(db)),
+            "student", _by_name(Student, "student_code", _cell(table, row, 1))(db)),
         ("Mở học sinh", "Xem học phí"),
     ),
     "profile attendance": Case(_attendance, _attendance_target, ("Xem buổi học", "Mở lớp")),
@@ -573,11 +575,16 @@ def test_tuition_of_a_student_opens_on_the_finance_tab(filled) -> None:
 
 def test_the_enrollment_cards_open_their_class(filled) -> None:
     desktop, watch = filled("admin")
-    page = _profile(desktop, "Enrollment")
-    buttons = [b for b in page.enrollment_widget.findChildren(QPushButton) if b.text() == "Mở lớp"]
+    widget = _profile(desktop, "Lớp và hợp đồng").enrollment_widget
     with desktop.factory() as db:
-        assert len(buttons) == db.query(Enrollment).filter_by(student_id=desktop.ids.student).count()
-    kind, class_id = watch.opened_by(buttons[0].click)
+        assert widget.table.rowCount() == db.query(Enrollment).filter_by(
+            student_id=desktop.ids.student).count()
+    for row in reversed(range(widget.table.rowCount())):
+        widget.table.selectRow(row)
+        QApplication.processEvents()
+        (button,) = [b for b in widget.findChildren(QPushButton)
+                     if b.text() == "Mở lớp" and b.isVisible()]
+    kind, class_id = watch.opened_by(button.click)
     with desktop.factory() as db:
         assert kind == "class" and db.query(Enrollment).filter_by(
             student_id=desktop.ids.student, class_id=class_id, status="ACTIVE").count() == 1
@@ -666,7 +673,7 @@ def test_a_record_that_is_gone_is_told_clearly(filled) -> None:
     assert "không còn trong dữ liệu" in desktop.messages.pop()[1] and watch.dialogs == []
 
     payments = _payments(desktop)
-    tuition = _profile(desktop, "Finance").financial_tab.detail_data_table
+    tuition = _profile(desktop, "Học phí").financial_tab.detail_data_table
     with desktop.factory.begin() as db:
         db.query(Income).filter_by(id=_key(payments, 1)).delete()
         gone = _key(tuition, 1)

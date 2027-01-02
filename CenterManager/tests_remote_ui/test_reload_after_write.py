@@ -103,7 +103,7 @@ def test_new_student(desktop, monkeypatch, page_id) -> None:
     _answer(monkeypatch, StudentFormDialog, fill)
     button = dashboard.add_btn if page_id == "dashboard" else listing.add_btn
     button.click()
-    names = [student.full_name for student in listing._filtered]
+    names = [row["full_name"] for row in listing._rows]
     assert "Zoe Newcomer" in names or len(names) < listing.data_table.total_rows
     if page_id == "dashboard":
         assert loads and window.student.content_stack.currentWidget() is dashboard
@@ -111,7 +111,7 @@ def test_new_student(desktop, monkeypatch, page_id) -> None:
 
 def test_student_documents(desktop) -> None:
     window = desktop("admin")
-    page = window.open_student(window.ids.student)
+    page = window.open_student(window.ids.student, "documents_tab")
     layout = page.documents_widget.container_layout
     assert "form.pdf" in _current_texts(layout)
     layout.itemAt(0).widget().delete_btn.click()
@@ -128,7 +128,7 @@ def test_student_notes(desktop, monkeypatch) -> None:
         dialog._save()
 
     _answer(monkeypatch, NoteDialog, add)
-    page.quick_actions.add_note_btn.click()
+    page.notes_widget.add_btn.click()
     assert "Written on the server" in _current_texts(layout)
 
     def edit(dialog) -> None:
@@ -141,7 +141,7 @@ def test_student_notes(desktop, monkeypatch) -> None:
     assert "Edited on the server" in _current_texts(layout)
     page.notes_widget._delete_note(note.id)
     assert "Edited on the server" not in _current_texts(layout)
-    assert [title for title, _text in window.messages] == ["Confirm Delete"]
+    assert [title for title, _text in window.messages] == ["Xóa ghi chú"]
 
 
 def _transfer(monkeypatch, window) -> None:
@@ -195,7 +195,7 @@ def test_legacy_duplicate_kept_separate(desktop, monkeypatch) -> None:
     monkeypatch.setattr(page, "load_class", lambda class_id: (loads.append(class_id), load(class_id)))
     monkeypatch.setattr(QMessageBox, "exec", lambda _box: 0)
     monkeypatch.setattr(QMessageBox, "clickedButton", lambda box: next(
-        button for button in box.buttons() if button.text() == "Keep separate"
+        button for button in box.buttons() if button.text() == "Giữ riêng"
     ))
     monkeypatch.setattr(QInputDialog, "getText", lambda *_args, **_kwargs: ("Two contracts", True))
     find = window.window._class_service.find_legacy_enrollment_duplicates

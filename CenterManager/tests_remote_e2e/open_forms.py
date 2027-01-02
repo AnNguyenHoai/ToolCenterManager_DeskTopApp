@@ -14,7 +14,7 @@ from desktop_app import DesktopApp
 def edit_student(app: DesktopApp, student_id: int, act: Callable) -> None:
     page = app.open_student(student_id)
     app.answer(StudentFormDialog, act)
-    page.quick_actions.edit_btn.click()
+    page.edit_btn.click()
     app.settle()
 
 

@@ -47,6 +47,10 @@ def _restore_note(class_service, enrollment) -> tuple[str, bool]:
     )
 
 
+def _day(value) -> str:
+    return f"{value:%d/%m/%Y}" if value else "-"
+
+
 def reads_before_asking(class_service, enrollment) -> Iterator[list[Read]]:
     """What ``ask_existing_enrollment_action`` reads."""
     yield [Read(
@@ -59,21 +63,21 @@ def ask_existing_enrollment_action(parent: QWidget, class_service, enrollment) -
     """"restore", "new" or "cancel" for a withdrawn Enrollment of the same class."""
     note, can_restore = _restore_note(class_service, enrollment)
     box = QMessageBox(parent)
-    box.setWindowTitle("Existing Enrollment History")
+    box.setWindowTitle("Em từng học lớp này")
     box.setIcon(QMessageBox.Icon.Question)
     box.setText(
-        "This student has a withdrawn Enrollment in this class.\n\n"
-        f"Enrollment #{enrollment.id}\n"
-        f"Session range: {enrollment.enrolled_from_session or '-'}"
+        "Em này từng học rồi nghỉ lớp này.\n\n"
+        f"Ghi danh #{enrollment.id}\n"
+        f"Buổi: {enrollment.enrolled_from_session or '-'}"
         f"–{enrollment.enrolled_until_session or '-'}\n"
-        f"Withdrawn on: {enrollment.end_date or '-'}\n\n"
-        "Restore the existing contract if the withdrawal was a mistake. "
-        "Create a new Enrollment only for a genuine re-enrollment.\n\n"
+        f"Nghỉ ngày: {_day(enrollment.end_date)}\n\n"
+        "Nếu lần cho nghỉ là nhầm, hãy khôi phục ghi danh cũ. "
+        "Chỉ tạo ghi danh mới khi em thật sự học lại.\n\n"
         f"{note}"
     )
-    restore_btn = box.addButton("Restore existing", QMessageBox.ButtonRole.AcceptRole)
+    restore_btn = box.addButton("Khôi phục ghi danh cũ", QMessageBox.ButtonRole.AcceptRole)
     restore_btn.setEnabled(can_restore)
-    new_btn = box.addButton("Create new Enrollment", QMessageBox.ButtonRole.ActionRole)
+    new_btn = box.addButton("Tạo ghi danh mới", QMessageBox.ButtonRole.ActionRole)
     box.addButton(QMessageBox.StandardButton.Cancel)
     box.exec()
     clicked = box.clickedButton()
@@ -88,15 +92,15 @@ def ask_restore_reason(parent: QWidget, entered: str = "") -> Optional[str]:
     """The reason, starting from ``entered``; None if the user gave none."""
     reason, accepted = QInputDialog.getText(
         parent,
-        "Restore Enrollment",
-        "Reason for restoring this withdrawn Enrollment:",
+        "Khôi phục ghi danh",
+        "Lý do khôi phục:",
         text=entered,
     )
     if not accepted:
         return None
     reason = reason.strip()
     if not reason:
-        QMessageBox.warning(parent, "Restore Enrollment", "A restore reason is required.")
+        QMessageBox.warning(parent, "Khôi phục ghi danh", "Hãy nhập lý do khôi phục.")
         return None
     return reason
 

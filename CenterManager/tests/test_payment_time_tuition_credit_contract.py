@@ -54,6 +54,5 @@ def test_existing_settlement_projection_counts_credit_without_wallet_movement():
     ).read_text(encoding="utf-8")
 
     assert "TuitionAdjustment.KIND_CREDIT" in source
-    assert "paid" in source
     assert "non_cash_credit" in source
-    assert "paid\n            + non_cash_credit" in source
+    assert "money\n                + self._decimal(non_cash_credit.get(enrollment_id))" in source
