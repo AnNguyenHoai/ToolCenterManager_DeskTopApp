@@ -83,8 +83,6 @@ class MainWindow(QMainWindow):
         assessment_service,
         summary_service,
         session_service,
-        note_service,
-        highlight_service,
         dashboard_service,
         home_service,
         student_note_service,
@@ -136,7 +134,6 @@ class MainWindow(QMainWindow):
         wallet_transfer_service,
         employee_admin_management_service,
         monthly_attendance_exception_service,
-        session_report_service,
         audit_service,
         system_operations_service,
         admin_data_reset_service,
@@ -151,8 +148,6 @@ class MainWindow(QMainWindow):
         self._assessment_service = assessment_service
         self._summary_service = summary_service
         self._session_service = session_service
-        self._note_service = note_service
-        self._highlight_service = highlight_service
         self._dashboard_service = dashboard_service
         self._home_service = home_service
         self._student_note_service = student_note_service
@@ -190,7 +185,6 @@ class MainWindow(QMainWindow):
         self._tuition_detail_service = tuition_detail_service
         self._employee_admin_management_service = employee_admin_management_service
         self._monthly_attendance_exception_service = monthly_attendance_exception_service
-        self._session_report_service = session_report_service
         self._audit_service = audit_service
         self._system_operations_service = system_operations_service
         self._admin_data_reset_service = admin_data_reset_service
@@ -639,8 +633,6 @@ class MainWindow(QMainWindow):
             assessment_service=self._assessment_service,
             summary_service=self._summary_service,
             session_service=self._session_service,
-            note_service=self._note_service,
-            highlight_service=self._highlight_service,
             dashboard_service=self._dashboard_service,
             student_note_service=self._student_note_service,
             document_service=self._document_service,
@@ -688,13 +680,9 @@ class MainWindow(QMainWindow):
             assignment_service=self._teacher_assignment_service_for_class,
             timeline_service=self._class_timeline_service,
             session_service=self._session_service,
-            note_service=self._note_service,
-            highlight_service=self._highlight_service,
-            student_service=self._student_service,
             attendance_service=self._attendance_service,
             enrollment_transfer_service=self._enrollment_transfer_service,
             monthly_attendance_exception_service=self._monthly_attendance_exception_service,
-            session_report_service=self._session_report_service,
             platform_context=self._platform_context,
             collaboration_manager=self._collaboration_manager,
             notification_service=self._notification_service,

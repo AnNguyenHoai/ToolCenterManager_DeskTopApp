@@ -49,6 +49,11 @@ def session_effective_date(session) -> Optional[date]:
     return getattr(session, "actual_date", None) or scheduled
 
 
+def session_title(session) -> str:
+    """The title to show; an older session may have only a lesson topic (FEAT-021)."""
+    return (session.title or "").strip() or (getattr(session, "lesson_topic", None) or "").strip()
+
+
 class Session(Base, TimestampMixin):
     __tablename__ = "sessions"
 

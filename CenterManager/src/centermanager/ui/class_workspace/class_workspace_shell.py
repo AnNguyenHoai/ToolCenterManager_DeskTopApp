@@ -34,9 +34,6 @@ class ClassWorkspaceShell(QWidget):
         assignment_service,
         timeline_service,
         session_service,
-        note_service,
-        highlight_service,
-        student_service,
         attendance_service,
         platform_context=None,
         collaboration_manager=None,
@@ -46,26 +43,22 @@ class ClassWorkspaceShell(QWidget):
         *,
         enrollment_transfer_service,
         monthly_attendance_exception_service,
-        session_report_service,
     ) -> None:
         super().__init__(parent)
         self._class_service = class_service
         self._assignment_service = assignment_service
         self._timeline_service = timeline_service
         self._session_service = session_service
-        self._note_service = note_service
-        self._highlight_service = highlight_service
-        self._student_service = student_service
         self._attendance_service = attendance_service
         self._enrollment_transfer_service = enrollment_transfer_service
         self._monthly_attendance_exception_service = monthly_attendance_exception_service
-        self._session_report_service = session_report_service
         self._platform_context = platform_context
         self._collaboration_manager = collaboration_manager
         self._notification_service = notification_service
         self._event_bus = event_bus
 
         self._current_class_id: Optional[int] = None
+        self._write_enabled = False
 
         self._setup_ui()
         self._connect_signals()
@@ -139,14 +132,10 @@ class ClassWorkspaceShell(QWidget):
             assignment_service=self._assignment_service,
             timeline_service=self._timeline_service,
             session_service=self._session_service,
-            note_service=self._note_service,
-            highlight_service=self._highlight_service,
-            student_service=self._student_service,
             attendance_service=self._attendance_service,
             collaboration_manager=self._collaboration_manager,
             notification_service=self._notification_service,
             enrollment_transfer_service=self._enrollment_transfer_service,
-            session_report_service=self._session_report_service,
         )
         self.detail_page.back_clicked.connect(self._on_back_from_detail)
         self.detail_page.class_updated.connect(self._on_class_updated)
@@ -243,11 +232,14 @@ class ClassWorkspaceShell(QWidget):
         self.header.set_context("Class Workspace", "Class Detail")
 
     def _open_reported_session(self, class_id: int, session_id: int) -> None:
-        """Open a session over the monthly report, by the rules of its class page."""
-        self._current_class_id = class_id
-        self.detail_page.load_class(class_id)
-        self.detail_page.schedule_widget.open_session(session_id)
-        self.monthly_attendance_page.refresh()
+        """Open a session over the monthly report, by the rules of its class page.
+
+        The page of the class is not read for it: nobody sees it here.
+        """
+        editable = self._write_enabled and not self.monthly_attendance_page.is_archived(class_id)
+        if self.detail_page.schedule_widget.show_session(session_id, editable=editable):
+            self._on_class_updated()
+            self.monthly_attendance_page.refresh()
 
     def _on_back_from_detail(self) -> None:
         if not go_back(self):
@@ -273,6 +265,7 @@ class ClassWorkspaceShell(QWidget):
         self._on_class_selected(class_id)
 
     def set_write_enabled(self, enabled: bool) -> None:
+        self._write_enabled = enabled
         if hasattr(self.list_page, 'set_write_enabled'):
             self.list_page.set_write_enabled(enabled)
         if hasattr(self.detail_page, 'set_write_enabled'):

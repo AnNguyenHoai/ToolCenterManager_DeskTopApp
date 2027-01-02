@@ -28,10 +28,8 @@ from centermanager.services.outstanding_service import OutstandingService
 from centermanager.services.parent_service import ParentService
 from centermanager.services.permission_service import PermissionService
 from centermanager.services.report_service import ReportService
-from centermanager.services.session_note_service import SessionNoteService
 from centermanager.services.session_service import SessionService
 from centermanager.services.student_document_service import StudentDocumentService
-from centermanager.services.student_highlight_service import StudentHighlightService
 from centermanager.services.student_note_service import StudentNoteService
 from centermanager.services.student_service import StudentService
 from centermanager.services.student_summary_service import StudentSummaryService
@@ -79,8 +77,6 @@ class StudentDetailPage(QWidget):
         assessment_service: AssessmentService,
         summary_service: StudentSummaryService,
         session_service: SessionService,
-        note_service: SessionNoteService,
-        highlight_service: StudentHighlightService,
         student_note_service: StudentNoteService,
         document_service: StudentDocumentService,
         income_service: IncomeService,
@@ -105,8 +101,6 @@ class StudentDetailPage(QWidget):
         self._assessment_service = assessment_service
         self._summary_service = summary_service
         self._session_service = session_service
-        self._note_service = note_service
-        self._highlight_service = highlight_service
         self._student_note_service = student_note_service
         self._document_service = document_service
         self._income_service = income_service

@@ -17,7 +17,6 @@ from typing import Optional
 from PySide6.QtWidgets import QMessageBox, QWidget
 
 from centermanager.core.capabilities import Capability
-from centermanager.services.session_service import SessionNotFoundError
 from centermanager.ui.edit_access import can, holds
 from centermanager.ui.remote_errors import shown_by_main_window
 from centermanager.ui.shared.row_actions import RowAction
@@ -186,22 +185,17 @@ class RecordNavigator:
 
         window = self._window
         try:
-            window._session_service.get_session(session_id)
             dialog = SessionDetailDialog(
-                window._session_service, window._note_service, window._highlight_service,
-                window._student_service, window._class_service, window._attendance_service,
+                window._session_service, window._class_service, window._attendance_service,
                 session_id, parent=parent,
             )
-        except SessionNotFoundError:
-            QMessageBox.warning(parent, "Không mở được buổi học", SESSION_GONE_TEXT)
-            return
         except Exception as exc:
             logger.exception("Could not open session %s", session_id)
             if not shown_by_main_window(exc):
                 QMessageBox.critical(parent, "Lỗi", "Không thể tải buổi học.")
             return
-        dialog.set_historical_read_only(True)
-        dialog.exec()
+        if dialog.is_loaded():  # The dialog has said why it is not.
+            dialog.exec()
 
     def view_numbered_session(self, class_id: int, session_number: int, parent: QWidget) -> None:
         """A number belongs to one session of a class (uq_session_number_per_class)."""

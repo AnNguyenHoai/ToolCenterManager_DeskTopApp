@@ -130,7 +130,16 @@ def _service(center) -> AttendanceService:  # noqa: F811
 
 
 def _outside(center, number) -> dict:  # noqa: F811
-    rows = _service(center).get_students_outside_session(center.lessons[center.ids.one, number])
+    service, lesson = _service(center), center.lessons[center.ids.one, number]
+    rows = service.get_students_outside_session(lesson)
+    sheet = service.get_session_sheet(lesson)  # one read says the same as the single ones
+    assert sheet["outside"] == rows
+    assert sheet["editable"] is service.can_edit_session_attendance(lesson)
+    for key, single in (
+        ("students", service.get_roster_for_session(lesson)),
+        ("attendances", service.get_attendance_for_session(lesson)),
+    ):
+        assert [item.id for item in sheet[key]] == [item.id for item in single]
     return {row["student_id"]: (row["reason"], row["warning"]) for row in rows}
 
 

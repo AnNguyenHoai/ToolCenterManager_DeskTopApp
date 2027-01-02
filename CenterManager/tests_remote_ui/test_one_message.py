@@ -24,7 +24,6 @@ from centermanager.ui.remote_errors import (
 )
 from centermanager.ui.save_errors import OUTCOME_UNKNOWN_TEXT
 from centermanager.ui.session.session_detail_dialog import SessionDetailDialog
-from centermanager.ui.session.session_dialog import SessionDialog
 from centermanager.ui.student_workspace.notes_widget import NoteDialog
 from centermanager.ui.students.student_form_dialog import StudentFormDialog
 
@@ -268,7 +267,7 @@ SAVES = {
         _fill_class, lambda d: d.class_.list_page,
         lambda page: page.show_add_dialog(), "ClassService.create_class",
     ),
-    SessionDialog: (
+    SessionDetailDialog: (
         _fill_session, _open_class,
         lambda page: page._on_add_session(), "SessionService.create_session",
     ),
@@ -310,26 +309,25 @@ def test_failed_save_is_one_message_and_keeps_the_form(
         assert broken.unknown == [OUTCOME_UNKNOWN_TEXT] and not banner.isVisible()
 
 
-def _save_teaching_note(dialog) -> None:
-    dialog.note_widget.homework_edit.setPlainText("Page 14")
-    dialog.accept()
+def _save_title(dialog) -> None:
+    dialog.title_edit.setText("Loops")
+    dialog.save_btn.click()
 
 
 def _save_attendance(dialog) -> None:
     dialog.attendance_widget._mark_all_present()
-    dialog.attendance_widget.save_btn.click()
+    dialog.save_btn.click()
 
 
-def _delete_highlight(dialog) -> None:
-    highlight = dialog.highlight_widget._highlights[0]
-    dialog.highlight_widget._delete_highlight(highlight.id)
+def _cancel(dialog) -> None:
+    dialog.status_actions["Cancelled"].trigger()
 
 
 @pytest.mark.parametrize("problem", ("connection", "answer"))
 @pytest.mark.parametrize("save, method, asked", (
-    (_save_teaching_note, "SessionNoteService.update_note", []),
     (_save_attendance, "AttendanceService.save_session_attendance", []),
-    (_delete_highlight, "StudentHighlightService.delete_highlight", ["Confirm Delete"]),
+    (_save_title, "SessionService.update_session", []),
+    (_cancel, "SessionService.update_session", ["Hủy buổi học"]),
 ))
 def test_failed_save_in_a_session_is_one_message(
     broken, monkeypatch, save, method, asked, problem
@@ -349,9 +347,7 @@ def test_failed_save_in_a_session_is_one_message(
 
     assert broken.calls == [method]
     assert [title for title, _text in broken.messages] == asked, "only the question"
-    if save is _save_teaching_note:
-        assert dialogs[0].note_widget.has_pending_changes(), "the draft is kept"
-        dialogs[0].note_widget._dirty = False
+    assert dialogs[0].has_unsaved_input() is (save is not _cancel), "the input is kept"
     if problem == "connection":
         assert broken.window.connection_banner.isVisible() and broken.unknown == []
     else:

@@ -6,20 +6,11 @@ from typing import Optional
 
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QVBoxLayout, QWidget
 
-from centermanager.models.attendance import AttendanceStatus
+from centermanager.ui.attendance_labels import ATTENDANCE_LABELS
 from centermanager.ui.design_system.tokens import SPACING
 from centermanager.ui.record_navigation import RecordNavigator
 from centermanager.ui.shared import DataTable, TableDensity
 from centermanager.ui.shared.row_actions import RowAction, offer_row_actions
-
-_STATUS_LABELS = {
-    AttendanceStatus.PRESENT.value: "Có mặt",
-    AttendanceStatus.LATE.value: "Đi muộn",
-    AttendanceStatus.ABSENT.value: "Vắng",
-    AttendanceStatus.EXCUSED.value: "Vắng có phép",
-    None: "Chưa nhập",
-}
-
 
 class StudentMonthSessionsDialog(QDialog):
     def __init__(self, title: str, sessions: list[dict], parent: Optional[QWidget] = None) -> None:
@@ -42,7 +33,7 @@ class StudentMonthSessionsDialog(QDialog):
             "_id": item["session_id"],
             "date": f"{item['date']:%d/%m/%Y}",
             "session": f"#{item['session_number']} · {item['title']}",
-            "status": _STATUS_LABELS[item["status"]],
+            "status": ATTENDANCE_LABELS[item["status"]],
             "_sort": {"date": item["date"], "session": item["session_number"]},
         } for item in sessions], len(sessions))
         layout.addWidget(self.data_table)

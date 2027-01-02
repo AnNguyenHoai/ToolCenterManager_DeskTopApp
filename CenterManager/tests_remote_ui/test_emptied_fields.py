@@ -6,21 +6,12 @@ import pytest
 
 from centermanager.core.based_on import based_on
 from centermanager.models.assessment import Assessment
-from centermanager.models.session import Session
 from centermanager.models.user import User
 from centermanager.ui.assessment.assessment_dialog import AssessmentDialog
-from centermanager.ui.session.session_dialog import SessionDialog
 from test_unsaved_line import _student_page, _user_form
 
 # Per form: the row, how it is opened, its boxes, and the method it calls.
 FORMS = {
-    "session": (
-        Session, "second_session",
-        lambda d, key: SessionDialog(
-            d.window._session_service, d.ids.class_, key, parent=d.window),
-        {"lesson_topic": "topic_edit", "note": "note_edit"}, "title",
-        "SessionService.update_session",
-    ),
     "assessment": (
         Assessment, "assessment",
         lambda d, key: AssessmentDialog(

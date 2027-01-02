@@ -107,7 +107,7 @@ def test_att_01_session_ui_uses_one_atomic_service_call():
 
     assert "save_session_attendance(" in ui
     assert ".create_or_update_attendance(" not in ui
-    assert "attendance_rows=attendance_rows" in ui
+    assert ui.count("attendance_rows=") == 1
     assert "SessionAttendanceWidget" in detail
 
 

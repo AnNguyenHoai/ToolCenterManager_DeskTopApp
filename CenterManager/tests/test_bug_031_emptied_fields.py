@@ -22,7 +22,6 @@ from centermanager.services.permission_service import PermissionService
 from centermanager.services.session_service import SessionService
 from centermanager.ui.admin_workspace.user_form_dialog import UserFormDialog
 from centermanager.ui.assessment.assessment_dialog import AssessmentDialog
-from centermanager.ui.session.session_dialog import SessionDialog
 
 DAY = date(2026, 12, 5)
 STORED = {
@@ -32,8 +31,6 @@ STORED = {
 }
 # The box of each field in its form.
 FIELDS = {
-    "lesson_topic": (Session, "topic_edit"),
-    "note": (Session, "note_edit"),
     "teacher_comment": (Assessment, "comment_edit"),
     "email": (User, "email_edit"),
     "phone": (User, "phone_edit"),
@@ -71,13 +68,12 @@ def center(tmp_path, qtbot, monkeypatch):
         db.add_all(rows.values())
         db.flush()
         ids = {model: row.id for model, row in rows.items()}
-        student_id, class_id = student.id, class_.id
+        student_id = student.id
     services = {
         Session: SessionService(factory), Assessment: AssessmentService(factory),
         User: PermissionService(factory),
     }
     forms = {
-        Session: lambda: SessionDialog(services[Session], class_id, ids[Session]),
         Assessment: lambda: AssessmentDialog(services[Assessment], student_id, ids[Assessment]),
         User: lambda: UserFormDialog(services[User], ids[User]),
     }
@@ -111,7 +107,7 @@ def test_a_field_emptied_in_the_form_is_empty_after_saving(center, field, text) 
     assert center.stored(model) == {**STORED[model], field: None}
 
 
-@pytest.mark.parametrize("model", STORED, ids=lambda model: model.__name__)
+@pytest.mark.parametrize("model", [Assessment, User], ids=lambda model: model.__name__)
 def test_saving_the_form_without_a_change_keeps_everything(center, model) -> None:
     form = center.open_form(model)
     form.save_btn.click()

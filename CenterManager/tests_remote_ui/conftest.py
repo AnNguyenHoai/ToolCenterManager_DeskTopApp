@@ -35,6 +35,7 @@ from centermanager.ui.edit_access import use_server_permissions  # noqa: E402
 from centermanager.ui.remote_errors import RemoteErrorPresenter  # noqa: E402
 from centermanager.ui.remote_login_dialog import RemoteLoginDialog  # noqa: E402
 from centermanager.ui.remote_main_window import RemoteMainWindow  # noqa: E402
+from centermanager.ui.session.session_detail_dialog import SessionDetailDialog  # noqa: E402
 from centermanager_server.app import create_app  # noqa: E402
 from centermanager_server.settings import Settings  # noqa: E402
 from test_remote_backend import MemoryTokenStore, RecordingTransport  # noqa: E402
@@ -152,6 +153,16 @@ class Desktop:
         self.window._on_workspace_selected("class")
         self.class_.show_class(class_id)
         return self.class_.detail_page
+
+    def session_window(self, session_id=None, *, editable: bool = True) -> SessionDetailDialog:
+        """The window of a session, or of a new one for the seeded class."""
+        window = self.window
+        return SessionDetailDialog(
+            window._session_service, window._class_service, window._attendance_service,
+            session_id, class_id=self.ids.class_ if session_id is None else None,
+            write_guard=window._collaboration_manager.ensure_write if editable else None,
+            parent=window,
+        )
 
 
 @pytest.fixture

@@ -174,18 +174,18 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 
 ### WF-11 — Schedule and deliver Sessions
 
-**Actors:** teacher/manager. **Requirements:** SES-001/002, CLS-006, TEA-001.
+**Actors:** teacher/manager. **Requirements:** SES-001..007, CLS-006.
 
-1. Open Class → Sessions → Create Session (number, title, planned date/time, teacher/class context).
+1. Open Class → Add Session: the window of a session without a sheet (title, date, start and end time). SessionService gives the number.
 2. Save planned session through SessionService under WRITE and permission.
-3. During teaching, open exact session; set teaching note/progress and outcomes with explicit Save/Close behavior, using relevant services.
-4. Complete/cancel session through allowed state transitions; completion and actual date affect tuition billing eligibility. The actual date exists only for a Completed Session: it is the scheduled date unless the user enters another day in the edit form (not after today, not before 2020). A Session scheduled after today cannot be completed; move its schedule first (SES-006, BUG-039). When Attendance is saved successfully on an eligible Scheduled Session, prompt separately **"Buổi học đã kết thúc?"** default No. Yes invokes permission/WRITE guarded SessionService completion with in-transaction Scheduled/active-class/not-future recheck; No keeps Scheduled. Attendance saving is never rolled back or re-run if completion is declined or fails.
+3. During teaching, open the session: one window with title, date, times and the attendance sheet (SES-007). “Lưu” saves what was changed and asks nothing.
+4. “Lưu và hoàn thành buổi” saves the session information, then the attendance, then completes the session; a failed step stops the rest, and the window says what is saved and what is not. Completion and actual date affect tuition billing eligibility. The actual date exists only for a Completed Session: it is the scheduled date unless the user then enters another day in the window (not after today, not before 2020). A Session scheduled after today cannot be completed; move its schedule first (SES-006, BUG-039). Attendance saving is never rolled back or re-run if completion is declined or fails (SES-003).
 5. Changes update Class/Student projections and timeline; do not mark an unheld/canceled session billable merely because it was scheduled.
-   Cancelling asks first and is final. It adds one session to the end of every ACTIVE Enrollment that covered the cancelled one, whether it is cancelled through the form, the cancel command or saved as cancelled at once; completed and withdrawn Enrollments stay as they are (D-021, BUG-028).
+   Cancelling asks first and is final. It adds one session to the end of every ACTIVE Enrollment that covered the cancelled one, whether it is cancelled in the window (menu “Khác”), by the cancel command or saved as cancelled at once; completed and withdrawn Enrollments stay as they are (D-021, BUG-028).
 
 5. Class Schedule shows past-dated **Scheduled** lessons, even with no attendance, as a read-only warning list with a Session Status column and a View route. Never auto-finish based only on date or presence of attendance. Cancelled/Postponed are not unfinished-delivery alerts.
-6. Session Detail (before tabs) exposes a prominent independent **Hoàn thành buổi học** action for due Scheduled sessions. READ shows the button disabled with guidance, archived history is immutable, and future/Cancelled/Postponed have no completion action. A Completed session shows a green success banner instead. Clicking the independent button re-reads persisted state, verifies roster attendance coverage (warn for unmarked rows and refuse to proceed if coverage cannot be checked), confirms with **No default**, checks live WRITE again and calls the **same** `SessionService.complete_scheduled_session()` used by the post-Attendance prompt. Refresh lifecycle UI and Class Schedule on accepted completion even when dialog is closed with X/Esc. Attendance and accounting are not rewritten by displaying or declining this action.
-7. Completing a session with unmarked rostered students stays possible after the warning. The completion then writes one audit entry, `SESSION_COMPLETED_WITHOUT_ATTENDANCE`, in the same transaction, whether it was completed by the button, after attendance, by the edit form or created as completed. Class Schedule shows “Thiếu điểm danh: N” beside its status (FEAT-006).
+6. “Lưu và hoàn thành buổi” is offered for due Scheduled sessions only. Without WRITE it is disabled, archived history has no buttons that write, and future, Cancelled and Postponed sessions cannot be completed. Pressing it re-reads the persisted state, warns with the number of unmarked students, confirms with **No default**, checks live WRITE again and calls `SessionService.complete_scheduled_session()` (SES-005). Class Schedule is read again after the window is closed, also with X/Esc, if something was saved.
+7. Completing a session with unmarked rostered students stays possible after the warning. The completion then writes one audit entry, `SESSION_COMPLETED_WITHOUT_ATTENDANCE`, in the same transaction, on every way a session becomes completed. Class Schedule shows “Thiếu điểm danh: N” beside its status (FEAT-006).
 
 **Exceptions:** class archived, invalid time range, duplicate/out-of-range session, wrong teacher permission, attempted editing of closed state. **Code:** `services/session_service.py`, `ui/class_workspace/`.
 
@@ -195,13 +195,13 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 
 1. Open session → load eligible roster using historical Enrollment start/end/withdrawal range. A replacement for a cancelled session is within that range, also when its number is above the planned sessions of the Class (BUG-028). Students of the Class who are not in the roster are named below the sheet with the reason (ATT-001, BUG-042).
 2. Enter attendance status (present/late/absent/excused as supported) and optional arrival context; batch save through AttendanceService atomically.
-3. Add assessments/teaching feedback to appropriate Student/Session identities; save intentionally, not via unsafe unreviewed autosave.
+3. Add assessments to the Student on the student page; save intentionally, not via unsafe unreviewed autosave. The app no longer records session notes and highlights (SES-007).
 4. On completed Session, TuitionAccrualService delegates chargeability to versioned BillableSessionPolicy: attendance semantics and missing status fallback depend on Enrollment policy version.
 5. Correct historical attendance only through valid write state/capabilities, refresh summaries, tuition and reports consistently.
 6. The monthly attendance page has a second tab, “Buổi thiếu điểm danh”: date, class, session, teacher and number of unmarked students, also in its CSV. Opening a row opens that session for catch-up marking; once everyone is marked the session leaves the list, and the audit entry stays (FEAT-006).
 7. A row of the first tab, by student, opens the sessions of that student in that class and month that the row counts, each with its attendance; sessions inside a tuition pause count only when they were marked (BUG-041); from there a session opens only to be looked at (SYS-010).
 
-**Exceptions:** student not eligible on session date/number, class archived, session not writable, duplicate/partial batch updates. **Code:** `services/attendance_service.py`, `tuition_policy.py`, `tuition_accrual_service.py`, assessment/teaching note services.
+**Exceptions:** student not eligible on session date/number, class archived, session not writable, duplicate/partial batch updates. Two people with the same session open do not overwrite each other (COL-018). **Code:** `services/attendance_service.py`, `tuition_policy.py`, `tuition_accrual_service.py`, `ui/session/`.
 
 ## Course tuition and debts (NOT monthly tuition)
 

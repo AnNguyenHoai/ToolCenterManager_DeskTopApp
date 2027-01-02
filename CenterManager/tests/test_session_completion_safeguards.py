@@ -1,4 +1,4 @@
-"""Regression contract: Attendance save and Session completion remain separate."""
+"""Regression contract of Session completion; the window is in test_feat_021_session_window.py."""
 from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
@@ -48,21 +48,6 @@ def test_completed_session_is_not_warning_and_scheduled_session_is_not_billable(
     assert ClassScheduleWidget.incomplete_past_sessions([overdue], date(2026, 11, 11)) == []
 
 
-def test_attendance_save_first_then_separate_opt_in():
-    attendance = (ROOT / "ui/session/session_attendance_widget.py").read_text(encoding="utf-8")
-    detail = (ROOT / "ui/session/session_detail_dialog.py").read_text(encoding="utf-8")
-    assert "save_session_attendance(" in attendance
-    assert "self.attendance_changed.emit()" in attendance
-    assert "def _on_attendance_changed" in detail
-    assert "complete_scheduled_session(self._session_id)" in detail
-    assert "QMessageBox.StandardButton.No," in detail
-    # Never auto-complete during primary attendance persistence.
-    assert "complete_scheduled_session" not in attendance
-    assert detail.index("answer = QMessageBox.question(") < detail.index(
-        "complete_scheduled_session(self._session_id)"
-    )
-
-
 def test_domain_completion_is_permission_gated_and_checks_current_state():
     session = (ROOT / "services/session_service.py").read_text(encoding="utf-8")
     method = session.split("def complete_scheduled_session(", 1)[1].split(
@@ -82,3 +67,12 @@ def test_no_finance_or_migration_change_in_completion_feature():
     source = (ROOT / "ui/class_workspace/class_schedule_widget.py").read_text(encoding="utf-8")
     assert "TuitionAccrualService" not in source
     assert "finance_period" not in source
+
+
+def test_requirement_and_workflow_docs_track_the_completion():
+    docs = ROOT.parents[1] / "docs"
+    requirements = (docs / "CENTERMANAGER_REQUIREMENTS.md").read_text(encoding="utf-8")
+    workflows = (docs / "CENTERMANAGER_BUSINESS_WORKFLOWS.md").read_text(encoding="utf-8")
+    assert "SES-005" in requirements and "WF-11" in workflows
+    for text in (requirements, workflows):
+        assert "Lưu và hoàn thành buổi" in text

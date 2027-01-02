@@ -7,7 +7,6 @@ from PySide6.QtWidgets import QApplication, QPushButton
 
 from centermanager.models.attendance import Attendance
 from centermanager.models.session import Session
-from centermanager.ui.session.session_attendance_widget import SessionAttendanceWidget
 from centermanager.ui.session.session_detail_dialog import SessionDetailDialog
 
 
@@ -25,7 +24,7 @@ def _label(window, session_id: int) -> str:
     table = window.class_.detail_page.schedule_widget.table
     for row in range(table.rowCount()):
         if table.item(row, 0).data(256) == session_id:
-            return table.item(row, 5).text()
+            return table.item(row, 4).text()
     raise AssertionError(session_id)
 
 
@@ -61,10 +60,9 @@ def test_the_teacher_finds_and_marks_a_forgotten_session(forgotten, monkeypatch)
 
     def mark(dialog) -> int:
         opened.append(dialog._session_id)
-        sheet = dialog.findChild(SessionAttendanceWidget)
-        assert sheet.save_btn.isEnabled()
-        sheet.mark_all_btn.click()
-        sheet.save_btn.click()
+        assert dialog.save_btn.isEnabled()
+        dialog.attendance_widget.mark_all_btn.click()
+        dialog.save_btn.click()
         return 0
 
     monkeypatch.setattr(SessionDetailDialog, "exec", mark)

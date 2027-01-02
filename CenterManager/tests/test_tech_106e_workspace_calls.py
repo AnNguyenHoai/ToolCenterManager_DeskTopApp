@@ -132,7 +132,7 @@ def _seed(factory, *, sessions: int, classes: int) -> SimpleNamespace:
         ]
         db.add_all([*lessons, *upcoming])
         db.flush()
-        # Every combination of the Assessment column: both, note, highlight, neither.
+        # Notes and highlights, which installed clients still show.
         for index, lesson in enumerate(lessons):
             if index % 4 in (0, 1):
                 db.add(SessionNote(session_id=lesson.id, teaching_progress="COMPLETED",
@@ -185,15 +185,13 @@ class _App:
             class_timeline=class_timeline, classes=classes, students=students,
         )
         self._shared = {
-            "student_service": students,
             "session_service": sessions,
-            "note_service": self.local.notes,
-            "highlight_service": self.local.highlights,
             "class_service": classes,
             "attendance_service": AttendanceService(factory, timeline, permissions, event_bus=bus),
             "enrollment_transfer_service": EnrollmentTransferService.from_class_service(classes),
         }
         self._student_only = {
+            "student_service": students,
             "parent_service": parents,
             "timeline_service": timeline,
             "assessment_service": assessments,
@@ -236,7 +234,7 @@ class _App:
     def class_workspace(self) -> ClassWorkspaceShell:
         return ClassWorkspaceShell(
             **self._remote(self._shared), **self._remote(self._class_only), **self._platform,
-            assignment_service=None, session_report_service=None, event_bus=self.bus,
+            assignment_service=None, event_bus=self.bus,
         )
 
     def student_workspace(self) -> StudentWorkspaceShell:
@@ -449,26 +447,20 @@ def test_calls_do_not_grow_with_the_data(make_app) -> None:
     assert small == measure(sessions=10, classes=30)
 
 
-def test_schedule_table_shows_each_assessment_state(make_app) -> None:
+def test_schedule_table_shows_every_session(make_app) -> None:
     app = make_app()
     shell = app.class_workspace()
     shell.show_class(app.ids.class_)
     expected = []
     missing = app._shared["attendance_service"].get_missing_attendance_counts(app.ids.class_)
     for lesson in app.local.sessions.get_sessions_for_class(app.ids.class_):
-        note = app.local.notes.get_note(lesson.id)
-        highlights = app.local.highlights.get_highlights_for_session(lesson.id)
         expected.append([
             f"#{lesson.session_number}", lesson.scheduled_date.strftime("%d/%m/%Y"), "",
             lesson.title,
-            {(True, True): "✅ Complete", (True, False): "📝 Note only",
-             (False, True): "⭐ Highlights only", (False, False): "❌ No assessment"}[
-                 bool(note), bool(highlights)],
             f"{lesson.status} · Thiếu điểm danh: {missing[lesson.id]}" if lesson.id in missing
             else lesson.status, "",
         ])
     assert missing
-    assert len({row[4] for row in expected}) == 4
     assert _table(shell.detail_page.schedule_widget.table) == expected
 
 

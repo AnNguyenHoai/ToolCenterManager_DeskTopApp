@@ -17,7 +17,7 @@ from sqlalchemy.orm import sessionmaker
 from centermanager.core.clock import get_clock
 from centermanager.dto.outstanding_dto import OutstandingDTO
 from centermanager.models.income import Income
-from centermanager.models.session import SessionStatus, session_effective_date
+from centermanager.models.session import SessionStatus, session_effective_date, session_title
 from centermanager.repositories.provider import (
     RepositoryProvider,
     create_default_repository_provider,
@@ -183,7 +183,7 @@ class TuitionDetailService:
             rows.append(
                 TuitionSessionDetail(
                     session_number=number,
-                    title=teaching_session.title or f"Buổi {number}",
+                    title=session_title(teaching_session) or f"Buổi {number}",
                     status=teaching_session.status,
                     scheduled_date=teaching_session.scheduled_date,
                     actual_date=teaching_session.actual_date,

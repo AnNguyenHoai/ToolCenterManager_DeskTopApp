@@ -485,14 +485,7 @@ def test_the_line_belongs_to_the_page_with_the_input(desktop, monkeypatch, no_pa
 
 
 def _session_dialog(window) -> SessionDetailDialog:
-    main = window.window
-    dialog = SessionDetailDialog(
-        main._session_service, main._note_service, main._highlight_service,
-        main._student_service, main._class_service, main._attendance_service,
-        window.ids.session, parent=main,
-    )
-    dialog.attendance_widget.set_write_guard(lambda: True)
-    dialog.refresh_completion_controls()
+    dialog = window.session_window(window.ids.session)
     dialog.open()
     return dialog
 
@@ -528,29 +521,27 @@ def test_a_lesson_being_entered_loses_nothing(desktop, monkeypatch, no_pause) ->
     _wait(lambda: reloads == ["ClassDetailPage"])
 
 
-def test_a_teaching_note_being_written_is_offered_the_new_one(desktop, no_pause) -> None:
+def test_a_title_being_written_is_offered_the_new_one(desktop, no_pause) -> None:
     window = desktop("teacher")
     dialog = _session_dialog(window)
-    edit = dialog.note_widget.homework_edit
-    edit.setPlainText("Page 99")
+    edit = dialog.title_edit
+    edit.setText("Loops")
     _others_change(window, A.SESSIONS)
     _wait(dialog.new_data_line.isVisible)
-    assert edit.toPlainText() == "Page 99"
+    assert edit.text() == "Loops"
     dialog.new_data_line.reload_button.click()
-    assert edit.toPlainText() != "Page 99" and not dialog.has_unsaved_input()
+    assert edit.text() != "Loops" and not dialog.has_unsaved_input()
     dialog.close()
 
 
 def test_a_lesson_stays_when_the_new_data_cannot_be_read(broken, no_pause) -> None:
     dialog = _session_dialog(broken)
     dialog.attendance_widget._note_edits[0].setText("Late bus")
-    dialog.note_widget.homework_edit.setPlainText("Page 99")
     _others_change(broken, A.SESSIONS)
     _wait(dialog.new_data_line.isVisible)
     broken.lose_connection()
     dialog.new_data_line.reload_button.click()
     assert dialog.attendance_widget._note_edits[0].text() == "Late bus"
-    assert dialog.note_widget.homework_edit.toPlainText() == "Page 99"
     assert "Chưa tải lại được: mất kết nối" in dialog.new_data_line.text()
     broken.restore_connection()
     QTest.qWait(50)  # after an outage the calls of the same action are not sent

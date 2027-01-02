@@ -22,9 +22,6 @@ from centermanager.services.class_service import ClassService, ClassNotFoundErro
 from centermanager.services.class_timeline_service import ClassTimelineService
 from centermanager.services.teacher_assignment_service import TeacherAssignmentService
 from centermanager.services.session_service import SessionService
-from centermanager.services.session_note_service import SessionNoteService
-from centermanager.services.student_highlight_service import StudentHighlightService
-from centermanager.services.student_service import StudentService
 from centermanager.services.attendance_service import AttendanceService
 from centermanager.ui.design_system import SectionHeader, PrimaryButton, SecondaryButton
 from centermanager.ui.design_system.foundation import ButtonVariant, EmptyState, Toolbar
@@ -34,7 +31,7 @@ from centermanager.ui.class_workspace.class_form_dialog import ClassFormDialog
 from centermanager.ui.class_workspace.class_assignment_dialog import ClassAssignmentDialog
 from centermanager.ui.class_workspace.class_enrollment_dialog import ClassEnrollmentDialog
 from centermanager.ui.class_workspace.class_schedule_widget import ClassScheduleWidget
-from centermanager.ui.session.session_dialog import SessionDialog
+from centermanager.ui.session.session_detail_dialog import SessionDetailDialog
 from centermanager.ui.timeline import TimelineWidget
 from centermanager.ui.contract_renewal_dialog import ContractRenewalDialog, may_renew
 from centermanager.ui.class_workspace.contract_alerts import alert_text
@@ -65,27 +62,19 @@ class ClassDetailPage(QWidget):
         assignment_service: TeacherAssignmentService,
         timeline_service: ClassTimelineService,
         session_service: SessionService,
-        note_service: SessionNoteService,
-        highlight_service: StudentHighlightService,
-        student_service: StudentService,
         attendance_service: AttendanceService,
         collaboration_manager: CollaborationManager,
         notification_service: NotificationService,
         parent: Optional[QWidget] = None,
         *,
         enrollment_transfer_service,
-        session_report_service,
     ) -> None:
         super().__init__(parent)
         self._class_service = class_service
         self._transfer_service = enrollment_transfer_service
-        self._session_report_service = session_report_service
         self._assignment_service = assignment_service
         self._timeline_service = timeline_service
         self._session_service = session_service
-        self._note_service = note_service
-        self._highlight_service = highlight_service
-        self._student_service = student_service
         self._attendance_service = attendance_service
         self._collaboration_manager = collaboration_manager
         self._notification_service = notification_service
@@ -177,14 +166,14 @@ class ClassDetailPage(QWidget):
         self.student_section.layout().addWidget(self.student_container)
         container_layout.addWidget(self.student_section)
 
-        # Schedule + Assessment with Add button
+        # Schedule with Add button
         schedule_section = QWidget()
         schedule_layout = QVBoxLayout(schedule_section)
         schedule_layout.setContentsMargins(0, 0, 0, 0)
         schedule_layout.setSpacing(SPACING['xs'])
 
         schedule_header = QHBoxLayout()
-        title_label = QLabel("Weekly Schedule & Assessment")
+        title_label = QLabel("Weekly Schedule")
         title_label.setStyleSheet(f"font-size: 16px; font-weight: 600; color: {COLORS['text_primary']};")
         schedule_header.addWidget(title_label)
         schedule_header.addStretch()
@@ -195,20 +184,12 @@ class ClassDetailPage(QWidget):
         schedule_layout.addLayout(schedule_header)
         schedule_layout.addWidget(self._divider())
 
-        # ===== SỬA LỖI TẠI ĐÂY: thêm 2 tham số =====
         self.schedule_widget = ClassScheduleWidget(
             self._session_service,
-            self._note_service,
-            self._highlight_service,
-            self._student_service,
             self._class_service,
             self._attendance_service,
             self._collaboration_manager,
-            self._notification_service,
-            session_report_service=self._session_report_service,
         )
-        # ==========================================
-
         self.schedule_widget.session_updated.connect(self._on_data_changed)
         schedule_layout.addWidget(self.schedule_widget)
         container_layout.addWidget(schedule_section)
@@ -672,12 +653,12 @@ class ClassDetailPage(QWidget):
             self._notification_service.notify("You must be in WRITE mode to add a session.", "warning")
             return
         try:
-            dialog = SessionDialog(
-                self._session_service,
-                self._current_class_id,
-                parent=self
+            dialog = SessionDetailDialog(
+                self._session_service, self._class_service, self._attendance_service,
+                class_id=self._current_class_id,
+                write_guard=self._collaboration_manager.ensure_write, parent=self,
             )
-            if dialog.exec() == SessionDialog.DialogCode.Accepted:
+            if dialog.exec() == SessionDetailDialog.DialogCode.Accepted:
                 self.schedule_widget.refresh()
                 if self._current_class_id:
                     events = self._timeline_service.get_class_timeline(self._current_class_id)

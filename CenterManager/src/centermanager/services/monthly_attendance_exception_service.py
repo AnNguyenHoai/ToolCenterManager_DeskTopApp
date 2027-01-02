@@ -14,7 +14,7 @@ from typing import Optional
 
 from centermanager.core.clock import get_clock
 from centermanager.core.spreadsheet_text import text_cell
-from centermanager.models.session import SessionStatus, session_effective_date
+from centermanager.models.session import SessionStatus, session_effective_date, session_title
 from centermanager.models.attendance import AttendanceStatus
 from centermanager.repositories.provider import RepositoryProvider, SqlAlchemyRepositoryProvider
 from centermanager.services.attendance_service import AttendanceService
@@ -78,7 +78,7 @@ class MonthlyAttendanceExceptionService:
         with self._session_factory() as db:
             return sorted(({
                 "session_id": lesson.id, "date": session_effective_date(lesson),
-                "session_number": lesson.session_number, "title": lesson.title,
+                "session_number": lesson.session_number, "title": session_title(lesson),
                 "status": recorded.get(student_id),
             } for lesson, roster, recorded in self._due_lessons(db, first, last, cutoff, class_id)
                 if any(student.id == student_id for student in roster)
@@ -176,7 +176,7 @@ class MonthlyAttendanceExceptionService:
                     "session_id": lesson.id, "class_id": lesson.class_id,
                     "date": session_effective_date(lesson),
                     "class_name": lesson.class_.name,
-                    "session_number": lesson.session_number, "title": lesson.title,
+                    "session_number": lesson.session_number, "title": session_title(lesson),
                     # The teacher of the lesson, else those of the class today.
                     "teacher_name": teachers.get(lesson.teacher_id)
                     or ", ".join(item.full_name for item in lesson.class_.teachers),
