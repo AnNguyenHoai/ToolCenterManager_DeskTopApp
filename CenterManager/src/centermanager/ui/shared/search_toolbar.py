@@ -31,7 +31,7 @@ class SearchToolbar(QWidget):
 
     def __init__(
         self,
-        placeholder: str = "Search...",
+        placeholder: str = "Tìm…",
         filters: Optional[List[Dict[str, Any]]] = None,
         parent: Optional[QWidget] = None,
     ) -> None:
@@ -58,7 +58,7 @@ class SearchToolbar(QWidget):
 
         self.search_input = Input(
             placeholder,
-            size=ComponentSize.SMALL,
+            size=ComponentSize.MEDIUM,
             clearable=True,
             parent=self,
         )
@@ -75,8 +75,8 @@ class SearchToolbar(QWidget):
             options = list(filter_config.get("options") or [])
             combo = Select(
                 options,
-                placeholder="All",
-                size=ComponentSize.SMALL,
+                placeholder="Tất cả",
+                size=ComponentSize.MEDIUM,
                 parent=self,
             )
             combo.setMinimumWidth(COMPONENT_METRICS["data_filter_min_width"])
@@ -89,13 +89,13 @@ class SearchToolbar(QWidget):
             layout.addWidget(combo)
 
         self.clear_btn = Button(
-            "Clear",
+            "Xóa bộ lọc",
             variant=ButtonVariant.GHOST,
-            size=ComponentSize.SMALL,
+            size=ComponentSize.MEDIUM,
             parent=self,
         )
-        self.clear_btn.setToolTip("Clear search and filters")
-        self.clear_btn.setAccessibleName("Clear search and filters")
+        self.clear_btn.setToolTip("Xóa từ tìm và bộ lọc")
+        self.clear_btn.setAccessibleName("Xóa từ tìm và bộ lọc")
         self.clear_btn.clicked.connect(self.clear)
         layout.addWidget(self.clear_btn)
 

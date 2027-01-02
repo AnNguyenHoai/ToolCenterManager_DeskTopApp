@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
 from centermanager.ui.edit_access import server_mode
 from centermanager.ui.page_loading import load_page, refresh_page
 from centermanager.ui.workspace_navigation import WorkspaceNavigation
+from centermanager.ui.design_system.page import page_margins
 from centermanager.ui.workspace_header import WorkspaceHeader
 from centermanager.ui.record_navigation import go_back, note_origin
 from centermanager.ui.teacher_workspace.teacher_list_page import TeacherListPage
@@ -56,21 +57,19 @@ class TeacherWorkspaceShell(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
 
-        self.header = WorkspaceHeader("Teacher Workspace", "Dashboard")
-        self.header.back_home_clicked.connect(self.go_home.emit)
+        self.header = WorkspaceHeader("Giáo viên", "Tổng quan")
         layout.addWidget(self.header)
 
         body = QHBoxLayout()
-        body.setContentsMargins(0, 0, 0, 0)
+        body.setContentsMargins(*page_margins())
         body.setSpacing(0)
 
         pages = [
-            {"id": "dashboard", "icon": "📊", "label": "Dashboard"},
-            {"id": "teachers", "icon": "👨‍🏫", "label": "Teachers"},
+            {"id": "dashboard", "label": "Tổng quan"},
+            {"id": "teachers", "label": "Danh sách"},
         ]
-        self.nav = WorkspaceNavigation("Teacher Workspace", pages)
+        self.nav = WorkspaceNavigation("Giáo viên", pages, self)
         self.nav.page_selected.connect(self.navigate_to)
-        body.addWidget(self.nav)
 
         self.content_stack = QStackedWidget()
         self.content_stack.setFrameShape(QFrame.Shape.NoFrame)
@@ -117,12 +116,12 @@ class TeacherWorkspaceShell(QWidget):
         if page_id == "dashboard":
             self.content_stack.setCurrentWidget(self.dashboard_page)
             self.nav.set_active_page("dashboard")
-            self.header.set_context("Teacher Workspace", "Dashboard")
+            self.header.set_context("Giáo viên", "Tổng quan")
             load_page(self.dashboard_page)
         elif page_id == "teachers":
             self.content_stack.setCurrentWidget(self.list_page)
             self.nav.set_active_page("teachers")
-            self.header.set_context("Teacher Workspace", "Teachers")
+            self.header.set_context("Giáo viên", "Danh sách")
             load_page(self.list_page)
 
     def _on_teacher_selected(self, teacher_id: int) -> None:
@@ -131,7 +130,7 @@ class TeacherWorkspaceShell(QWidget):
         self._open_teacher(teacher_id)
         self.content_stack.setCurrentWidget(self.detail_page)
         self.nav.set_active_page("teachers")
-        self.header.set_context("Teacher Workspace", "Teacher Detail")
+        self.header.set_context("Giáo viên", "Hồ sơ giáo viên")
 
     def _on_back_from_detail(self) -> None:
         """``navigate_to`` reads ``list_page`` again, so its rows are current."""

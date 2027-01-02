@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from centermanager.ui.design_system.foundation import AppDialog
 from centermanager.core.based_on import based_on
 from centermanager.models.student import Student
 from centermanager.services.exceptions import (
@@ -53,7 +54,7 @@ from centermanager.ui.unsaved_line import UnsavedLine
 logger = logging.getLogger(__name__)
 
 
-class StudentFormDialog(QDialog):
+class StudentFormDialog(AppDialog):
     """Create/edit Student form with inline validation and guarded save feedback."""
 
     def __init__(

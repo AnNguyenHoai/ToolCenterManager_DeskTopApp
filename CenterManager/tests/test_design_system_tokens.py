@@ -5,6 +5,9 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from PySide6.QtCore import QCoreApplication
+from PySide6.QtGui import QImage, QPixmap
+
 from centermanager.ui.design_system.tokens import (
     BADGE_COLORS,
     BORDER_RADIUS,
@@ -18,7 +21,8 @@ from centermanager.ui.design_system.tokens import (
     TYPOGRAPHY,
 )
 from centermanager.ui.design_system.theme import DEFAULT_THEME
-from centermanager.ui import styles as legacy_styles
+import centermanager.ui as ui_package
+from centermanager.ui.design_system.vietnamese import VietnameseWords
 
 
 def test_semantic_token_contract_is_complete() -> None:
@@ -63,13 +67,9 @@ def test_theme_facade_references_canonical_tokens() -> None:
     assert DEFAULT_THEME.font_family == FONT_FAMILY
 
 
-def test_legacy_style_module_no_longer_owns_visual_values() -> None:
-    assert legacy_styles.COLORS is COLORS
-    assert legacy_styles.SPACING is SPACING
-    assert legacy_styles.BORDER_RADIUS == RADIUS["md"]
-
-    source = Path(legacy_styles.__file__).read_text(encoding="utf-8")
-    assert not re.search(r"#[0-9a-fA-F]{3,8}\b", source)
+def test_legacy_style_module_is_gone() -> None:
+    """It only repeated the tokens, and nothing used it any more."""
+    assert not (Path(ui_package.__file__).parent / "styles.py").exists()
 
 
 def test_legacy_token_aliases_resolve_to_v2_semantics() -> None:
@@ -90,3 +90,19 @@ def test_badge_colors_are_derived_from_canonical_palette() -> None:
     for badge in BADGE_COLORS.values():
         assert badge["bg"] in palette_values
         assert badge["text"] in palette_values
+
+
+def test_qt_keeps_the_texts_that_have_no_vietnamese(qapp, tmp_path) -> None:
+    """An empty answer would blank them, and a photo with a wrong ending could not be read."""
+    words = VietnameseWords(qapp)
+    qapp.installTranslator(words)
+    try:
+        assert QCoreApplication.translate("QPlatformTheme", "Cancel") == "Hủy"
+        assert QCoreApplication.translate("QImageReader", "Unknown error") == "Unknown error"
+        image = QImage(120, 120, QImage.Format.Format_RGB32)
+        image.fill("red")
+        photo = tmp_path / "photo.jpg"
+        assert image.save(str(photo))
+        assert not QPixmap(str(photo.rename(tmp_path / "photo.png"))).isNull()
+    finally:
+        qapp.removeTranslator(words)

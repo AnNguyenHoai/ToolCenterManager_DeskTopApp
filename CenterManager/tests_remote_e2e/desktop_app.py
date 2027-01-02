@@ -164,7 +164,7 @@ class DesktopApp:
         self._uses.append(use)
 
     def sign_out(self) -> None:
-        self.window.app_top_bar.sign_out_action.trigger()
+        self.window.global_sidebar.foot.sign_out_button.click()
         until(lambda: not self.window.isVisible())
 
     def settle(self) -> None:

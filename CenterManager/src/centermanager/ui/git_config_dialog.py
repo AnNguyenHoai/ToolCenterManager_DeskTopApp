@@ -8,7 +8,6 @@ from typing import Optional
 
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
-    QDialog,
     QFileDialog,
     QHBoxLayout,
     QLabel,
@@ -18,6 +17,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from centermanager.ui.design_system.foundation import AppDialog
 from centermanager.services.git_config_service import GitConfig, GitConfigService
 from centermanager.services.git_provisioning import (
     ProvisioningError,
@@ -30,7 +30,7 @@ from centermanager.services.git_provisioning import (
 logger = logging.getLogger(__name__)
 
 
-class GitConfigDialog(QDialog):
+class GitConfigDialog(AppDialog):
     """Provision destination Git access and, when required, the shared DB key."""
 
     config_saved = Signal()

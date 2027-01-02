@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import re
+import sys
 from pathlib import Path
 
 import pytest
@@ -14,7 +16,9 @@ from centermanager.core import application_identity, version
 ROOT = Path(__file__).resolve().parents[1]
 INSTALLER = ROOT / "installer" / "centermanager-online.iss"
 SHA = "a" * 40
-PACKED = ["run", "PySide6/Qt6Core.dll", "certifi/cacert.pem", "centermanager/remote_app.py"]
+PACKED = ["run", "PySide6/Qt6Core.dll", "certifi/cacert.pem", "centermanager/remote_app.py",
+          "centermanager/ui/assets/logo-antechkids.png", "centermanager\\ui\\assets\\logo-mark.png",
+          "centermanager/ui/assets/app-icon.ico"]
 
 
 def _script(name: str):
@@ -42,6 +46,23 @@ def package(tmp_path):
 
 def _verify(package: Path, packed=PACKED):
     return verify.verify_server_package(package, SHA, names=lambda _exe: list(packed))
+
+
+@pytest.mark.parametrize("picture", [name for name in PACKED if "assets" in name])
+def test_a_package_without_the_logo_is_not_released(package, picture) -> None:
+    with pytest.raises(RuntimeError, match="logo is missing"):
+        _verify(package, [name for name in PACKED if name != picture])
+
+
+def test_the_build_packs_the_pictures_of_the_interface() -> None:
+    sys.path.insert(0, str(ROOT))
+    import build_release
+
+    packed = {item.rpartition(os.pathsep) for item in build_release._pictures()[1::2]}
+    assert {target for _source, _sep, target in packed} == {"centermanager/ui/assets"}
+    assert {name.replace("\\", "/").rpartition("/")[2] for name in PACKED if "assets" in name} <= {
+        Path(source).name for source, _sep, _target in packed
+    }
 
 
 def test_a_server_package_is_accepted(package) -> None:

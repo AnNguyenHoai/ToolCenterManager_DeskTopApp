@@ -187,8 +187,8 @@ def test_edit_session_controls_are_gone(desktop) -> None:
     window.resize(1700, 900)
     for control in (
         bar.start_edit_button, bar.finish_edit_button, bar.cancel_edit_button,
-        bar.mode_badge, bar.editor_badge, bar.transaction_label, bar.guidance_panel,
-        window.student_workspace.list_page.edit_state_banner,
+        bar.mode_badge, bar.editor_badge, bar.transaction_label, bar.guidance_label,
     ):
-        assert control.isHidden()
-    assert "Khôi phục" not in [action.text() for action in window.menuBar().actions()]
+        assert control.isHidden() or bar.edit_strip.isHidden() and bar.edit_strip.isAncestorOf(control)
+    assert window.student_workspace.list_page.edit_state_banner.isHidden()
+    assert "Khôi phục" not in [button.text() for button in bar.findChildren(QPushButton)]

@@ -13,9 +13,8 @@ def _source() -> str:
 
 def test_editing_transition_feedback_is_inline_and_indeterminate() -> None:
     source = _source()
-    assert "EditingActivityIndicator" in source
-    assert "QTimer(self)" in source
-    assert "_ACTIVITY_FRAMES" in source
+    # A turning spinner, which claims no percentage.
+    assert "self.activity_indicator = Spinner(" in source
     assert "Preparing edit access…" in source
     assert "Saving and syncing changes…" in source
     assert "progress" not in source.lower().split("# ---- UI-PROD-07 feedback API ----", 1)[0] or "percentage" in source

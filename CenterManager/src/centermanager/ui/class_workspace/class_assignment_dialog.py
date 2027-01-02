@@ -7,10 +7,11 @@ from typing import Optional, List
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QDialog, QWidget, QVBoxLayout, QHBoxLayout, QListWidget, QListWidgetItem,
+    QWidget, QVBoxLayout, QHBoxLayout, QListWidget, QListWidgetItem,
     QPushButton, QLabel, QMessageBox
 )
 
+from centermanager.ui.design_system.foundation import AppDialog
 from centermanager.client.read_ahead import Read
 from centermanager.services.class_service import ClassService
 from centermanager.platform.collaboration import CollaborationManager
@@ -23,7 +24,7 @@ from centermanager.ui.remote_errors import shown_by_main_window
 from centermanager.ui.unsaved_line import UnsavedLine
 
 
-class ClassAssignmentDialog(QDialog):
+class ClassAssignmentDialog(AppDialog):
     assignment_changed = Signal(int)
     @staticmethod
     def reads(class_service, class_id: int) -> Iterator[list[Read]]:

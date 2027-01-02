@@ -244,7 +244,9 @@ def test_administration_shows_only_what_the_server_has(desktop) -> None:
         shell.navigate_to(page_id)
         assert shell.content_stack.currentWidget() is shell.users_page
     assert shell.content_stack.count() == len(ADMIN_PAGES)
-    window._on_global_navigation("settings")
+    window._on_global_navigation("settings")  # "Quản trị" in the menu
+    assert shell.content_stack.currentWidget() is shell.users_page
+    shell.nav._buttons[ADMIN_PAGES.index("settings")].click()
     settings = shell.content_stack.currentWidget()
     assert settings is shell.settings_page
     assert [settings.tab_widget.tabText(n) for n in range(settings.tab_widget.count())] == ["General"]

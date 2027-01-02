@@ -298,7 +298,7 @@ def test_another_page_starts_without_a_selection(open_list, name, change) -> Non
     listing.select(2)
     assert listing.chosen()
     if name == "classes":
-        assert not page.bulk_bar.isHidden() and page.bulk_count_label.text() == "1 selected"
+        assert not page.bulk_bar.isHidden() and page.bulk_count_label.text() == "Đã chọn 1"
     else:
         assert page.delete_btn.isEnabled()
     {
@@ -307,7 +307,7 @@ def test_another_page_starts_without_a_selection(open_list, name, change) -> Non
     }[change]()
     assert listing.chosen() == []
     if name == "classes":
-        assert page.bulk_bar.isHidden() and page.bulk_count_label.text() == "0 selected"
+        assert page.bulk_bar.isHidden() and page.bulk_count_label.text() == "Đã chọn 0"
     else:
         assert not page.delete_btn.isEnabled()
 

@@ -101,7 +101,7 @@ class RecordNavigator:
         if self.can_open_student():
             # Shown first: the workspace notes the page that is still in front.
             self._window.student_workspace.show_student(student_id)
-            self._bring_to_front(self._window.student_workspace, "student", "Student Workspace")
+            self._bring_to_front(self._window.student_workspace, "student")
 
     def open_student_finance(self, student_id: int) -> None:
         if self.can_open_student() and self.can_view_finance():
@@ -111,23 +111,22 @@ class RecordNavigator:
     def open_class(self, class_id: int) -> None:
         if self.can_open_class():
             self._window.class_workspace.show_class(class_id)
-            self._bring_to_front(self._window.class_workspace, "class", "Class Workspace")
+            self._bring_to_front(self._window.class_workspace, "class")
 
     def open_teacher(self, teacher_id: int) -> None:
         if self.can_open_teacher():
             self._window.teacher_workspace.show_record(teacher_id)
-            self._bring_to_front(self._window.teacher_workspace, "teacher", "Teacher Workspace")
+            self._bring_to_front(self._window.teacher_workspace, "teacher")
 
     def open_employee(self, employee_id: int) -> None:
         # A profile that cannot be read is told, and the page in front stays.
         if self.can_open_employee() and self._window.employee_workspace.show_employee(employee_id):
-            self._bring_to_front(self._window.employee_workspace, "employee", "Employee Workspace")
+            self._bring_to_front(self._window.employee_workspace, "employee")
 
-    def _bring_to_front(self, workspace: QWidget, item: str, message: str) -> None:
+    def _bring_to_front(self, workspace: QWidget, item: str) -> None:
         window = self._window
         window.global_sidebar.set_active(item)
         window.central_stack.setCurrentWidget(workspace)
-        window.statusBar().showMessage(message)
         window._update_waiting_status()
 
     # ---- Back ----

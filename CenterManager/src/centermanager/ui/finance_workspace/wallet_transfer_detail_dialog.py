@@ -5,15 +5,16 @@ from __future__ import annotations
 from typing import Optional
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QDialog, QDialogButtonBox, QFormLayout, QLabel, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QDialogButtonBox, QFormLayout, QLabel, QVBoxLayout, QWidget
 
+from centermanager.ui.design_system.foundation import AppDialog
 from centermanager.models.wallet_transfer import WalletTransfer
 from centermanager.services.opening_balance import format_money
 from centermanager.ui.design_system.tokens import SPACING
 from centermanager.ui.finance_workspace.wallet_transfer_form_dialog import WALLET_LABELS
 
 
-class WalletTransferDetailDialog(QDialog):
+class WalletTransferDetailDialog(AppDialog):
     def __init__(
         self, transfer: WalletTransfer, status: str, parent: Optional[QWidget] = None
     ) -> None:

@@ -506,13 +506,15 @@ def test_github_is_asked_with_the_token_only_at_its_own_address(installation, mo
 def test_the_exe_brings_the_migrations_and_no_data():
     from scripts.verify_server_release import verify_export_tool
 
-    good = ["alembic.ini", "migrations\\env.py", "migrations\\versions\\1.py", "certifi/cacert.pem"]
+    good = ["alembic.ini", "migrations\\env.py", "migrations\\versions\\1.py", "certifi/cacert.pem",
+            *(f"centermanager/ui/assets/{name}" for name in (
+                "logo-antechkids.png", "logo-mark.png", "app-icon.ico"))]
 
     def verify(names):
         verify_export_tool(Path("x.exe"), ["1.py"], names=lambda _: names)
 
     verify(good)
-    for name in good[:3]:
+    for name in (*good[:3], *good[4:]):
         with pytest.raises(RuntimeError, match="missing"):
             verify([other for other in good if other != name])
     for extra in ("runtime/Config/config.json", "center.db", "migrations/key.dpapi", "git/cmd/git.exe"):

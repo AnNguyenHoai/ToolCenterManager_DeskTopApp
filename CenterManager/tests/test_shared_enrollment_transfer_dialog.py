@@ -12,7 +12,7 @@ def test_shared_transfer_dialog_owns_target_credit_preview_and_submit():
         encoding="utf-8"
     )
 
-    assert "class EnrollmentTransferDialog(QDialog)" in source
+    assert "class EnrollmentTransferDialog(AppDialog)" in source
     assert "self._transfer_service.preview(" in source
     assert "available_prepaid_credit" in source
     assert "self.credit_input.setMaximum(available)" in source

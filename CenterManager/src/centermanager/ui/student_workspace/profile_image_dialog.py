@@ -9,11 +9,12 @@ from typing import Optional
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
-    QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
+    QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QFileDialog, QMessageBox, QWidget
 )
 from shiboken6 import isValid
 
+from centermanager.ui.design_system.foundation import AppDialog
 from centermanager.client import WriteOutcomeUnknown
 from centermanager.core.stored_files import StoredFile, StoredFileNotFoundError
 from centermanager.models.student import Student
@@ -51,7 +52,7 @@ class _PhotoChangedMeanwhile(Exception):
         self.student = student
 
 
-class ProfileImageDialog(QDialog):
+class ProfileImageDialog(AppDialog):
     photo_changed = Signal()
 
     def __init__(

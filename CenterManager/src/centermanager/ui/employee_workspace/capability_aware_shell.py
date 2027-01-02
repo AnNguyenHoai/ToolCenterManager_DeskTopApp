@@ -158,5 +158,5 @@ class CapabilityAwareEmployeeWorkspaceShell(_EmployeeWorkspaceShell):
         self.stack.addWidget(self.profile_page)
         self.stack.setCurrentWidget(self.profile_page)
         self.header.set_context(
-            "Employee Workspace", f"Employee Profile • {employee.employee_code}"
+            "Nhân viên", f"Hồ sơ nhân viên · {employee.employee_code}"
         )

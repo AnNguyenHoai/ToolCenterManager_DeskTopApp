@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QWidget
 
 from centermanager.core.clock import get_clock
 from centermanager.ui.background_action import in_background
-from centermanager.ui.design_system.tokens import COLORS, SPACING, TYPOGRAPHY
+from centermanager.ui.design_system.tokens import COLORS, SPACING
 from centermanager.ui.edit_access import can, server_mode
 
 if TYPE_CHECKING:
@@ -66,9 +66,8 @@ class BackupWarningLine(QFrame):
         self.setObjectName("BackupWarningLine")
         self.setStyleSheet(
             f"QFrame#BackupWarningLine {{ background: {COLORS['state_warning_bg']}; "
-            f"border-bottom: 1px solid {COLORS['state_warning']}; }}"
-            f"QFrame#BackupWarningLine QLabel {{ color: {COLORS['text_primary']}; "
-            f"font-size: {TYPOGRAPHY['body']}px; }}"
+            f"border: none; }}"
+            f"QFrame#BackupWarningLine QLabel {{ color: {COLORS['state_warning']}; }}"
         )
         self.label = QLabel(self)
         self.label.setWordWrap(True)

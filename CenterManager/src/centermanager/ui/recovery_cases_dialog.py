@@ -7,10 +7,11 @@ import json
 from pathlib import Path
 
 from PySide6.QtWidgets import (
-    QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QListWidget,
+    QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QListWidget,
     QMessageBox, QFileDialog,
 )
 
+from centermanager.ui.design_system.foundation import AppDialog
 from centermanager.platform.recovery_case_registry import RecoveryCaseRegistry
 from centermanager.platform.write_recovery import WriteRecoveryJournal
 from centermanager.platform.recovery_change_classification import classify_case
@@ -39,7 +40,7 @@ def _summary(case):
     }
 
 
-class RecoveryCasesDialog(QDialog):
+class RecoveryCasesDialog(AppDialog):
     def __init__(self, parent=None, *, pending_only=False, registry=None, provider=None, permission_checker=None):
         super().__init__(parent)
         self._registry = registry or RecoveryCaseRegistry(WriteRecoveryJournal())

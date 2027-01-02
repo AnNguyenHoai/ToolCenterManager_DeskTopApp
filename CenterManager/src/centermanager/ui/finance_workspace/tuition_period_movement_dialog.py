@@ -7,14 +7,15 @@ from decimal import Decimal
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QDialog, QHBoxLayout, QHeaderView, QLabel, QPushButton, QTableWidget,
+    QHBoxLayout, QHeaderView, QLabel, QPushButton, QTableWidget,
     QTableWidgetItem, QVBoxLayout, QFileDialog, QMessageBox,
 )
 
+from centermanager.ui.design_system.foundation import AppDialog
 from centermanager.core.spreadsheet_text import text_cell
 
 
-class TuitionPeriodMovementDialog(QDialog):
+class TuitionPeriodMovementDialog(AppDialog):
     HEADERS = (
         "Enrollment", "Học sinh", "Lớp", "Đầu kỳ", "HP phát sinh",
         "Thu thuần", "Điều chỉnh", "Cuối kỳ",

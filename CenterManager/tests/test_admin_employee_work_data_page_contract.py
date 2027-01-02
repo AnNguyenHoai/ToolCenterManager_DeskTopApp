@@ -14,7 +14,7 @@ def test_admin_workspace_does_not_wire_employee_work_data_page():
 def test_employee_work_data_page_is_not_an_admin_navigation_contract():
     """The Admin shell owns administrative controls only."""
     source = (ROOT / "admin_workspace_shell.py").read_text(encoding="utf-8")
-    assert '"label": "Roles & Permissions"' in source
-    assert '"label": "Audit Log"' in source
-    assert '"label": "System Operations"' in source
-    assert '"label": "Backup & Recovery"' in source
+    assert '"label": "Vai trò và quyền"' in source
+    assert '"label": "Nhật ký"' in source
+    assert '"label": "Vận hành hệ thống"' in source
+    assert '"label": "Sao lưu và khôi phục"' in source

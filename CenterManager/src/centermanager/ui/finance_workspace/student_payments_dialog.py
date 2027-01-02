@@ -6,8 +6,9 @@ import logging
 from collections.abc import Iterator
 from typing import Optional
 
-from PySide6.QtWidgets import QDialog, QDialogButtonBox, QMessageBox, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QDialogButtonBox, QMessageBox, QVBoxLayout, QWidget
 
+from centermanager.ui.design_system.foundation import AppDialog
 from centermanager.client.read_ahead import Read
 from centermanager.core.invoice import invoice_label
 from centermanager.services.income_service import IncomeService
@@ -21,7 +22,7 @@ from centermanager.ui.shared.row_actions import RowAction, offer_row_actions
 logger = logging.getLogger(__name__)
 
 
-class StudentPaymentsDialog(QDialog):
+class StudentPaymentsDialog(AppDialog):
     def __init__(
         self, income_service: IncomeService, student_id: int, student_name: str,
         parent: Optional[QWidget] = None,

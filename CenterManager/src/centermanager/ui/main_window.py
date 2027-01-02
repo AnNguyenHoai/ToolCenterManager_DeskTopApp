@@ -18,12 +18,14 @@ from PySide6.QtWidgets import (
     QMessageBox,
 )
 
-from centermanager.ui.application_shell import ApplicationTopBar
+from centermanager.core.application_identity import APPLICATION_DISPLAY_NAME
+from centermanager.ui.application_icon import build_application_icon
+from centermanager.ui.application_shell import ApplicationTopBar, StatusLine
 from centermanager.ui.background import abandon_unfinished_work, unfinished_work
-from centermanager.ui.global_navigation import GlobalSidebar
+from centermanager.ui.global_navigation import GlobalSidebar, sync_text
 from centermanager.ui.page_loading import load_page
-from centermanager.ui.shared import AmbientBackground
-from centermanager.ui.design_system.tokens import COLORS, FONT_FAMILY, SPACING, TYPOGRAPHY
+from centermanager.ui.design_system.desktop import install_desktop_polish, use_app_style
+from centermanager.ui.design_system.tokens import COLORS
 from centermanager.ui.home import HomePage
 from centermanager.ui.student_workspace import StudentWorkspaceShell
 from centermanager.ui.teacher_workspace.teacher_workspace_shell import TeacherWorkspaceShell
@@ -212,9 +214,6 @@ class MainWindow(QMainWindow):
         self._editing_idle_timer.timeout.connect(self._on_editing_idle_timeout)
         self._last_user_activity_monotonic = time.monotonic()
         self._last_user_activity_at = datetime.now()
-        app = QApplication.instance()
-        if app is not None:
-            app.installEventFilter(self)
         self._closing_requested = False
         self._skip_auto_request_until_next_poll = False
         self._permission_helper = UIPermissionHelper(permission_service)
@@ -227,7 +226,7 @@ class MainWindow(QMainWindow):
         )
 
         self.setWindowTitle("CenterManager")
-        self.setMinimumSize(1000, 700)
+        self.setMinimumSize(1000, 580)  # fits 1366 x 768 at 125 %
         self._setup_application_shell()
         # The pages find it through their parents.
         self.records = RecordNavigator(self)
@@ -246,20 +245,20 @@ class MainWindow(QMainWindow):
         self._connect_poller()
 
         self.central_stack.setCurrentWidget(self.home_page)
-        self.statusBar().showMessage(
-            f"Welcome, {self._current_user.full_name if self._current_user else 'User'}"
-        )
 
         self._apply_menu_permissions()
         self._refresh_student_list()
         self._update_write_buttons()
         if self._transaction is not None:
             self._setup_recovery_menu()
+            # Only an edit session ends by itself. Last, since every event of every widget
+            # passes here, and building the pages makes hundreds of thousands.
+            QApplication.instance().installEventFilter(self)
 
     def _setup_recovery_menu(self) -> None:
         # Startup sync has already completed and the user is logged in.
         # This reminder is informational; never changes a WRITE lease.
-        recovery_menu = self.menuBar().addMenu("Khôi phục")
+        recovery_menu = self.app_top_bar.add_menu("Khôi phục")
         recovery_history = recovery_menu.addAction("Danh sách Recovery Case")
         recovery_history.triggered.connect(self._show_recovery_case_history)
         recovery_log_action = recovery_menu.addAction("Kiểm tra log Recovery")
@@ -581,43 +580,55 @@ class MainWindow(QMainWindow):
         if self._sync_service is not None:
             sync_status = str(self._sync_service.current_state().get("status", "idle"))
 
-        root = AmbientBackground(self)
+        use_app_style()
+        self.setWindowTitle(APPLICATION_DISPLAY_NAME)
+        self.setWindowIcon(build_application_icon())
+
+        root = QWidget(self)
         root.setObjectName("ApplicationShellRoot")
-        layout = QVBoxLayout(root)
+        root.setStyleSheet(
+            f"QWidget#ApplicationShellRoot {{ background: {COLORS['surface_page']}; }}"
+        )
+        layout = QHBoxLayout(root)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
 
-        user_name = self._current_user.full_name if self._current_user else "Unknown"
-        self.app_top_bar = ApplicationTopBar(
-            user_name=user_name,
-            role_name=self._role_name or "User",
-            runtime_version=f"v{runtime_version}",
-            sync_status=sync_status,
-            parent=root,
+        user_name = self._current_user.full_name if self._current_user else ""
+        self.global_sidebar = GlobalSidebar(
+            root, user_name=user_name, role_name=self._role_name or ""
         )
+        self.global_sidebar.foot.set_version(runtime_version)
+        self.global_sidebar.foot.set_state(sync_text(sync_status))
+        self.global_sidebar.navigation_requested.connect(self._on_global_navigation)
+        layout.addWidget(self.global_sidebar)
+
+        # Everything that needs attention stands above the page.
+        content = QVBoxLayout()
+        content.setContentsMargins(0, 0, 0, 0)
+        content.setSpacing(0)
+        layout.addLayout(content, 1)
+        self.app_top_bar = ApplicationTopBar(parent=root)
         self.app_top_bar.start_edit_requested.connect(self._on_start_editing)
         self.app_top_bar.finish_edit_requested.connect(self._on_finish_editing)
         self.app_top_bar.cancel_edit_requested.connect(self._on_cancel_waiting)
-        layout.addWidget(self.app_top_bar)
+        content.addWidget(self.app_top_bar)
+        self._content_layout = content
 
-        shell_body = QWidget(root)
-        shell_body.setObjectName("ApplicationShellBody")
-        shell_body.setStyleSheet("QWidget#ApplicationShellBody { background: transparent; }")
-        shell_body_layout = QHBoxLayout(shell_body)
-        shell_body_layout.setContentsMargins(0, 0, 0, 0)
-        shell_body_layout.setSpacing(0)
-
-        self.global_sidebar = GlobalSidebar(shell_body)
-        self.global_sidebar.navigation_requested.connect(self._on_global_navigation)
-        shell_body_layout.addWidget(self.global_sidebar)
-
-        # Keep the long-standing central stack contract; only its shell
-        # composition changes so workspace behaviour remains untouched.
-        self.central_stack = QStackedWidget(shell_body)
-        shell_body_layout.addWidget(self.central_stack, 1)
-        layout.addWidget(shell_body, 1)
+        self.central_stack = QStackedWidget(root)
+        content.addWidget(self.central_stack, 1)
         self.setCentralWidget(root)
         self._shell_root = root
+        install_desktop_polish(self)
+
+    def statusBar(self) -> StatusLine:  # noqa: N802 - Qt name
+        """There is no bar at the lower edge; its messages stand in the edit strip."""
+        return self.app_top_bar.status_line
+
+    def _add_workspace(self, item_id: str, workspace: QWidget) -> None:
+        self.central_stack.addWidget(workspace)
+        pages = getattr(workspace, "nav", None)
+        if pages is not None:
+            self.global_sidebar.hold_pages(item_id, pages)
 
     # ===== Setup Methods =====
 
@@ -658,7 +669,7 @@ class MainWindow(QMainWindow):
         )
         self.student_workspace.go_home.connect(self._go_home)
         self.student_workspace.go_to_finance.connect(self._on_go_to_finance)
-        self.central_stack.addWidget(self.student_workspace)
+        self._add_workspace("student", self.student_workspace)
         self.student_workspace.initialize()
         self.student_workspace.start()
 
@@ -673,7 +684,7 @@ class MainWindow(QMainWindow):
         )
         self.teacher_workspace.go_home.connect(self._go_home)
         self.teacher_workspace.navigate_to_class.connect(self._on_navigate_to_class)
-        self.central_stack.addWidget(self.teacher_workspace)
+        self._add_workspace("teacher", self.teacher_workspace)
 
     def _setup_class_workspace(self) -> None:
         self.class_workspace = ClassWorkspaceShell(
@@ -691,7 +702,7 @@ class MainWindow(QMainWindow):
         )
         self.class_workspace.go_home.connect(self._go_home)
         self.class_workspace.attendance_updated.connect(self._on_attendance_updated)
-        self.central_stack.addWidget(self.class_workspace)
+        self._add_workspace("class", self.class_workspace)
 
     def _setup_finance_workspace(self) -> None:
         self.finance_workspace = FinanceWorkspaceShell(
@@ -714,7 +725,7 @@ class MainWindow(QMainWindow):
         )
         self.finance_workspace.go_home.connect(self._go_home)
         self.finance_workspace.student_selected.connect(self._show_student_from_finance)
-        self.central_stack.addWidget(self.finance_workspace)
+        self._add_workspace("finance", self.finance_workspace)
 
     def _setup_employee_workspace(self) -> None:
         self.employee_workspace = EmployeeWorkspaceShell(
@@ -727,7 +738,7 @@ class MainWindow(QMainWindow):
             admin_management_service=self._employee_admin_management_service,
         )
         self.employee_workspace.go_home.connect(self._go_home)
-        self.central_stack.addWidget(self.employee_workspace)
+        self._add_workspace("employee", self.employee_workspace)
 
     def _setup_admin_workspace(self) -> None:
         self.admin_workspace = AdminWorkspaceShell(
@@ -744,7 +755,7 @@ class MainWindow(QMainWindow):
             configuration_service=self._configuration_service,
         )
         self.admin_workspace.go_home.connect(self._go_home)
-        self.central_stack.addWidget(self.admin_workspace)
+        self._add_workspace("settings", self.admin_workspace)
 
     # ===== Poller Connection =====
 
@@ -968,17 +979,18 @@ class MainWindow(QMainWindow):
         else:
             self._editing_idle_timer.stop()
 
+    _ACTIVITY_TYPES = frozenset({
+        QEvent.Type.KeyPress,
+        QEvent.Type.MouseButtonPress,
+        QEvent.Type.MouseButtonDblClick,
+        QEvent.Type.Wheel,
+        QEvent.Type.TouchBegin,
+        QEvent.Type.InputMethod,
+        QEvent.Type.Shortcut,
+    })
+
     def eventFilter(self, watched, event):
-        activity_types = {
-            QEvent.Type.KeyPress,
-            QEvent.Type.MouseButtonPress,
-            QEvent.Type.MouseButtonDblClick,
-            QEvent.Type.Wheel,
-            QEvent.Type.TouchBegin,
-            QEvent.Type.InputMethod,
-            QEvent.Type.Shortcut,
-        }
-        if event.type() in activity_types:
+        if event.type() in self._ACTIVITY_TYPES:
             self._record_user_activity(event.type().name)
         return super().eventFilter(watched, event)
 
@@ -997,19 +1009,7 @@ class MainWindow(QMainWindow):
 
         The QStatusBar remains available only for short-lived notifications.
         """
-        status_bar = self.statusBar()
-        status_bar.clearMessage()
-        status_bar.setSizeGripEnabled(False)
-        status_bar.setStyleSheet(
-            f"QStatusBar {{ background: {COLORS['surface_page']}; color: {COLORS['text_muted']}; "
-            f"border-top: 1px solid {COLORS['border_subtle']}; font-family: {FONT_FAMILY}; "
-            f"font-size: {TYPOGRAPHY['caption']}px; padding: 0 {SPACING['sm']}px; }}"
-        )
-
         self.mode_label = self.app_top_bar.mode_label
-        self.user_label = self.app_top_bar.user_label
-        self.version_label = self.app_top_bar.version_label
-        self.sync_label = self.app_top_bar.sync_label
 
         # Legacy tests and integrations still observe this attribute directly.
         # It is intentionally hidden; the visible writer projection lives in
@@ -1635,7 +1635,7 @@ class MainWindow(QMainWindow):
 
     def _on_sync_status_changed_ui(self, event: SyncStatusChanged) -> None:
         if self._sync_service is not None:
-            self.app_top_bar.set_sync_status(event.new_status)
+            self.global_sidebar.foot.set_state(sync_text(event.new_status))
             if event.new_status == "failed":
                 self.statusBar().showMessage(
                     "Synchronization failed. Check logs.",
@@ -1657,7 +1657,7 @@ class MainWindow(QMainWindow):
                 f"Runtime updated to v{event.new_version}",
                 3000,
             )
-            self.app_top_bar.set_runtime_version(str(event.new_version))
+            self.global_sidebar.foot.set_version(str(event.new_version))
             if self.central_stack.currentWidget() == self.student_workspace:
                 self.student_workspace.refresh_current_student()
 
@@ -1672,7 +1672,7 @@ class MainWindow(QMainWindow):
 
     def _on_sync_failed_ui(self, event: SynchronizationFailed) -> None:
         if self._sync_service is not None:
-            self.app_top_bar.set_sync_status("failed")
+            self.global_sidebar.foot.set_state(sync_text("failed"))
             self.statusBar().showMessage(
                 f"Sync failed: {event.error}",
                 3000,
@@ -1702,7 +1702,7 @@ class MainWindow(QMainWindow):
         elif current_widget == self.home_page:
             self.home_page.refresh()
             logger.info("[MainWindow] Home page refreshed after reload required")
-        self.app_top_bar.set_runtime_version(str(event.new_version))
+        self.global_sidebar.foot.set_version(str(event.new_version))
         self.statusBar().showMessage(
             f"Runtime updated to version {event.new_version}",
             3000,
@@ -1717,10 +1717,9 @@ class MainWindow(QMainWindow):
         if target == "settings":
             if self._permission_helper.has_permission("user.manage"):
                 self._on_workspace_selected("admin")
-                self.admin_workspace.navigate_to("settings")
                 self.global_sidebar.set_active("settings")
             else:
-                self.statusBar().showMessage("Permission denied for settings")
+                self._say_not_permitted()
             return
         if target == "reports":
             self._on_workspace_selected("student")
@@ -1728,6 +1727,9 @@ class MainWindow(QMainWindow):
             self.global_sidebar.set_active("reports")
             return
         self._on_workspace_selected(target)
+
+    def _say_not_permitted(self) -> None:
+        self.app_top_bar.notify_warning("Bạn không có quyền mở mục này.")
 
     def _can_access_employee_workspace(self) -> bool:
         return self._employee_service.can_access_workspace(get_current_user())
@@ -1750,16 +1752,12 @@ class MainWindow(QMainWindow):
         required_perm = permission_map.get(workspace_id)
         if required_perm:
             if not self._permission_helper.has_permission(required_perm):
-                self.statusBar().showMessage(
-                    f"Permission denied for {workspace_id}"
-                )
+                self._say_not_permitted()
                 return
 
         if workspace_id == "employee":
             if not self._can_access_employee_workspace():
-                self.statusBar().showMessage(
-                    "Permission denied for employee workspace"
-                )
+                self._say_not_permitted()
                 return
 
         self.records.forget_trail()
@@ -1772,36 +1770,31 @@ class MainWindow(QMainWindow):
                 )
             else:
                 self.student_workspace.navigate_to("dashboard")
-            self.statusBar().showMessage("Student Workspace")
             self._update_waiting_status()
         elif workspace_id == "teacher":
             self.global_sidebar.set_active("teacher")
             self.central_stack.setCurrentWidget(self.teacher_workspace)
             self.teacher_workspace.navigate_to("dashboard")
-            self.statusBar().showMessage("Teacher Workspace")
             self._update_waiting_status()
         elif workspace_id == "class":
             self.global_sidebar.set_active("class")
             self.central_stack.setCurrentWidget(self.class_workspace)
             self.class_workspace.navigate_to("dashboard")
-            self.statusBar().showMessage("Class Workspace")
             self._update_waiting_status()
         elif workspace_id == "finance":
             self.global_sidebar.set_active("finance")
             self.central_stack.setCurrentWidget(self.finance_workspace)
             self.finance_workspace.navigate_to("dashboard")
-            self.statusBar().showMessage("Finance Workspace")
             self._update_waiting_status()
         elif workspace_id == "employee":
             self.global_sidebar.set_active("employee")
             self.central_stack.setCurrentWidget(self.employee_workspace)
             self.employee_workspace.navigate_to(self._employee_start_page())
-            self.statusBar().showMessage("Employee Workspace")
             self._update_waiting_status()
         elif workspace_id == "admin":
+            self.global_sidebar.set_active("settings")
             self.central_stack.setCurrentWidget(self.admin_workspace)
             self.admin_workspace.navigate_to("users")
-            self.statusBar().showMessage("Admin Workspace")
             self._update_waiting_status()
         else:
             self.statusBar().showMessage(
@@ -1813,7 +1806,6 @@ class MainWindow(QMainWindow):
         self.global_sidebar.set_active("home")
         self.central_stack.setCurrentWidget(self.home_page)
         load_page(self.home_page)
-        self.statusBar().showMessage("Home")
         self._update_waiting_status()
 
     def _on_go_to_finance(self) -> None:

@@ -11,10 +11,11 @@ from typing import Optional
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QDialog, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
+    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QFileDialog, QTextEdit, QProgressBar, QMessageBox
 )
 
+from centermanager.ui.design_system.foundation import AppDialog
 from centermanager.client import WriteOutcomeUnknown
 from centermanager.services.student_import_service import (
     StudentImportPreview, StudentImportResult, StudentImportRow, StudentImportService,
@@ -37,7 +38,7 @@ def _some(items: list[int]) -> str:
     return text + ("…" if len(items) > SHOWN_IN_QUESTION else "")
 
 
-class StudentImportDialog(QDialog):
+class StudentImportDialog(AppDialog):
     """Dialog for importing students from Excel."""
 
     def __init__(

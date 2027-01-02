@@ -20,6 +20,7 @@ from centermanager.models.user import User
 from centermanager.ui.admin_workspace import role_list_page, user_list_page
 from centermanager.ui.class_workspace import class_list_page
 from centermanager.ui.parents.parent_dialog import ParentDialog
+from centermanager.ui.workspace_navigation import NavItem
 from test_buttons_by_role import _menu
 
 FIELDS = ("relation_type", "phone", "email", "occupation", "address", "notes")
@@ -208,11 +209,16 @@ def test_a_selected_employee_stays_when_the_sorted_list_refreshes(desktop, monke
 # --- BUG-015 and BUG-023 -----------------------------------------------------------------
 
 
-def test_the_sidebar_shows_the_ampersand(desktop) -> None:
+def test_the_menu_names_the_page_of_the_roles(desktop) -> None:
     window = desktop("admin")
     window.open_page("admin", "roles")
     button = next(
         item for item in window.window.admin_workspace.nav._buttons if item._page_id == "roles")
+    assert button.text() == button.accessibleName() == "Vai trò và quyền"
+
+
+def test_the_menu_shows_an_ampersand(qapp) -> None:
+    button = NavItem("x", "Roles & Permissions")
     assert button.text() == "Roles && Permissions"  # Qt draws one of them.
     assert button.accessibleName() == "Roles & Permissions"
 

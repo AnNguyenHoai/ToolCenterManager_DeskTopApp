@@ -20,10 +20,10 @@ from centermanager.services.teacher_service import TeacherService
 from centermanager.services.teacher_assignment_service import TeacherAssignmentService
 from centermanager.services.teacher_document_service import TeacherDocumentService
 from centermanager.services.teacher_timeline_service import TeacherTimelineService
-from centermanager.ui.design_system import SectionHeader, PrimaryButton, SecondaryButton
+from centermanager.ui.design_system import PrimaryButton, SecondaryButton
 from centermanager.ui.design_system.foundation import ButtonVariant, EmptyState, Toolbar
 from centermanager.ui.page_loading import Read, at_once, show_change
-from centermanager.ui.shared import EntityHeader
+from centermanager.ui.shared import EntityHeader, SectionHeader
 from centermanager.ui.design_system.tokens import COLORS, SPACING
 from centermanager.ui.teacher_workspace.teacher_form_dialog import TeacherFormDialog
 from centermanager.ui.teacher_workspace.teacher_assignment_dialog import TeacherAssignmentDialog

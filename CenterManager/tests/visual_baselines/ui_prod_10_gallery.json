@@ -5,8 +5,8 @@
     "height": 720
   },
   "geometry": {
-    "top_bar_min_height": 136,
-    "page_header_min_height": 78
+    "edit_strip_height": 44,
+    "page_header_min_height": 54
   },
   "image_quality": {
     "min_sampled_colors": 12,
@@ -14,21 +14,21 @@
   },
   "states": {
     "read": {
-      "mode_text": "Mode: READ",
+      "mode_text": "Chỉ xem",
       "edit_state": "readonly",
       "feedback_visible": false,
       "start_edit_visible": true,
       "finish_edit_visible": false
     },
     "write_saved": {
-      "mode_text": "Mode: WRITE",
+      "mode_text": "Đang sửa",
       "edit_state": "editing",
       "feedback_visible": true,
       "start_edit_visible": false,
       "finish_edit_visible": true
     },
     "error": {
-      "mode_text": "Mode: READ",
+      "mode_text": "Chỉ xem",
       "edit_state": "readonly",
       "feedback_visible": true,
       "start_edit_visible": true,

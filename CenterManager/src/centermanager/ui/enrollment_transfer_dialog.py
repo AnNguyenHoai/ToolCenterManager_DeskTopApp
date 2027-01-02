@@ -8,7 +8,6 @@ from typing import Optional
 
 from PySide6.QtWidgets import (
     QComboBox,
-    QDialog,
     QDialogButtonBox,
     QDoubleSpinBox,
     QFormLayout,
@@ -18,6 +17,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
+from centermanager.ui.design_system.foundation import AppDialog
 from centermanager.client.read_ahead import Read
 from centermanager.models.enrollment import Enrollment
 from centermanager.services.enrollment_transfer_service import (
@@ -29,7 +29,7 @@ from centermanager.ui.remote_errors import shown_by_main_window
 from centermanager.ui.unsaved_line import UnsavedLine
 
 
-class EnrollmentTransferDialog(QDialog):
+class EnrollmentTransferDialog(AppDialog):
     """One UI contract for transferring an ACTIVE Enrollment to another class."""
 
     @staticmethod

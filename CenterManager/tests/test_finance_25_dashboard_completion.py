@@ -285,4 +285,4 @@ def test_zero_total_pie_chart_has_explicit_no_data_state():
         ROOT / "src" / "centermanager" / "ui" / "shared" / "chart_card.py"
     )
     assert 'if total <= 0:' in chart_source
-    assert 'painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, "No data")' in chart_source
+    assert 'painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, "Chưa có dữ liệu")' in chart_source

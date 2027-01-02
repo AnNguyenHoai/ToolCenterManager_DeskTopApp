@@ -3,11 +3,12 @@
 from typing import Optional, Set
 
 from PySide6.QtWidgets import (
-    QDialog, QVBoxLayout, QFormLayout, QLineEdit, QTextEdit, QScrollArea,
+    QVBoxLayout, QFormLayout, QLineEdit, QTextEdit, QScrollArea,
     QWidget, QGroupBox, QCheckBox, QHBoxLayout, QPushButton, QMessageBox,
     QLabel
 )
 
+from centermanager.ui.design_system.foundation import AppDialog
 from centermanager.core.based_on import based_on
 from centermanager.services.permission_service import PermissionService, RoleLifecycleError
 from centermanager.ui.background_action import in_background
@@ -15,7 +16,7 @@ from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
 from centermanager.ui.unsaved_line import UnsavedLine, found
 
 
-class RoleFormDialog(QDialog):
+class RoleFormDialog(AppDialog):
     def __init__(self, permission_service: PermissionService, role_id: Optional[int] = None, parent=None,
                  *, viewing: bool = False, may_edit: bool = True):
         """``viewing``: opened to look at; "Edit", for a user who ``may_edit``, unlocks it."""

@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
     QDialog, QFormLayout, QDialogButtonBox
 )
 
+from centermanager.ui.design_system.foundation import AppDialog
 from centermanager.client.read_ahead import Read
 from centermanager.core.based_on import based_on
 from centermanager.models.note import Note, NoteType
@@ -20,7 +21,7 @@ from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
 from centermanager.ui.unsaved_line import UnsavedLine, found
 
 
-class NoteDetailDialog(QDialog):
+class NoteDetailDialog(AppDialog):
     def __init__(self, note_service: StudentNoteService, note_id: int, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self._service = note_service
@@ -66,7 +67,7 @@ class NoteDetailDialog(QDialog):
             self.content_label.setText(str(e))
 
 
-class NoteEditDialog(QDialog):
+class NoteEditDialog(AppDialog):
     def __init__(self, note_service: StudentNoteService, note_id: int, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self._service = note_service
@@ -329,7 +330,7 @@ class NotesWidget(QWidget):
         restrict(self.add_btn, "StudentNoteService.create_note")
 
 
-class NoteDialog(QDialog):
+class NoteDialog(AppDialog):
     def __init__(self, note_service: StudentNoteService, student_id: int, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self._service = note_service

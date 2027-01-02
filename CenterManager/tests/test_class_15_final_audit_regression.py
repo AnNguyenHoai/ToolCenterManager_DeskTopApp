@@ -18,7 +18,8 @@ def test_session_delete_event_is_published_after_commit():
 
 def test_workspace_navigation_and_header_are_not_double_connected():
     assert SHELL.count("self.nav.page_selected.connect(self.navigate_to)") == 1
-    assert SHELL.count("self.header.back_home_clicked.connect(self.go_home.emit)") == 1
+    # The head has no way home any more: "Trang chủ" stands in the one menu (FEAT-023).
+    assert "back_home_clicked" not in SHELL
 
 
 def test_final_audit_keeps_cross_page_event_contract():

@@ -36,6 +36,7 @@ from centermanager.platform.collaboration import CollaborationPoller, PollerMode
 
 from centermanager.ui.main_window import MainWindow
 from centermanager.ui.application_icon import build_application_icon
+from centermanager.ui.design_system.desktop import WindowPlace
 from centermanager.services.student_service import StudentService
 from centermanager.services.parent_service import ParentService
 from centermanager.services.timeline_service import TimelineService
@@ -638,6 +639,7 @@ def main() -> int:
         if not bootstrap._offline_read:
             auto_report_service.run_daily_check()
 
+        WindowPlace.of(login_dialog).give_to(window)
         window.show()
         logger.info("[STARTUP] MainWindow shown")
 

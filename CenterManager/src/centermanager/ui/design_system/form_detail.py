@@ -308,9 +308,9 @@ class EditStateBanner(QFrame):
     """Non-blocking feedback for read-only, editing, or externally locked state."""
 
     _STATE_COPY = {
-        "readonly": ("Read-only mode", "Changes are disabled until edit mode is active."),
-        "editing": ("Editing enabled", "Changes can be made and saved in this workspace."),
-        "locked": ("Editing unavailable", "Another editor currently owns the write session."),
+        "readonly": ("Chỉ xem", "Bấm Bắt đầu sửa khi cần thay đổi."),
+        "editing": ("Đang sửa", "Bạn sửa và lưu được ở trang này."),
+        "locked": ("Chưa sửa được", "Người khác đang sửa dữ liệu."),
     }
 
     def __init__(

@@ -7,10 +7,11 @@ from typing import Optional
 
 from PySide6.QtCore import QDate
 from PySide6.QtWidgets import (
-    QComboBox, QDateEdit, QDialog, QFormLayout, QHBoxLayout, QLabel,
+    QComboBox, QDateEdit, QFormLayout, QHBoxLayout, QLabel,
     QMessageBox, QPushButton, QVBoxLayout, QWidget,
 )
 
+from centermanager.ui.design_system.foundation import AppDialog
 from centermanager.core.clock import get_clock
 from centermanager.services.expense_service import ExpenseService, ExpenseValidationError
 from centermanager.ui.background_action import in_background
@@ -19,7 +20,7 @@ from centermanager.ui.unsaved_line import UnsavedLine
 logger = logging.getLogger(__name__)
 
 
-class ExpenseReimburseDialog(QDialog):
+class ExpenseReimburseDialog(AppDialog):
     """Choose the company wallet and date used to repay the employee."""
 
     def __init__(

@@ -39,10 +39,11 @@ from PySide6.QtWidgets import (
 )
 from shiboken6 import isValid
 
+from centermanager.ui.find_widgets import widgets_in
 from centermanager.client.read_ahead import Answer, Answers, PlannedCall, Read, Replay, using
 from centermanager.core.based_on import set_aside, take_up
 from centermanager.ui.background import run_in_background, set_waiting
-from centermanager.ui.design_system.motion import RunningLine, Spinner
+from centermanager.ui.design_system.motion import RunningLine, Spinner, fade_in
 from centermanager.ui.design_system.tokens import COLORS, RADIUS, SPACING, TYPOGRAPHY
 from centermanager.ui.read_rounds import read_in_rounds
 
@@ -327,11 +328,13 @@ class _Action:
                 with using(answers):
                     dialog = request.build()
             except Exception as exc:
-                error = exc
+                error, dialog = exc, None
                 step = lambda: self._steps.throw(error)  # noqa: E731
             else:
                 step = lambda: self._steps.send(dialog)  # noqa: E731
             if stand_in is not None:
+                if stand_in.isVisible():
+                    stand_in.hand_over_to(dialog)
                 stand_in.leave_soon()
             self._go_on(step)
 
@@ -355,6 +358,15 @@ class _StandIn(QDialog):
         self._timer.setTimerType(Qt.TimerType.PreciseTimer)
         self._timer.timeout.connect(self.show)
         self._timer.start(SHOW_WAITING_AFTER_MS - _WINDOW_TAKES_MS)
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        fade_in(self)
+
+    def hand_over_to(self, dialog: object) -> None:
+        """The dialog takes this place at once; fading in again would flicker."""
+        if isinstance(dialog, QWidget):
+            dialog.setProperty("replacesStandIn", True)
 
     def leave_soon(self) -> None:
         """Queued, so the dialog is there before its stand-in goes."""
@@ -484,7 +496,7 @@ class _DoneNote(QWidget):
             window = window.parentWidget().window()  # The dialog has closed.
         if not window.isVisible():
             return
-        for before in window.findChildren(cls):
+        for before in widgets_in(window, cls):
             before.hide()
             before.deleteLater()
         cls(window, text)

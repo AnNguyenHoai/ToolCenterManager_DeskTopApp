@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QPushButton, QLabel, QLineEdit, QMessageBox, QInputDialog
 )
 
+from centermanager.ui.design_system.foundation import AppDialog
 from centermanager.client.read_ahead import Read
 from centermanager.services.class_service import ClassService
 from centermanager.platform.collaboration import CollaborationManager
@@ -30,7 +31,7 @@ from centermanager.ui.unsaved_line import UnsavedLine
 logger = logging.getLogger(__name__)
 
 
-class ClassEnrollmentDialog(QDialog):
+class ClassEnrollmentDialog(AppDialog):
     enrollment_changed = Signal(int)
     @staticmethod
     def reads(class_service, class_id: int) -> Iterator[list[Read]]:

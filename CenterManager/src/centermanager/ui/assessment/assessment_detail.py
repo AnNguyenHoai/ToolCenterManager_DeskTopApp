@@ -7,10 +7,11 @@ from typing import Optional
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QDialog, QWidget, QVBoxLayout, QFormLayout, QLabel, QPushButton,
+    QWidget, QVBoxLayout, QFormLayout, QLabel, QPushButton,
     QHBoxLayout, QMessageBox
 )
 
+from centermanager.ui.design_system.foundation import AppDialog
 from centermanager.client.read_ahead import Read
 from centermanager.services.assessment_service import AssessmentService
 from centermanager.ui.assessment.rating_widget import RatingWidget
@@ -23,7 +24,7 @@ from centermanager.ui.unsaved_line import UnsavedLine
 logger = logging.getLogger(__name__)
 
 
-class AssessmentDetailDialog(QDialog):
+class AssessmentDetailDialog(AppDialog):
     def __init__(
         self,
         assessment_service: AssessmentService,

@@ -7,7 +7,8 @@ SHELL = Path("src/centermanager/ui/teacher_workspace/teacher_workspace_shell.py"
 def test_shell_does_not_double_connect_navigation_and_header_signals():
     assert "def _connect_signals" not in SHELL
     assert SHELL.count("self.nav.page_selected.connect(self.navigate_to)") == 1
-    assert SHELL.count("self.header.back_home_clicked.connect(self.go_home.emit)") == 1
+    # The head has no way home any more: "Trang chủ" stands in the one menu (FEAT-023).
+    assert "back_home_clicked" not in SHELL
 
 
 def test_cross_page_refresh_keeps_visible_detail_consistent():

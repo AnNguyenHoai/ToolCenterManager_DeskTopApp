@@ -4,10 +4,11 @@ from datetime import date
 from typing import Optional
 
 from PySide6.QtWidgets import (
-    QDialog, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QDateEdit, QSpinBox,
+    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QDateEdit, QSpinBox,
     QPushButton, QTableWidget, QTableWidgetItem, QMessageBox, QHeaderView,
 )
 
+from centermanager.ui.design_system.foundation import AppDialog
 from centermanager.core.clock import get_clock
 from centermanager.ui.background_action import in_background
 from centermanager.ui.edit_access import restrict
@@ -15,7 +16,7 @@ from centermanager.ui.remote_errors import close_unloaded
 from centermanager.ui.unsaved_line import UnsavedLine
 
 
-class FinancePeriodConfigDialog(QDialog):
+class FinancePeriodConfigDialog(AppDialog):
     """Configure effective-dated FinancePeriod rules without inventing new states."""
 
     def __init__(self, finance_period_service, collaboration_manager=None,

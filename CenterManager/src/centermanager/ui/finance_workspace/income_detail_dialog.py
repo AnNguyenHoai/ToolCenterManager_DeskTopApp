@@ -4,7 +4,6 @@ import logging
 from typing import Optional
 
 from PySide6.QtWidgets import (
-    QDialog,
     QFormLayout,
     QFrame,
     QHBoxLayout,
@@ -19,14 +18,14 @@ from centermanager.core.invoice import invoice_label
 from centermanager.models.income import Income
 from centermanager.services.income_service import IncomeNotFoundError, IncomeService
 from centermanager.ui.design_system.form_detail import DetailSection
-from centermanager.ui.design_system.foundation import Button, ButtonVariant, ComponentSize
+from centermanager.ui.design_system.foundation import AppDialog, Button, ButtonVariant, ComponentSize
 from centermanager.ui.design_system.tokens import SPACING
 from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
 
 logger = logging.getLogger(__name__)
 
 
-class IncomeDetailDialog(QDialog):
+class IncomeDetailDialog(AppDialog):
     def __init__(
         self,
         income_service: IncomeService,

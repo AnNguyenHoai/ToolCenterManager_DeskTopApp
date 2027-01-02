@@ -6,10 +6,11 @@ import logging
 from typing import Optional
 
 from PySide6.QtWidgets import (
-    QDialog, QVBoxLayout, QFormLayout, QLineEdit, QComboBox,
+    QVBoxLayout, QFormLayout, QLineEdit, QComboBox,
     QPushButton, QHBoxLayout, QMessageBox, QCheckBox, QPlainTextEdit
 )
 
+from centermanager.ui.design_system.foundation import AppDialog
 from centermanager.core.based_on import based_on
 from centermanager.models.parent import Parent, RelationshipType
 from centermanager.services.parent_service import ParentService, ParentValidationError
@@ -21,7 +22,7 @@ from centermanager.ui.unsaved_line import UnsavedLine, found
 logger = logging.getLogger(__name__)
 
 
-class ParentDialog(QDialog):
+class ParentDialog(AppDialog):
     """Dialog to create or edit a parent."""
 
     def __init__(

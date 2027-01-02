@@ -233,7 +233,6 @@ class FinancialSettlementPage(QWidget):
 
         group = QGroupBox("Reconciliation", self)
         group.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
-        group.setMinimumWidth(820)
         group.setStyleSheet(
             f"""
             QGroupBox {{

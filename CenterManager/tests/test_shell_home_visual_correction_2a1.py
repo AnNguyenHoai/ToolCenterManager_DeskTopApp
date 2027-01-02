@@ -27,28 +27,6 @@ def test_vector_icon_system_does_not_depend_on_emoji_font_fallback():
     assert "def set_color" in source
 
 
-def test_global_sidebar_uses_vector_icons_and_stable_alignment():
-    source = _source("global_navigation.py")
-
-    assert "from centermanager.ui.app_icon import AppIcon" in source
-    assert "self.setFixedWidth(204)" in source
-    assert 'self._add_item(root, "student", "student", "Student Workspace")' in source
-    assert 'self._add_item(root, "finance", "finance", "Finance Workspace")' in source
-    assert 'self.icon_widget = AppIcon(' in source
-    assert 'self.label_widget = QLabel(label, self)' in source
-    assert 'super().__init__(f"{icon}  {label}", parent)' not in source
-
-
-def test_top_bar_branding_is_owned_by_hero_header():
-    source = _source("application_shell.py")
-
-    assert 'self.header.setObjectName("ApplicationHeroHeader")' in source
-    assert 'brand_label = QLabel("ANTECHKIDS", brand_zone)' in source
-    assert 'self.product_label = QLabel(APPLICATION_PRODUCT_NAME, brand_zone)' in source
-    assert 'self.version_label = _HeaderPill(' in source
-    assert 'self.sync_label = _HeaderPill(' in source
-
-
 def test_home_workspace_cards_have_one_density_and_one_cta():
     source = _source("home/workspace_card.py")
 

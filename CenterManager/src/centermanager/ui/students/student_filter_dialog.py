@@ -6,15 +6,16 @@ from typing import Optional
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QDialog, QVBoxLayout, QHBoxLayout, QFormLayout,
+    QVBoxLayout, QHBoxLayout, QFormLayout,
     QComboBox, QSpinBox, QLineEdit, QPushButton,
     QLabel, QMessageBox, QWidget
 )
 
+from centermanager.ui.design_system.foundation import AppDialog
 from centermanager.dto.student_filter_dto import StudentFilter
 
 
-class StudentFilterDialog(QDialog):
+class StudentFilterDialog(AppDialog):
     """Dialog to define advanced filters."""
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:

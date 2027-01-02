@@ -6,14 +6,15 @@ from typing import Optional
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QDialog, QDialogButtonBox, QFormLayout, QLabel, QPlainTextEdit, QVBoxLayout, QWidget,
+    QDialogButtonBox, QFormLayout, QLabel, QPlainTextEdit, QVBoxLayout, QWidget,
 )
 
+from centermanager.ui.design_system.foundation import AppDialog
 from centermanager.models.audit_log import AuditLog
 from centermanager.ui.design_system.tokens import SPACING
 
 
-class AuditLogDetailDialog(QDialog):
+class AuditLogDetailDialog(AppDialog):
     def __init__(self, log: AuditLog, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self.setWindowTitle("Chi tiết Audit Log")

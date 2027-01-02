@@ -21,6 +21,7 @@ from centermanager.ui.page_loading import (
 )
 from centermanager.ui.record_navigation import go_back, note_origin
 from centermanager.ui.remote_errors import NOT_LOADED_TITLE, shown_by_main_window
+from centermanager.ui.design_system.page import page_margins
 from centermanager.ui.workspace_header import WorkspaceHeader
 from centermanager.ui.workspace_navigation import WorkspaceNavigation
 from .employee_list_page import EMPLOYEE_GONE_TEXT, EmployeeListPage, EmployeeProfileDialog
@@ -439,18 +440,17 @@ class EmployeeWorkspaceShell(QWidget):
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
-        self.header = WorkspaceHeader("Employee Workspace", "Employees" if self.management_mode else "My Profile")
-        self.header.back_home_clicked.connect(self.go_home.emit)
+        self.header = WorkspaceHeader("Nhân viên", "Danh sách" if self.management_mode else "My Profile")
         root.addWidget(self.header)
         body = QHBoxLayout()
-        body.setContentsMargins(0, 0, 0, 0)
+        body.setContentsMargins(*page_margins())
         body.setSpacing(0)
         self.nav = WorkspaceNavigation(
-            "Employee Workspace",
+            "Nhân viên",
             self.capabilities.management_nav_items() if self.management_mode else self.capabilities.self_nav_items(),
+            self,
         )
         self.nav.page_selected.connect(self.navigate_to)
-        body.addWidget(self.nav)
         self.stack = QStackedWidget()
 
         if self.management_mode:
@@ -599,7 +599,7 @@ class EmployeeWorkspaceShell(QWidget):
         self._waiting_page = QWidget(self)
         self.stack.addWidget(self._waiting_page)
         self.stack.setCurrentWidget(self._waiting_page)
-        self.header.set_context("Employee Workspace", "Employee Profile")
+        self.header.set_context("Nhân viên", "Hồ sơ nhân viên")
         load_page(self._waiting_page, build, reads=reads)
 
     def _stop_waiting(self):
@@ -621,7 +621,7 @@ class EmployeeWorkspaceShell(QWidget):
         self.stack.addWidget(self.profile_page)
         self.stack.setCurrentWidget(self.profile_page)
         self._stop_waiting()
-        self.header.set_context("Employee Workspace", f"Employee Profile • {employee.employee_code}")
+        self.header.set_context("Nhân viên", f"Hồ sơ nhân viên · {employee.employee_code}")
 
     def _refresh_list_after_saving(self, profile_page):
         # The list is hidden then and is read again when the user goes back to
@@ -707,7 +707,7 @@ class EmployeeWorkspaceShell(QWidget):
         self.stack.setCurrentWidget(self.registration_detail_page)
         employee = getattr(registration, "employee", None)
         code = getattr(employee, "employee_code", "-")
-        self.header.set_context("Employee Workspace", f"Registration Detail • {code}")
+        self.header.set_context("Nhân viên", f"Đăng ký ca làm · {code}")
 
     def close_registration_detail(self):
         if self.registration_detail_page is not None:
@@ -718,7 +718,7 @@ class EmployeeWorkspaceShell(QWidget):
         if self.registration_review_page is not None:
             self.stack.setCurrentWidget(self.registration_review_page)
             self.nav.set_active_page("registrations")
-            self.header.set_context("Employee Workspace", "Work Registrations")
+            self.header.set_context("Nhân viên", "Đăng ký ca làm")
             load_page(self.registration_review_page)
 
     def visible_page(self):
@@ -805,7 +805,7 @@ class EmployeeWorkspaceShell(QWidget):
         self.stack.setCurrentWidget(page)
         self._stop_waiting()
         self.nav.set_active_page(page_id)
-        self.header.set_context("Employee Workspace", title)
+        self.header.set_context("Nhân viên", title)
         load_page(
             page, lambda: self._fill_page(page_id),
             reads=lambda: self._page_reads(page_id, page),
@@ -819,7 +819,7 @@ class EmployeeWorkspaceShell(QWidget):
                 if self.list_page is not None:
                     self.stack.setCurrentWidget(self.list_page)
                     self.nav.set_active_page("employees")
-                    self.header.set_context("Employee Workspace", "Employees")
+                    self.header.set_context("Nhân viên", "Danh sách")
                     if not created:
                         self.list_page.refresh()
                 return
@@ -829,7 +829,7 @@ class EmployeeWorkspaceShell(QWidget):
                 if self.registration_review_page is not None:
                     self.stack.setCurrentWidget(self.registration_review_page)
                     self.nav.set_active_page("registrations")
-                    self.header.set_context("Employee Workspace", "Work Registrations")
+                    self.header.set_context("Nhân viên", "Đăng ký ca làm")
                     if not created:
                         self.registration_review_page.refresh()
                 return
@@ -839,7 +839,7 @@ class EmployeeWorkspaceShell(QWidget):
                 if self.management_self_registration is not None and not isinstance(self.management_self_registration, QLabel):
                     self.stack.setCurrentWidget(self.management_self_registration)
                     self.nav.set_active_page("my_registration")
-                    self.header.set_context("Employee Workspace", "My Work Registration")
+                    self.header.set_context("Nhân viên", "Đăng ký ca của tôi")
                     if not created and hasattr(self.management_self_registration, "refresh"):
                         self.management_self_registration.refresh()
                 elif server_mode():
@@ -856,7 +856,7 @@ class EmployeeWorkspaceShell(QWidget):
             created = self._attendance_widget is None
             self._ensure_attendance_page()
             self.stack.setCurrentWidget(self.attendance_page)
-            self.header.set_context("Employee Workspace", "Attendance")
+            self.header.set_context("Nhân viên", "Chấm công")
             self.nav.set_active_page("attendance")
             if not created and hasattr(self.attendance_page, "refresh"):
                 self.attendance_page.refresh()
@@ -870,13 +870,13 @@ class EmployeeWorkspaceShell(QWidget):
             self._ensure_registration_page()
             if self.registration_page is not None and not isinstance(self.registration_page, QLabel):
                 self.stack.setCurrentWidget(self.registration_page)
-                self.header.set_context("Employee Workspace", "Work Registration")
+                self.header.set_context("Nhân viên", "Đăng ký ca làm")
                 self.nav.set_active_page("registration")
                 if not created and hasattr(self.registration_page, "refresh"):
                     self.registration_page.refresh()
             elif server_mode():
                 self.stack.setCurrentWidget(self._self_placeholders["registration"])
-                self.header.set_context("Employee Workspace", "Work Registration")
+                self.header.set_context("Nhân viên", "Đăng ký ca làm")
                 self.nav.set_active_page("registration")
             return
 
@@ -885,14 +885,14 @@ class EmployeeWorkspaceShell(QWidget):
                 logger.warning("Blocked schedule navigation without schedule.view.self")
                 return
             self.stack.setCurrentWidget(self.schedule_page)
-            self.header.set_context("Employee Workspace", "Schedule")
+            self.header.set_context("Nhân viên", "Lịch làm việc")
             self.nav.set_active_page("schedule")
             self.schedule_page.refresh()
             return
 
         if page_id == "profile":
             self.stack.setCurrentWidget(self.self_page)
-            self.header.set_context("Employee Workspace", "My Profile")
+            self.header.set_context("Nhân viên", "Hồ sơ của tôi")
             self.nav.set_active_page("profile")
             self.self_page.refresh()
             return

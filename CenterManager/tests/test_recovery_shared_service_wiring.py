@@ -51,6 +51,7 @@ def test_main_window_injects_shared_recovery_services(monkeypatch):
         _go_home=lambda: None,
         central_stack=_StackStub(),
     )
+    window._add_workspace = lambda _item, workspace: window.central_stack.addWidget(workspace)
 
     main_window_module.MainWindow._setup_admin_workspace(window)
 

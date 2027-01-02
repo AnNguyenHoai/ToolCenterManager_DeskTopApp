@@ -6,11 +6,12 @@ from collections.abc import Generator, Iterator
 from typing import Optional
 from PySide6.QtCore import QDate
 from PySide6.QtWidgets import (
-    QDialog, QVBoxLayout, QFormLayout, QLineEdit, QDateEdit,
+    QVBoxLayout, QFormLayout, QLineEdit, QDateEdit,
     QComboBox, QPlainTextEdit, QPushButton,
     QHBoxLayout, QMessageBox, QWidget, QLabel
 )
 
+from centermanager.ui.design_system.foundation import AppDialog
 from centermanager.client.read_ahead import Read
 from centermanager.core.based_on import based_on
 from centermanager.core.clock import get_clock
@@ -25,7 +26,7 @@ from centermanager.ui.unsaved_line import UnsavedLine
 logger = logging.getLogger(__name__)
 
 
-class ExpenseFormDialog(QDialog):
+class ExpenseFormDialog(AppDialog):
     @staticmethod
     def reads(
         expense_service, attachment_service, expense_id: Optional[int] = None

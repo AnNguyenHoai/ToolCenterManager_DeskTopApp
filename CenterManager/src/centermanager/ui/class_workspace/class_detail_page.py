@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QScrollArea, QFrame, QSizePolicy, QMessageBox, QTabWidget, QInputDialog, QDialog
 )
 
+from centermanager.ui.find_widgets import widgets_in
 from centermanager.core.capabilities import Capability
 from centermanager.core.data_areas import DataArea
 from centermanager.models.class_ import Class
@@ -23,7 +24,7 @@ from centermanager.services.class_timeline_service import ClassTimelineService
 from centermanager.services.teacher_assignment_service import TeacherAssignmentService
 from centermanager.services.session_service import SessionService
 from centermanager.services.attendance_service import AttendanceService
-from centermanager.ui.design_system import SectionHeader, PrimaryButton, SecondaryButton
+from centermanager.ui.design_system import PrimaryButton, SecondaryButton
 from centermanager.ui.design_system.foundation import ButtonVariant, EmptyState, Toolbar
 from centermanager.ui.page_loading import Read, at_once, show_change
 from centermanager.ui.shared import EntityHeader
@@ -345,10 +346,10 @@ class ClassDetailPage(QWidget):
     def _apply_dynamic_write_state(self) -> None:
         can_mutate = self._write_enabled and not self._archived_read_only
         teacher_enabled = can_mutate and self._can_manage_teacher_assignments()
-        for button in self.teacher_container.findChildren(QPushButton):
+        for button in widgets_in(self.teacher_container, QPushButton):
             button.setEnabled(teacher_enabled)
             restrict(button, "ClassService.assign_teacher", "ClassService.remove_teacher")
-        for button in self.student_container.findChildren(QPushButton):
+        for button in widgets_in(self.student_container, QPushButton):
             button.setEnabled(can_mutate)
             restrict(button, *button.property("rpcMethods"), needs=button.property("needs") or "")
 

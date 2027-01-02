@@ -6,7 +6,7 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QComboBox, QDialog, QDialogButtonBox, QFileDialog, QInputDialog,
+    QComboBox, QDialogButtonBox, QFileDialog, QInputDialog,
     QFormLayout, QGroupBox, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QTabWidget,
     QMessageBox, QPushButton, QTextEdit, QVBoxLayout, QWidget,
 )
@@ -25,7 +25,7 @@ from centermanager.models.role import RoleDefinitions
 from centermanager.core.based_on import based_on
 from centermanager.core.current_user import get_current_user
 from centermanager.ui.background_action import in_background
-from centermanager.ui.design_system.foundation import Button, ButtonVariant, ComponentSize, Tabs, Toolbar
+from centermanager.ui.design_system.foundation import AppDialog, Button, ButtonVariant, ComponentSize, Tabs, Toolbar
 from centermanager.ui.edit_access import restrict, server_mode
 from centermanager.ui.file_transfer import SAVE_AS_LABEL, FileTransfer, opens_directly
 from centermanager.ui.new_data_line import NewDataLine
@@ -45,7 +45,7 @@ logger = logging.getLogger(__name__)
 EMPLOYEE_GONE_TEXT = "Hồ sơ nhân viên này không còn trong dữ liệu. Có thể người khác vừa xóa."
 
 
-class EmployeeProfileDialog(QDialog):
+class EmployeeProfileDialog(AppDialog):
     """Employee profile page.
 
     The class name is retained for backwards compatibility, but management

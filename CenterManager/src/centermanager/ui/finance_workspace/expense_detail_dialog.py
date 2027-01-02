@@ -2,20 +2,20 @@
 import logging
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QDialog, QVBoxLayout, QFormLayout, QLabel, QPushButton, QWidget,
+    QVBoxLayout, QFormLayout, QLabel, QPushButton, QWidget,
     QHBoxLayout, QFrame, QMessageBox
 )
 
 from centermanager.services.expense_service import ExpenseService
 from centermanager.ui.design_system.form_detail import DetailSection
-from centermanager.ui.design_system.foundation import Button, ButtonVariant, ComponentSize
+from centermanager.ui.design_system.foundation import AppDialog, Button, ButtonVariant, ComponentSize
 from centermanager.ui.design_system.tokens import SPACING
 from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
 
 logger = logging.getLogger(__name__)
 
 
-class ExpenseDetailDialog(QDialog):
+class ExpenseDetailDialog(AppDialog):
     def __init__(self, expense_service: ExpenseService, expense_id: int, parent=None):
         super().__init__(parent)
         self._service = expense_service

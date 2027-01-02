@@ -11,7 +11,6 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QDateEdit,
-    QDialog,
     QFormLayout,
     QHBoxLayout,
     QLabel,
@@ -22,6 +21,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from centermanager.ui.design_system.foundation import AppDialog
 from centermanager.client.read_ahead import Read
 from centermanager.core.based_on import based_on
 from centermanager.core.clock import get_clock
@@ -44,7 +44,7 @@ from centermanager.ui.unsaved_line import UnsavedLine
 logger = logging.getLogger(__name__)
 
 
-class IncomeFormDialog(QDialog):
+class IncomeFormDialog(AppDialog):
     @staticmethod
     def reads(
         income_service, attachment_service, income_id: Optional[int] = None

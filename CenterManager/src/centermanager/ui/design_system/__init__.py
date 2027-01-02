@@ -19,6 +19,7 @@ from .tokens import (
 )
 from .theme import DEFAULT_THEME, DesignTheme, theme
 from .foundation import (
+    AppDialog,
     Badge,
     BadgeTone,
     Button,
@@ -50,24 +51,18 @@ from .feedback import (
     FeedbackRequest,
     FeedbackTone,
 )
+from .desktop import set_role, use_app_style
+from .page import MoreButton, NoticeStrip, PageHead, page_margins
 from .state_patterns import EmptySearchState, PermissionState
-from .components import (
-    ActivityCard,
-    Avatar,
-    Breadcrumb,
-    DangerButton,
-    FilterBar,
-    InfoCard,
-    InfoPanel,
-    PrimaryButton,
-    SearchBar,
-    SecondaryButton,
-    SectionHeader,
-    StatisticCard,
-    StatusBadge,
-)
+from .components import DangerButton, PrimaryButton, SearchBar, SecondaryButton
 
 __all__ = [
+    "MoreButton",
+    "NoticeStrip",
+    "PageHead",
+    "page_margins",
+    "set_role",
+    "use_app_style",
     "TOKEN_SCHEMA_VERSION",
     "COLORS",
     "FONT_FAMILY",
@@ -96,6 +91,7 @@ __all__ = [
     "Card",
     "Toolbar",
     "Tabs",
+    "AppDialog",
     "Dialog",
     "Skeleton",
     "StateView",
@@ -116,18 +112,8 @@ __all__ = [
     "ConfirmationDialog",
     "EmptySearchState",
     "PermissionState",
-    # Legacy component exports retained until workspace migration.
-    "StatisticCard",
-    "InfoCard",
-    "ActivityCard",
-    "SectionHeader",
-    "StatusBadge",
-    "Avatar",
     "PrimaryButton",
     "SecondaryButton",
     "DangerButton",
     "SearchBar",
-    "Breadcrumb",
-    "FilterBar",
-    "InfoPanel",
 ]

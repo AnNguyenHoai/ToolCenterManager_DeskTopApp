@@ -9,7 +9,6 @@ from typing import Collection
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
-    QDialog,
     QDialogButtonBox,
     QFormLayout,
     QLabel,
@@ -18,6 +17,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
+from centermanager.ui.design_system.foundation import AppDialog
 from centermanager.client.read_ahead import Read
 from centermanager.core.capabilities import Capability
 from centermanager.core.current_user import get_current_user
@@ -30,7 +30,7 @@ from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
 from centermanager.ui.unsaved_line import UnsavedLine
 
 
-class EnrollmentPricingDialog(QDialog):
+class EnrollmentPricingDialog(AppDialog):
     """Shows deterministic remaining-session pricing before an enrollment save."""
 
     @staticmethod

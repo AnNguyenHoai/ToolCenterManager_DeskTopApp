@@ -3,86 +3,93 @@
 import logging
 from typing import Any, Optional
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
-    QDialog, QVBoxLayout, QHBoxLayout, QFormLayout,
-    QLineEdit, QPushButton, QLabel, QMessageBox
+    QVBoxLayout, QHBoxLayout, QLineEdit, QPushButton, QLabel, QMessageBox, QWidget
 )
 
+from centermanager.ui.design_system.desktop import set_role
+from centermanager.ui.design_system.foundation import AppDialog
+from centermanager.ui.design_system.tokens import SPACING
+from centermanager.ui.sign_in_words import sign_in_words
 from centermanager.services.permission_service import AuthenticationError
 from centermanager.ui.background import run_in_background
 
 logger = logging.getLogger(__name__)
 
 
-class ChangePasswordDialog(QDialog):
+class ChangePasswordDialog(AppDialog):
     password_changed = Signal(object)
 
-    def __init__(self, user: Any, permission_service) -> None:
-        super().__init__()
+    def __init__(
+        self, user: Any, permission_service, *, required: bool = True,
+        parent: Optional[QWidget] = None,
+    ) -> None:
+        """``required``: the user cannot go on without a new password."""
+        super().__init__(parent)
         self._user = user
         self._permission_service = permission_service
         self._waiting = False
-        self.setWindowTitle("Change Password")
-        self.setMinimumWidth(400)
+        self.setWindowTitle("Đổi mật khẩu")
+        self.setMinimumWidth(420)
         self.setModal(True)
-        self._setup_ui()
+        self._setup_ui(required)
         self._connect_signals()
 
-    def _setup_ui(self) -> None:
+    def _setup_ui(self, required: bool) -> None:
         layout = QVBoxLayout(self)
-        layout.setSpacing(12)
-        msg = QLabel("You are required to change your password before continuing.")
+        layout.setContentsMargins(*[SPACING["xl"]] * 4)
+        layout.setSpacing(SPACING["sm"])
+        msg = QLabel(
+            "Bạn cần đổi mật khẩu trước khi dùng tiếp." if required
+            else "Lần đăng nhập sau dùng mật khẩu mới."
+        )
         msg.setWordWrap(True)
-        msg.setStyleSheet("font-size: 14px; color: #333;")
         layout.addWidget(msg)
-        layout.addSpacing(8)
-        form = QFormLayout()
-        form.setSpacing(8)
-        form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
-        self.current_password_edit = QLineEdit()
-        self.current_password_edit.setEchoMode(QLineEdit.EchoMode.Password)
-        self.current_password_edit.setPlaceholderText("Enter current password")
-        form.addRow("Current Password:", self.current_password_edit)
-        self.new_password_edit = QLineEdit()
-        self.new_password_edit.setEchoMode(QLineEdit.EchoMode.Password)
-        self.new_password_edit.setPlaceholderText("Enter new password (min 6 characters)")
-        form.addRow("New Password:", self.new_password_edit)
-        self.confirm_password_edit = QLineEdit()
-        self.confirm_password_edit.setEchoMode(QLineEdit.EchoMode.Password)
-        self.confirm_password_edit.setPlaceholderText("Confirm new password")
-        form.addRow("Confirm Password:", self.confirm_password_edit)
-        layout.addLayout(form)
-        self.error_label = QLabel()
-        self.error_label.setStyleSheet("color: #d32f2f; font-size: 12px;")
+        self.current_password_edit = self._field(layout, "Mật khẩu hiện tại")
+        self.new_password_edit = self._field(layout, "Mật khẩu mới (ít nhất 6 ký tự)")
+        self.confirm_password_edit = self._field(layout, "Nhập lại mật khẩu mới")
+        self.error_label = set_role(QLabel(), "error")
+        self.error_label.setWordWrap(True)
         self.error_label.setVisible(False)
         layout.addWidget(self.error_label)
-        layout.addSpacing(8)
+        layout.addSpacing(SPACING["sm"])
         btn_layout = QHBoxLayout()
         btn_layout.addStretch()
-        self.save_btn = QPushButton("Change Password")
-        self.save_btn.setFixedWidth(140)
+        self.cancel_btn = QPushButton("Hủy")
+        self.cancel_btn.setAutoDefault(False)
+        self.cancel_btn.clicked.connect(self.reject)
+        btn_layout.addWidget(self.cancel_btn)
+        self.save_btn = set_role(QPushButton("Đổi mật khẩu"), "primary")
         self.save_btn.setDefault(True)
         btn_layout.addWidget(self.save_btn)
         layout.addLayout(btn_layout)
 
+    def _field(self, layout: QVBoxLayout, label: str) -> QLineEdit:
+        name = set_role(QLabel(label), "strong")
+        edit = QLineEdit()
+        edit.setEchoMode(QLineEdit.EchoMode.Password)
+        edit.setAccessibleName(label)
+        name.setBuddy(edit)
+        layout.addWidget(name)
+        layout.addWidget(edit)
+        return edit
+
     def _connect_signals(self) -> None:
         self.save_btn.clicked.connect(self._change_password)
-        self.new_password_edit.returnPressed.connect(self.save_btn.click)
-        self.confirm_password_edit.returnPressed.connect(self.save_btn.click)
 
     def _change_password(self) -> None:
         current = self.current_password_edit.text()
         new_password = self.new_password_edit.text()
         confirm = self.confirm_password_edit.text()
         if len(new_password) < 6:
-            self._show_error("New password must be at least 6 characters.")
+            self._show_error("Mật khẩu mới phải có ít nhất 6 ký tự.")
             return
         if new_password != confirm:
-            self._show_error("Passwords do not match.")
+            self._show_error("Hai lần nhập mật khẩu mới không giống nhau.")
             return
         if new_password == current:
-            self._show_error("New password must be different from current password.")
+            self._show_error("Mật khẩu mới phải khác mật khẩu hiện tại.")
             return
         if hasattr(type(self._permission_service), "prepare_password_change"):
             self._change_on_server(current, new_password)
@@ -118,7 +125,7 @@ class ChangePasswordDialog(QDialog):
         self._waiting = waiting_text is not None
         self.save_btn.setText(waiting_text or text)
         for widget in (
-            self.save_btn, self.current_password_edit, self.new_password_edit,
+            self.save_btn, self.cancel_btn, self.current_password_edit, self.new_password_edit,
             self.confirm_password_edit,
         ):
             widget.setEnabled(not self._waiting)
@@ -135,10 +142,10 @@ class ChangePasswordDialog(QDialog):
 
     def _show_failure(self, error: Exception) -> None:
         if isinstance(error, AuthenticationError):
-            self._show_error(str(error))
+            self._show_error(sign_in_words(error))
             return
         logger.error("Error changing password", exc_info=error)
-        QMessageBox.critical(self, "Error", f"Could not change password: {error}")
+        QMessageBox.critical(self, "Chưa đổi được mật khẩu", f"Chưa đổi được mật khẩu: {error}")
 
     def _show_error(self, message: str) -> None:
         self.error_label.setText(message)

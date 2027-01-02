@@ -7,11 +7,12 @@ from pathlib import Path
 from typing import Callable, List, Optional
 
 from PySide6.QtWidgets import (
-    QDialog, QFileDialog, QGroupBox, QHBoxLayout, QLabel, QListWidget,
+    QFileDialog, QGroupBox, QHBoxLayout, QLabel, QListWidget,
     QListWidgetItem, QMessageBox, QPushButton, QVBoxLayout, QWidget,
 )
 from PySide6.QtCore import Qt
 
+from centermanager.ui.design_system.foundation import AppDialog
 from centermanager.ui.background_action import fill_when_read, in_background
 from centermanager.ui.edit_access import restrict, server_mode
 from centermanager.ui.file_transfer import (
@@ -298,7 +299,7 @@ def _unsent_text(unsent) -> str:
     return "\n".join(lines)
 
 
-class VoucherAttachmentDialog(QDialog):
+class VoucherAttachmentDialog(AppDialog):
     """Stand-alone voucher manager (also for settled periods, D-009)."""
 
     def __init__(self, attachment_service, entity_type: str, entity_id: int,

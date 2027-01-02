@@ -1,0 +1,152 @@
+# -*- coding: utf-8 -*-
+"""What every page is built of: its head, its notices and its "Khác" menu."""
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Optional, Union
+
+from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtGui import QAction
+from PySide6.QtWidgets import (
+    QFrame, QHBoxLayout, QLabel, QMenu, QPushButton, QSizePolicy, QWidget,
+)
+
+from .desktop import ElidedLabel, set_role
+from .foundation import Badge, BadgeTone, Button, ButtonVariant, ComponentSize
+from .tokens import COLORS, COMPONENT_METRICS, RADIUS, SPACING
+
+
+class MoreButton(Button):
+    """"Khác": the actions of a page that are seldom needed."""
+
+    def __init__(self, text: str = "Khác", parent: Optional[QWidget] = None) -> None:
+        super().__init__(text, variant=ButtonVariant.SECONDARY, parent=parent)
+        self.actions_menu = QMenu(self)
+        self.setMenu(self.actions_menu)
+        self.setToolTip("Các việc khác")
+
+    def add(self, text: str, callback: Optional[Callable[[], None]] = None) -> QAction:
+        action = self.actions_menu.addAction(text)
+        if callback is not None:
+            action.triggered.connect(lambda _checked=False: callback())
+        return action
+
+    def sizeHint(self) -> QSize:
+        hint = super().sizeHint()
+        return QSize(hint.width() + SPACING["lg"], hint.height())
+
+
+class PageHead(QWidget):
+    """One line: back, the name of the page, its state, and its buttons at the right."""
+
+    back_clicked = Signal()
+
+    def __init__(
+        self, title: str, *, back: Optional[str] = None, parent: Optional[QWidget] = None
+    ) -> None:
+        """``back`` says where the back button leads; without it there is none."""
+        super().__init__(parent)
+        self.setObjectName("PageHead")
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self._row = QHBoxLayout(self)
+        self._row.setContentsMargins(0, 0, 0, 0)
+        self._row.setSpacing(SPACING["md"])
+        self.setMinimumHeight(38)
+
+        self.back_button: Optional[QPushButton] = None
+        if back is not None:
+            self.back_button = Button("‹", variant=ButtonVariant.SECONDARY, parent=self)
+            self.back_button.setFixedWidth(38)
+            self.back_button.setAccessibleName(back)
+            self.back_button.setToolTip(back)
+            self.back_button.clicked.connect(self.back_clicked)
+            self._row.addWidget(self.back_button)
+        self.title_label = ElidedLabel(title, parent=self)
+        set_role(self.title_label, "pageTitle")
+        self._row.addWidget(self.title_label)
+        self.status_badge = Badge("", parent=self)
+        self.status_badge.hide()
+        self._row.addWidget(self.status_badge)
+        self._row.addStretch(1)
+        self._more: Optional[MoreButton] = None
+
+    def set_title(self, title: str) -> None:
+        self.title_label.setText(title)
+
+    def set_status(self, text: str, tone: Union[BadgeTone, str] = BadgeTone.NEUTRAL) -> None:
+        self.status_badge.set_tone(tone)
+        self.status_badge.setText(text)
+        self.status_badge.setVisible(bool(text))
+
+    def add(self, widget: QWidget) -> QWidget:
+        """Put a button or a select at the right, before "Khác"."""
+        at = self._row.indexOf(self._more) if self._more is not None else self._row.count()
+        self._row.insertWidget(at, widget)
+        return widget
+
+    @property
+    def more(self) -> MoreButton:
+        """The "Khác" menu; it comes into being with its first entry."""
+        if self._more is None:
+            self._more = MoreButton(parent=self)
+            self._row.addWidget(self._more)
+        return self._more
+
+
+class NoticeStrip(QFrame):
+    """Says what has happened and offers to deal with it."""
+
+    action_clicked = Signal()
+
+    _TONES = {
+        "attention": ("state_warning_bg", "state_warning", "action_accent"),
+        "danger": ("state_danger_bg", "state_danger", "state_danger"),
+        "info": ("state_info_bg", "state_info", "action_primary"),
+    }
+
+    def __init__(
+        self, text: str = "", action_text: str = "", *, tone: str = "attention",
+        parent: Optional[QWidget] = None,
+    ) -> None:
+        super().__init__(parent)
+        self.setObjectName("NoticeStrip")
+        background, foreground, button = (COLORS[name] for name in self._TONES[tone])
+        row = QHBoxLayout(self)
+        row.setContentsMargins(SPACING["lg"], SPACING["sm"], SPACING["sm"], SPACING["sm"])
+        row.setSpacing(SPACING["md"])
+        self.label = QLabel(text, self)
+        self.label.setTextFormat(Qt.TextFormat.PlainText)
+        self.label.setWordWrap(True)
+        row.addWidget(self.label, 1)
+        self.action_button = Button(action_text, size=ComponentSize.SMALL, parent=self)
+        self.action_button.setObjectName("NoticeStripAction")
+        self.action_button.clicked.connect(self.action_clicked)
+        self.action_button.setVisible(bool(action_text))
+        row.addWidget(self.action_button)
+        self.setStyleSheet(f"""
+            QFrame#NoticeStrip {{
+                background: {background}; border: none; border-radius: {RADIUS['md']}px;
+            }}
+            QFrame#NoticeStrip QLabel {{ color: {foreground}; }}
+        """)
+        self.action_button.setStyleSheet(
+            self.action_button.styleSheet()
+            + f"QPushButton {{ background: {button}; border-color: {button}; }}"
+            f"QPushButton:hover {{ background: {foreground}; border-color: {foreground}; }}"
+        )
+
+    def say(self, text: str, action_text: str = "") -> None:
+        self.label.setText(text)
+        self.action_button.setText(action_text)
+        self.action_button.setAccessibleName(action_text)
+        self.action_button.setVisible(bool(action_text))
+        self.setVisible(bool(text))
+
+
+def page_margins() -> tuple[int, int, int, int]:
+    """Left, top, right and bottom of a page below the head of the window."""
+    side = COMPONENT_METRICS["page_margin"]
+    return side, SPACING["sm"], side, SPACING["md"]
+
+
+__all__ = ["MoreButton", "NoticeStrip", "PageHead", "page_margins"]

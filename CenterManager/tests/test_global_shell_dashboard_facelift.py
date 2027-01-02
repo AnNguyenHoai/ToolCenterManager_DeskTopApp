@@ -15,25 +15,10 @@ def test_application_shell_has_persistent_global_sidebar():
     main = _source("main_window.py")
 
     assert "from centermanager.ui.global_navigation import GlobalSidebar" in main
-    assert "self.global_sidebar = GlobalSidebar(shell_body)" in main
+    assert "self.global_sidebar = GlobalSidebar(" in main
     assert "self.global_sidebar.navigation_requested.connect(self._on_global_navigation)" in main
-    assert "shell_body_layout.addWidget(self.global_sidebar)" in main
-    assert "shell_body_layout.addWidget(self.central_stack, 1)" in main
-
-
-def test_global_sidebar_exposes_center_and_workspace_navigation():
-    sidebar = _source("global_navigation.py")
-
-    assert '"home", "home", "Center overview"' in sidebar
-    assert '"student", "student", "Student Workspace"' in sidebar
-    assert '"teacher", "teacher", "Teacher Workspace"' in sidebar
-    assert '"class", "class", "Class Workspace"' in sidebar
-    assert '"finance", "finance", "Finance Workspace"' in sidebar
-    assert '"employee", "employee", "Employee Workspace"' in sidebar
-    assert '"settings", "settings", "Settings"' in sidebar
-    assert '"reports", "reports", "Reports"' in sidebar
-    assert "AppIcon" in sidebar
-    assert "QPushButton:checked" in sidebar
+    assert "layout.addWidget(self.global_sidebar)" in main
+    assert "content.addWidget(self.central_stack, 1)" in main
 
 
 def test_global_navigation_reuses_existing_workspace_routes():
@@ -42,7 +27,7 @@ def test_global_navigation_reuses_existing_workspace_routes():
     assert 'if target == "home":' in main
     assert 'if target == "settings":' in main
     assert 'if target == "reports":' in main
-    assert 'self.admin_workspace.navigate_to("settings")' in main
+    assert 'self.admin_workspace.navigate_to("users")' in main
     assert 'self.student_workspace.navigate_to("analytics")' in main
     assert 'self.global_sidebar.set_active("student")' in main
     assert 'self.global_sidebar.set_active("class")' in main

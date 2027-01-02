@@ -364,11 +364,21 @@ def _pyinstaller_hidden_imports() -> list[str]:
     ]
 
 
+def _pictures() -> list[str]:
+    """The logo and the signs of the interface, which are read as files."""
+    folder = SRC_ROOT / "centermanager" / "ui" / "assets"
+    return [
+        argument
+        for picture in sorted(folder.iterdir()) if picture.suffix in {".png", ".svg", ".ico"}
+        for argument in ("--add-data", f"{picture}{os.pathsep}centermanager/ui/assets")
+    ]
+
+
 def build_executable(*, server_edition: bool = False) -> Path:
     version_metadata = generate_windows_version_metadata()
     windows_icon = generate_windows_icon()
     args = ["run.py", "--name", APP_NAME, "--onefile", "--windowed", "--paths", str(PROJECT_ROOT / "src"),
-            "--version-file", str(version_metadata), "--icon", str(windows_icon)]
+            "--version-file", str(version_metadata), "--icon", str(windows_icon), *_pictures()]
     hidden_imports = _pyinstaller_hidden_imports()
     if server_edition:
         # The app starts without the Git library, which would look for a Git program.
@@ -410,7 +420,7 @@ def build_export_tool(source_commit: str) -> Path:
     print(f"Building {EXPORT_TOOL_NAME} from {source_commit}...")
     PyInstaller.__main__.run([
         "export_old_data.py", "--name", EXPORT_TOOL_NAME, "--onefile", "--windowed",
-        "--paths", str(SRC_ROOT), "--icon", str(generate_windows_icon()),
+        "--paths", str(SRC_ROOT), "--icon", str(generate_windows_icon()), *_pictures(),
         "--add-data", f"{PROJECT_ROOT / 'alembic.ini'}{os.pathsep}.",
         "--add-data", f"{PROJECT_ROOT / 'migrations'}{os.pathsep}migrations",
         # Alembic reads its scripts as files, so PyInstaller does not see what they import.

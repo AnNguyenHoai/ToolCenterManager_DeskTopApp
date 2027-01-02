@@ -16,7 +16,7 @@ def test_shared_search_toolbar_has_compact_consistent_surface():
 
     assert 'self.setObjectName("SharedSearchToolbar")' in source
     assert 'self.search_input.setMaximumWidth(520)' in source
-    assert 'self.clear_btn.setAccessibleName("Clear search and filters")' in source
+    assert 'self.clear_btn.setAccessibleName("Xóa từ tìm và bộ lọc")' in source
 
 
 def test_student_list_remains_reference_for_shared_data_heavy_surface():

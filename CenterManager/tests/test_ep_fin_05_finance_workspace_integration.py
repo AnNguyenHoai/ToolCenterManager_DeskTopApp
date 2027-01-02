@@ -14,7 +14,7 @@ def test_finance_workspace_owns_single_canonical_period_selector():
     dashboard = _source(FINANCE_ROOT / "finance_dashboard_page.py")
     settlement = _source(FINANCE_ROOT / "financial_settlement_page.py")
 
-    assert "self.period_combo = QComboBox()" in shell
+    assert "self.period_combo = Select(parent=self)" in shell
     assert "self.month_combo" not in shell
     assert "self.year_combo" not in shell
     assert "list_resolved_periods" in shell

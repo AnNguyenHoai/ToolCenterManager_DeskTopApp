@@ -68,10 +68,10 @@ def test_save_flow_projects_saving_then_saved() -> None:
 
     assert saved is feedback[-1]
     assert saved is not None
-    assert saved.message == "Saved ✓"
+    assert saved.message == "Đã lưu"
     assert saved.tone is FeedbackTone.SUCCESS
     assert busy_events == [
-        (True, "student-save", "Saving…"),
+        (True, "student-save", "Đang lưu…"),
         (False, "student-save", ""),
     ]
 
@@ -86,7 +86,7 @@ def test_delete_feedback_can_offer_undo_action() -> None:
     )
 
     assert request.tone is FeedbackTone.SUCCESS
-    assert request.action_label == "Undo"
+    assert request.action_label == "Hoàn tác"
     assert request.action_id == "student:42:restore"
     assert request.timeout_ms == 7000
 
@@ -99,7 +99,7 @@ def test_system_error_does_not_leak_raw_exception_text() -> None:
 
     assert request.tone is FeedbackTone.DANGER
     assert "secret-password" not in request.message
-    assert request.message == "We couldn't complete this action. Please try again."
+    assert request.message == "Chưa làm được việc này. Hãy thử lại."
 
 
 def test_persistent_severity_policy_and_transient_success_policy_are_explicit() -> None:
@@ -192,11 +192,9 @@ def test_background_sync_remains_passive_shell_status_not_toast() -> None:
         / "src"
         / "centermanager"
         / "ui"
-        / "application_shell.py"
+        / "global_navigation.py"
     ).read_text(encoding="utf-8")
 
-    assert 'self.sync_label.setText(f"Sync: {status}")' in shell_source
-    sync_method = shell_source.split("def set_sync_status", 1)[1].split(
-        "# ---- UI-PROD-07", 1
-    )[0]
+    sync_method = shell_source.split("def set_state", 1)[1].split("\n    def ", 1)[0]
+    assert "self._explain()" in sync_method
     assert "notify_" not in sync_method

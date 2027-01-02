@@ -2,10 +2,24 @@
 # -*- coding: utf-8 -*-
 from typing import Optional, List, Tuple
 from PySide6.QtCore import Qt, QRectF, QPointF
-from PySide6.QtWidgets import QWidget, QVBoxLayout, QLabel, QFrame, QSizePolicy
+from PySide6.QtWidgets import QApplication, QFrame, QLabel, QSizePolicy, QVBoxLayout, QWidget
 from PySide6.QtGui import QPainter, QColor, QPen, QBrush, QFont, QFontMetrics
 
-from centermanager.ui.design_system.tokens import COLORS, TYPOGRAPHY, SPACING
+from centermanager.ui.design_system.desktop import set_role
+from centermanager.ui.design_system.tokens import COLORS, SPACING, TYPOGRAPHY
+
+# One after the other for the bars and the pieces of a chart.
+CHART_COLORS = (
+    "action_primary", "brand_orange_500", "state_success", "brand_blue_300", "state_danger",
+    "gray_500", "brand_orange_300", "gray_300",
+)
+
+
+def _font(strong: bool = False) -> QFont:
+    font = QFont(QApplication.font())
+    font.setPixelSize(TYPOGRAPHY["caption"])
+    font.setWeight(QFont.Weight.DemiBold if strong else QFont.Weight.Normal)
+    return font
 
 
 class ChartCard(QFrame):
@@ -20,32 +34,17 @@ class ChartCard(QFrame):
         self._title = title
         self._chart_type = chart_type
         self._data: List[Tuple[str, float]] = []
-        self._colors = [
-            "#1976d2", "#42a5f5", "#66bb6a", "#ffa726", "#ef5350",
-            "#ab47bc", "#26a69a", "#78909c"
-        ]
-        self.setFrameStyle(QFrame.Shape.Box | QFrame.Shadow.Plain)
-        self.setStyleSheet(f"""
-            QFrame {{
-                border: 1px solid {COLORS['border_light']};
-                border-radius: 8px;
-                background: {COLORS['surface']};
-                padding: {SPACING['sm']}px;
-            }}
-        """)
+        self._colors = [COLORS[name] for name in CHART_COLORS]
+        set_role(self, "card")
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.setMinimumHeight(220)
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(SPACING['sm'], SPACING['sm'], SPACING['sm'], SPACING['sm'])
+        layout.setContentsMargins(*[SPACING['lg']] * 4)
         layout.setSpacing(SPACING['xs'])
 
-        title_label = QLabel(title)
-        title_label.setStyleSheet(f"""
-            font-size: {TYPOGRAPHY['card_title']}px;
-            font-weight: 600;
-            color: {COLORS['text_primary']};
-        """)
+        title_label = set_role(QLabel(title), "strong")
+        title_label.setWordWrap(True)
         layout.addWidget(title_label)
 
         self.chart_widget = ChartWidget(self._chart_type)
@@ -101,7 +100,7 @@ class ChartWidget(QWidget):
             chart_rect = rect.adjusted(30, 30, -30, -30)
 
         if not self._data:
-            painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, "No data")
+            painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, "Chưa có dữ liệu")
             return
 
         if self._chart_type == "bar":
@@ -130,7 +129,7 @@ class ChartWidget(QWidget):
             bar_width = 10
 
         # Draw axes
-        painter.setPen(QPen(QColor(COLORS['text_muted']), 1))
+        painter.setPen(QPen(QColor(COLORS['text_secondary']), 1))
         painter.drawLine(rect.x(), rect.y() + rect.height(), rect.x() + rect.width(), rect.y() + rect.height())
         painter.drawLine(rect.x(), rect.y(), rect.x(), rect.y() + rect.height())
 
@@ -144,7 +143,7 @@ class ChartWidget(QWidget):
 
             # Draw value on top of bar
             painter.setPen(QPen(QColor(COLORS['text_primary']), 1))
-            painter.setFont(QFont("Arial", 9, QFont.Weight.Bold))
+            painter.setFont(_font(strong=True))
             value_text = format_compact_amount(value)
             fm = QFontMetrics(painter.font())
             text_width = fm.horizontalAdvance(value_text)
@@ -152,8 +151,8 @@ class ChartWidget(QWidget):
                              Qt.AlignmentFlag.AlignCenter, value_text)
 
             # Draw label below x-axis
-            painter.setPen(QPen(QColor(COLORS['text_muted']), 1))
-            painter.setFont(QFont("Arial", 8))
+            painter.setPen(QPen(QColor(COLORS['text_secondary']), 1))
+            painter.setFont(_font())
             fm = QFontMetrics(painter.font())
             label_str = str(label)
             label_text = label_str if len(label_str) <= 10 else label_str[:10] + "…"
@@ -162,8 +161,8 @@ class ChartWidget(QWidget):
                              Qt.AlignmentFlag.AlignCenter, label_text)
 
         # Draw y-axis labels
-        painter.setPen(QPen(QColor(COLORS['text_muted']), 1))
-        painter.setFont(QFont("Arial", 8))
+        painter.setPen(QPen(QColor(COLORS['text_secondary']), 1))
+        painter.setFont(_font())
         for tick in range(5):
             y_val = max_val * tick / 4
             y_pos = rect.y() + rect.height() - (y_val / max_val) * rect.height()
@@ -177,9 +176,9 @@ class ChartWidget(QWidget):
     def _draw_pie_chart(self, painter: QPainter, rect: QRectF) -> None:
         total = sum(v for _, v in self._data)
         if total <= 0:
-            painter.setPen(QPen(QColor(COLORS['text_muted']), 1))
-            painter.setFont(QFont("Arial", 9))
-            painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, "No data")
+            painter.setPen(QPen(QColor(COLORS['text_secondary']), 1))
+            painter.setFont(_font())
+            painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, "Chưa có dữ liệu")
             return
 
         start_angle = 0
@@ -212,7 +211,7 @@ class ChartWidget(QWidget):
             painter.drawRect(QRectF(legend_rect.x(), legend_y, 12, 12))
 
             painter.setPen(QPen(QColor(COLORS['text_secondary']), 1))
-            painter.setFont(QFont("Arial", 8))
+            painter.setFont(_font())
             percent = (value / total) * 100
             label_str = str(label)
             legend_text = f"{label_str} ({percent:.1f}%)"
@@ -222,5 +221,5 @@ class ChartWidget(QWidget):
 
         # Draw total value in center
         painter.setPen(QPen(QColor(COLORS['text_primary']), 1))
-        painter.setFont(QFont("Arial", 12, QFont.Weight.Bold))
-        painter.drawText(pie_rect, Qt.AlignmentFlag.AlignCenter, f"Total\n{int(total)}")
+        painter.setFont(_font(strong=True))
+        painter.drawText(pie_rect, Qt.AlignmentFlag.AlignCenter, f"Tổng\n{int(total)}")

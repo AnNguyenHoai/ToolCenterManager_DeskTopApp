@@ -13,10 +13,11 @@ from typing import Any, Dict, List, Optional
 
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
-    QDateEdit, QDialog, QHBoxLayout, QLabel, QLineEdit, QMenu, QMessageBox,
+    QDateEdit, QHBoxLayout, QLabel, QLineEdit, QMenu, QMessageBox,
     QVBoxLayout, QWidget,
 )
 
+from centermanager.ui.design_system.foundation import AppDialog
 from centermanager.client import WriteOutcomeUnknown
 from centermanager.client.read_ahead import Read
 from centermanager.core.based_on import based_on
@@ -89,7 +90,7 @@ _OFFERED_CHANGES = {
 }
 
 
-class SessionDetailDialog(QDialog):
+class SessionDetailDialog(AppDialog):
     """Opens a session, or an empty form for a new one of ``class_id``."""
 
     SHOWN_AREAS = frozenset({DataArea.SESSIONS, DataArea.ENROLLMENTS})

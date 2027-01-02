@@ -10,8 +10,6 @@ from PySide6.QtWidgets import (
     QStackedWidget,
     QFrame,
     QLabel,
-    QComboBox,
-    QPushButton,
 )
 
 from centermanager.core.clock import get_clock
@@ -22,7 +20,10 @@ from centermanager.events.finance_events import FinanceDataChanged
 from centermanager.ui.background_action import in_background, opening
 from centermanager.ui.page_loading import Read, at_once, load_page, together
 from centermanager.ui.workspace_navigation import WorkspaceNavigation
+from centermanager.ui.design_system.page import page_margins
 from centermanager.ui.workspace_header import WorkspaceHeader
+from centermanager.ui.design_system import SecondaryButton, Select
+from centermanager.ui.design_system.desktop import set_role
 from centermanager.ui.edit_access import restrict, server_mode
 from centermanager.ui.finance_workspace.action_state import has_capability
 from centermanager.ui.finance_workspace.finance_dashboard_page import FinanceDashboardPage
@@ -110,7 +111,7 @@ class FinanceWorkspaceShell(QWidget):
         else:
             self._period_selector_ready = True
             self.nav.setEnabled(False)
-            self.header.set_context("Finance Workspace", "Access restricted")
+            self.header.set_context("Tài chính", "Bạn không có quyền xem tài chính")
 
     def _has_finance_access(self) -> bool:
         # Access is capability-based for EVERY role, including customized admin
@@ -131,51 +132,40 @@ class FinanceWorkspaceShell(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
-        self.header = WorkspaceHeader("Finance Workspace", "Dashboard")
-        self.header.back_home_clicked.connect(self.go_home.emit)
+        self.header = WorkspaceHeader("Tài chính", "Tổng quan")
         layout.addWidget(self.header)
 
-        period_bar = QWidget()
-        period_layout = QHBoxLayout(period_bar)
-        period_layout.setContentsMargins(16, 8, 16, 8)
-        period_layout.setSpacing(8)
-        period_layout.addWidget(QLabel("Finance period:"))
-
-        self.period_combo = QComboBox()
+        # Chosen at the head of the page, for every page that shows one period.
+        self.period_label = QLabel("Kỳ")
+        self.header.add(set_role(self.period_label, "quiet"))
+        self.period_combo = Select(parent=self)
         self.period_combo.setMinimumWidth(280)
-        self.period_combo.setToolTip(
-            "Canonical FinancePeriod. Exact bounds are the accounting identity."
-        )
-        period_layout.addWidget(self.period_combo)
-
-        self.period_label = QLabel("")
-        period_layout.addWidget(self.period_label)
-        period_layout.addStretch()
-        self.period_config_btn = QPushButton("⚙ Cấu hình kỳ")
-        self.period_config_btn.setToolTip(
-            "Quản lý cấu hình Finance Period theo ngày hiệu lực"
-        )
+        self.period_combo.setAccessibleName("Kỳ tài chính")
+        self.period_combo.setToolTip("Kỳ tài chính, tính theo đúng ngày bắt đầu và kết thúc")
+        self.header.add(self.period_combo)
+        self.period_config_btn = SecondaryButton("Cấu hình kỳ", self)
+        self.period_config_btn.setToolTip("Đặt ngày bắt đầu và độ dài của kỳ tài chính")
         self.period_config_btn.setVisible(self._can_manage_periods())
         self.period_config_btn.setEnabled(False)
         self.period_config_btn.clicked.connect(self._open_period_config)
-        period_layout.addWidget(self.period_config_btn)
-        layout.addWidget(period_bar)
+        self.header.add(self.period_config_btn)
 
         body = QHBoxLayout()
-        body.setContentsMargins(0, 0, 0, 0)
+        body.setContentsMargins(*page_margins())
         body.setSpacing(0)
         pages = [
-            {"id": "dashboard", "icon": "📊", "label": "Dashboard"},
-            {"id": "income", "icon": "📈", "label": "Income"},
-            {"id": "expense", "icon": "📉", "label": "Expense"},
-            {"id": "wallet_transfer", "icon": "🔁", "label": "Chuyển ví"},
-            {"id": "outstanding", "icon": "📋", "label": "Outstanding"},
-            {"id": "settlement", "icon": "🧾", "label": "Settlement"},
-            {"id": "diagnostics", "icon": "🔎", "label": "Diagnostics"},
+            {"id": "dashboard", "label": "Tổng quan"},
+            {"id": "income", "label": "Thu"},
+            {"id": "expense", "label": "Chi"},
+            {"id": "wallet_transfer", "label": "Chuyển ví"},
+            {"id": "outstanding", "label": "Công nợ"},
+            {"id": "settlement", "label": "Chốt sổ"},
+            {"id": "diagnostics", "label": "Chẩn đoán"},
         ]
-        self.nav = WorkspaceNavigation("Finance Workspace", pages)
+        if not has_capability(Capability.FINANCE_SETTLEMENT_VIEW):
+            pages = [page for page in pages if page["id"] != "settlement"]
+        self.nav = WorkspaceNavigation("Tài chính", pages, self)
         self.nav.page_selected.connect(self.navigate_to)
-        body.addWidget(self.nav)
 
         self.content_stack = QStackedWidget()
         self.content_stack.setFrameShape(QFrame.Shape.NoFrame)
@@ -261,7 +251,7 @@ class FinanceWorkspaceShell(QWidget):
                 periods = self._finance_period_service.list_resolved_periods(business_date)
             self.period_combo.clear()
             if self._finance_period_service is None:
-                self.period_label.setText("Finance period service unavailable")
+                self.period_label.setText("Chưa đọc được kỳ tài chính")
                 return
 
             if not server_mode():
@@ -275,7 +265,7 @@ class FinanceWorkspaceShell(QWidget):
             if selected_index >= 0:
                 self.period_combo.setCurrentIndex(selected_index)
             else:
-                self.period_label.setText("Finance period not configured")
+                self.period_label.setText("Chưa cấu hình kỳ")
         except Exception as exc:
             if shown_by_main_window(exc):
                 if self.period_combo.count() == 0:
@@ -283,7 +273,7 @@ class FinanceWorkspaceShell(QWidget):
                     self.period_label.setText("Chưa tải được danh sách kỳ")
                 return
             self.period_combo.clear()
-            self.period_label.setText(f"Unable to enumerate Finance periods: {exc}")
+            self.period_label.setText(f"Chưa đọc được danh sách kỳ: {exc}")
         finally:
             self.period_combo.blockSignals(previous)
 
@@ -303,13 +293,11 @@ class FinanceWorkspaceShell(QWidget):
         business_date = get_clock().today()
         period = self._selected_period()
         if period is None:
-            self.period_label.setText("Finance period not configured")
+            self.period_label.setText("Chưa cấu hình kỳ")
             return business_date, None, None, False, True
 
         target_date = self._target_date_for_period(period, business_date)
-        self.period_label.setText(
-            f"{period.period_start:%d/%m/%Y} – {period.period_end:%d/%m/%Y}"
-        )
+        self.period_label.setText("Kỳ")
         closed = False
         if self._finance_period_service is not None:
             try:
@@ -459,19 +447,19 @@ class FinanceWorkspaceShell(QWidget):
         if page_id == "settlement" and not has_capability(Capability.FINANCE_SETTLEMENT_VIEW):
             if self._notification_service is not None and hasattr(self._notification_service, "notify"):
                 self._notification_service.notify(
-                    "Settlement access requires finance.settlement.view.",
+                    "Bạn không có quyền xem trang Chốt sổ.",
                     "warning",
                 )
             return
 
         pages = {
-            "dashboard": (self.dashboard_page, "Dashboard"),
-            "income": (self.income_page, "Income"),
-            "expense": (self.expense_page, "Expense"),
+            "dashboard": (self.dashboard_page, "Tổng quan tài chính"),
+            "income": (self.income_page, "Thu"),
+            "expense": (self.expense_page, "Chi"),
             "wallet_transfer": (self.wallet_transfer_page, "Chuyển tiền giữa hai ví"),
-            "outstanding": (self.outstanding_page, "Outstanding"),
-            "settlement": (self.settlement_page, "Settlement"),
-            "diagnostics": (self.diagnostics_page, "Finance Diagnostics"),
+            "outstanding": (self.outstanding_page, "Công nợ"),
+            "settlement": (self.settlement_page, "Chốt sổ"),
+            "diagnostics": (self.diagnostics_page, "Chẩn đoán tài chính"),
         }
         target = pages.get(page_id)
         if target is None:
@@ -479,7 +467,7 @@ class FinanceWorkspaceShell(QWidget):
         page, title = target
         self.content_stack.setCurrentWidget(page)
         self.nav.set_active_page(page_id)
-        self.header.set_context("Finance Workspace", title)
+        self.header.set_context("Tài chính", title)
         self._open_page(page, periods=server_mode() and self.period_combo.count() == 0)
 
     def refresh(self) -> None:

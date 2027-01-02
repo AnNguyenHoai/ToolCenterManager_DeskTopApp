@@ -72,7 +72,7 @@ def test_edit_state_banner_has_explicit_operational_states(qapplication_session)
 
     banner.set_state("editing")
     assert banner.state == "editing"
-    assert "Editing" in banner.title_label.text()
+    assert "Đang sửa" in banner.title_label.text()
 
     banner.set_state("locked", "Another user is editing this record.")
     assert banner.state == "locked"

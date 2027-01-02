@@ -6,10 +6,11 @@ from typing import Optional, List
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QDialog, QWidget, QVBoxLayout, QHBoxLayout, QListWidget, QListWidgetItem,
+    QWidget, QVBoxLayout, QHBoxLayout, QListWidget, QListWidgetItem,
     QPushButton, QLabel, QMessageBox
 )
 
+from centermanager.ui.design_system.foundation import AppDialog
 from centermanager.services.teacher_assignment_service import TeacherAssignmentService
 from centermanager.platform.collaboration import CollaborationManager
 from centermanager.platform.notification import NotificationService
@@ -21,7 +22,7 @@ from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
 from centermanager.ui.unsaved_line import UnsavedLine
 
 
-class TeacherAssignmentDialog(QDialog):
+class TeacherAssignmentDialog(AppDialog):
     assignments_changed = Signal()
     def __init__(
         self,

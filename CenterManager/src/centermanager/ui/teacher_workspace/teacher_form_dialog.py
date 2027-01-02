@@ -7,11 +7,12 @@ from datetime import date
 from typing import Optional
 
 from PySide6.QtWidgets import (
-    QDialog, QVBoxLayout, QFormLayout, QLineEdit,
+    QVBoxLayout, QFormLayout, QLineEdit,
     QComboBox, QPlainTextEdit, QPushButton, QHBoxLayout,
     QMessageBox, QWidget
 )
 
+from centermanager.ui.design_system.foundation import AppDialog
 from centermanager.core.based_on import based_on
 from centermanager.core.clock import get_clock
 from centermanager.models.teacher import Teacher
@@ -25,7 +26,7 @@ from centermanager.ui.unsaved_line import UnsavedLine
 logger = logging.getLogger(__name__)
 
 
-class TeacherFormDialog(QDialog):
+class TeacherFormDialog(AppDialog):
     def __init__(
         self,
         teacher_service: TeacherService,

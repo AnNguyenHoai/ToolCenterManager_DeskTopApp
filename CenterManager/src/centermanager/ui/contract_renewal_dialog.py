@@ -9,10 +9,11 @@ from typing import Collection, Optional
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QComboBox, QDialog, QFormLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox,
+    QComboBox, QFormLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox,
     QPushButton, QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout,
 )
 
+from centermanager.ui.design_system.foundation import AppDialog
 from centermanager.client.read_ahead import Read
 from centermanager.core.capabilities import Capability
 from centermanager.services.class_service import ClassNotFoundError
@@ -45,7 +46,7 @@ def _money(value) -> str:
     return f"{Decimal(value):,.0f}"
 
 
-class ContractRenewalDialog(QDialog):
+class ContractRenewalDialog(AppDialog):
     """Every open contract of the class; those that ran out can be chosen."""
 
     renewed = Signal()

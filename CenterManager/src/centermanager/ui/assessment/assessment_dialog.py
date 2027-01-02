@@ -6,11 +6,12 @@ import logging
 from typing import Optional
 
 from PySide6.QtWidgets import (
-    QDialog, QVBoxLayout, QFormLayout, QLineEdit,
+    QVBoxLayout, QFormLayout, QLineEdit,
     QComboBox, QPlainTextEdit, QPushButton, QHBoxLayout,
     QMessageBox, QLabel, QWidget
 )
 
+from centermanager.ui.design_system.foundation import AppDialog
 from centermanager.core.based_on import based_on
 from centermanager.core.clock import get_clock
 from centermanager.models.assessment import Assessment, AssessmentType
@@ -25,7 +26,7 @@ from centermanager.ui.unsaved_line import UnsavedLine
 logger = logging.getLogger(__name__)
 
 
-class AssessmentDialog(QDialog):
+class AssessmentDialog(AppDialog):
     def __init__(
         self,
         assessment_service: AssessmentService,

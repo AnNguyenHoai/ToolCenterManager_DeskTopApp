@@ -9,10 +9,11 @@ from uuid import uuid4
 from PySide6.QtCore import QDate, QRegularExpression
 from PySide6.QtGui import QRegularExpressionValidator
 from PySide6.QtWidgets import (
-    QComboBox, QDateEdit, QDialog, QFormLayout, QHBoxLayout, QLabel,
+    QComboBox, QDateEdit, QFormLayout, QHBoxLayout, QLabel,
     QMessageBox, QPlainTextEdit, QPushButton, QVBoxLayout, QWidget,
 )
 
+from centermanager.ui.design_system.foundation import AppDialog
 from centermanager.core.clock import get_clock
 from centermanager.core.wallet import Wallet
 from centermanager.services.opening_balance import format_money
@@ -28,7 +29,7 @@ logger = logging.getLogger(__name__)
 WALLET_LABELS = {Wallet.CASH.value: "Tiền mặt (CASH)", Wallet.BANK.value: "Ngân hàng (BANK)"}
 
 
-class WalletTransferFormDialog(QDialog):
+class WalletTransferFormDialog(AppDialog):
     def __init__(
         self,
         service: WalletTransferService,

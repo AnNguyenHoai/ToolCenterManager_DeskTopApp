@@ -72,7 +72,7 @@ def test_the_dashboard_shows_every_digit_on_a_small_screen(qapp, amount) -> None
 
 @pytest.mark.parametrize("width", [560, 700])
 def test_wide_charts_do_not_push_the_cards_out_of_sight(qapp, width) -> None:
-    """The page needs more width than this; the cards do not."""
+    """Since FEAT-023 the titles of the charts wrap, so the page itself fits too."""
     page = FinanceDashboardPage(_Money(HUNDREDS_OF_BILLIONS))
     page.resize(width, 494)
     page.show()
@@ -80,7 +80,7 @@ def test_wide_charts_do_not_push_the_cards_out_of_sight(qapp, width) -> None:
     _settle(qapp)
 
     scroll = page.findChild(QScrollArea)
-    assert scroll.horizontalScrollBar().maximum() > 0
+    assert scroll.horizontalScrollBar().maximum() == 0
     for card in page.stats_grid._cards:
         left = card.mapTo(scroll.viewport(), QPoint(0, 0)).x()
         assert _is_whole(card.value_label)

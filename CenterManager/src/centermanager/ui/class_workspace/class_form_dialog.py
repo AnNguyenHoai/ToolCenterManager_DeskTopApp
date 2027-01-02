@@ -10,7 +10,6 @@ from typing import Optional
 
 from PySide6.QtWidgets import (
     QComboBox,
-    QDialog,
     QFormLayout,
     QHBoxLayout,
     QLabel,
@@ -22,6 +21,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from centermanager.ui.design_system.foundation import AppDialog
 from centermanager.core.based_on import based_on
 from centermanager.core.clock import get_clock
 from centermanager.models.class_ import Class
@@ -64,7 +64,7 @@ def _format_vnd(value: Decimal | int) -> str:
     return f"{int(rounded):,} VND".replace(",", ".")
 
 
-class ClassFormDialog(QDialog):
+class ClassFormDialog(AppDialog):
     def __init__(
         self,
         class_service: ClassService,

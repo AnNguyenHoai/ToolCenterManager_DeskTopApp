@@ -22,19 +22,19 @@ class EmptySearchState(EmptyState):
         self,
         *,
         query: str = "",
-        clear_text: Optional[str] = "Clear search",
+        clear_text: Optional[str] = "Xóa từ tìm",
         clear_callback: Optional[Callable[[], None]] = None,
         parent: Optional[QWidget] = None,
     ) -> None:
         query = query.strip()
         description = (
-            f'No results match "{query}". Try another keyword or clear the filters.'
+            f"Không có dòng nào khớp với “{query}”. Hãy thử từ khác hoặc xóa bộ lọc."
             if query
-            else "No results match the current search or filters."
+            else "Không có dòng nào khớp với từ tìm hoặc bộ lọc."
         )
         super().__init__(
             icon="⌕",
-            title="No results found",
+            title="Không tìm thấy",
             description=description,
             action_text=clear_text,
             action_callback=clear_callback,
@@ -48,10 +48,10 @@ class PermissionState(StateView):
     def __init__(
         self,
         *,
-        title: str = "You don't have access",
+        title: str = "Bạn không có quyền xem",
         description: str = (
-            "Your current role does not allow this action or content. "
-            "Contact an administrator if you need access."
+            "Vai trò của bạn không được mở phần này. "
+            "Hãy báo quản trị viên nếu bạn cần."
         ),
         action_text: Optional[str] = None,
         action_callback: Optional[Callable[[], None]] = None,

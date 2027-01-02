@@ -21,7 +21,9 @@ def test_canonical_controls_have_strong_focus_ring():
     assert 'QPushButton:focus {{' in foundation
     assert 'QLineEdit:focus {{' in foundation
     assert 'QComboBox:focus {{' in foundation
-    assert foundation.count('border: 2px solid {COLORS["focus_ring"]};') >= 3
+    # Buttons take it from their palette, since a dark button needs another ring.
+    assert foundation.count('border: 2px solid {COLORS["focus_ring"]};') >= 2
+    assert 'border: 2px solid {palette["focus"]};' in foundation
 
 
 def test_workspace_card_is_keyboard_focusable_and_activates_with_enter_or_space():
@@ -48,7 +50,6 @@ def test_desktop_polish_covers_native_interaction_surfaces():
         "QHeaderView::section",
         "QTabBar::tab:hover",
         "QTabBar::tab:selected",
-        "QStatusBar",
         "QScrollBar::handle:vertical:hover",
         "QScrollBar::handle:horizontal:hover",
     )

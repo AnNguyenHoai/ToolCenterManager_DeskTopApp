@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
 from centermanager.ui.edit_access import server_mode
 from centermanager.ui.page_loading import load_page, refresh_page, show_change
 from centermanager.ui.workspace_navigation import WorkspaceNavigation
+from centermanager.ui.design_system.page import page_margins
 from centermanager.ui.workspace_header import WorkspaceHeader
 from centermanager.ui.record_navigation import go_back, note_origin
 from centermanager.ui.class_workspace.class_list_page import ClassListPage
@@ -76,23 +77,21 @@ class ClassWorkspaceShell(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
 
-        self.header = WorkspaceHeader("Class Workspace", "Dashboard")
-        self.header.back_home_clicked.connect(self.go_home.emit)
+        self.header = WorkspaceHeader("Lớp học", "Tổng quan")
         layout.addWidget(self.header)
 
         body = QHBoxLayout()
-        body.setContentsMargins(0, 0, 0, 0)
+        body.setContentsMargins(*page_margins())
         body.setSpacing(0)
 
         pages = [
-            {"id": "dashboard", "icon": "📊", "label": "Dashboard"},
-            {"id": "overview", "icon": "👥", "label": "Class Overview"},
-            {"id": "classes", "icon": "📚", "label": "Classes"},
-            {"id": "monthly_attendance", "icon": "📋", "label": "Monthly Attendance"},
+            {"id": "dashboard", "label": "Tổng quan"},
+            {"id": "overview", "label": "Sĩ số và buổi học"},
+            {"id": "classes", "label": "Danh sách lớp"},
+            {"id": "monthly_attendance", "label": "Điểm danh tháng"},
         ]
-        self.nav = WorkspaceNavigation("Class Workspace", pages)
+        self.nav = WorkspaceNavigation("Lớp học", pages, self)
         self.nav.page_selected.connect(self.navigate_to)
-        body.addWidget(self.nav)
 
         self.content_stack = QStackedWidget()
         self.content_stack.setFrameShape(QFrame.Shape.NoFrame)
@@ -197,22 +196,22 @@ class ClassWorkspaceShell(QWidget):
         if page_id == "dashboard":
             self.content_stack.setCurrentWidget(self.dashboard_page)
             self.nav.set_active_page("dashboard")
-            self.header.set_context("Class Workspace", "Dashboard")
+            self.header.set_context("Lớp học", "Tổng quan")
             load_page(self.dashboard_page)
         elif page_id == "overview":
             self.content_stack.setCurrentWidget(self.overview_page)
             self.nav.set_active_page("overview")
-            self.header.set_context("Class Workspace", "Class Overview")
+            self.header.set_context("Lớp học", "Sĩ số và buổi học")
             load_page(self.overview_page)
         elif page_id == "monthly_attendance":
             self.content_stack.setCurrentWidget(self.monthly_attendance_page)
             self.nav.set_active_page("monthly_attendance")
-            self.header.set_context("Class Workspace", "Monthly Attendance")
+            self.header.set_context("Lớp học", "Điểm danh tháng")
             load_page(self.monthly_attendance_page)
         elif page_id == "classes":
             self.content_stack.setCurrentWidget(self.list_page)
             self.nav.set_active_page("classes")
-            self.header.set_context("Class Workspace", "Classes")
+            self.header.set_context("Lớp học", "Danh sách lớp")
             load_page(self.list_page)
 
     def visible_page(self):
@@ -239,7 +238,7 @@ class ClassWorkspaceShell(QWidget):
         self._open_class(class_id)
         self.content_stack.setCurrentWidget(self.detail_page)
         self.nav.set_active_page("classes")
-        self.header.set_context("Class Workspace", "Class Detail")
+        self.header.set_context("Lớp học", "Lớp học")
 
     @in_background()
     def _open_reported_session(self, class_id: int, session_id: int) -> None:

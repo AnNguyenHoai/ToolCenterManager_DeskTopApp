@@ -91,8 +91,8 @@ def test_the_window_stays_alive_while_the_server_thinks(link) -> None:
         _fill(dialog)
         started = time.perf_counter()
         dialog.login_btn.click()
-        assert dialog.spinner.isVisible() and dialog.status_label.text() == SIGNING_IN_TEXT
-        assert dialog.status_label.isVisible()
+        assert dialog.spinner.isVisible() and dialog.login_btn.text() == SIGNING_IN_TEXT
+        assert dialog.login_btn.isVisible()
         assert not dialog.username_edit.isEnabled() and not dialog.password_edit.isEnabled()
         assert not dialog.login_btn.isEnabled() and not dialog.change_server_button.isEnabled()
         assert dialog.cancel_btn.isEnabled()
@@ -151,7 +151,12 @@ def test_there_is_always_a_window_until_home_is_shown(app, monkeypatch) -> None:
                       if isinstance(w, RemoteLoginDialog) and w.isVisible())
         screen = dialog.waiting_screen
         assert screen.isVisible() and screen.spinner.isVisible()
-        seen.append([label.text() for label in screen.findChildren(QLabel) if label.isVisible()])
+        seen.append([label.text() for label in screen.findChildren(QLabel)
+                     if label.isVisible() and label.text()])
+        # The name of the center stays beside the card (test_new_frame.py shows it at 1366);
+        # the screen of this test is too narrow for it.
+        assert any(label.text().startswith("ANTECHKIDS")
+                   for label in dialog.page.introduction.findChildren(QLabel))
         window = build(*args, **kwargs)
         assert dialog.isVisible()
         return window
@@ -168,8 +173,8 @@ def test_there_is_always_a_window_until_home_is_shown(app, monkeypatch) -> None:
     monkeypatch.setattr(RemoteLoginDialog, "done", done)
     app.run("teacher", PASSWORD, _nothing)
     (texts,) = seen
-    assert texts[0] == "ANTECHKIDS" and texts[1].startswith("Xin chào, ")
-    assert texts[2] == LOADING_TEXT
+    assert texts[0].startswith("Xin chào, ")
+    assert texts[1] == LOADING_TEXT
 
 
 def test_an_error_while_the_window_is_built_is_not_swallowed(app, monkeypatch) -> None:
@@ -325,8 +330,8 @@ def _what_is_shown(app) -> dict:
     """What the signed-in user can see and press."""
     window = app.window
     shown = {
-        "user": window.app_top_bar.user_button.text(),
-        "role": window.app_top_bar.role_label.text(),
+        "user": window.global_sidebar.foot.user_label.text(),
+        "role": window.global_sidebar.foot.role_name,
         "menu": [n for n, item in window.global_sidebar._items.items() if not item.isHidden()],
         "home": [card.workspace_id for card in window.home_page._cards],
         "locked": [
@@ -390,7 +395,7 @@ def test_the_next_user_sees_nothing_of_the_one_before(server, database) -> None:
 
 def test_signing_out_twice_and_as_the_same_user(app) -> None:
     def leave(app) -> None:
-        app.window.app_top_bar.sign_out_action.trigger()
+        app.window.global_sidebar.foot.sign_out_button.click()
         app.sign_out()
 
     app.then_sign_in_as("manager", PASSWORD, leave)
@@ -407,7 +412,7 @@ def test_the_server_does_not_hear_the_sign_out(link) -> None:
     def leave(app) -> None:
         line.never_answer(LOGOUT)
         started = time.monotonic()
-        app.window.app_top_bar.sign_out_action.trigger()
+        app.window.global_sidebar.foot.sign_out_button.click()
         screen = app.window.waiting_screen
         assert screen.isVisible() and screen.step_label.text() == "Đang đăng xuất…"
         assert screen.geometry() == app.window.rect()
@@ -446,7 +451,7 @@ def test_closing_during_the_sign_out_ends_the_app(link) -> None:
 
     def leave_and_close(app) -> None:
         line.never_answer(LOGOUT)
-        app.window.app_top_bar.sign_out_action.trigger()
+        app.window.global_sidebar.foot.sign_out_button.click()
         app.window.close()
 
     app.run("manager", PASSWORD, leave_and_close)  # No second sign-in dialog opens.

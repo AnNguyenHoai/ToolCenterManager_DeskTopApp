@@ -24,6 +24,7 @@ from centermanager.ui.student_workspace.student_dashboard_page import StudentDas
 from centermanager.ui.student_workspace.student_detail_page import StudentDetailPage
 from centermanager.ui.student_workspace.student_list_page import StudentListPage
 from centermanager.ui.workspace_base import WorkspaceBase
+from centermanager.ui.design_system.page import page_margins
 from centermanager.ui.workspace_header import WorkspaceHeader
 from centermanager.ui.workspace_navigation import WorkspaceNavigation
 
@@ -161,21 +162,20 @@ class StudentWorkspaceShell(WorkspaceBase):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
 
-        self.header = WorkspaceHeader("Student Workspace", "Dashboard")
+        self.header = WorkspaceHeader("Học sinh", "Tổng quan")
         layout.addWidget(self.header)
 
         body = QHBoxLayout()
-        body.setContentsMargins(0, 0, 0, 0)
+        body.setContentsMargins(*page_margins())
         body.setSpacing(0)
 
         pages = [
-            {"id": "dashboard", "icon": "", "label": "Dashboard"},
-            {"id": "students", "icon": "", "label": "Students"},
-            {"id": "analytics", "icon": "", "label": "Analytics"},
-            {"id": "overview", "icon": "", "label": "Overview"},
+            {"id": "dashboard", "label": "Tổng quan"},
+            {"id": "students", "label": "Danh sách"},
+            {"id": "analytics", "label": "Thống kê"},
+            {"id": "overview", "label": "Theo dõi học tập"},
         ]
-        self.nav = WorkspaceNavigation("Student Workspace", pages)
-        body.addWidget(self.nav)
+        self.nav = WorkspaceNavigation("Học sinh", pages, self)
 
         self.content_stack = QStackedWidget()
         self.content_stack.setFrameShape(QFrame.Shape.NoFrame)
@@ -246,7 +246,6 @@ class StudentWorkspaceShell(WorkspaceBase):
 
     def _connect_signals(self) -> None:
         self.nav.page_selected.connect(self.navigate_to)
-        self.header.back_home_clicked.connect(self.go_home.emit)
 
     def initialize(self) -> None:
         if self._is_initialized:
@@ -309,22 +308,22 @@ class StudentWorkspaceShell(WorkspaceBase):
         if page_id == "dashboard":
             self.content_stack.setCurrentWidget(self.dashboard_page)
             self.nav.set_active_page("dashboard")
-            self.header.set_context("Student Workspace", "Dashboard")
+            self.header.set_context("Học sinh", "Tổng quan")
             load_page(self.dashboard_page)
         elif page_id == "students":
             self.content_stack.setCurrentWidget(self.list_page)
             self.nav.set_active_page("students")
-            self.header.set_context("Student Workspace", "Students")
+            self.header.set_context("Học sinh", "Danh sách")
             load_page(self.list_page)
         elif page_id == "overview":
             self.content_stack.setCurrentWidget(self.overview_page)
             self.nav.set_active_page("overview")
-            self.header.set_context("Student Workspace", "Overview")
+            self.header.set_context("Học sinh", "Theo dõi học tập")
             load_page(self.overview_page)
         elif page_id == "analytics":
             self.content_stack.setCurrentWidget(self.analytics_page)
             self.nav.set_active_page("analytics")
-            self.header.set_context("Student Workspace", "Analytics")
+            self.header.set_context("Học sinh", "Thống kê")
             load_page(self.analytics_page)
 
     def visible_page(self):
@@ -428,7 +427,7 @@ class StudentWorkspaceShell(WorkspaceBase):
         self.detail_page.open_student(student_id)
         self.content_stack.setCurrentWidget(self.detail_page)
         self.nav.set_active_page("students")
-        self.header.set_context("Student Workspace", "Student Detail")
+        self.header.set_context("Học sinh", "Hồ sơ học sinh")
         self.student_selected.emit(student_id)
 
     def _on_student_selected_from_dashboard(self, student_id: int) -> None:

@@ -5,13 +5,14 @@ from __future__ import annotations
 from typing import Optional
 
 from PySide6.QtWidgets import (
-    QApplication, QDialog, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget,
+    QApplication, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget,
 )
+from centermanager.ui.design_system.foundation import AppDialog
 
 ONCE_TEXT = "Mật khẩu này chỉ hiện một lần. Hãy chép lại trước khi đóng."
 
 
-class TemporaryPasswordDialog(QDialog):
+class TemporaryPasswordDialog(AppDialog):
     def __init__(
         self, title: str, message: str, password: str, parent: Optional[QWidget] = None
     ) -> None:

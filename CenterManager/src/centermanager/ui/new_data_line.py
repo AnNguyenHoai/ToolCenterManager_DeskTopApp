@@ -9,7 +9,7 @@ from typing import Optional
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QMessageBox, QPushButton, QWidget
 
 from centermanager.ui.background_action import in_background
-from centermanager.ui.design_system.tokens import RADIUS, SPACING, STATES, TYPOGRAPHY
+from centermanager.ui.design_system.tokens import SPACING, STATES
 from centermanager.ui.remote_errors import shown_by_main_window
 from centermanager.ui.unsaved_line import RELOAD_QUESTION, unsaved_text
 
@@ -35,9 +35,9 @@ class NewDataLine(QFrame):
         self.setObjectName("NewDataLine")
         self.setStyleSheet(
             f"QFrame#NewDataLine {{ background: {info['background']}; "
-            f"border: 1px solid {info['border']}; border-radius: {RADIUS['md']}px; }}"
+            f"border: none; }}"
             f"QLabel#NewDataText {{ color: {info['foreground']}; background: transparent; "
-            f"border: none; font-size: {TYPOGRAPHY['body_small']}px; }}"
+            f"border: none; }}"
         )
         self._label = QLabel(NEW_DATA_TEXT, self)
         self._label.setObjectName("NewDataText")
@@ -45,7 +45,7 @@ class NewDataLine(QFrame):
         self.reload_button.setAutoDefault(False)  # Enter must not replace the content
         self.reload_button.clicked.connect(self._ask_and_reload)
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(SPACING["sm"], SPACING["xs"], SPACING["sm"], SPACING["xs"])
+        layout.setContentsMargins(SPACING["lg"], SPACING["xs"], SPACING["sm"], SPACING["xs"])
         layout.setSpacing(SPACING["sm"])
         layout.addWidget(self._label, 1)
         layout.addWidget(self.reload_button)

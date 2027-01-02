@@ -12,6 +12,9 @@ import re
 import sys
 from pathlib import Path
 
+PICTURES = {f"centermanager/ui/assets/{name}" for name in (
+    "logo-antechkids.png", "logo-mark.png", "app-icon.ico",
+)}
 FILES = {"CenterManager.exe", "README.txt", "RELEASE_MANIFEST.json"}
 _FORBIDDEN_SUFFIXES = (".db", ".sqlite", ".sqlite3", ".dpapi", ".pem", ".env")
 _FORBIDDEN_NAMES = {"alembic.ini", "config.json", "git.exe"}
@@ -36,6 +39,7 @@ def verify_export_tool(executable: Path, revisions: list[str], *, names=None) ->
     """The tool of TECH-114 brings every migration, and no data, key or setting."""
     packed = {name.replace("\\", "/") for name in (names or packed_names)(executable)}
     missing = {f"migrations/versions/{name}" for name in revisions} - packed
+    _require_pictures(packed)
     if missing or not {"alembic.ini", "migrations/env.py"} <= packed:
         raise RuntimeError(f"Migrations are missing from the export tool: {sorted(missing)[:10]}")
     forbidden = [
@@ -48,6 +52,12 @@ def verify_export_tool(executable: Path, revisions: list[str], *, names=None) ->
     ]
     if forbidden:
         raise RuntimeError(f"Forbidden inside the export tool: {forbidden[:10]}")
+
+
+def _require_pictures(packed) -> None:
+    missing = PICTURES - {name.replace("\\", "/") for name in packed}
+    if missing:
+        raise RuntimeError(f"The logo is missing from the executable: {sorted(missing)}")
 
 
 def packed_names(executable: Path) -> list[str]:
@@ -80,6 +90,7 @@ def verify_server_package(root: Path, source_commit: str, *, names=packed_names)
     packed = names(root / "CenterManager.exe")
     if not any(name.endswith("centermanager/remote_app.py") for name in packed):
         raise RuntimeError("The content of the executable could not be read")
+    _require_pictures(packed)
     forbidden = forbidden_content(packed)
     if forbidden:
         raise RuntimeError(f"Forbidden inside the executable: {forbidden[:10]}")

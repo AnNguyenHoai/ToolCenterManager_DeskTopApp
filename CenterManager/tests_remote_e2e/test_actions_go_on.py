@@ -264,7 +264,7 @@ def test_leaving_during_a_write(far_app, database, leave, button_text) -> None:
         QTest.qWait(30)
         app.answer(QMessageBox, go_anyway)
         if leave == "sign out":
-            app.window.app_top_bar.sign_out_action.trigger()
+            app.window.global_sidebar.foot.sign_out_button.click()
         else:
             app.window.close()
         until(lambda: not app.window.isVisible(), 10)

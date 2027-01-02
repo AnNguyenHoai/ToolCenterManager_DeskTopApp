@@ -1,78 +1,43 @@
 # -*- coding: utf-8 -*-
-"""Canonical AnTechKids application icon artwork.
+"""The pixels of the AnTechKids application icon.
 
-This module deliberately has no Qt/Pillow dependency so the same pixels can be
-used by both the runtime Qt icon and the Windows executable ICO generator.
+``app-icon.ico`` is made from ``logo-mark.png``. This module reads it without Qt or Pillow,
+so the window and the Windows executable show the same pixels.
 """
 from __future__ import annotations
+
+import struct
+from pathlib import Path
 
 
 APPLICATION_ICON_SIZES = (16, 24, 32, 48, 64, 128, 256)
 
-_BLUE = (21, 101, 192, 255)
-_ORANGE = (245, 124, 0, 255)
-_WHITE = (255, 255, 255, 255)
-
-_GLYPHS = {
-    "A": (
-        "01110",
-        "10001",
-        "10001",
-        "11111",
-        "10001",
-        "10001",
-        "10001",
-    ),
-    "K": (
-        "10001",
-        "10010",
-        "10100",
-        "11000",
-        "10100",
-        "10010",
-        "10001",
-    ),
-}
+_ICON_FILE = Path(__file__).resolve().parents[1] / "ui" / "assets" / "app-icon.ico"
 
 
 def render_application_icon_rgba(size: int) -> bytes:
-    """Render the canonical square icon as top-down RGBA bytes."""
-    size = max(16, int(size))
-    pixels = [[_BLUE for _ in range(size)] for _ in range(size)]
+    """One of ``APPLICATION_ICON_SIZES`` as top-down RGBA bytes."""
+    raw = _ICON_FILE.read_bytes()
+    count = struct.unpack_from("<HHH", raw, 0)[2]
+    for index in range(count):
+        entry = struct.unpack_from("<BBBBHHII", raw, 6 + index * 16)
+        if (entry[0] or 256) == size:
+            return _rgba_of_dib(raw, entry[7], size)
+    raise ValueError(f"The application icon has no {size} x {size} picture")
 
-    accent_height = max(4, round(size * 0.24))
-    for y in range(size - accent_height, size):
-        for x in range(size):
-            pixels[y][x] = _ORANGE
 
-    # Keep the block glyph proportional at every Windows shell icon size.
-    scale = max(1, size // 20)
-    glyph_width = 5 * scale
-    gap = max(1, scale)
-    total_width = glyph_width * 2 + gap
-    start_x = max(0, (size - total_width) // 2)
-    available_height = max(7, size - accent_height)
-    glyph_height = 7 * scale
-    start_y = max(0, (available_height - glyph_height) // 2)
-
-    for index, letter in enumerate(("A", "K")):
-        origin_x = start_x + index * (glyph_width + gap)
-        for gy, row in enumerate(_GLYPHS[letter]):
-            for gx, bit in enumerate(row):
-                if bit != "1":
-                    continue
-                for dy in range(scale):
-                    for dx in range(scale):
-                        x = origin_x + gx * scale + dx
-                        y = start_y + gy * scale + dy
-                        if 0 <= x < size and 0 <= y < size - accent_height:
-                            pixels[y][x] = _WHITE
-
-    raw = bytearray()
-    for row in pixels:
-        for rgba in row:
-            raw.extend(rgba)
-    return bytes(raw)
+def _rgba_of_dib(raw: bytes, offset: int, size: int) -> bytes:
+    """A 32-bit DIB holds its rows from the bottom up, each pixel as BGRA."""
+    header_size = struct.unpack_from("<I", raw, offset)[0]
+    bits = struct.unpack_from("<H", raw, offset + 14)[0]
+    if bits != 32:
+        raise ValueError("The application icon must hold 32-bit pictures")
+    start, stride = offset + header_size, size * 4
+    pixels = bytearray()
+    for row in reversed(range(size)):
+        pixels += raw[start + row * stride:start + (row + 1) * stride]
+    pixels[0::4], pixels[2::4] = pixels[2::4], pixels[0::4]
+    return bytes(pixels)
 
 
 __all__ = ["APPLICATION_ICON_SIZES", "render_application_icon_rgba"]

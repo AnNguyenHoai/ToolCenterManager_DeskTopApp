@@ -10,7 +10,6 @@ from typing import Any, Optional
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QDialog,
     QDialogButtonBox,
     QGridLayout,
     QGroupBox,
@@ -37,7 +36,7 @@ from centermanager.services.tuition_detail_service import (
     TuitionDetailService,
 )
 from centermanager.ui.background_action import opening
-from centermanager.ui.design_system.foundation import Tabs
+from centermanager.ui.design_system.foundation import AppDialog, Tabs
 from centermanager.ui.design_system.tokens import COLORS, FONT_FAMILY, FONT_WEIGHTS, SPACING, TYPOGRAPHY
 from centermanager.ui.page_loading import at_once
 from centermanager.ui.record_navigation import RecordNavigator
@@ -55,7 +54,7 @@ def _money(value: Optional[Decimal]) -> str:
     return f"{value:,.0f} VND"
 
 
-class TuitionDetailDialog(QDialog):
+class TuitionDetailDialog(AppDialog):
     """Render a service-owned tuition read model without recalculating money."""
 
     _SETTLEMENT_KIND_LABELS = {

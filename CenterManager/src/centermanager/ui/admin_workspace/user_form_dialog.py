@@ -8,10 +8,11 @@ from typing import Optional
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QDialog, QVBoxLayout, QFormLayout, QLineEdit, QComboBox,
+    QVBoxLayout, QFormLayout, QLineEdit, QComboBox,
     QPushButton, QHBoxLayout, QMessageBox, QLabel, QWidget
 )
 
+from centermanager.ui.design_system.foundation import AppDialog
 from centermanager.core.based_on import based_on
 from centermanager.models.role import RoleDefinitions
 from centermanager.models.user import User
@@ -25,7 +26,7 @@ from centermanager.ui.unsaved_line import UnsavedLine, found
 logger = logging.getLogger(__name__)
 
 
-class UserFormDialog(QDialog):
+class UserFormDialog(AppDialog):
     def __init__(
         self,
         permission_service: PermissionService,

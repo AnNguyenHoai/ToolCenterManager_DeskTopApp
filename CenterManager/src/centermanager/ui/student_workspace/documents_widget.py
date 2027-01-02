@@ -9,6 +9,8 @@ from PySide6.QtWidgets import (
     QFormLayout, QLineEdit, QDialogButtonBox
 )
 
+from centermanager.ui.find_widgets import widgets_in
+from centermanager.ui.design_system.foundation import AppDialog
 from centermanager.core.capabilities import Capability
 from centermanager.models.document import Document
 from centermanager.services.student_document_service import StudentDocumentService
@@ -235,12 +237,12 @@ class DocumentsWidget(QWidget):
         restrict(self.upload_btn, capability=Capability.STUDENT_UPDATE)
         if self.transfer.busy:
             self.upload_btn.setEnabled(False)
-        for card in self.container.findChildren(DocumentCard):
+        for card in widgets_in(self.container, DocumentCard):
             card.delete_btn.setEnabled(enabled)
             self._restrict_card(card)
 
 
-class UploadDocumentDialog(QDialog):
+class UploadDocumentDialog(AppDialog):
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self.setWindowTitle("Upload Document")

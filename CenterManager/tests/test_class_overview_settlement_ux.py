@@ -28,10 +28,10 @@ def test_class_workspace_exposes_overview_and_refreshes_it_on_domain_changes():
     shell = _source("ui/class_workspace/class_workspace_shell.py")
 
     assert "ClassOverviewPage" in shell
-    assert '{"id": "overview", "icon": "👥", "label": "Class Overview"}' in shell
+    assert '{"id": "overview", "label": "Sĩ số và buổi học"}' in shell
     assert "self.overview_page.class_selected.connect(self._on_class_selected)" in shell
     assert 'elif page_id == "overview":' in shell
-    assert 'self.header.set_context("Class Workspace", "Class Overview")' in shell
+    assert 'self.header.set_context("Lớp học", "Sĩ số và buổi học")' in shell
     assert "self.overview_page.refresh()" in shell
 
 
@@ -62,7 +62,7 @@ def test_settlement_layout_has_readable_financial_hierarchy():
 
     assert 'title = QLabel("Financial Settlement"' in page
     assert 'group = QGroupBox("Reconciliation"' in page
-    assert "group.setMinimumWidth(820)" in page
+    assert "setMinimumWidth(820)" not in page, "it must fit 1366 x 768 at 125 % (FEAT-023)"
     assert 'self.comment_edit.setMinimumHeight(120)' in page
     assert 'self._row_label("Expected closing", strong=True)' in page
     assert 'self._row_label("Actual closing", strong=True)' in page

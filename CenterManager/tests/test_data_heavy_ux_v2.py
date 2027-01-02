@@ -49,7 +49,7 @@ def test_data_table_local_pagination_density_and_result_range(app):
     assert table.page_size == 10
     assert table.total_rows == 25
     assert table.table.rowCount() == 10
-    assert table.result_label.text() == "1-10 of 25"
+    assert table.result_label.text() == "1–10 trong 25 dòng"
     assert table.table.verticalHeader().defaultSectionSize() == COMPONENT_METRICS[
         "data_table_row_height_compact"
     ]
@@ -57,7 +57,7 @@ def test_data_table_local_pagination_density_and_result_range(app):
     table.next_btn.click()
 
     assert table.current_page == 2
-    assert table.result_label.text() == "11-20 of 25"
+    assert table.result_label.text() == "11–20 trong 25 dòng"
     assert table.data_index_for_visible_row(0) == 10
     assert table.data_index_for_visible_row(9) == 19
 
@@ -148,7 +148,7 @@ def test_bulk_action_bar_is_selection_driven_and_token_component_based(app):
     assert bar.isHidden()
     bar.set_selection_count(3)
     assert not bar.isHidden()
-    assert bar.count_label.text() == "3 selected"
+    assert bar.count_label.text() == "Đã chọn 3"
 
     action.click()
     assert called == [True]
