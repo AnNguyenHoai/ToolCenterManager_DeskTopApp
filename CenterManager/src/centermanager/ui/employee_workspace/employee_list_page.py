@@ -24,12 +24,13 @@ from centermanager.services.employee_admin_management_service import (
 from centermanager.models.role import RoleDefinitions
 from centermanager.core.based_on import based_on
 from centermanager.core.current_user import get_current_user
+from centermanager.ui.background_action import in_background
 from centermanager.ui.design_system.foundation import Button, ButtonVariant, ComponentSize, Tabs, Toolbar
 from centermanager.ui.edit_access import restrict, server_mode
 from centermanager.ui.file_transfer import SAVE_AS_LABEL, FileTransfer, opens_directly
 from centermanager.ui.new_data_line import NewDataLine
 from centermanager.ui.optional_date import OptionalDateEdit
-from centermanager.ui.page_loading import Read, reads_in_background, refresh_page
+from centermanager.ui.page_loading import Read, reads_in_background, refresh_page, show_change
 from centermanager.ui.remote_errors import (
     NOT_LOADED_TITLE, show_not_loaded, shown_by_main_window,
 )
@@ -143,7 +144,7 @@ class EmployeeProfileDialog(QDialog):
                 parent=self,
             )
             self.save_btn.clicked.connect(self.save)
-            self.cancel_btn.clicked.connect(self._load)
+            self.cancel_btn.clicked.connect(self._show_employee)
             self.save_bar.addWidget(self.cancel_btn)
             self.save_bar.addWidget(self.save_btn)
             root.addLayout(self.save_bar)
@@ -305,6 +306,15 @@ class EmployeeProfileDialog(QDialog):
         self.tabs.addTab(page, "Documents")
 
     def _load(self):
+        self._show_employee()
+        self._load_documents()
+        if hasattr(self, "schedule_widget"):
+            self.schedule_widget.refresh()
+        if hasattr(self, "working_time_widget"):
+            self.working_time_widget.refresh()
+
+    def _show_employee(self):
+        """Fill the form with ``employee`` as it is known here."""
         e = self.employee
         self.entity_header.set_identity(
             title=e.full_name or "Employee",
@@ -328,13 +338,10 @@ class EmployeeProfileDialog(QDialog):
         self.hire.set_value(e.hire_date)
         self._loaded_payload = self._payload()
         self._apply_edit_state()
-        self._load_documents()
         if hasattr(self, "schedule_widget"):
             self.schedule_widget.employee = e
-            self.schedule_widget.refresh()
         if hasattr(self, "working_time_widget"):
             self.working_time_widget.employee = e
-            self.working_time_widget.refresh()
 
     def _reload(self):
         self.employee = self.s.get_employee(self.employee.id)
@@ -457,6 +464,7 @@ class EmployeeProfileDialog(QDialog):
             QMessageBox.StandardButton.No,
         ) == QMessageBox.StandardButton.Yes
 
+    @in_background("Đang lưu…", done="Đã lưu")
     def save(self):
         if not self.editable or not self._agreed_to_lock_the_account():
             return
@@ -467,12 +475,12 @@ class EmployeeProfileDialog(QDialog):
             if hasattr(self, "save_btn"):
                 self.save_btn.setEnabled(False)
             with based_on(self.employee):
-                saved = self.s.update_employee(self.employee.id, **self._payload())
+                saved = yield lambda: self.s.update_employee(self.employee.id, **self._payload())
             # The form shows the saved values, not the ones it was opened with.
             self.employee = saved or self.employee
             if self.embedded:
                 self.profile_saved.emit()
-                self._load()
+                self._show_employee()
             else:
                 self.accept()
         except Exception as exc:
@@ -499,7 +507,7 @@ class EmployeeProfileDialog(QDialog):
 
         def uploaded(_document):
             if self.employee.id == employee.id:
-                self._load_documents()
+                show_change(self, self._load_documents)
 
         self.transfer.upload(
             f"“{Path(path).name}” của {employee.employee_code}",
@@ -646,6 +654,7 @@ class EmployeeListPage(QWidget):
             self.write_enabled and self._is_admin() and self._selected_employee_id is not None
         )
 
+    @in_background("Đang xóa…")
     def delete_selected(self):
         if not self.write_enabled or not self._is_admin():
             return
@@ -669,8 +678,8 @@ class EmployeeListPage(QWidget):
         ) != QMessageBox.StandardButton.Yes:
             return
         try:
-            self._admin_service.delete_employee(employee_id, reason=reason.strip())
-            self.refresh()
+            yield lambda: self._admin_service.delete_employee(employee_id, reason=reason.strip())
+            show_change(self, self.refresh)
             QMessageBox.information(self, "Employee", "Employee deleted successfully.")
         except (EmployeeAdminManagementAccessDeniedError, EmployeeAdminManagementValidationError) as exc:
             QMessageBox.warning(self, "Delete Employee", str(exc))

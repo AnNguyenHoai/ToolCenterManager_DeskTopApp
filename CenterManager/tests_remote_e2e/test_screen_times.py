@@ -25,7 +25,8 @@ LONGEST_FREEZE = 200  # ms
 LONGEST_OPENING = 600  # ms
 MOST_CALLS = 10  # the limit of Issues #65 and #68
 LIMITED = ("Tài chính:", "Giáo viên:", "Nhân sự:", "Quản trị:", "Form thêm khoản thu")
-DIALOGS = ("Chi tiết một buổi học", "Form thêm khoản thu")  # not pages: they load as before
+DIALOGS = ("Chi tiết một buổi học", "Form thêm khoản thu")
+# Their own freeze is watched by test_actions.py.
 
 
 def _screens(app: DesktopApp, ids):
@@ -47,6 +48,7 @@ def _screens(app: DesktopApp, ids):
 
         app.answer(SessionDetailDialog, look)
         classes.detail_page.schedule_widget._open_session_detail(ids.session)
+        app.settle()
         return opened[0]
 
     def income_form():
@@ -166,7 +168,7 @@ def test_screen_opening_times(server, database, link, capsys) -> None:
 
     def slow() -> list[str]:
         return [name for name, opening in best.items()
-                if name not in DIALOGS and not opening.quick]
+                if (opening.total > LONGEST_OPENING if name in DIALOGS else not opening.quick)]
 
     # Something else on this computer can slow down one run, but not the same page thrice.
     for _ in range(3):
@@ -193,6 +195,6 @@ def test_screen_opening_times(server, database, link, capsys) -> None:
         assert opening.calls > 0, name
         if name.startswith(LIMITED):
             assert opening.calls <= MOST_CALLS, f"{name}: {opening}"
-        assert name in DIALOGS or opening.trips <= MOST_TRIPS, f"{name}: {opening}"
+        assert opening.trips <= MOST_TRIPS, f"{name}: {opening}"
         assert opening.total >= opening.trips * ROUND_TRIP * 1000, f"{name}: no delay"
     assert slow() == []

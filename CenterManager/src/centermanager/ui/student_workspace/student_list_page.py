@@ -13,6 +13,7 @@ from PySide6.QtCore import QTimer, Signal
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QDialog, QMenu, QStackedWidget, QVBoxLayout, QWidget
 
+from centermanager.client.read_ahead import Read
 from centermanager.core.data_areas import DataArea
 from centermanager.models.student import Student
 from centermanager.core.capabilities import Capability
@@ -30,7 +31,7 @@ from centermanager.ui.design_system.form_detail import EditStateBanner
 from centermanager.ui.design_system.foundation import ButtonVariant, Toolbar
 from centermanager.ui.design_system.state_patterns import EmptySearchState
 from centermanager.ui.design_system.tokens import SPACING
-from centermanager.ui.page_loading import Read, refresh_page
+from centermanager.ui.page_loading import Read, at_once, load_rows, refresh_page, show_change
 from centermanager.ui.shared import BulkActionBar, DataTable, SearchToolbar, TableDensity
 from centermanager.ui.shared.row_actions import RowAction, add_row_actions
 from centermanager.ui.students.student_filter_dialog import StudentFilterDialog
@@ -39,6 +40,7 @@ from centermanager.ui.students.student_import_dialog import StudentImportDialog
 
 from centermanager.platform.collaboration import CollaborationManager
 from centermanager.platform.context import PlatformContext
+from centermanager.ui.background_action import in_background, opening
 from centermanager.ui.workspace_base import WorkspaceBase
 from centermanager.ui.edit_access import restrict, server_mode
 from centermanager.ui.file_transfer import FileTransfer
@@ -408,7 +410,7 @@ class StudentListPage(WorkspaceBase):
             self._apply_filters_and_sort()
             return
         self._current_page = 1
-        self._load_server_page()
+        load_rows(self, self._load_server_page, self.data_table)
 
     def _clear_toolbar_filters(self) -> None:
         """Reset search + toolbar filters atomically and reload once."""
@@ -428,7 +430,7 @@ class StudentListPage(WorkspaceBase):
         self._filters_active = False
         self.filter_btn.setText("More filters")
         self._current_page = 1
-        self._load_server_page()
+        load_rows(self, self._load_server_page, self.data_table)
 
     def _on_filter_changed(self, _filters: Dict[str, str]) -> None:
         self._search_debounce.stop()
@@ -436,7 +438,7 @@ class StudentListPage(WorkspaceBase):
         self._advanced_filter_criteria = None
         self.filter_btn.setText("More filters")
         self._current_page = 1
-        self._load_server_page()
+        load_rows(self, self._load_server_page, self.data_table)
 
     def _on_sort(self, key: str, ascending: bool) -> None:
         self._sort_key = key
@@ -445,14 +447,14 @@ class StudentListPage(WorkspaceBase):
             self._apply_filters_and_sort()
             return
         self._current_page = 1
-        self._load_server_page()
+        load_rows(self, self._load_server_page, self.data_table)
 
     def _on_page_requested(self, page: int, page_size: int) -> None:
         if self._advanced_filter_active:
             return
         self._current_page = page
         self._page_size = page_size
-        self._load_server_page()
+        load_rows(self, self._load_server_page, self.data_table)
 
     def _on_selection_changed(self, indices: List[int]) -> None:
         self._selected_ids = []
@@ -490,6 +492,7 @@ class StudentListPage(WorkspaceBase):
         )
         return dialog.exec() == QDialog.DialogCode.Accepted
 
+    @in_background("Đang xóa…", done="Đã xóa")
     def _bulk_delete(self) -> None:
         if not self._selected_ids or not self._require_write_action("delete"):
             return
@@ -506,9 +509,9 @@ class StudentListPage(WorkspaceBase):
             return
         try:
             for student_id in list(self._selected_ids):
-                self._student_service.delete_student(student_id)
+                yield lambda: self._student_service.delete_student(student_id)
             self._clear_selection()
-            self.refresh()
+            show_change(self, self.refresh)
             self._feedback.finish_operation(operation_id)
             self._feedback.deleted(message=f"Deleted {count} students", key="student-delete")
         except Exception as exc:
@@ -586,11 +589,12 @@ class StudentListPage(WorkspaceBase):
         menu.addAction(delete_action)
         menu.exec(pos)
 
+    @in_background("Đang lưu trữ…")
     def _archive_student(self, student_id: int) -> None:
         if not self._require_write_action("archive"):
             return
         try:
-            preview = self._student_service.preview_archive_student(student_id)
+            preview = yield lambda: self._student_service.preview_archive_student(student_id)
         except Exception as exc:
             logger.exception("Archive preview failed")
             self._feedback.system_error(exc, message="The student could not be archived.", key="student-lifecycle")
@@ -609,8 +613,8 @@ class StudentListPage(WorkspaceBase):
         ):
             return
         try:
-            self._student_service.archive_student(student_id)
-            self.refresh()
+            yield lambda: self._student_service.archive_student(student_id)
+            show_change(self, self.refresh)
             self._feedback.success("Student archived", key="student-lifecycle")
         except Exception as exc:
             logger.exception("Archive failed")
@@ -638,6 +642,7 @@ class StudentListPage(WorkspaceBase):
         lines.append("\nKích hoạt lại học sinh sau này không tự mở lại ghi danh.")
         return "\n".join(lines)
 
+    @in_background("Đang kích hoạt…")
     def _activate_student(self, student_id: int) -> None:
         if not self._require_write_action("activate"):
             return
@@ -650,25 +655,31 @@ class StudentListPage(WorkspaceBase):
         ):
             return
         try:
-            self._student_service.activate_student(student_id)
-            self.refresh()
+            yield lambda: self._student_service.activate_student(student_id)
+            show_change(self, self.refresh)
             self._feedback.success("Student activated", key="student-lifecycle")
         except Exception as exc:
             logger.exception("Activate failed")
             self._feedback.system_error(exc, message="The student could not be activated.", key="student-lifecycle")
 
+    @in_background()
     def _edit_student(self, student_id: int) -> None:
         if not self._require_write_action("edit"):
             return
-        dialog = StudentFormDialog(
-            self._student_service,
-            student_id=student_id,
-            parent=self,
-            feedback_controller=self._feedback,
+        dialog = yield opening(
+            lambda: StudentFormDialog(
+                self._student_service,
+                student_id=student_id,
+                parent=self,
+                feedback_controller=self._feedback,
+            ),
+            lambda: at_once(Read(self._student_service, "get_student", student_id)),
+            title="Edit Student", size=(640, 620),
         )
         if dialog.exec() == QDialog.DialogCode.Accepted:
-            self.refresh()
+            show_change(self, self.refresh)
 
+    @in_background("Đang xóa…", done="Đã xóa")
     def _delete_student(self, student_id: int) -> None:
         if not self._require_write_action("delete"):
             return
@@ -683,8 +694,8 @@ class StudentListPage(WorkspaceBase):
         if not self._feedback.begin_operation(operation_id, "Deleting student…"):
             return
         try:
-            self._student_service.delete_student(student_id)
-            self.refresh()
+            yield lambda: self._student_service.delete_student(student_id)
+            show_change(self, self.refresh)
             self._feedback.finish_operation(operation_id)
             self._feedback.deleted(message="Student deleted", key="student-delete")
         except Exception as exc:
@@ -701,14 +712,14 @@ class StudentListPage(WorkspaceBase):
             feedback_controller=self._feedback,
         )
         if dialog.exec() == QDialog.DialogCode.Accepted:
-            self.refresh()
+            show_change(self, self.refresh)
 
     def show_import_dialog(self) -> None:
         if not self._require_write_action("import"):
             return
         dialog = StudentImportDialog(self._import_service, parent=self)
         if dialog.exec() == QDialog.DialogCode.Accepted:
-            self.refresh()
+            show_change(self, self.refresh)
             if dialog.outcome_unknown:
                 return
             self._feedback.success("Student import completed", key="student-import")
@@ -805,6 +816,7 @@ class StudentListPage(WorkspaceBase):
             logger.exception("Export failed")
             self._feedback.system_error(exc, message="Students could not be exported.", key="student-export")
 
+    @in_background()
     def show_filter_dialog(self) -> None:
         dialog = StudentFilterDialog(parent=self)
         if dialog.exec() != QDialog.DialogCode.Accepted:
@@ -817,7 +829,7 @@ class StudentListPage(WorkspaceBase):
             self._advanced_filter_active = True
             self._advanced_filter_criteria = filter_criteria
             self.filter_btn.setText("More filters • Active")
-            self._filtered_base = self._filter_service.filter_students(filter_criteria)
+            self._filtered_base = yield lambda: self._filter_service.filter_students(filter_criteria)
             self._apply_filters_and_sort()
         except Exception as exc:
             logger.exception("Advanced filter failed")

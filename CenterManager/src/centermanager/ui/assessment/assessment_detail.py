@@ -11,9 +11,12 @@ from PySide6.QtWidgets import (
     QHBoxLayout, QMessageBox
 )
 
+from centermanager.client.read_ahead import Read
 from centermanager.services.assessment_service import AssessmentService
 from centermanager.ui.assessment.rating_widget import RatingWidget
+from centermanager.ui.background_action import in_background, opening
 from centermanager.ui.edit_access import restrict
+from centermanager.ui.page_loading import at_once
 from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
 from centermanager.ui.unsaved_line import UnsavedLine
 
@@ -107,19 +110,25 @@ class AssessmentDetailDialog(QDialog):
             QMessageBox.critical(self, "Error", "Could not load assessment data.")
             self.reject()
 
+    @in_background()
     def _on_edit(self) -> None:
         from centermanager.ui.assessment.assessment_dialog import AssessmentDialog
-        dialog = AssessmentDialog(
-            self._service,
-            student_id=0,  # not needed for edit
-            assessment_id=self._assessment_id,
-            parent=self
+        dialog = yield opening(
+            lambda: AssessmentDialog(
+                self._service,
+                student_id=0,  # not needed for edit
+                assessment_id=self._assessment_id,
+                parent=self
+            ),
+            lambda: at_once(Read(self._service, "get_assessment", self._assessment_id)),
+            title="Edit Assessment", size=(500, 520),
         )
         if dialog.exec() == AssessmentDialog.DialogCode.Accepted:
             self._load_data()
             # Notify parent to refresh workspace (via signal later)
             self.accept()  # close detail, workspace will refresh
 
+    @in_background("Đang xóa…")
     def _on_delete(self) -> None:
         reply = QMessageBox.question(
             self,
@@ -130,7 +139,7 @@ class AssessmentDetailDialog(QDialog):
         if reply == QMessageBox.StandardButton.Yes:
             self.unsaved_line.clear()
             try:
-                self._service.delete_assessment(self._assessment_id)
+                yield lambda: self._service.delete_assessment(self._assessment_id)
                 QMessageBox.information(self, "Deleted", "Assessment deleted successfully.")
                 self.accept()  # close detail, workspace will refresh
             except Exception as e:

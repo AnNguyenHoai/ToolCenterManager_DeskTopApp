@@ -15,6 +15,7 @@ from centermanager.platform.collaboration import CollaborationManager
 from centermanager.platform.notification import NotificationService
 from centermanager.core.current_user import get_current_user
 from centermanager.models.role import RoleDefinitions
+from centermanager.ui.background_action import in_background
 from centermanager.ui.edit_access import can, server_mode
 from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
 from centermanager.ui.unsaved_line import UnsavedLine
@@ -152,6 +153,7 @@ class TeacherAssignmentDialog(QDialog):
                 self.available_list.addItem(item)
                 item.setSelected(cls.id in selected)
 
+    @in_background("Đang phân công…", done="Đã phân công")
     def _assign_selected(self) -> None:
         if not self._can_manage_class_assignments():
             self._notification_service.notify(
@@ -172,7 +174,7 @@ class TeacherAssignmentDialog(QDialog):
         for item in items:
             class_id = item.data(Qt.ItemDataRole.UserRole)
             try:
-                self._assignment_service.assign_teacher_to_class(self._teacher_id, class_id)
+                yield lambda: self._assignment_service.assign_teacher_to_class(self._teacher_id, class_id)
                 self._assigned_ids.append(class_id)
                 changed = True
             except Exception as e:
@@ -186,6 +188,7 @@ class TeacherAssignmentDialog(QDialog):
         if changed:
             self.assignments_changed.emit()
 
+    @in_background("Đang gỡ…", done="Đã gỡ")
     def _unassign_selected(self) -> None:
         if not self._can_manage_class_assignments():
             self._notification_service.notify(
@@ -201,7 +204,7 @@ class TeacherAssignmentDialog(QDialog):
         for item in items:
             class_id = item.data(Qt.ItemDataRole.UserRole)
             try:
-                self._assignment_service.unassign_teacher_from_class(self._teacher_id, class_id)
+                yield lambda: self._assignment_service.unassign_teacher_from_class(self._teacher_id, class_id)
                 self._assigned_ids.remove(class_id)
                 changed = True
             except Exception as e:

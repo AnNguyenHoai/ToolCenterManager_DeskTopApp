@@ -16,7 +16,7 @@ from centermanager.platform.context import PlatformContext
 from centermanager.platform.sync.events import ReloadRequired
 from centermanager.ui.design_system.feedback import FeedbackController
 from centermanager.ui.edit_access import server_mode
-from centermanager.ui.page_loading import load_page, refresh_page
+from centermanager.ui.page_loading import load_page, refresh_page, show_change
 from centermanager.ui.record_navigation import go_back, note_origin
 from centermanager.ui.student_workspace.student_analytics_page import StudentAnalyticsPage
 from centermanager.ui.student_workspace.student_overview_page import StudentOverviewPage
@@ -380,7 +380,8 @@ class StudentWorkspaceShell(WorkspaceBase):
 
     def _refresh_current_student_finance(self) -> None:
         if self._current_student_id is not None:
-            self.detail_page.financial_tab.set_student(self._current_student_id)
+            student_id = self._current_student_id
+            show_change(self, lambda: self.detail_page.financial_tab.set_student(student_id))
 
     def _on_sync_completed(self, _event: SynchronizationCompleted) -> None:
         # Background sync remains passive per UI-PROD-07: refresh without toast.
@@ -450,9 +451,12 @@ class StudentWorkspaceShell(WorkspaceBase):
     def _on_list_data_updated(self) -> None:
         # A hidden dashboard is loaded by navigate_to when it is shown again.
         if self.content_stack.currentWidget() is self.dashboard_page:
-            self.dashboard_page.refresh()
+            show_change(self, self.dashboard_page.refresh)
 
     def _on_student_updated(self) -> None:
+        show_change(self, self._refresh_overviews)
+
+    def _refresh_overviews(self) -> None:
         self.list_page.refresh()
         self.dashboard_page.refresh()
         if self.home_page:
@@ -482,8 +486,9 @@ class StudentWorkspaceShell(WorkspaceBase):
 
     def refresh_current_student(self) -> None:
         if self._current_student_id is not None:
-            self.detail_page.load_student(self._current_student_id)
-            logger.info("[StudentWorkspace] Refreshed student %s", self._current_student_id)
+            student_id = self._current_student_id
+            show_change(self, lambda: self.detail_page.load_student(student_id))
+            logger.info("[StudentWorkspace] Refreshed student %s", student_id)
 
     @property
     def current_student_id(self) -> Optional[int]:

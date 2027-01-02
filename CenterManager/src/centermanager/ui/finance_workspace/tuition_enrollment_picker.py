@@ -2,6 +2,7 @@
 """Search-first picker for exact tuition Enrollment identity."""
 from __future__ import annotations
 
+from collections.abc import Generator
 from typing import Optional
 
 from PySide6.QtCore import Qt, QTimer, Signal
@@ -17,6 +18,7 @@ from PySide6.QtWidgets import (
 )
 
 from centermanager.services.income_service import IncomeService, TuitionEnrollmentChoice
+from centermanager.ui.background_action import in_background
 from centermanager.ui.remote_errors import shown_by_main_window
 
 
@@ -65,10 +67,10 @@ class TuitionEnrollmentPicker(QWidget):
         self._debounce = QTimer(self)
         self._debounce.setSingleShot(True)
         self._debounce.setInterval(250)
-        self._debounce.timeout.connect(self.refresh)
+        self._debounce.timeout.connect(self._search)
 
         self.search_edit.textChanged.connect(lambda _text: self._debounce.start())
-        self.mode_combo.currentIndexChanged.connect(lambda _index: self.refresh())
+        self.mode_combo.currentIndexChanged.connect(lambda _index: self._search())
         self.results.itemSelectionChanged.connect(self._on_selection_changed)
 
 
@@ -101,12 +103,13 @@ class TuitionEnrollmentPicker(QWidget):
             f"{balance}"
         )
 
+    @in_background(locks=False)
+    def _search(self) -> Generator:
+        """The list stays as it is until the answer to the last search is there."""
+        yield self.refresh
+
     def refresh(self) -> None:
         previous_id = self.selected_enrollment_id()
-        self.results.blockSignals(True)
-        self.results.clear()
-        self._selected = None
-
         try:
             choices = self._income_service.search_tuition_enrollment_choices(
                 self.search_edit.text(),
@@ -115,6 +118,7 @@ class TuitionEnrollmentPicker(QWidget):
             )
         except Exception as exc:
             self.not_loaded = shown_by_main_window(exc)
+            self._clear_results()
             item = QListWidgetItem(
                 "Chưa tải được danh sách. Kiểm tra mạng rồi tìm lại."
                 if self.not_loaded
@@ -128,6 +132,7 @@ class TuitionEnrollmentPicker(QWidget):
             return
 
         self.not_loaded = False
+        self._clear_results()
         selected_row = None
         for row, choice in enumerate(choices):
             item = QListWidgetItem(self._choice_label(choice))
@@ -147,6 +152,11 @@ class TuitionEnrollmentPicker(QWidget):
         else:
             self.selection_label.setText("Chưa chọn Enrollment học phí.")
             self.selection_changed.emit()
+
+    def _clear_results(self) -> None:
+        self.results.blockSignals(True)
+        self.results.clear()
+        self._selected = None
 
     def _on_selection_changed(self) -> None:
         item = self.results.currentItem()

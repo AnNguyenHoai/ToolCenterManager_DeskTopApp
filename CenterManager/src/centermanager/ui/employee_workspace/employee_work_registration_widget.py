@@ -26,6 +26,7 @@ from centermanager.core.based_on import based_on
 from centermanager.core.clock import get_clock
 from centermanager.core.data_areas import DataArea
 from centermanager.models.employee_work_registration import EmployeeWorkRegistration
+from centermanager.ui.background_action import in_background
 from centermanager.ui.employee_workspace.saving_dialog import SavingDialog, save_from_dialog
 from centermanager.ui.employee_workspace.table_layout import (
     CENTER,
@@ -36,7 +37,7 @@ from centermanager.ui.employee_workspace.table_layout import (
     set_employee_row,
 )
 
-from centermanager.ui.page_loading import Read
+from centermanager.ui.page_loading import Read, show_change
 from centermanager.ui.shared.row_actions import RowAction, offer_row_actions
 from centermanager.ui.remote_errors import NOT_LOADED_TITLE, shown_by_main_window
 
@@ -358,17 +359,29 @@ class EmployeeWorkRegistrationWidget(QWidget):
             self._update_actions()
 
     def _mutate(self, fn, title):
+        """Steps of a handler ``in_background`` whose service call is ``fn``."""
         try:
-            if fn() is False:
-                return  # The user cancelled the dialog.
+            yield fn
         except Exception as exc:
-            if shown_by_main_window(exc):
+            if not self._may_show_changes_after(exc, title):
                 return
-            QMessageBox.warning(self, title, str(exc))
-        self.refresh()
+        show_change(self, self.refresh)
+
+    def _may_show_changes_after(self, exc, title) -> bool:
+        if shown_by_main_window(exc):
+            return False
+        QMessageBox.warning(self, title, str(exc))
+        return True
 
     def _save_entered(self, dialog, save, read=None):
-        self._mutate(lambda: save_from_dialog(dialog, save, read), "Work Registration")
+        title = "Work Registration"
+        try:
+            if not save_from_dialog(dialog, save, read):
+                return  # The user cancelled the dialog.
+        except Exception as exc:
+            if not self._may_show_changes_after(exc, title):
+                return
+        show_change(self, self.refresh)
 
     def _add(self):
         start, end = self._range()
@@ -417,6 +430,7 @@ class EmployeeWorkRegistrationWidget(QWidget):
         if block:
             self._delete_block(block)
 
+    @in_background("Đang xóa…", done="Đã xóa")
     def _delete_block(self, block):
         if QMessageBox.question(
             self,
@@ -424,8 +438,9 @@ class EmployeeWorkRegistrationWidget(QWidget):
             "Delete selected availability block?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
         ) == QMessageBox.StandardButton.Yes:
-            self._mutate(lambda: self.service.delete(block.id), "Work Registration")
+            yield from self._mutate(lambda: self.service.delete(block.id), "Work Registration")
 
+    @in_background("Đang gửi…", done="Đã gửi")
     def _submit_week(self):
         start, end = self._range()
         if self.registration and QMessageBox.question(
@@ -434,7 +449,7 @@ class EmployeeWorkRegistrationWidget(QWidget):
             f"Submit availability for {start:%d/%m/%Y} – {end:%d/%m/%Y}?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
         ) == QMessageBox.StandardButton.Yes:
-            self._mutate(
+            yield from self._mutate(
                 lambda: self.service.submit_week(self.employee.id, start),
                 "Submit Availability",
             )

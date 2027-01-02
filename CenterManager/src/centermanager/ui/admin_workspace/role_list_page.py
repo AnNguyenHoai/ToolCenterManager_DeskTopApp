@@ -6,11 +6,12 @@ from PySide6.QtCore import Signal
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QMenu, QMessageBox
 
+from centermanager.client.read_ahead import Read
 from centermanager.core.data_areas import DataArea
 from centermanager.models.role import Role
 from centermanager.services.permission_service import PermissionService, RoleLifecycleError
 from centermanager.ui.design_system import SearchBar, PrimaryButton, SecondaryButton
-from centermanager.ui.page_loading import Read, refresh_page
+from centermanager.ui.page_loading import Read, at_once, refresh_page, show_change
 from centermanager.ui.shared import DataTable
 from centermanager.ui.shared.row_actions import RowAction, add_row_actions
 from centermanager.ui.shared.sorting import sorted_records
@@ -18,6 +19,7 @@ from centermanager.ui.admin_workspace.access import can_write, notify
 from centermanager.ui.edit_access import server_mode
 from centermanager.ui.remote_errors import show_not_loaded, shown_by_main_window
 from centermanager.ui.admin_workspace.role_form_dialog import RoleFormDialog
+from centermanager.ui.background_action import in_background, opening
 
 
 def _type(role: Role) -> str:
@@ -111,20 +113,31 @@ class RoleListPage(QWidget):
             delete = QAction("Delete", self); delete.setEnabled(self._write_enabled); delete.triggered.connect(lambda: self._delete(role)); menu.addAction(delete)
         menu.exec(pos)
 
+    @in_background()
     def _show_add(self):
         if not self._write_enabled: notify(self._notification_service, "You must be in WRITE mode to create a role.", "warning"); return
-        dialog = RoleFormDialog(self._service, parent=self)
-        if dialog.exec(): self.refresh()
+        dialog = yield opening(
+            lambda: RoleFormDialog(self._service, parent=self),
+            lambda: at_once(Read(self._service, "get_permissions_by_category")),
+            title="Add Role", size=(720, 650),
+        )
+        if dialog.exec(): show_change(self, self.refresh)
 
+    @in_background()
     def _show_edit(self, role_id):
         """Open the role to look at; its "Edit" button lets a user with the right change it."""
-        dialog = RoleFormDialog(self._service, role_id, self, viewing=True, may_edit=self._write_enabled)
-        if dialog.exec(): self.refresh()
+        dialog = yield opening(
+            lambda: RoleFormDialog(self._service, role_id, self, viewing=True, may_edit=self._write_enabled),
+            lambda: at_once(Read(self._service, "get_role", role_id), Read(self._service, "get_permissions_by_category")),
+            title="Edit Role", size=(720, 650),
+        )
+        if dialog.exec(): show_change(self, self.refresh)
 
+    @in_background("Đang xóa…", done="Đã xóa")
     def _delete(self, role):
         if not self._write_enabled: return
         if QMessageBox.question(self, "Delete Role", f"Delete role '{role.display_name}'?", QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes: return
-        try: self._service.delete_role(role.id); self.refresh()
+        try: yield lambda: self._service.delete_role(role.id); show_change(self, self.refresh)
         except RoleLifecycleError as exc: QMessageBox.warning(self, "Role", str(exc))
         except Exception as exc:
             if not shown_by_main_window(exc): QMessageBox.critical(self, "Error", str(exc))

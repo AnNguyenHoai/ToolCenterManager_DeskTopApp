@@ -27,6 +27,7 @@ from centermanager.core.clock import get_clock
 from centermanager.models.class_ import Class
 from centermanager.services.class_service import ClassService, ClassValidationError
 from centermanager.services.exceptions import ConcurrentModificationError
+from centermanager.ui.background_action import in_background
 from centermanager.ui.design_system.feedback import FeedbackController, FeedbackHost
 from centermanager.ui.optional_date import OptionalDateEdit
 from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
@@ -287,6 +288,7 @@ class ClassFormDialog(QDialog):
             return False
         return True
 
+    @in_background("Đang lưu…", done="Đã lưu", button="save_btn")
     def _save(self) -> None:
         self.unsaved_line.clear()
         if not self._validate_form_contract():
@@ -323,9 +325,9 @@ class ClassFormDialog(QDialog):
         try:
             if self._is_edit:
                 with based_on(self._class):
-                    self._service.update_class(class_id=self._class_id, **kwargs)
+                    yield lambda: self._service.update_class(class_id=self._class_id, **kwargs)
             else:
-                self._service.create_class(**kwargs)
+                yield lambda: self._service.create_class(**kwargs)
             self.accept()
         except ClassValidationError as exc:
             self._feedback.warning(

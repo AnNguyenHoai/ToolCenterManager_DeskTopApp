@@ -12,12 +12,15 @@ from PySide6.QtWidgets import (
     QFrame, QScrollArea, QSizePolicy
 )
 
+from centermanager.client.read_ahead import Read
 from centermanager.models.assessment import Assessment
 from centermanager.services.assessment_service import AssessmentService
 from centermanager.ui.assessment.rating_widget import RatingWidget
 from centermanager.ui.assessment.assessment_dialog import AssessmentDialog
 from centermanager.ui.assessment.assessment_detail import AssessmentDetailDialog
+from centermanager.ui.background_action import in_background, opening
 from centermanager.ui.edit_access import restrict
+from centermanager.ui.page_loading import at_once, show_change
 
 logger = logging.getLogger(__name__)
 
@@ -219,13 +222,18 @@ class AssessmentSection(QWidget):
             return
         dialog = AssessmentDialog(self._service, self._student_id, parent=self)
         if dialog.exec() == AssessmentDialog.DialogCode.Accepted:
-            self._load_data()
+            show_change(self, self._load_data)
             self.assessment_changed.emit()
 
+    @in_background()
     def _on_view(self, assessment_id: int) -> None:
-        dialog = AssessmentDetailDialog(self._service, assessment_id, parent=self)
+        dialog = yield opening(
+            lambda: AssessmentDetailDialog(self._service, assessment_id, parent=self),
+            lambda: at_once(Read(self._service, "get_assessment", assessment_id)),
+            title="Assessment Details", size=(450, 420),
+        )
         if dialog.exec() == AssessmentDetailDialog.DialogCode.Accepted:
-            self._load_data()
+            show_change(self, self._load_data)
             self.assessment_changed.emit()
 
     def refresh(self) -> None:

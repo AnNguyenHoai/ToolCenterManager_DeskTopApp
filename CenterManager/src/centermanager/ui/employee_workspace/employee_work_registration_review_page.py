@@ -25,6 +25,7 @@ from centermanager.services.employee_admin_management_service import (
     EmployeeAdminManagementAccessDeniedError,
     EmployeeAdminManagementValidationError,
 )
+from centermanager.ui.background_action import in_background
 from centermanager.ui.employee_workspace.table_layout import (
     CENTER,
     LEFT,
@@ -33,7 +34,7 @@ from centermanager.ui.employee_workspace.table_layout import (
     configure_employee_table,
     set_employee_row,
 )
-from centermanager.ui.page_loading import Read, refresh_page
+from centermanager.ui.page_loading import Read, refresh_page, show_change
 from centermanager.ui.remote_errors import NOT_LOADED_TITLE, shown_by_main_window
 
 logger = logging.getLogger(__name__)
@@ -333,6 +334,7 @@ class EmployeeWorkRegistrationReviewPage(QWidget):
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
         ) == QMessageBox.StandardButton.Yes
 
+    @in_background("Đang duyệt…", done="Đã duyệt")
     def accept_selected(self):
         registration = self._selected()
         if (
@@ -348,12 +350,13 @@ class EmployeeWorkRegistrationReviewPage(QWidget):
         ):
             return
         try:
-            self._rs.accept(registration.employee_id, self._week_start)
-            self.refresh()
+            yield lambda: self._rs.accept(registration.employee_id, self._week_start)
+            show_change(self, self.refresh)
         except Exception as exc:
             if not shown_by_main_window(exc):
                 QMessageBox.warning(self, "Accept Registration", str(exc))
 
+    @in_background("Đang mở lại…", done="Đã mở lại")
     def reopen_selected(self):
         registration = self._selected()
         if (
@@ -369,8 +372,8 @@ class EmployeeWorkRegistrationReviewPage(QWidget):
         ):
             return
         try:
-            self._rs.reopen(registration.employee_id, self._week_start)
-            self.refresh()
+            yield lambda: self._rs.reopen(registration.employee_id, self._week_start)
+            show_change(self, self.refresh)
         except Exception as exc:
             if not shown_by_main_window(exc):
                 QMessageBox.warning(self, "Reopen Registration", str(exc))
@@ -386,6 +389,7 @@ class EmployeeWorkRegistrationReviewPage(QWidget):
         value = reason.strip() if accepted else ""
         return value if accepted and value else None
 
+    @in_background("Đang mở lại…", done="Đã mở lại")
     def reopen_period(self):
         if (
             not self._write_enabled
@@ -409,8 +413,8 @@ class EmployeeWorkRegistrationReviewPage(QWidget):
         ):
             return
         try:
-            self._admin_service.reopen_period(self._week_start, reason=reason)
-            self.refresh()
+            yield lambda: self._admin_service.reopen_period(self._week_start, reason=reason)
+            show_change(self, self.refresh)
         except (
             EmployeeAdminManagementAccessDeniedError,
             EmployeeAdminManagementValidationError,
@@ -426,6 +430,7 @@ class EmployeeWorkRegistrationReviewPage(QWidget):
                 f"Could not reopen the period.\n\n{exc}",
             )
 
+    @in_background("Đang đóng…", done="Đã đóng")
     def close_week(self):
         if self._week_start is None:
             return
@@ -439,8 +444,8 @@ class EmployeeWorkRegistrationReviewPage(QWidget):
         ):
             return
         try:
-            self._rs.close_week(self._week_start)
-            self.refresh()
+            yield lambda: self._rs.close_week(self._week_start)
+            show_change(self, self.refresh)
         except Exception as exc:
             if not shown_by_main_window(exc):
                 QMessageBox.warning(self, "Close Registration", str(exc))

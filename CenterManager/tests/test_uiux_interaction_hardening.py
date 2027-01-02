@@ -66,8 +66,7 @@ def test_student_toolbar_clear_is_atomic_and_advanced_filter_is_visible():
         "def _on_filter_changed", 1
     )[0]
     assert "blockSignals(True)" in clear
-    assert "self._load_server_page()" in clear
-    assert clear.count("self._load_server_page()") == 1
+    assert clear.count("self._load_server_page") == 1
 
     assert 'self.filter_btn.setText("More filters • Active")' in page
     assert 'self.filter_btn.setText("More filters")' in page

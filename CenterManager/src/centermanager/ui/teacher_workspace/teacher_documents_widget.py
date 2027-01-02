@@ -16,10 +16,12 @@ from centermanager.core.capabilities import Capability
 from centermanager.models.teacher_document import TeacherDocument
 from centermanager.services.teacher_document_service import TeacherDocumentService
 from centermanager.services.teacher_service import TeacherService
+from centermanager.ui.background_action import in_background
 from centermanager.ui.edit_access import restrict, server_mode
 from centermanager.ui.file_transfer import SAVE_AS_LABEL, FileTransfer
 from centermanager.ui.remote_errors import NOT_LOADED_TITLE, shown_by_main_window
 from centermanager.ui.design_system.tokens import COLORS, SPACING
+from centermanager.ui.page_loading import show_change
 
 
 class TeacherDocumentCard(QFrame):
@@ -245,7 +247,7 @@ class TeacherDocumentsWidget(QWidget):
 
         def uploaded(_document: TeacherDocument) -> None:
             if self._teacher_id == teacher_id:
-                self._load_documents()
+                show_change(self, self._load_documents)
                 self.document_changed.emit()
 
         self.transfer.upload(
@@ -267,6 +269,7 @@ class TeacherDocumentsWidget(QWidget):
     def _save_document_as(self, document: TeacherDocument) -> None:
         self.transfer.save_as(document.file_name, lambda: self._service.open_document(document.id))
 
+    @in_background("Đang xóa…", done="Đã xóa")
     def _delete_document(self, document_id: int) -> None:
         if not self._write_enabled:
             return
@@ -277,8 +280,8 @@ class TeacherDocumentsWidget(QWidget):
         )
         if reply == QMessageBox.StandardButton.Yes:
             try:
-                self._service.delete_document(document_id)
-                self._load_documents()
+                yield lambda: self._service.delete_document(document_id)
+                show_change(self, self._load_documents)
                 self.document_changed.emit()
             except Exception as e:
                 if not shown_by_main_window(e):

@@ -10,12 +10,13 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtGui import QAction
 
+from centermanager.client.read_ahead import Read
 from centermanager.core.data_areas import DataArea
 from centermanager.models.user import User
 from centermanager.services.permission_service import PermissionService, UserNotFoundError, UserLifecycleError
 from centermanager.ui.design_system import SearchBar, PrimaryButton, SecondaryButton
 from centermanager.ui.design_system.tokens import COLORS, SPACING
-from centermanager.ui.page_loading import Read, refresh_page
+from centermanager.ui.page_loading import Read, at_once, refresh_page, show_change
 from centermanager.ui.record_navigation import RecordNavigator
 from centermanager.ui.shared import DataTable, LoadingWidget
 from centermanager.ui.shared.row_actions import RowAction, add_row_actions
@@ -29,6 +30,7 @@ from centermanager.ui.edit_access import server_mode
 from centermanager.ui.remote_errors import show_not_loaded, shown_by_main_window
 from centermanager.ui.admin_workspace.access import can_write, notify
 from centermanager.models.permission import PermissionDefinitions
+from centermanager.ui.background_action import in_background, opening
 
 logger = logging.getLogger(__name__)
 
@@ -215,25 +217,36 @@ class UserListPage(QWidget):
     def _show_user_detail(self, user_id: int) -> None:
         show_user_detail(self._service, user_id, self)
 
+    @in_background()
     def _show_add_dialog(self) -> None:
         if not self._service.has_permission(PermissionDefinitions.USER_CREATE): notify(self._notification_service, "Permission denied: user.create is required.", "warning"); return
         if not can_write(self._collaboration_manager): notify(self._notification_service, "You must be in WRITE mode to add a user.", "warning"); return
-        dialog = UserFormDialog(self._service, parent=self)
-        if dialog.exec() == UserFormDialog.DialogCode.Accepted: self.refresh()
+        dialog = yield opening(
+            lambda: UserFormDialog(self._service, parent=self),
+            lambda: at_once(Read(self._service, "get_all_roles")),
+            title="Create User Account", size=(400, 420),
+        )
+        if dialog.exec() == UserFormDialog.DialogCode.Accepted: show_change(self, self.refresh)
 
+    @in_background()
     def _show_edit_dialog(self, user_id: int) -> None:
         if not self._service.has_permission(PermissionDefinitions.USER_UPDATE): notify(self._notification_service, "Permission denied.", "warning"); return
         if not can_write(self._collaboration_manager): notify(self._notification_service, "You must be in WRITE mode to edit a user.", "warning"); return
-        dialog = UserFormDialog(self._service, user_id=user_id, parent=self)
-        if dialog.exec() == UserFormDialog.DialogCode.Accepted: self.refresh()
+        dialog = yield opening(
+            lambda: UserFormDialog(self._service, user_id=user_id, parent=self),
+            lambda: at_once(Read(self._service, "get_all_roles"), Read(self._service, "get_user", user_id)),
+            title="Edit User", size=(400, 420),
+        )
+        if dialog.exec() == UserFormDialog.DialogCode.Accepted: show_change(self, self.refresh)
 
+    @in_background("Đang đặt lại…")
     def _reset_password(self, user_id: int) -> None:
         if not self._service.has_permission(PermissionDefinitions.USER_RESET_PASSWORD): notify(self._notification_service, "Permission denied.", "warning"); return
         if not can_write(self._collaboration_manager): notify(self._notification_service, "You must be in WRITE mode to reset password.", "warning"); return
         reply = QMessageBox.question(self, "Reset Password", f"Reset password for {self._who(user_id)}? They will need to change it on next login.", QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
         if reply == QMessageBox.StandardButton.Yes:
             try:
-                new_password = self._service.reset_user_password(user_id)
+                new_password = yield lambda: self._service.reset_user_password(user_id)
                 if server_mode():
                     TemporaryPasswordDialog(
                         "Password Reset", "User must change this password on next login.",
@@ -241,31 +254,33 @@ class UserListPage(QWidget):
                     ).exec()
                 else:
                     QMessageBox.information(self, "Password Reset", f"Temporary password: {new_password}\n\nUser must change this password on next login.")
-                self.refresh()
+                show_change(self, self.refresh)
             except Exception as e:
                 logger.exception("Reset password failed"); self._show_error(e)
 
+    @in_background("Đang lưu…", done="Đã lưu")
     def _toggle_active(self, user_id: int, active: bool) -> None:
         if not self._service.has_permission(PermissionDefinitions.USER_UPDATE): notify(self._notification_service, "Permission denied.", "warning"); return
         if not can_write(self._collaboration_manager): notify(self._notification_service, "You must be in WRITE mode to change user status.", "warning"); return
         action = "Activate" if active else "Deactivate"
         reply = QMessageBox.question(self, f"{action} User", f"{action} {self._who(user_id)}?", QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
         if reply == QMessageBox.StandardButton.Yes:
-            try: self._service.set_user_active(user_id, active); self.refresh()
+            try: yield lambda: self._service.set_user_active(user_id, active); show_change(self, self.refresh)
             except UserLifecycleError as e: QMessageBox.warning(self, "Action blocked", str(e))
             except Exception as e: logger.exception(f"{action} failed"); self._show_error(e)
 
+    @in_background("Đang xóa…")
     def _delete_user(self, user_id: int) -> None:
         if not self._service.has_permission(PermissionDefinitions.USER_DELETE):
             notify(self._notification_service, "Only an administrator can permanently delete accounts.", "warning"); return
         if not can_write(self._collaboration_manager):
             notify(self._notification_service, "You must be in WRITE mode to delete an account.", "warning"); return
         try:
-            user = self._service.get_user(user_id)
+            user = yield lambda: self._service.get_user(user_id)
         except Exception as e:
             logger.exception("Could not read the account to delete"); self._show_error(e); return
         if user is None:
-            QMessageBox.warning(self, "Delete Account", "Account no longer exists."); self.refresh(); return
+            QMessageBox.warning(self, "Delete Account", "Account no longer exists."); show_change(self, self.refresh); return
         warning = (
             f"Permanently delete account '{user.username}'?\n\n"
             "This removes only the login account. Employee records and work history are never deleted by this action.\n\n"
@@ -277,20 +292,21 @@ class UserListPage(QWidget):
                                     QMessageBox.StandardButton.Cancel)
         if reply != QMessageBox.StandardButton.Yes: return
         try:
-            self._service.delete_user(user_id)
-            self.refresh()
+            yield lambda: self._service.delete_user(user_id)
+            show_change(self, self.refresh)
             QMessageBox.information(self, "Account Deleted", f"Account '{user.username}' was deleted.")
         except UserLifecycleError as e:
             QMessageBox.warning(self, "Delete blocked", str(e))
         except UserNotFoundError:
-            self.refresh(); QMessageBox.warning(self, "Delete Account", "Account no longer exists.")
+            show_change(self, self.refresh); QMessageBox.warning(self, "Delete Account", "Account no longer exists.")
         except Exception as e:
             logger.exception("Delete account failed"); self._show_error(e)
 
+    @in_background("Đang mở khóa…")
     def _unlock_user(self, user_id: int) -> None:
         if not self._service.has_permission(PermissionDefinitions.USER_UPDATE): notify(self._notification_service, "Permission denied.", "warning"); return
         if not can_write(self._collaboration_manager): notify(self._notification_service, "You must be in WRITE mode to unlock a user.", "warning"); return
-        try: self._service.unlock_user(user_id); self.refresh(); QMessageBox.information(self, "Unlocked", "User account has been unlocked.")
+        try: yield lambda: self._service.unlock_user(user_id); show_change(self, self.refresh); QMessageBox.information(self, "Unlocked", "User account has been unlocked.")
         except Exception as e: logger.exception("Unlock failed"); self._show_error(e)
 
     def set_write_enabled(self, enabled: bool) -> None:

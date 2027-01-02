@@ -9,16 +9,18 @@ order, selection and scroll position that the user left there (FEAT-018).
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Generator
 from dataclasses import dataclass
 from datetime import date
 from typing import Optional
 
-from PySide6.QtWidgets import QMessageBox, QWidget
+from PySide6.QtWidgets import QDialog, QMessageBox, QWidget
 
+from centermanager.client.read_ahead import Read
 from centermanager.core.capabilities import Capability
+from centermanager.ui.background_action import act, opening
 from centermanager.ui.edit_access import can, holds
-from centermanager.ui.page_loading import after_loading
+from centermanager.ui.page_loading import after_loading, at_once
 from centermanager.ui.remote_errors import shown_by_main_window
 from centermanager.ui.shared.row_actions import RowAction
 from centermanager.ui.view_state import ViewState
@@ -182,13 +184,22 @@ class RecordNavigator:
 
     def view_session(self, session_id: int, parent: QWidget) -> None:
         """The session as it is stored; it is edited from the page of its class."""
+        act(parent, lambda: self._view_session(session_id, parent))
+
+    def _view_session(self, session_id: int, parent: QWidget) -> Generator:
         from centermanager.ui.session.session_detail_dialog import SessionDetailDialog
 
         window = self._window
         try:
-            dialog = SessionDetailDialog(
-                window._session_service, window._class_service, window._attendance_service,
-                session_id, parent=parent,
+            dialog = yield opening(
+                lambda: SessionDetailDialog(
+                    window._session_service, window._class_service, window._attendance_service,
+                    session_id, parent=parent,
+                ),
+                lambda: SessionDetailDialog.reads(
+                    window._session_service, window._attendance_service, session_id
+                ),
+                title="Buổi học", size=(920, 640),
             )
         except Exception as exc:
             logger.exception("Could not open session %s", session_id)
@@ -200,8 +211,13 @@ class RecordNavigator:
 
     def view_numbered_session(self, class_id: int, session_number: int, parent: QWidget) -> None:
         """A number belongs to one session of a class (uq_session_number_per_class)."""
+        act(parent, lambda: self._view_numbered_session(class_id, session_number, parent))
+
+    def _view_numbered_session(
+        self, class_id: int, session_number: int, parent: QWidget
+    ) -> Generator:
         try:
-            sessions = self._window._session_service.get_sessions_for_class(class_id)
+            sessions = yield lambda: self._window._session_service.get_sessions_for_class(class_id)
         except Exception as exc:
             logger.exception("Could not read the sessions of class %s", class_id)
             if not shown_by_main_window(exc):
@@ -209,7 +225,7 @@ class RecordNavigator:
             return
         for session in sessions:
             if session.session_number == session_number:
-                self.view_session(session.id, parent)
+                yield from self._view_session(session.id, parent)
                 return
         QMessageBox.warning(parent, "Không mở được buổi học", SESSION_GONE_TEXT)
 
@@ -217,11 +233,19 @@ class RecordNavigator:
         self, enrollment_id: int, parent: QWidget, *, as_of_date: Optional[date] = None,
         may_open_student: bool = True,
     ) -> None:
+        act(parent, lambda: self._view_tuition(
+            enrollment_id, parent, as_of_date, may_open_student and self.can_open_student()
+        ))
+
+    def _view_tuition(
+        self, enrollment_id: int, parent: QWidget, as_of_date: Optional[date],
+        may_open_student: bool,
+    ) -> Generator:
         from centermanager.ui.finance_workspace.tuition_detail_dialog import open_tuition_detail
 
-        dialog = open_tuition_detail(
+        dialog = yield from open_tuition_detail(
             self._window._tuition_detail_service, enrollment_id, parent, as_of_date=as_of_date,
-            can_open_student=may_open_student and self.can_open_student(),
+            can_open_student=may_open_student,
         )
         if dialog is not None and dialog.student_requested:
             self.open_student(dialog.student_id)
@@ -229,7 +253,12 @@ class RecordNavigator:
     def view_income(self, income_id: int, parent: QWidget) -> None:
         from centermanager.ui.finance_workspace.income_detail_dialog import IncomeDetailDialog
 
-        IncomeDetailDialog(self._window._income_service, income_id, parent=parent).exec()
+        service = self._window._income_service
+        self._open(
+            parent, lambda: IncomeDetailDialog(service, income_id, parent=parent),
+            Read(service, "get_income", income_id),
+            title="Chi tiết thu nhập", size=(520, 560),
+        )
 
     def view_vouchers(self, income_id: int, parent: QWidget) -> None:
         """The vouchers to look at; they are added and removed on the Income page."""
@@ -237,10 +266,15 @@ class RecordNavigator:
             VoucherAttachmentDialog,
         )
 
-        VoucherAttachmentDialog(
-            self._window._attachment_service, "INCOME", income_id,
-            title="Chứng từ khoản thu", can_modify=False, parent=parent,
-        ).exec()
+        service = self._window._attachment_service
+        self._open(
+            parent, lambda: VoucherAttachmentDialog(
+                service, "INCOME", income_id,
+                title="Chứng từ khoản thu", can_modify=False, parent=parent,
+            ),
+            Read(service, "list_attachments", "INCOME", income_id),
+            title="Chứng từ khoản thu", size=(460, 260),
+        )
 
     def view_account(self, user_id: int, parent: QWidget) -> None:
         """The account to look at; it is changed on the Users page."""
@@ -253,9 +287,28 @@ class RecordNavigator:
             StudentPaymentsDialog,
         )
 
-        StudentPaymentsDialog(
-            self._window._income_service, student_id, student_name, parent=parent
-        ).exec()
+        service = self._window._income_service
+        self._open(
+            parent, lambda: StudentPaymentsDialog(
+                service, student_id, student_name, parent=parent
+            ),
+            Read(
+                service, "list_incomes", student_id=student_id, page=1, per_page=20,
+                sort_by="payment_date", ascending=False,
+            ),
+            title=f"Các khoản đã thu · {student_name}", size=(900, 560),
+        )
+
+    @staticmethod
+    def _open(
+        parent: QWidget, build: Callable[[], QDialog], read: Read, *, title: str,
+        size: tuple[int, int],
+    ) -> None:
+        def steps() -> Generator:
+            dialog = yield opening(build, lambda: at_once(read), title=title, size=size)
+            dialog.exec()
+
+        act(parent, steps)
 
     # ---- The same entry has the same name in every menu ----
 

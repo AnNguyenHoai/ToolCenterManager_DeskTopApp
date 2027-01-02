@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterator
 from typing import Optional
 
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QMessageBox, QVBoxLayout, QWidget
 
+from centermanager.client.read_ahead import Read
 from centermanager.core.invoice import invoice_label
 from centermanager.services.income_service import IncomeService
 from centermanager.ui.design_system.tokens import SPACING
+from centermanager.ui.page_loading import at_once, load_rows
 from centermanager.ui.record_navigation import RecordNavigator
 from centermanager.ui.remote_errors import close_unloaded, show_not_loaded, shown_by_main_window
 from centermanager.ui.shared import DataTable, TableDensity
@@ -54,6 +57,13 @@ class StudentPaymentsDialog(QDialog):
         layout.addWidget(buttons)
         self._load()
 
+    def page_reads(self) -> Iterator[list[Read]]:
+        return at_once(Read(
+            self._service, "list_incomes",
+            student_id=self._student_id, page=self._page, per_page=self._page_size,
+            sort_by=self._sort_by, ascending=self._sort_ascending,
+        ))
+
     def _load(self) -> None:
         try:
             self._incomes, total = self._service.list_incomes(
@@ -84,12 +94,12 @@ class StudentPaymentsDialog(QDialog):
 
     def _on_page_requested(self, page: int, page_size: int) -> None:
         self._page, self._page_size = page, page_size
-        self._load()
+        load_rows(self, self._load, self.data_table)
 
     def _on_sort(self, key: str, ascending: bool) -> None:
         self._sort_by = "payment_date" if key == "date" else key
         self._sort_ascending, self._page = ascending, 1
-        self._load()
+        load_rows(self, self._load, self.data_table)
 
     def _row_actions(self, row: int) -> list[RowAction]:
         records = RecordNavigator.of(self)

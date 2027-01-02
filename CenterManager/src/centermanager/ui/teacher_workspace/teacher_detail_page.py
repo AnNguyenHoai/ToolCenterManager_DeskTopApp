@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QScrollArea, QFrame, QSizePolicy, QMessageBox
 )
 
+from centermanager.client.read_ahead import Read
 from centermanager.core.data_areas import DataArea
 from centermanager.models.teacher import Teacher
 from centermanager.core.current_user import get_current_user
@@ -22,7 +23,7 @@ from centermanager.services.teacher_document_service import TeacherDocumentServi
 from centermanager.services.teacher_timeline_service import TeacherTimelineService
 from centermanager.ui.design_system import SectionHeader, PrimaryButton, SecondaryButton
 from centermanager.ui.design_system.foundation import ButtonVariant, EmptyState, Toolbar
-from centermanager.ui.page_loading import Read
+from centermanager.ui.page_loading import Read, at_once, show_change
 from centermanager.ui.shared import EntityHeader
 from centermanager.ui.design_system.tokens import COLORS, SPACING
 from centermanager.ui.teacher_workspace.teacher_form_dialog import TeacherFormDialog
@@ -34,6 +35,7 @@ from centermanager.ui.edit_access import can, restrict, server_mode
 from centermanager.ui.remote_errors import shown_by_main_window
 from centermanager.platform.collaboration import CollaborationManager
 from centermanager.platform.notification import NotificationService
+from centermanager.ui.background_action import in_background, opening
 
 logger = logging.getLogger(__name__)
 
@@ -353,6 +355,7 @@ class TeacherDetailPage(QWidget):
             RoleDefinitions.MANAGER,
         }
 
+    @in_background()
     def _on_manage_classes(self) -> None:
         if not self._can_manage_class_assignments():
             self._notification_service.notify(
@@ -368,24 +371,29 @@ class TeacherDetailPage(QWidget):
             )
             return
 
-        dialog = TeacherAssignmentDialog(
-            assignment_service=self._assignment_service,
-            teacher_id=self._current_teacher_id,
-            collaboration_manager=self._collaboration_manager,
-            notification_service=self._notification_service,
-            teacher_is_active=(
-                self._current_teacher.status == Teacher.STATUS_ACTIVE
+        dialog = yield opening(
+            lambda: TeacherAssignmentDialog(
+                assignment_service=self._assignment_service,
+                teacher_id=self._current_teacher_id,
+                collaboration_manager=self._collaboration_manager,
+                notification_service=self._notification_service,
+                teacher_is_active=(
+                    self._current_teacher.status == Teacher.STATUS_ACTIVE
+                ),
+                parent=self,
             ),
-            parent=self,
+            lambda: at_once(Read(self._assignment_service, "list_available_classes"), Read(self._assignment_service, "get_assigned_classes", self._current_teacher_id)),
+            title="Manage Classes", size=(480, 420),
         )
         dialog.assignments_changed.connect(self._on_assignment_changed)
         dialog.exec()
 
     def _on_assignment_changed(self) -> None:
         if self._current_teacher_id:
-            self.load_teacher(self._current_teacher_id)
+            show_change(self, lambda: self.load_teacher(self._current_teacher_id))
             self.teacher_updated.emit()
 
+    @in_background("Đang khôi phục…", done="Đã khôi phục")
     def _on_restore(self) -> None:
         if self._current_teacher_id is None:
             return
@@ -403,8 +411,8 @@ class TeacherDetailPage(QWidget):
         if reply != QMessageBox.StandardButton.Yes:
             return
         try:
-            self._teacher_service.restore_teacher(self._current_teacher_id)
-            self.load_teacher(self._current_teacher_id)
+            yield lambda: self._teacher_service.restore_teacher(self._current_teacher_id)
+            show_change(self, lambda: self.load_teacher(self._current_teacher_id))
             self.teacher_updated.emit()
             self._notification_service.notify("Teacher restored successfully.", "success")
         except Exception as exc:
@@ -412,20 +420,25 @@ class TeacherDetailPage(QWidget):
             if not shown_by_main_window(exc):
                 QMessageBox.critical(self, "Error", "Failed to restore teacher.")
 
+    @in_background()
     def _on_edit(self) -> None:
         if self._current_teacher_id is None:
             return
         if not self._collaboration_manager.ensure_write():
             self._notification_service.notify("You must be in WRITE mode to edit.", "warning")
             return
-        dialog = TeacherFormDialog(self._teacher_service, self._current_teacher_id, parent=self)
+        dialog = yield opening(
+            lambda: TeacherFormDialog(self._teacher_service, self._current_teacher_id, parent=self),
+            lambda: at_once(Read(self._teacher_service, "get_teacher", self._current_teacher_id)),
+            title="Edit Teacher", size=(450, 480),
+        )
         if dialog.exec() == TeacherFormDialog.DialogCode.Accepted:
-            self.load_teacher(self._current_teacher_id)
+            show_change(self, lambda: self.load_teacher(self._current_teacher_id))
             self.teacher_updated.emit()
 
     def _on_data_changed(self) -> None:
         if self._current_teacher_id:
-            self.load_teacher(self._current_teacher_id)
+            show_change(self, lambda: self.load_teacher(self._current_teacher_id))
             self.teacher_updated.emit()
 
     def _restrict_actions(self) -> None:

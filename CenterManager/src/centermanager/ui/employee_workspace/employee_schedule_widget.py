@@ -31,7 +31,11 @@ from centermanager.models.employee_schedule import (
     EmployeeScheduleAssignment,
     EmployeeScheduleWeek,
 )
-from centermanager.ui.employee_workspace.error_boundary import execute_ui_operation
+from centermanager.ui.background_action import in_background
+from centermanager.ui.employee_workspace.error_boundary import (
+    execute_ui_operation,
+    ui_operation,
+)
 from centermanager.ui.employee_workspace.saving_dialog import SavingDialog, save_from_dialog
 from centermanager.ui.employee_workspace.table_layout import (
     CENTER,
@@ -41,7 +45,7 @@ from centermanager.ui.employee_workspace.table_layout import (
     set_employee_row,
 )
 
-from centermanager.ui.page_loading import Read
+from centermanager.ui.page_loading import Read, load_rows, show_change
 from centermanager.ui.shared.row_actions import RowAction, offer_row_actions
 from centermanager.ui.remote_errors import NOT_LOADED_TITLE, shown_by_main_window
 from centermanager.ui.unsaved_line import found
@@ -546,7 +550,7 @@ class EmployeeScheduleWidget(QWidget):
 
     def _move_week(self, days):
         self._week_start += timedelta(days=days)
-        self.refresh_weekly()
+        load_rows(self, self.refresh_weekly, self.weekly)
 
     def show_week_not_loaded(self):
         """Nothing of another week or employee may stay on the screen."""
@@ -701,50 +705,58 @@ class EmployeeScheduleWidget(QWidget):
         self.refresh_weekly()
         self.refresh_template()
 
+    @in_background("Đang thêm…")
     def _seed_registration(self):
         if not self.editable:
             return
 
-        def action():
-            created = self.service.seed_week_from_registration(self.employee.id, self._week_start)
-            self.refresh_weekly()
-            QMessageBox.information(
-                self,
-                "Weekly Schedule",
-                f"Added {created} assignment(s) from accepted availability.",
-            )
+        created = None
 
-        execute_ui_operation(
+        def action():
+            nonlocal created
+            created = self.service.seed_week_from_registration(self.employee.id, self._week_start)
+
+        if (yield from ui_operation(
             logger_obj=logger,
             operation="schedule.weekly.seed_registration",
             action=action,
             on_error=lambda exc: self._handle_error("Weekly Schedule", exc),
             employee_id=self.employee.id,
             capability="schedule.manage",
-        )
+        )):
+            show_change(self, self.refresh_weekly)
+            QMessageBox.information(
+                self,
+                "Weekly Schedule",
+                f"Added {created} assignment(s) from accepted availability.",
+            )
 
+    @in_background("Đang thêm…")
     def _seed_template(self):
         if not self.editable:
             return
 
-        def action():
-            result = self.service.seed_week_from_template(self.employee.id, self._week_start)
-            self.refresh_weekly()
-            QMessageBox.information(
-                self,
-                "Weekly Schedule",
-                f"Added {result['created']} assignment(s) from the template. "
-                f"Skipped {result['skipped_outside_availability']} outside accepted availability.",
-            )
+        result = None
 
-        execute_ui_operation(
+        def action():
+            nonlocal result
+            result = self.service.seed_week_from_template(self.employee.id, self._week_start)
+
+        if (yield from ui_operation(
             logger_obj=logger,
             operation="schedule.weekly.seed_template",
             action=action,
             on_error=lambda exc: self._handle_error("Weekly Schedule", exc),
             employee_id=self.employee.id,
             capability="schedule.manage",
-        )
+        )):
+            show_change(self, self.refresh_weekly)
+            QMessageBox.information(
+                self,
+                "Weekly Schedule",
+                f"Added {result['created']} assignment(s) from the template. "
+                f"Skipped {result['skipped_outside_availability']} outside accepted availability.",
+            )
 
     def _add_assignment(self):
         if not self.editable:
@@ -766,7 +778,7 @@ class EmployeeScheduleWidget(QWidget):
         execute_ui_operation(
             logger_obj=logger,
             operation="schedule.weekly.add_assignment",
-            action=lambda: save_from_dialog(dialog, save) and self.refresh_weekly(),
+            action=lambda: save_from_dialog(dialog, save) and show_change(self, self.refresh_weekly),
             on_error=lambda exc: self._handle_error("Weekly Schedule", exc),
             employee_id=self.employee.id,
             capability="schedule.manage",
@@ -778,6 +790,7 @@ class EmployeeScheduleWidget(QWidget):
             return
         self._delete_assignment_of(self._id_at(self.weekly, row))
 
+    @in_background("Đang xóa…", done="Đã xóa")
     def _delete_assignment_of(self, assignment_id):
         if QMessageBox.question(
             self,
@@ -785,19 +798,18 @@ class EmployeeScheduleWidget(QWidget):
             "Delete selected weekly assignment?",
         ) != QMessageBox.StandardButton.Yes:
             return
-        execute_ui_operation(
+        if (yield from ui_operation(
             logger_obj=logger,
             operation="schedule.weekly.delete_assignment",
-            action=lambda: (
-                self.service.delete_week_assignment(assignment_id),
-                self.refresh_weekly(),
-            ),
+            action=lambda: self.service.delete_week_assignment(assignment_id),
             on_error=lambda exc: self._handle_error("Weekly Schedule", exc),
             employee_id=self.employee.id,
             record_id=assignment_id,
             capability="schedule.manage",
-        )
+        )):
+            show_change(self, self.refresh_weekly)
 
+    @in_background("Đang công bố…", done="Đã công bố")
     def _publish_week(self):
         if not self.editable or self._week_status not in (None, EmployeeScheduleWeek.STATUS_DRAFT):
             return
@@ -808,18 +820,17 @@ class EmployeeScheduleWidget(QWidget):
             "After publishing it is locked until explicitly re-opened.",
         ) != QMessageBox.StandardButton.Yes:
             return
-        execute_ui_operation(
+        if (yield from ui_operation(
             logger_obj=logger,
             operation="schedule.weekly.publish",
-            action=lambda: (
-                self.service.publish_week(self._week_start),
-                self.refresh_weekly(),
-            ),
+            action=lambda: self.service.publish_week(self._week_start),
             on_error=lambda exc: self._handle_error("Publish Weekly Schedule", exc),
             employee_id=self.employee.id,
             capability="schedule.manage",
-        )
+        )):
+            show_change(self, self.refresh_weekly)
 
+    @in_background("Đang khóa…", done="Đã khóa")
     def _freeze_week(self):
         if not self.editable or self._week_status != EmployeeScheduleWeek.STATUS_PUBLISHED:
             return
@@ -829,18 +840,17 @@ class EmployeeScheduleWidget(QWidget):
             "Freeze this published week as an immutable operational record?",
         ) != QMessageBox.StandardButton.Yes:
             return
-        execute_ui_operation(
+        if (yield from ui_operation(
             logger_obj=logger,
             operation="schedule.weekly.freeze",
-            action=lambda: (
-                self.service.freeze_week(self._week_start),
-                self.refresh_weekly(),
-            ),
+            action=lambda: self.service.freeze_week(self._week_start),
             on_error=lambda exc: self._handle_error("Freeze Weekly Schedule", exc),
             employee_id=self.employee.id,
             capability="schedule.manage",
-        )
+        )):
+            show_change(self, self.refresh_weekly)
 
+    @in_background("Đang mở lại…", done="Đã mở lại")
     def _override_week(self):
         if not self.editable or self._week_status not in {
             EmployeeScheduleWeek.STATUS_PUBLISHED,
@@ -861,17 +871,15 @@ class EmployeeScheduleWidget(QWidget):
             "Re-open this official week as a new DRAFT revision? This action will be audited.",
         ) != QMessageBox.StandardButton.Yes:
             return
-        execute_ui_operation(
+        if (yield from ui_operation(
             logger_obj=logger,
             operation="schedule.weekly.override",
-            action=lambda: (
-                self.service.reopen_week_for_override(self._week_start, reason),
-                self.refresh_weekly(),
-            ),
+            action=lambda: self.service.reopen_week_for_override(self._week_start, reason),
             on_error=lambda exc: self._handle_error("Schedule Override", exc),
             employee_id=self.employee.id,
             capability="schedule.manage",
-        )
+        )):
+            show_change(self, self.refresh_weekly)
 
     def _add_rule(self):
         if not self.editable:
@@ -882,7 +890,7 @@ class EmployeeScheduleWidget(QWidget):
             operation="schedule.add_rule",
             action=lambda: save_from_dialog(
                 dialog, lambda: self.service.add_rule(self.employee.id, *dialog.values())
-            ) and self.refresh_template(),
+            ) and show_change(self, self.refresh_template),
             on_error=lambda exc: self._handle_error("Schedule Template", exc),
             employee_id=self.employee.id,
             capability="schedule.manage",
@@ -896,13 +904,20 @@ class EmployeeScheduleWidget(QWidget):
             return
         self._edit_rule_of(self._id_at(self.rules, row))
 
+    @in_background()
     def _edit_rule_of(self, rule_id):
         def read():
             rules = self.service.list_rules(self.employee.id)
             return next((item for item in rules if item.id == rule_id), None)
 
-        def action():
-            dialog = ScheduleRuleDialog(self, found(read()))
+        entry = None
+
+        def read_entry():
+            nonlocal entry
+            entry = found(read())
+
+        def edit():
+            dialog = ScheduleRuleDialog(self, entry)
 
             def save():
                 values = dialog.values()
@@ -918,17 +933,18 @@ class EmployeeScheduleWidget(QWidget):
                     )
 
             if save_from_dialog(dialog, save, read):
-                self.refresh_template()
+                show_change(self, self.refresh_template)
 
-        execute_ui_operation(
+        about = dict(
             logger_obj=logger,
             operation="schedule.edit_rule",
-            action=action,
             on_error=lambda exc: self._handle_error("Schedule Template", exc),
             employee_id=self.employee.id,
             record_id=rule_id,
             capability="schedule.manage",
         )
+        if (yield from ui_operation(action=read_entry, **about)):
+            execute_ui_operation(action=edit, **about)
 
     def _delete_rule(self):
         if not self.editable:
@@ -938,24 +954,23 @@ class EmployeeScheduleWidget(QWidget):
             return
         self._delete_rule_of(self._id_at(self.rules, row))
 
+    @in_background("Đang xóa…", done="Đã xóa")
     def _delete_rule_of(self, rule_id):
         if QMessageBox.question(
             self,
             "Schedule Template",
             "Delete selected schedule rule?",
         ) == QMessageBox.StandardButton.Yes:
-            execute_ui_operation(
+            if (yield from ui_operation(
                 logger_obj=logger,
                 operation="schedule.delete_rule",
-                action=lambda: (
-                    self.service.delete_rule(rule_id),
-                    self.refresh_template(),
-                ),
+                action=lambda: self.service.delete_rule(rule_id),
                 on_error=lambda exc: self._handle_error("Schedule Template", exc),
                 employee_id=self.employee.id,
                 record_id=rule_id,
                 capability="schedule.manage",
-            )
+            )):
+                show_change(self, self.refresh_template)
 
     def _add_exception(self):
         if not self.editable:
@@ -966,7 +981,7 @@ class EmployeeScheduleWidget(QWidget):
             operation="schedule.add_exception",
             action=lambda: save_from_dialog(
                 dialog, lambda: self.service.add_exception(self.employee.id, *dialog.values())
-            ) and self.refresh_template(),
+            ) and show_change(self, self.refresh_template),
             on_error=lambda exc: self._handle_error("Schedule Template", exc),
             employee_id=self.employee.id,
             capability="schedule.manage",
@@ -980,21 +995,20 @@ class EmployeeScheduleWidget(QWidget):
             return
         self._delete_exception_of(self._id_at(self.exceptions, row))
 
+    @in_background("Đang xóa…", done="Đã xóa")
     def _delete_exception_of(self, exception_id):
         if QMessageBox.question(
             self,
             "Schedule Template",
             "Delete selected schedule exception?",
         ) == QMessageBox.StandardButton.Yes:
-            execute_ui_operation(
+            if (yield from ui_operation(
                 logger_obj=logger,
                 operation="schedule.delete_exception",
-                action=lambda: (
-                    self.service.delete_exception(exception_id),
-                    self.refresh_template(),
-                ),
+                action=lambda: self.service.delete_exception(exception_id),
                 on_error=lambda exc: self._handle_error("Schedule Template", exc),
                 employee_id=self.employee.id,
                 record_id=exception_id,
                 capability="schedule.manage",
-            )
+            )):
+                show_change(self, self.refresh_template)

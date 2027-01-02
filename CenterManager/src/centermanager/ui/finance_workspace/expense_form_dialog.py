@@ -2,6 +2,7 @@
 import logging
 from uuid import uuid4
 from datetime import date
+from collections.abc import Generator, Iterator
 from typing import Optional
 from PySide6.QtCore import QDate
 from PySide6.QtWidgets import (
@@ -10,11 +11,13 @@ from PySide6.QtWidgets import (
     QHBoxLayout, QMessageBox, QWidget, QLabel
 )
 
+from centermanager.client.read_ahead import Read
 from centermanager.core.based_on import based_on
 from centermanager.core.clock import get_clock
 from centermanager.core.wallet import WalletMappingError, resolve_wallet
 from centermanager.models.expense import Expense
 from centermanager.services.expense_service import ExpenseService, ExpenseValidationError
+from centermanager.ui.background_action import in_background
 from centermanager.ui.design_system.components import AutoClearDoubleSpinBox
 from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
 from centermanager.ui.edit_access import server_mode
@@ -23,6 +26,18 @@ logger = logging.getLogger(__name__)
 
 
 class ExpenseFormDialog(QDialog):
+    @staticmethod
+    def reads(
+        expense_service, attachment_service, expense_id: Optional[int] = None
+    ) -> Iterator[list[Read]]:
+        """What the constructor reads."""
+        reads = []
+        if expense_id is not None:
+            reads.append(Read(expense_service, "get_expense", expense_id))
+            if attachment_service is not None:
+                reads.append(Read(attachment_service, "list_attachments", "EXPENSE", expense_id))
+        yield reads
+
     def __init__(
         self,
         expense_service: ExpenseService,
@@ -242,7 +257,8 @@ class ExpenseFormDialog(QDialog):
                 self.method_combo.removeItem(personal_index)
         self.note_edit.setPlainText(exp.note or "")
 
-    def _save(self):
+    @in_background("Đang lưu…", done="Đã lưu", button="save_btn")
+    def _save(self) -> Generator:
         # FIN-04: if cash was committed, retry only failed vouchers. Never
         # re-quote an already covered month or create a second ledger entry.
         if not self._is_edit and self._saved_expense_id is not None:
@@ -279,7 +295,7 @@ class ExpenseFormDialog(QDialog):
                     description_update = None
 
                 with based_on(self._expense):
-                    self._service.update_expense(
+                    yield lambda: self._service.update_expense(
                         expense_id=self._expense_id,
                         category=category_update,
                         description=description_update,
@@ -291,7 +307,7 @@ class ExpenseFormDialog(QDialog):
                         note=note,
                     )
             else:
-                created = self._service.create_expense(
+                created = yield lambda: self._service.create_expense(
                     category=category,
                     description=description,
                     amount=amount,

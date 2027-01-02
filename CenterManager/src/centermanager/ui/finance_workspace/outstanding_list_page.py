@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from centermanager.client.read_ahead import Read
 from centermanager.core.capabilities import Capability
 from centermanager.core.clock import get_clock
 from centermanager.core.data_areas import DataArea
@@ -32,13 +33,14 @@ from centermanager.platform.collaboration import CollaborationManager
 from centermanager.platform.notification import NotificationService
 from centermanager.services.outstanding_service import OutstandingService
 from centermanager.services.tuition_detail_service import TuitionDetailService
+from centermanager.ui.background_action import in_background, opening
 from centermanager.ui.design_system import SecondaryButton
 from centermanager.ui.design_system.tokens import COLORS, SPACING
 from centermanager.ui.edit_access import restrict, server_mode
 from centermanager.ui.finance_workspace.action_state import has_capability
 from centermanager.ui.finance_workspace.tuition_detail_dialog import open_tuition_detail
 from centermanager.ui.finance_workspace.tuition_period_movement_dialog import TuitionPeriodMovementDialog
-from centermanager.ui.page_loading import Read, refresh_page
+from centermanager.ui.page_loading import Read, at_once, load_rows, refresh_page
 from centermanager.ui.record_navigation import RecordNavigator
 from centermanager.ui.remote_errors import show_not_loaded, shown_by_main_window
 from centermanager.ui.shared import DataTable, LoadingWidget, SearchToolbar, TableDensity
@@ -246,7 +248,7 @@ class OutstandingListPage(QWidget):
 
     def _view_changed(self, *_args) -> None:
         self._current_page = 1
-        self.refresh()
+        load_rows(self, self.refresh, self.data_table)
 
     def _take_scope(
         self,
@@ -357,7 +359,7 @@ class OutstandingListPage(QWidget):
     def _filters_changed(self, *_args) -> None:
         self._search_debounce.stop()
         self._current_page = 1
-        self._load_page()
+        load_rows(self, self._load_page, self.data_table)
 
     def _load_page(self) -> bool:
         """Read the page; False if the main window reports why it could not be read."""
@@ -464,7 +466,7 @@ class OutstandingListPage(QWidget):
     def _on_page_requested(self, page: int, page_size: int) -> None:
         self._current_page = page
         self._page_size = page_size
-        self._load_page()
+        load_rows(self, self._load_page, self.data_table)
 
     def _on_sort(self, key: str, ascending: bool) -> None:
         allowed = {
@@ -482,7 +484,7 @@ class OutstandingListPage(QWidget):
         self._sort_by = key
         self._sort_ascending = ascending
         self._current_page = 1
-        self._load_page()
+        load_rows(self, self._load_page, self.data_table)
 
     def _row_actions(self, row: int) -> list[RowAction]:
         if not (0 <= row < len(self._items)):
@@ -500,11 +502,12 @@ class OutstandingListPage(QWidget):
             ]
         return actions
 
+    @in_background()
     def _show_detail(self, item: OutstandingDTO) -> None:
         if item.enrollment_id is None:
             self._notify("Không xác định được Enrollment để mở chi tiết học phí.", "warning")
             return
-        dialog = open_tuition_detail(
+        dialog = yield from open_tuition_detail(
             self._detail_service, item.enrollment_id, self, as_of_date=self._as_of_date,
             can_open_student=has_capability(Capability.STUDENT_VIEW),
         )
@@ -524,8 +527,9 @@ class OutstandingListPage(QWidget):
         self.class_combo.blockSignals(class_blocked)
         self._search_debounce.stop()
         self._current_page = 1
-        self._load_page()
+        load_rows(self, self._load_page, self.data_table)
 
+    @in_background()
     def _open_movement_report(self) -> None:
         """Explicit ledger movement window, separate from cumulative balances."""
         if (self._period_configured is False or self._period_start is None
@@ -536,18 +540,23 @@ class OutstandingListPage(QWidget):
             )
             return
         try:
-            TuitionPeriodMovementDialog(
-                self._tuition_period_movement_service,
-                self._period_start,
-                self._period_end,
-                class_id=self.class_combo.currentData(),
-                parent=self,
-            ).exec()
+            (yield opening(
+                lambda: TuitionPeriodMovementDialog(
+                    self._tuition_period_movement_service,
+                    self._period_start,
+                    self._period_end,
+                    class_id=self.class_combo.currentData(),
+                    parent=self,
+                ),
+                lambda: at_once(Read(self._tuition_period_movement_service, "build", period_start=self._period_start, period_end=self._period_end, class_id=self.class_combo.currentData())),
+                title="Biến động công nợ học phí theo kỳ", size=(1150, 660),
+            )).exec()
         except Exception as exc:
             logger.exception("Tuition period movement report failed")
             if not shown_by_main_window(exc):
                 QMessageBox.critical(self, "Lỗi báo cáo biến động", str(exc))
 
+    @in_background("Đang xuất…")
     def _export_csv(self) -> None:
         if self._period_configured is False and self._view() == OutstandingService.VIEW_PERIOD_ACTIVITY:
             self._notify("Finance period is not configured.", "warning")
@@ -563,7 +572,7 @@ class OutstandingListPage(QWidget):
         if not filename.lower().endswith(".csv"):
             filename += ".csv"
         try:
-            csv_text = self._service.export_outstanding_csv(
+            csv_text = yield lambda: self._service.export_outstanding_csv(
                 **self._filter_kwargs(),
                 period_start=self._period_start,
                 on_date=self._target_date,

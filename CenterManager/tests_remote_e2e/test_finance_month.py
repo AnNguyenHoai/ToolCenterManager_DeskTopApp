@@ -55,6 +55,7 @@ def _money(text: str) -> Decimal:
 def _debt(app, enrollment_id: int) -> Decimal:
     page = app.open_finance("outstanding")
     page._on_page_requested(1, 50)
+    app.settle()
     return next(item for item in page._items if item.enrollment_id == enrollment_id).outstanding
 
 
@@ -195,12 +196,12 @@ def test_a_payment_whose_answer_was_lost_is_saved_once(
     def save_twice(dialog) -> None:
         _pay_tuition(dialog)
         network.lose_answer_to("create_income")
+        app.answer(QMessageBox, answer_box)
         app.start_action()
         dialog.save_btn.click()
         assert app.transport.sent == [CREATE_INCOME]
         assert dialog.isVisible() and dialog.unsaved_line.text() == OUTCOME_UNKNOWN_TEXT
-        app.answer(QMessageBox, answer_box)
-        app.settle()
+        assert asked == [OUTCOME_UNKNOWN_TEXT]
         dialog.save_btn.click()
         assert not dialog.isVisible()
 

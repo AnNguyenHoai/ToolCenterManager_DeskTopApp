@@ -13,6 +13,8 @@ from centermanager.services.employee_admin_management_service import (
     EmployeeAdminManagementValidationError,
 )
 from centermanager.core.current_user import get_current_user
+from centermanager.ui.background_action import in_background
+from centermanager.ui.page_loading import show_change
 
 
 class AdminEmployeeWorkDataPage(QWidget):
@@ -190,6 +192,7 @@ class AdminEmployeeWorkDataPage(QWidget):
         reason = reason.strip() if accepted else ""
         return reason if accepted and reason else None
 
+    @in_background("Đang xóa…")
     def delete_selected_employee(self):
         if not self._write_enabled or not self._is_admin(): return
         employee = self._selected_employee()
@@ -199,13 +202,14 @@ class AdminEmployeeWorkDataPage(QWidget):
         confirm = QMessageBox.question(self, "Confirm Employee Deletion", f"Delete employee {employee.employee_code} — {employee.full_name}?\n\nEmployees with operational history cannot be hard-deleted.", QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
         if confirm != QMessageBox.StandardButton.Yes: return
         try:
-            self._admin_service.delete_employee(employee.id, reason=reason)
-            self.refresh_employees(); self._notify("Employee deleted.", "success")
+            yield lambda: self._admin_service.delete_employee(employee.id, reason=reason)
+            show_change(self, self.refresh_employees); self._notify("Employee deleted.", "success")
         except (EmployeeAdminManagementAccessDeniedError, EmployeeAdminManagementValidationError) as exc:
             QMessageBox.warning(self, "Delete Employee", str(exc))
         except Exception as exc:
             QMessageBox.critical(self, "Delete Employee", f"Could not delete employee.\n\n{exc}")
 
+    @in_background("Đang mở lại…")
     def reopen_period(self):
         if not self._write_enabled or not self._is_admin(): return
         year, month = self.year.value(), self.month.currentData()
@@ -214,13 +218,14 @@ class AdminEmployeeWorkDataPage(QWidget):
         confirm = QMessageBox.question(self, "Confirm Period Re-open", f"Re-open the {month:02d}/{year} registration period?\n\nRegistrations keep their workflow status; DRAFT registrations become editable again when the period is OPEN.", QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
         if confirm != QMessageBox.StandardButton.Yes: return
         try:
-            self._admin_service.reopen_period(year, month, reason=reason)
-            self.refresh_period(); self._notify("Registration period reopened.", "success")
+            yield lambda: self._admin_service.reopen_period(year, month, reason=reason)
+            show_change(self, self.refresh_period); self._notify("Registration period reopened.", "success")
         except (EmployeeAdminManagementAccessDeniedError, EmployeeAdminManagementValidationError) as exc:
             QMessageBox.warning(self, "Re-open Registration Period", str(exc))
         except Exception as exc:
             QMessageBox.critical(self, "Re-open Registration Period", f"Could not reopen period.\n\n{exc}")
 
+    @in_background("Đang xóa…")
     def delete_selected_registration(self):
         if not self._write_enabled or not self._is_admin(): return
         registration = self._selected_registration()
@@ -230,8 +235,8 @@ class AdminEmployeeWorkDataPage(QWidget):
         confirm = QMessageBox.question(self, "Confirm Registration Deletion", f"Delete registration #{registration.id}?\n\nThe registration blocks will also be removed, but audit history is retained.", QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
         if confirm != QMessageBox.StandardButton.Yes: return
         try:
-            self._admin_service.delete_registration(registration.id, reason=reason)
-            self.refresh_period(); self._notify("Registration deleted.", "success")
+            yield lambda: self._admin_service.delete_registration(registration.id, reason=reason)
+            show_change(self, self.refresh_period); self._notify("Registration deleted.", "success")
         except (EmployeeAdminManagementAccessDeniedError, EmployeeAdminManagementValidationError) as exc:
             QMessageBox.warning(self, "Delete Registration", str(exc))
         except Exception as exc:

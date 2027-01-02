@@ -14,13 +14,10 @@ from centermanager.core.clock import get_clock
 from centermanager.core.current_user import get_current_user
 from centermanager.core.data_areas import DataArea
 from centermanager.services.employee_service import EmployeeNotFoundError, EmployeeServiceError
+from centermanager.ui.background_action import in_background, opening
 from centermanager.ui.edit_access import server_mode
 from centermanager.ui.page_loading import (
-    Read,
-    at_once,
-    load_page,
-    reads_in_background,
-    together,
+    Read, at_once, load_page, reads_in_background, show_change, together,
 )
 from centermanager.ui.record_navigation import go_back, note_origin
 from centermanager.ui.remote_errors import NOT_LOADED_TITLE, shown_by_main_window
@@ -79,8 +76,8 @@ class LazyEmployeeProfileDialog(EmployeeProfileDialog):
         self._working_time_placeholder = placeholder
         self.tabs.addTab(page, "Attendance")
 
-    def _load(self):
-        """Load identity/profile/document data without touching operational tabs."""
+    def _show_employee(self):
+        """Show identity and profile without touching operational tabs."""
         e = self.employee
         self.header.setText(e.full_name or "Employee")
         self.subheader.setText(
@@ -101,7 +98,6 @@ class LazyEmployeeProfileDialog(EmployeeProfileDialog):
         self.hire.set_value(e.hire_date)
         self._loaded_payload = self._payload()
         self._apply_edit_state()
-        self._load_documents()
 
     def _on_tab_changed(self, index):
         tab_text = self.tabs.tabText(index)
@@ -319,16 +315,22 @@ class MyEmployeeProfilePage(QWidget):
         self._write_enabled = bool(enabled)
         self.edit_btn.setEnabled(bool(self.employee) and self._write_enabled)
 
+    @in_background()
     def edit_profile(self):
         if not self.employee:
             return
         try:
-            dialog = LazyEmployeeProfileDialog(
-                self._service, self._documents, self._schedule_service, self._working_time_service,
-                self.employee, self, self_mode=True, editable=self._write_enabled
+            dialog = yield opening(
+                lambda: LazyEmployeeProfileDialog(
+                    self._service, self._documents, self._schedule_service,
+                    self._working_time_service, self.employee, self, self_mode=True,
+                    editable=self._write_enabled,
+                ),
+                lambda: at_once(Read(self._documents, "list_documents", self.employee.id)),
+                title="My Employee Profile", size=(900, 620),
             )
             if dialog.exec():
-                self.refresh()
+                show_change(self, self.refresh)
         except Exception as exc:
             logger.exception("Failed to open self-service employee profile")
             if shown_by_main_window(exc):

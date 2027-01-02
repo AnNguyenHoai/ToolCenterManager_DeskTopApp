@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (
 )
 
 from centermanager.ui.edit_access import server_mode
-from centermanager.ui.page_loading import load_page, refresh_page
+from centermanager.ui.page_loading import load_page, refresh_page, show_change
 from centermanager.ui.workspace_navigation import WorkspaceNavigation
 from centermanager.ui.workspace_header import WorkspaceHeader
 from centermanager.ui.record_navigation import go_back, note_origin
@@ -22,6 +22,7 @@ from centermanager.events.class_events import (
 )
 from centermanager.events.student_events import StudentEnrollmentChanged
 from centermanager.events.teacher_events import TeacherAssignmentChanged
+from centermanager.ui.background_action import in_background
 
 
 class ClassWorkspaceShell(QWidget):
@@ -176,6 +177,10 @@ class ClassWorkspaceShell(QWidget):
         self.domain_class_changed.emit(class_id)
 
     def _refresh_for_domain_change(self, class_id: int) -> None:
+        show_change(self, lambda: self._refresh_projections(class_id))
+        self.attendance_updated.emit()
+
+    def _refresh_projections(self, class_id: int) -> None:
         # The list and dashboard are aggregate projections and must be refreshed
         # for every class-affecting mutation.
         self.list_page.refresh()
@@ -187,8 +192,6 @@ class ClassWorkspaceShell(QWidget):
         # Only reload detail when it is currently showing the affected class.
         if self._current_class_id == class_id:
             self.detail_page.load_class(class_id)
-
-        self.attendance_updated.emit()
 
     def navigate_to(self, page_id: str) -> None:
         if page_id == "dashboard":
@@ -238,15 +241,16 @@ class ClassWorkspaceShell(QWidget):
         self.nav.set_active_page("classes")
         self.header.set_context("Class Workspace", "Class Detail")
 
+    @in_background()
     def _open_reported_session(self, class_id: int, session_id: int) -> None:
         """Open a session over the monthly report, by the rules of its class page.
 
         The page of the class is not read for it: nobody sees it here.
         """
         editable = self._write_enabled and not self.monthly_attendance_page.is_archived(class_id)
-        if self.detail_page.schedule_widget.show_session(session_id, editable=editable):
+        if (yield from self.detail_page.schedule_widget.show_session(session_id, editable=editable)):
             self._on_class_updated()
-            self.monthly_attendance_page.refresh()
+            show_change(self, self.monthly_attendance_page.refresh)
 
     def _on_back_from_detail(self) -> None:
         if not go_back(self):
@@ -262,10 +266,13 @@ class ClassWorkspaceShell(QWidget):
         self.show_class(class_id)
 
     def _on_class_updated(self) -> None:
+        show_change(self, self._refresh_overviews)
+        self.attendance_updated.emit()
+
+    def _refresh_overviews(self) -> None:
         self.list_page.refresh()
         self.overview_page.refresh()
         self.dashboard_page.refresh()
-        self.attendance_updated.emit()
 
     def show_class(self, class_id: int) -> None:
         self._on_class_selected(class_id)

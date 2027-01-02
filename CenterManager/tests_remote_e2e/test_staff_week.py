@@ -167,6 +167,7 @@ def test_from_a_new_account_to_a_closed_one(server, database) -> None:
     def close_account(app) -> None:
         page = _open(app, "admin", "users")
         page._toggle_active(user.id, False)
+        app.settle()
         assert not next(item for item in page._filtered if item.id == user.id).is_active
         with pytest.raises(SessionExpired):
             registrations.list_for_employee(employee.id, next_week)

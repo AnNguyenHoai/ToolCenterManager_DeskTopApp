@@ -23,9 +23,11 @@ from centermanager.models.student import Student
 from centermanager.services.attendance_service import AttendanceService
 from centermanager.services.class_service import ClassService
 from centermanager.ui.attendance_labels import ATTENDANCE_LABELS
+from centermanager.ui.background_action import in_background, opening
 from centermanager.ui.contract_renewal_dialog import ContractRenewalDialog, may_renew
 from centermanager.ui.design_system.tokens import COLORS, SPACING
 from centermanager.ui.edit_access import can, holds, restrict
+from collections.abc import Generator
 
 SAVE_METHOD = "AttendanceService.save_session_attendance"
 
@@ -279,11 +281,14 @@ class SessionAttendanceWidget(QWidget):
             names += f" và {len(unmarked) - _NAMES_IN_A_MESSAGE} em khác"
         return f"Hãy điểm danh đủ mọi học sinh rồi lưu. Còn thiếu: {names}."
 
-    def save(self) -> None:
-        """Save the whole sheet over the rows it was filled from, or raise."""
+    def save(self) -> Generator:
+        """Save the whole sheet over the rows it was filled from, or raise.
+
+        Steps of a handler ``in_background``: ``yield from`` them.
+        """
         entered = self._entered()
         with based_on(*self._attendances):
-            self._attendances = self._attendance_service.save_session_attendance(
+            self._attendances = yield lambda: self._attendance_service.save_session_attendance(
                 session_id=self._session_id,
                 attendance_rows={
                     student.id: {
@@ -296,14 +301,19 @@ class SessionAttendanceWidget(QWidget):
             )
         self._loaded = entered
 
+    @in_background()
     def _renew(self) -> None:
         if self.has_unsaved_input():
             QMessageBox.information(
                 self, "Gia hạn hợp đồng", "Hãy lưu điểm danh đang nhập trước khi gia hạn."
             )
             return
-        dialog = ContractRenewalDialog(
-            self._class_service, self._class_id, self, student_ids=self._ran_out
+        dialog = yield opening(
+            lambda: ContractRenewalDialog(
+                self._class_service, self._class_id, self, student_ids=self._ran_out
+            ),
+            lambda: ContractRenewalDialog.reads(self._class_service, self._class_id),
+            title="Gia hạn hợp đồng", size=(1040, 480),
         )
         renewed = []
         dialog.renewed.connect(lambda: renewed.append(True))

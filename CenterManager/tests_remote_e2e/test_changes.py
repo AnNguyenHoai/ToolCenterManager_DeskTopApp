@@ -69,9 +69,10 @@ def test_the_window_hears_of_the_changes_of_others_only(app, server, database) -
         listener = Listener(app)
         # The own change is no news.
         students = app.window._student_service
-        student = students.get_student(database.ids.student)
-        with based_on(student):
-            students.update_student(student.id, notes="Mine")
+        with app.calls_of_the_test():
+            student = students.get_student(database.ids.student)
+            with based_on(student):
+                students.update_student(student.id, notes="Mine")
         asked = app.transport.asked_for_changes
         assert _wait(lambda: app.transport.asked_for_changes >= asked + 2, 2 * SOON)
         app.settle()

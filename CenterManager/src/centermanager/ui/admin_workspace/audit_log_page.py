@@ -3,7 +3,7 @@ from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QWidget,QVBoxLayout,QHBoxLayout,QComboBox
 from centermanager.ui.design_system import SearchBar, SecondaryButton
 from centermanager.ui.edit_access import server_mode
-from centermanager.ui.page_loading import Read, refresh_page
+from centermanager.ui.page_loading import Read, load_rows, refresh_page
 from centermanager.ui.remote_errors import show_not_loaded, shown_by_main_window
 from centermanager.ui.shared import DataTable
 from centermanager.ui.shared.row_actions import RowAction, offer_row_actions
@@ -15,12 +15,12 @@ class AuditLogPage(QWidget):
     SHOWN_AREAS = frozenset()  # Every action anywhere writes a line; "Refresh" reads it.
 
     def __init__(self, audit_service, notification_service=None, parent: Optional[QWidget]=None):
-        super().__init__(parent); self._service=audit_service; self._logs=[]
+        super().__init__(parent); self._service=audit_service; self._logs=[]; self._page=1
         # One call for a typed word instead of one for each letter.
         self._search_debounce=QTimer(self); self._search_debounce.setSingleShot(True); self._search_debounce.setInterval(300)
-        self._search_debounce.timeout.connect(self._load_page)
+        self._search_debounce.timeout.connect(self._show_page)
         self._setup_ui()
-        if server_mode(): self.data_table.page_requested.connect(self._load_page)
+        if server_mode(): self.data_table.page_requested.connect(self._show_page)
         else: self.refresh()
     def _setup_ui(self):
         l=QVBoxLayout(self); l.setContentsMargins(0,0,0,0)
@@ -50,7 +50,8 @@ class AuditLogPage(QWidget):
         )
     def page_reads(self):
         yield [Read(
-            self._service, "search_logs_page", **self._page_request(1, self.data_table.page_size)
+            self._service, "search_logs_page",
+            **self._page_request(self._page, self.data_table.page_size),
         )]
     def refresh(self):
         if server_mode(): self._load_page()
@@ -59,12 +60,14 @@ class AuditLogPage(QWidget):
         if server_mode(): self._search_debounce.start()
         else: self._apply()
     def _on_filter(self, _text):
-        if server_mode(): self._load_page()
+        if server_mode(): self._show_page()
         else: self._apply()
-    def _load_page(self, page=1, page_size=None):
+    def _show_page(self, page=1, _page_size=None):
+        self._search_debounce.stop(); self._page=page
+        load_rows(self, self._load_page, self.data_table)
+    def _load_page(self):
         """Read one page of the records that match the filters; the server searches."""
-        self._search_debounce.stop()
-        size=page_size or self.data_table.page_size
+        page,size=self._page,self.data_table.page_size
         try:
             logs,total=self._service.search_logs_page(**self._page_request(page, size))
         except Exception as exc:

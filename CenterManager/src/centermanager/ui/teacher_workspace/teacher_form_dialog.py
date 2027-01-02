@@ -16,6 +16,7 @@ from centermanager.core.based_on import based_on
 from centermanager.core.clock import get_clock
 from centermanager.models.teacher import Teacher
 from centermanager.services.teacher_service import TeacherService, TeacherValidationError
+from centermanager.ui.background_action import in_background
 from centermanager.ui.optional_date import OptionalDateEdit
 from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
 from centermanager.ui.unsaved_line import UnsavedLine
@@ -138,6 +139,7 @@ class TeacherFormDialog(QDialog):
             max(self.status_combo.findText(teacher.status or "ACTIVE"), 0)
         )
 
+    @in_background("Đang lưu…", done="Đã lưu", button="save_btn")
     def _save(self) -> None:
         self.unsaved_line.clear()
         full_name = self.full_name_edit.text().strip()
@@ -152,7 +154,7 @@ class TeacherFormDialog(QDialog):
         try:
             if self._is_edit:
                 with based_on(self._teacher):
-                    self._service.update_teacher(
+                    yield lambda: self._service.update_teacher(
                         teacher_id=self._teacher_id,
                         full_name=full_name,
                         gender=gender,
@@ -164,7 +166,7 @@ class TeacherFormDialog(QDialog):
                         status=status,
                     )
             else:
-                self._service.create_teacher(
+                yield lambda: self._service.create_teacher(
                     full_name=full_name,
                     gender=gender,
                     date_of_birth=dob,

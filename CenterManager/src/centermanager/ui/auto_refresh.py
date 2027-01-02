@@ -17,6 +17,7 @@ from PySide6.QtWidgets import QApplication, QDialog, QWidget
 from shiboken6 import isValid
 
 from centermanager.events.server_events import ServerDataChanged
+from centermanager.ui.background import action_is_waiting
 from centermanager.ui.view_state import ViewState
 
 if TYPE_CHECKING:
@@ -86,6 +87,7 @@ class AutoRefresh(QObject):
             self._window.isMinimized()
             or bool(self._open_dialogs())
             or QApplication.activePopupWidget() is not None
+            or action_is_waiting()
             or QApplication.mouseButtons() != Qt.MouseButton.NoButton
         )
 

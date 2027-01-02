@@ -15,7 +15,11 @@ from centermanager.core.based_on import based_on
 from centermanager.core.clock import get_clock
 from centermanager.core.data_areas import DataArea
 from centermanager.models.employee_working_time import EmployeeWorkingTimeEntry
-from centermanager.ui.employee_workspace.error_boundary import execute_ui_operation
+from centermanager.ui.background_action import in_background
+from centermanager.ui.employee_workspace.error_boundary import (
+    execute_ui_operation,
+    ui_operation,
+)
 from centermanager.ui.employee_workspace.saving_dialog import SavingDialog, save_from_dialog
 from centermanager.ui.employee_workspace.table_layout import (
     CENTER,
@@ -26,7 +30,7 @@ from centermanager.ui.employee_workspace.table_layout import (
     set_employee_row,
 )
 
-from centermanager.ui.page_loading import Read
+from centermanager.ui.page_loading import Read, load_rows, show_change
 from centermanager.ui.shared.row_actions import RowAction, offer_row_actions
 from centermanager.ui.optional_date import OptionalTimeEdit
 from centermanager.ui.remote_errors import NOT_LOADED_TITLE, shown_by_main_window
@@ -137,7 +141,9 @@ class EmployeeWorkingTimeWidget(QWidget):
         self.month.setCalendarPopup(True)
         self.month.setDisplayFormat("MM/yyyy")
         self.month.setDate(get_clock().today())
-        self.month.dateChanged.connect(self.refresh)
+        self.month.dateChanged.connect(
+            lambda _date: load_rows(self, self.refresh, self.table)
+        )
         controls.addWidget(QLabel("Month"))
         controls.addWidget(self.month)
 
@@ -275,7 +281,7 @@ class EmployeeWorkingTimeWidget(QWidget):
             operation="working_time.create_booking",
             action=lambda: save_from_dialog(
                 dialog, lambda: self.service.create_booking(self.employee.id, *dialog.values())
-            ) and self.refresh(),
+            ) and show_change(self, self.refresh),
             on_error=lambda exc: self._handle_error("Working Time", exc),
             employee_id=self.employee.id,
             capability="working_time.manage",
@@ -287,13 +293,20 @@ class EmployeeWorkingTimeWidget(QWidget):
             return
         self._edit_entry(self._entry_id_at(row))
 
+    @in_background()
     def _edit_entry(self, entry_id):
         def read():
             entries = self.service.list_entries(self.employee.id)
             return next((e for e in entries if e.id == entry_id), None)
 
-        def action():
-            dialog = WorkingTimeBookingDialog(self, found(read()))
+        entry = None
+
+        def read_entry():
+            nonlocal entry
+            entry = found(read())
+
+        def edit():
+            dialog = WorkingTimeBookingDialog(self, entry)
 
             def save():
                 values = dialog.values()
@@ -308,17 +321,18 @@ class EmployeeWorkingTimeWidget(QWidget):
                     )
 
             if save_from_dialog(dialog, save, read):
-                self.refresh()
+                show_change(self, self.refresh)
 
-        execute_ui_operation(
+        about = dict(
             logger_obj=logger,
             operation="working_time.update_booking",
-            action=action,
             on_error=lambda exc: self._handle_error("Working Time", exc),
             employee_id=self.employee.id,
             record_id=entry_id,
             capability="working_time.manage",
         )
+        if (yield from ui_operation(action=read_entry, **about)):
+            execute_ui_operation(action=edit, **about)
 
     def _delete(self):
         row = self.table.currentRow()
@@ -326,13 +340,14 @@ class EmployeeWorkingTimeWidget(QWidget):
             return
         self._delete_entry(self._entry_id_at(row))
 
+    @in_background("Đang xóa…", done="Đã xóa")
     def _delete_entry(self, entry_id):
         if QMessageBox.question(
             self,
             "Delete working time",
             "Delete selected working-time entry?",
         ) == QMessageBox.StandardButton.Yes:
-            if execute_ui_operation(
+            if (yield from ui_operation(
                 logger_obj=logger,
                 operation="working_time.delete_entry",
                 action=lambda: self.service.delete_entry(entry_id),
@@ -340,20 +355,22 @@ class EmployeeWorkingTimeWidget(QWidget):
                 employee_id=self.employee.id,
                 record_id=entry_id,
                 capability="working_time.manage",
-            ):
-                self.refresh()
+            )):
+                show_change(self, self.refresh)
 
+    @in_background("Đang ghi…", done="Đã ghi giờ vào")
     def _check_in(self):
-        if execute_ui_operation(
+        if (yield from ui_operation(
             logger_obj=logger,
             operation="working_time.check_in",
             action=lambda: self.service.check_in(self.employee.id),
             on_error=lambda exc: self._handle_error("Check In", exc),
             employee_id=self.employee.id,
             capability="working_time.create.self",
-        ):
-            self.refresh()
+        )):
+            show_change(self, self.refresh)
 
+    @in_background("Đang ghi…", done="Đã ghi giờ ra")
     def _check_out(self):
         def action():
             today = get_clock().today()
@@ -367,12 +384,12 @@ class EmployeeWorkingTimeWidget(QWidget):
                 )
             self.service.check_out(open_rows[0].id)
 
-        if execute_ui_operation(
+        if (yield from ui_operation(
             logger_obj=logger,
             operation="working_time.check_out",
             action=action,
             on_error=lambda exc: self._handle_error("Check Out", exc),
             employee_id=self.employee.id,
             capability="working_time.create.self",
-        ):
-            self.refresh()
+        )):
+            show_change(self, self.refresh)

@@ -24,6 +24,7 @@ from centermanager.services.exceptions import (
     StudentValidationError,
 )
 from centermanager.services.student_service import StudentService
+from centermanager.ui.background_action import in_background
 from centermanager.ui.design_system import (
     Button,
     ButtonVariant,
@@ -239,6 +240,7 @@ class StudentFormDialog(QDialog):
         self.level_edit.setText(student.current_level or "")
         self.notes_edit.setPlainText(student.notes or "")
 
+    @in_background("Đang lưu…", done="Đã lưu", button="save_btn")
     def _save(self) -> None:
         full_name = self.full_name_edit.text().strip()
         preferred_name = self.preferred_name_edit.text().strip() or None
@@ -259,7 +261,7 @@ class StudentFormDialog(QDialog):
         try:
             if self._is_edit:
                 with based_on(self._student):
-                    self._service.update_student(
+                    yield lambda: self._service.update_student(
                         student_id=self._student_id,
                         full_name=full_name,
                         preferred_name=preferred_name,
@@ -270,7 +272,7 @@ class StudentFormDialog(QDialog):
                     )
                 logger.info("Updated student %s", self._student_id)
             else:
-                self._service.create_student(
+                yield lambda: self._service.create_student(
                     full_name=full_name,
                     preferred_name=preferred_name,
                     date_of_birth=dob,

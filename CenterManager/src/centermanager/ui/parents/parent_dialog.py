@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
 from centermanager.core.based_on import based_on
 from centermanager.models.parent import Parent, RelationshipType
 from centermanager.services.parent_service import ParentService, ParentValidationError
+from centermanager.ui.background_action import in_background
 from centermanager.ui.save_errors import save_error_text
 from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
 from centermanager.ui.unsaved_line import UnsavedLine, found
@@ -152,6 +153,7 @@ class ParentDialog(QDialog):
         self.notes_edit.setPlainText(parent.notes or "")
         self.primary_check.setChecked(parent.is_primary_contact)
 
+    @in_background("Đang lưu…", button="save_btn")
     def _save(self) -> None:
         self.unsaved_line.clear()
         name = self.name_edit.text().strip()
@@ -169,7 +171,7 @@ class ParentDialog(QDialog):
                 if relationship == self._parent.relation_type:
                     relationship = None  # An old value may not be one of the choices.
                 with based_on(self._parent):
-                    self._service.update_parent(
+                    yield lambda: self._service.update_parent(
                         parent_id=self._parent_id,
                         name=name,
                         relationship=relationship,
@@ -181,7 +183,7 @@ class ParentDialog(QDialog):
                         is_primary_contact=is_primary,
                     )
             else:
-                self._service.create_parent(
+                yield lambda: self._service.create_parent(
                     student_id=self._student_id,
                     name=name,
                     relationship=relationship,

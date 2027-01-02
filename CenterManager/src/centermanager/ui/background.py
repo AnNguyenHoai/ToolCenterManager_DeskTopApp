@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 """Work that would freeze the window, in a thread of its own.
 
-For the sign-in, for what a page reads when it is opened (``page_loading``) and for files
-in server mode, those made from what services return included (TECH-110c). Every other
-service call stays on the GUI thread.
+For the sign-in, for what a page reads (``page_loading``), for what the user does on it
+(``background_action``) and for files in server mode, those made from what services return
+included (TECH-110c).
 """
 from __future__ import annotations
 
@@ -41,6 +41,22 @@ class _GuiThread(QObject):
 _gui_thread: Optional[_GuiThread] = None
 # What closing the app would cut off: one text for each. Only the GUI thread touches it.
 _unfinished: dict[object, str] = {}
+
+
+# Actions of the user that hold their window until the server has answered.
+_waiting_actions: set[object] = set()
+
+
+def set_waiting(action: object, waiting: bool) -> None:
+    if waiting:
+        _waiting_actions.add(action)
+    else:
+        _waiting_actions.discard(action)
+
+
+def action_is_waiting() -> bool:
+    """Whether a page must leave its rows alone, because an action speaks of them."""
+    return bool(_waiting_actions)
 
 
 def unfinished_work() -> list[str]:
@@ -104,4 +120,7 @@ def run_in_background(
     return thread
 
 
-__all__ = ["abandon_unfinished_work", "run_in_background", "unfinished_work"]
+__all__ = [
+    "abandon_unfinished_work", "action_is_waiting", "run_in_background", "set_waiting",
+    "unfinished_work",
+]

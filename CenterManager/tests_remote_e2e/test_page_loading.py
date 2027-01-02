@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 )
 from sqlalchemy import select, update
 
+import centermanager.ui.background_action as background_action
 import centermanager.ui.page_loading as page_loading
 from centermanager.client import RemoteBackend
 from centermanager.models.parent import Parent
@@ -156,13 +157,16 @@ def test_read_ahead_a_page_shows_the_same_as_read_directly(
             ahead = _content(page)
 
             loader, window.page_loader = window.page_loader, None
+            background_action.act_in_background(None)
             try:
-                window.reload_current_page()
-                app.settle()
+                with app.calls_of_the_test():
+                    window.reload_current_page()
+                    app.settle()
                 assert asked_by_the_window, f"{name} was not read directly"
                 assert _content(page) == ahead, name
             finally:
                 window.page_loader = loader
+                background_action.act_in_background(window._backend)
             seen += 1
         assert seen >= (30 if role == "admin" else 4)
 
@@ -217,9 +221,10 @@ def test_an_unchanged_page_opens_again_without_asking(link, start_other, databas
         # This computer saves something.
         app.students.navigate_to("dashboard")
         app.settle()
-        window._student_note_service.create_note(
-            student_id=ids.student, note_type="General", content="Written here"
-        )
+        with app.calls_of_the_test():
+            window._student_note_service.create_note(
+                student_id=ids.student, note_type="General", content="Written here"
+            )
         app.start_action()
         app.students.navigate_to("students")
         app.settle()
@@ -440,6 +445,7 @@ def _colors(image: QImage) -> set[int]:
 def test_what_the_user_sees_while_a_page_is_read_again(link) -> None:
     line = link(round_trip=0.4)
     app = DesktopApp(line.url)
+    app.waits_after_clicks = False
 
     def work(app) -> None:
         page = app.open_classes().list_page

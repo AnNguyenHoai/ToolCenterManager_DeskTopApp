@@ -12,13 +12,14 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtGui import QAction
 
+from centermanager.client.read_ahead import Read
 from centermanager.core.data_areas import DataArea
 from centermanager.models.class_ import Class
 from centermanager.services.class_service import ClassService
 from centermanager.services.class_timeline_service import ClassTimelineService
 from centermanager.services.teacher_assignment_service import TeacherAssignmentService
 from centermanager.ui.design_system.foundation import ButtonVariant, Toolbar
-from centermanager.ui.page_loading import Read, refresh_page
+from centermanager.ui.page_loading import Read, at_once, refresh_page, show_change
 from centermanager.ui.shared.row_actions import RowAction, add_row_actions
 from centermanager.ui.shared import (
     BulkActionBar, DataTable, LoadingWidget, SearchToolbar, TableDensity
@@ -28,6 +29,7 @@ from centermanager.ui.class_workspace.contract_alerts import alert_text
 from centermanager.ui.class_workspace.class_detail_page import ClassDetailPage
 from centermanager.platform.collaboration import CollaborationManager
 from centermanager.platform.notification import NotificationService
+from centermanager.ui.background_action import in_background, opening
 from centermanager.ui.edit_access import restrict, server_mode
 from centermanager.ui.save_errors import save_error_text
 from centermanager.ui.remote_errors import shown_by_main_window
@@ -273,6 +275,7 @@ class ClassListPage(QWidget):
             lines.append(f"và {others} lớp khác")
         return "\n".join(lines)
 
+    @in_background("Đang lưu trữ…", done="Đã lưu trữ")
     def _bulk_archive(self) -> None:
         if not self._selected_ids:
             return
@@ -280,7 +283,7 @@ class ClassListPage(QWidget):
             self._notification_service.notify("You must be in WRITE mode to archive classes.", "warning")
             return
         try:
-            summaries = [
+            summaries = yield lambda: [
                 self._class_service.preview_archive_class(cid)
                 for cid in self._selected_ids
             ]
@@ -315,7 +318,7 @@ class ClassListPage(QWidget):
         if reply == QMessageBox.StandardButton.Yes:
             try:
                 for cid, impact in zip(self._selected_ids, summaries):
-                    self._class_service.archive_class(
+                    yield lambda: self._class_service.archive_class(
                         cid, expected_finance_impact={
                             key: impact[key]
                             for key in (
@@ -326,7 +329,7 @@ class ClassListPage(QWidget):
                         },
                     )
                 self._clear_selection()
-                self.refresh()
+                show_change(self, self.refresh)
             except Exception as e:
                 logger.exception("Bulk archive failed")
                 if not shown_by_main_window(e):
@@ -376,20 +379,26 @@ class ClassListPage(QWidget):
 
         menu.exec(pos)
 
+    @in_background()
     def _edit_class(self, class_id: int) -> None:
         if not self._collaboration_manager.ensure_write():
             self._notification_service.notify("You must be in WRITE mode to edit.", "warning")
             return
-        dialog = ClassFormDialog(self._class_service, class_id=class_id, parent=self)
+        dialog = yield opening(
+            lambda: ClassFormDialog(self._class_service, class_id=class_id, parent=self),
+            lambda: at_once(Read(self._class_service, "get_class", class_id)),
+            title="Edit Class", size=(560, 620),
+        )
         if dialog.exec() == ClassFormDialog.DialogCode.Accepted:
-            self.refresh()
+            show_change(self, self.refresh)
 
+    @in_background("Đang lưu trữ…", done="Đã lưu trữ")
     def _archive_class(self, class_id: int) -> None:
         if not self._collaboration_manager.ensure_write():
             self._notification_service.notify("You must be in WRITE mode to archive.", "warning")
             return
         try:
-            impact = self._class_service.preview_archive_class(class_id)
+            impact = yield lambda: self._class_service.preview_archive_class(class_id)
         except Exception as exc:
             logger.exception("Archive impact preview failed")
             if not shown_by_main_window(exc):
@@ -443,7 +452,7 @@ class ClassListPage(QWidget):
         )
         if reply == QMessageBox.StandardButton.Yes:
             try:
-                self._class_service.archive_class(
+                yield lambda: self._class_service.archive_class(
                     class_id, expected_finance_impact={
                         key: impact[key]
                         for key in (
@@ -453,7 +462,7 @@ class ClassListPage(QWidget):
                         )
                     },
                 )
-                self.refresh()
+                show_change(self, self.refresh)
             except Exception as e:
                 logger.exception("Archive failed")
                 if not shown_by_main_window(e):
@@ -461,6 +470,7 @@ class ClassListPage(QWidget):
                         self, "Error", save_error_text(e, "Failed to archive class.")
                     )
 
+    @in_background("Đang khôi phục…", done="Đã khôi phục")
     def _restore_class(self, class_id: int) -> None:
         if not self._collaboration_manager.ensure_write():
             self._notification_service.notify(
@@ -475,8 +485,8 @@ class ClassListPage(QWidget):
         )
         if reply == QMessageBox.StandardButton.Yes:
             try:
-                self._class_service.restore_class(class_id)
-                self.refresh()
+                yield lambda: self._class_service.restore_class(class_id)
+                show_change(self, self.refresh)
             except Exception as exc:
                 logger.exception("Restore failed")
                 if not shown_by_main_window(exc):
@@ -490,7 +500,7 @@ class ClassListPage(QWidget):
             return
         dialog = ClassFormDialog(self._class_service, parent=self)
         if dialog.exec() == ClassFormDialog.DialogCode.Accepted:
-            self.refresh()
+            show_change(self, self.refresh)
 
     def set_write_enabled(self, enabled: bool) -> None:
         self.add_btn.setEnabled(enabled)

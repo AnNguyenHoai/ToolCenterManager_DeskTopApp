@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtCore import Qt
 
+from centermanager.ui.background_action import fill_when_read, in_background
 from centermanager.ui.edit_access import restrict, server_mode
 from centermanager.ui.file_transfer import (
     SAVE_AS_LABEL, FileTransfer, NotOpenedError, can_repeat,
@@ -88,18 +89,22 @@ class VoucherAttachmentWidget(QGroupBox):
         return len(self._attachments) + len(self._pending)
 
     def reload(self) -> None:
-        self.list_widget.clear()
-        self._attachments = []
-        self.hint.setText(_HINT)
+        attachments, hint = [], _HINT
         if self._entity_id is not None:
             try:
-                self._attachments = list(self._service.list_attachments(self._entity_type, self._entity_id))
+                attachments = list(self._service.list_attachments(self._entity_type, self._entity_id))
             except Exception as exc:
                 logger.exception("Failed to load vouchers")
                 reason = unsaved_text(exc, "Không tải được chứng từ") if (
                     shown_by_main_window(exc)
                 ) else f"Không tải được chứng từ: {exc}"
-                self.hint.setText(reason)
+                hint = reason
+        self._attachments = attachments
+        self.hint.setText(hint)
+        self._show_list()
+
+    def _show_list(self) -> None:
+        self.list_widget.clear()
         for attachment in self._attachments:
             item = QListWidgetItem(f"{attachment.original_filename}  ({attachment.size_bytes / 1024:,.0f} KB)")
             item.setData(Qt.ItemDataRole.UserRole, ("saved", attachment))
@@ -153,7 +158,7 @@ class VoucherAttachmentWidget(QGroupBox):
                     self._service.add_attachment(self._entity_type, self._entity_id, prepared, original_filename=name)
             except Exception as exc:
                 errors.append(f"{name}: {exc}")
-            self.reload()
+            self._show_list() if pending else self.reload()
         if errors:
             QMessageBox.warning(self, "Chứng từ", "\n".join(errors))
         if self._entity_id is not None and self._pending:
@@ -191,10 +196,11 @@ class VoucherAttachmentWidget(QGroupBox):
             self._pending = (
                 repeatable if on_complete is None else [file for file, _error in unsent]
             )
-            self.reload()
+            if not unsent and on_complete is not None:
+                on_complete()
+                return
+            fill_when_read(self, self.reload)
             if not unsent:
-                if on_complete is not None:
-                    on_complete()
                 return
             self.transfer.show_problem(
                 "\n".join(filter(None, (saved, _unsent_text(unsent)))),
@@ -258,6 +264,7 @@ class VoucherAttachmentWidget(QGroupBox):
     def _fetch(self, attachment):
         return lambda: self._service.open_attachment(self._entity_type, attachment.id)
 
+    @in_background("Đang xóa…", done="Đã xóa")
     def _remove_selected(self) -> None:
         selected = self._selected()
         if selected is None:
@@ -265,7 +272,7 @@ class VoucherAttachmentWidget(QGroupBox):
         kind, value = selected
         if kind == "pending":
             self._pending = [(path, name) for path, name in self._pending if path != value]
-            self.reload()
+            self._show_list()
             return
         answer = QMessageBox.question(
             self, "Ẩn chứng từ",
@@ -274,13 +281,13 @@ class VoucherAttachmentWidget(QGroupBox):
         if answer != QMessageBox.StandardButton.Yes:
             return
         try:
-            self._service.remove_attachment(value.id)
+            yield lambda: self._service.remove_attachment(value.id)
         except Exception as exc:
             if shown_by_main_window(exc):
                 self.transfer.show_problem(unsaved_text(exc, "Chưa ẩn được chứng từ"))
             else:
                 QMessageBox.warning(self, "Chứng từ", str(exc))
-        self.reload()
+        yield self.reload
 
 
 def _unsent_text(unsent) -> str:

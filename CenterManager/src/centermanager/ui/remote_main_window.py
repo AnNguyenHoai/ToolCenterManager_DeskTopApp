@@ -21,6 +21,7 @@ from centermanager.core.version import APPLICATION_VERSION
 from centermanager.models.permission import PermissionDefinitions
 from centermanager.services.employee_service import EmployeeService
 from centermanager.ui.auto_refresh import AutoRefresh, has_unsaved_input
+from centermanager.ui.background_action import act_in_background
 from centermanager.ui.backup_status_line import BackupWarningLine
 from centermanager.ui.design_system.foundation import Button, ButtonVariant, ComponentSize, EmptyState
 from centermanager.ui.design_system.tokens import COLORS, FONT_FAMILY, SPACING, TYPOGRAPHY
@@ -143,6 +144,7 @@ class RemoteMainWindow(MainWindow):
         """From now on pages are read in the background (D-030)."""
         self.page_loader = PageLoader(self, self._backend, self._event_bus)
         self.page_loader.already_filled(self.home_page)
+        act_in_background(self._backend)
 
     # ===== Composition =====
 
@@ -319,6 +321,7 @@ class RemoteMainWindow(MainWindow):
         self._auto_refresh.stop()
         if self.page_loader is not None:
             self.page_loader.stop()
+            act_in_background(None)
 
     def show_connection_problem(self, text: str) -> None:
         self.connection_banner.show_problem(text)

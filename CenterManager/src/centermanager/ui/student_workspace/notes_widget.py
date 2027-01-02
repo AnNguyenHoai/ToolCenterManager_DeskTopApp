@@ -8,11 +8,14 @@ from PySide6.QtWidgets import (
     QDialog, QFormLayout, QDialogButtonBox
 )
 
+from centermanager.client.read_ahead import Read
 from centermanager.core.based_on import based_on
 from centermanager.models.note import Note, NoteType
 from centermanager.services.student_note_service import StudentNoteService
+from centermanager.ui.background_action import in_background, opening
 from centermanager.ui.design_system.tokens import COLORS, TYPOGRAPHY, SPACING, BORDER_RADIUS
 from centermanager.ui.edit_access import restrict
+from centermanager.ui.page_loading import at_once, show_change
 from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
 from centermanager.ui.unsaved_line import UnsavedLine, found
 
@@ -118,6 +121,7 @@ class NoteEditDialog(QDialog):
         self.type_combo.setCurrentIndex(max(self.type_combo.findText(note.note_type), 0))
         self.content_edit.setPlainText(note.content)
 
+    @in_background("Đang lưu…", done="Đã lưu")
     def _save(self) -> None:
         self.unsaved_line.clear()
         note_type = self.type_combo.currentText()
@@ -127,7 +131,7 @@ class NoteEditDialog(QDialog):
             return
         try:
             with based_on(self._note):
-                self._service.update_note(self._note_id, note_type, content)
+                yield lambda: self._service.update_note(self._note_id, note_type, content)
             self.accept()
         except Exception as e:
             if not self.unsaved_line.explain(e):
@@ -280,19 +284,30 @@ class NotesWidget(QWidget):
             return
         dialog = NoteDialog(self._service, self._student_id, parent=self)
         if dialog.exec() == QDialog.DialogCode.Accepted:
-            self._load_notes()
+            show_change(self, self._load_notes)
             self.note_changed.emit()
 
+    @in_background()
     def _on_view_note(self, note_id: int) -> None:
-        dialog = NoteDetailDialog(self._service, note_id, parent=self)
+        dialog = yield opening(
+            lambda: NoteDetailDialog(self._service, note_id, parent=self),
+            lambda: at_once(Read(self._service, "get_note_by_id", note_id)),
+            title="Note Details", size=(500, 400),
+        )
         dialog.exec()
 
+    @in_background()
     def _edit_note(self, note_id: int) -> None:
-        dialog = NoteEditDialog(self._service, note_id, parent=self)
+        dialog = yield opening(
+            lambda: NoteEditDialog(self._service, note_id, parent=self),
+            lambda: at_once(Read(self._service, "get_note_by_id", note_id)),
+            title="Edit Note", size=(500, 400),
+        )
         if dialog.exec() == QDialog.DialogCode.Accepted:
-            self._load_notes()
+            show_change(self, self._load_notes)
             self.note_changed.emit()
 
+    @in_background("Đang xóa…", done="Đã xóa")
     def _delete_note(self, note_id: int) -> None:
         reply = QMessageBox.question(
             self,
@@ -302,8 +317,8 @@ class NotesWidget(QWidget):
         )
         if reply == QMessageBox.StandardButton.Yes:
             try:
-                self._service.delete_note(note_id)
-                self._load_notes()
+                yield lambda: self._service.delete_note(note_id)
+                show_change(self, self._load_notes)
                 self.note_changed.emit()
             except Exception as e:
                 if not shown_by_main_window(e):
@@ -346,6 +361,7 @@ class NoteDialog(QDialog):
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
 
+    @in_background("Đang lưu…", done="Đã lưu")
     def _save(self) -> None:
         self.unsaved_line.clear()
         note_type = self.type_combo.currentText()
@@ -354,7 +370,7 @@ class NoteDialog(QDialog):
             QMessageBox.warning(self, "Validation", "Content cannot be empty.")
             return
         try:
-            self._service.create_note(self._student_id, note_type, content)
+            yield lambda: self._service.create_note(self._student_id, note_type, content)
             self.accept()
         except Exception as e:
             self.unsaved_line.explain(e)

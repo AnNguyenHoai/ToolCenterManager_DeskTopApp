@@ -39,7 +39,8 @@ def add_student(app: DesktopApp, name: str) -> None:
 
 def work_with(app: DesktopApp, name: str) -> None:
     """Note, enrollment and withdrawal of the student with this name."""
-    students, _total = app.window._student_service.search_students_page(search_text=name)
+    with app.calls_of_the_test():
+        students, _total = app.window._student_service.search_students_page(search_text=name)
     page = app.open_student(students[0].id)
 
     def note(dialog) -> None:

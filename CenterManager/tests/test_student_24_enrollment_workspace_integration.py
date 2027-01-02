@@ -54,7 +54,8 @@ def test_24_failed_publish_does_not_deliver_reports():
 def test_24_synced_runtime_reloads_current_student_and_enrollment_surface():
     assert "self.student_workspace.refresh_current_student()" in MAIN
     shell_refresh = SHELL[SHELL.index("def refresh_current_student"):SHELL.index("@property", SHELL.index("def refresh_current_student"))]
-    assert "self.detail_page.load_student(self._current_student_id)" in shell_refresh
+    assert "student_id = self._current_student_id" in shell_refresh
+    assert "show_change(self, lambda: self.detail_page.load_student(student_id))" in shell_refresh
     assert "self.enrollment_widget.set_student(student.id)" in DETAIL
 
 def test_24_reload_required_refreshes_student_workspace():

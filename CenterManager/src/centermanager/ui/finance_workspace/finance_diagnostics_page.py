@@ -22,7 +22,7 @@ from centermanager.services.finance_diagnostics_service import FinanceDiagnostic
 from centermanager.ui.design_system import SecondaryButton
 from centermanager.ui.design_system.tokens import COLORS, SPACING
 from centermanager.ui.edit_access import restrict, server_mode
-from centermanager.ui.page_loading import Read, refresh_page
+from centermanager.ui.page_loading import Read, load_rows, refresh_page
 from centermanager.ui.record_navigation import RecordNavigator
 from centermanager.ui.shared import DataTable, TableDensity
 from centermanager.ui.shared.row_actions import RowAction, offer_row_actions
@@ -217,12 +217,12 @@ class FinanceDiagnosticsPage(QWidget):
 
     def _filters_changed(self, *_args):
         self._page = 1
-        self.refresh()
+        load_rows(self, self.refresh, self.data_table)
 
     def _page_requested(self, page, page_size):
         self._page = page
         self._page_size = min(page_size, 100)
-        self.refresh()
+        load_rows(self, self.refresh, self.data_table)
 
     @staticmethod
     def _key(finding) -> tuple:

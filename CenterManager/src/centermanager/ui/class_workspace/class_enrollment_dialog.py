@@ -3,6 +3,7 @@
 ClassEnrollmentDialog - enroll/remove student from class.
 """
 import logging
+from collections.abc import Iterator
 from typing import Optional, List
 
 from PySide6.QtCore import Qt, Signal
@@ -11,15 +12,17 @@ from PySide6.QtWidgets import (
     QPushButton, QLabel, QLineEdit, QMessageBox, QInputDialog
 )
 
+from centermanager.client.read_ahead import Read
 from centermanager.services.class_service import ClassService
 from centermanager.platform.collaboration import CollaborationManager
 from centermanager.platform.notification import NotificationService
 from centermanager.ui.student_workspace.enrollment_pricing_dialog import EnrollmentPricingDialog
 from centermanager.core.capabilities import Capability
+from centermanager.ui.background_action import in_background, opening
 from centermanager.ui.edit_access import restrict
 from centermanager.ui.former_student import (
     FOR_MANAGER_TEXT, FOR_MANAGER_TITLE, ask_existing_enrollment_action, ask_restore_reason,
-    may_enroll_former_student,
+    may_enroll_former_student, reads_before_asking,
 )
 from centermanager.ui.remote_errors import shown_by_main_window
 from centermanager.ui.unsaved_line import UnsavedLine
@@ -29,6 +32,15 @@ logger = logging.getLogger(__name__)
 
 class ClassEnrollmentDialog(QDialog):
     enrollment_changed = Signal(int)
+    @staticmethod
+    def reads(class_service, class_id: int) -> Iterator[list[Read]]:
+        """What the constructor reads."""
+        yield [
+            Read(class_service, "list_active_students"),
+            Read(class_service, "get_class_with_details", class_id),
+            Read(class_service, "get_enrolled_students", class_id),
+        ]
+
     def __init__(
         self,
         class_service: ClassService,
@@ -170,6 +182,7 @@ class ClassEnrollmentDialog(QDialog):
     def _ask_existing_enrollment_action(self, enrollment) -> str:
         return ask_existing_enrollment_action(self, self._class_service, enrollment)
 
+    @in_background("Đang ghi danh…")
     def _enroll_selected(self) -> None:
         if not self._ensure_enrollment_write("enroll students"):
             return
@@ -191,14 +204,18 @@ class ClassEnrollmentDialog(QDialog):
         for position, student_id in enumerate(student_ids):
             reason = ""
             try:
-                candidate = self._class_service.get_latest_restorable_enrollment(
+                candidate = yield lambda: self._class_service.get_latest_restorable_enrollment(
                     self._class_id, student_id
                 )
                 if candidate is not None and not may_enroll_former_student():
                     for_manager.append(items[position].text())
                     continue
                 if candidate is not None:
-                    action = self._ask_existing_enrollment_action(candidate)
+                    action = yield opening(
+                        lambda: self._ask_existing_enrollment_action(candidate),
+                        lambda: reads_before_asking(self._class_service, candidate),
+                        title=None,
+                    )
                     if action == "cancel":
                         continue
                     if action == "restore":
@@ -208,7 +225,7 @@ class ClassEnrollmentDialog(QDialog):
                         if entered is None:
                             continue
                         reason = entered
-                        self._class_service.restore_student(
+                        yield lambda: self._class_service.restore_student(
                             self._class_id,
                             student_id,
                             candidate.id,
@@ -222,18 +239,22 @@ class ClassEnrollmentDialog(QDialog):
 
                 if enrollment_kwargs is None:
                     if pricing is None:
-                        pricing = EnrollmentPricingDialog(
-                            self._class_service,
-                            self._class_id,
-                            parent=self,
-                            student_ids=student_ids[position:],
+                        pricing = yield opening(
+                            lambda: EnrollmentPricingDialog(
+                                self._class_service,
+                                self._class_id,
+                                parent=self,
+                                student_ids=student_ids[position:],
+                            ),
+                            lambda: EnrollmentPricingDialog.reads(self._class_service, self._class_id, student_ids[position:]),
+                            title="Enrollment tuition terms", size=(480, 460),
                         )
                     if pricing.exec() != QDialog.DialogCode.Accepted:
                         break
                     enrollment_kwargs = pricing.enrollment_kwargs()
 
                 logger.info("Enrolling student %s into class %s", student_id, self._class_id)
-                self._class_service.enroll_student(
+                yield lambda: self._class_service.enroll_student(
                     self._class_id,
                     student_id,
                     **enrollment_kwargs,
@@ -269,12 +290,13 @@ class ClassEnrollmentDialog(QDialog):
             f"{FOR_MANAGER_TEXT}"
         )
 
+    @in_background("Đang xử lý…")
     def _repair_legacy_duplicates(self) -> None:
         if not self._ensure_enrollment_write("repair legacy enrollment duplicates"):
             return
         self.unsaved_line.clear()
         try:
-            candidates = self._class_service.find_legacy_enrollment_duplicates(
+            candidates = yield lambda: self._class_service.find_legacy_enrollment_duplicates(
                 self._class_id
             )
         except Exception as exc:
@@ -360,7 +382,7 @@ class ClassEnrollmentDialog(QDialog):
                     )
                     continue
                 try:
-                    moved = self._class_service.reconcile_legacy_enrollment_duplicate(
+                    moved = yield lambda: self._class_service.reconcile_legacy_enrollment_duplicate(
                         self._class_id,
                         candidate.duplicate_enrollment_id,
                         candidate.canonical_enrollment_id,
@@ -400,7 +422,7 @@ class ClassEnrollmentDialog(QDialog):
                     )
                     continue
                 try:
-                    self._class_service.mark_legacy_enrollment_legitimate(
+                    yield lambda: self._class_service.mark_legacy_enrollment_legitimate(
                         self._class_id,
                         candidate.duplicate_enrollment_id,
                         reason=reason,
@@ -416,8 +438,9 @@ class ClassEnrollmentDialog(QDialog):
 
         if changed:
             self.enrollment_changed.emit(self._class_id)
-            self._load_data()
+            yield self._load_data
 
+    @in_background("Đang rút…")
     def _remove_selected(self) -> None:
         # Keep the legacy authorization action key stable; the user-facing action is Withdraw.
         if not self._ensure_enrollment_write("remove students"):
@@ -462,7 +485,7 @@ class ClassEnrollmentDialog(QDialog):
         for position, student_id in enumerate(student_ids):
             try:
                 logger.info("Withdrawing student %s from class %s", student_id, self._class_id)
-                self._class_service.withdraw_student(
+                yield lambda: self._class_service.withdraw_student(
                     self._class_id,
                     student_id,
                     reason=reason,

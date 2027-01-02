@@ -8,17 +8,19 @@ from __future__ import annotations
 
 import logging
 import sys
+import threading
 import time
 from collections import deque
 from collections.abc import Callable
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Optional
 from unittest.mock import patch
 
-from PySide6.QtCore import QTimer, QUrl
+from PySide6.QtCore import Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
-    QApplication, QDialog, QFileDialog, QInputDialog, QMessageBox, QPushButton,
+    QAbstractButton, QApplication, QDialog, QFileDialog, QInputDialog, QMessageBox, QPushButton,
 )
 from shiboken6 import isValid
 from sqlalchemy.orm.exc import DetachedInstanceError
@@ -27,6 +29,7 @@ import centermanager.remote_app as remote_app
 from centermanager.client import HTTPTransport
 from centermanager.core.config import Config
 from centermanager.core.current_user import set_current_user
+from centermanager.ui import background_action
 from centermanager.ui.remote_login_dialog import RemoteLoginDialog
 from centermanager.ui.remote_main_window import RemoteMainWindow
 
@@ -47,8 +50,13 @@ class CountingTransport(HTTPTransport):
         self.asked_for_changes = 0
         # Files too: a photo is fetched while the user goes on.
         self.files: list[str] = []
+        # What the window itself waited for, standing still meanwhile (Issue #142).
+        self.waited_for: list[str] = []
 
     def request(self, method, path, **kwargs):
+        if threading.current_thread() is threading.main_thread():
+            body = kwargs.get("json") or {}
+            self.waited_for.append(f"{method} {path} {body.get('service')}.{body.get('method')}")
         if path.startswith(CHANGES):
             self.asked_for_changes += 1
             return super().request(method, path, **kwargs)
@@ -93,6 +101,11 @@ def until(condition: Callable[[], bool], seconds: float = 30) -> None:
         time.sleep(0.002)
 
 
+def finish_actions() -> None:
+    """Wait for everything that the user has started, in a dialog too."""
+    until(lambda: not background_action._unanswered)
+
+
 def submit(dialog: RemoteLoginDialog) -> None:
     """Press the sign-in button and wait until the dialog has closed or says why not."""
     dialog.login_btn.click()
@@ -115,8 +128,13 @@ class DesktopApp:
         self.window: RemoteMainWindow | None = None
         self.boxes: list[tuple[str, str]] = []
         self.errors: list[BaseException] = []
+        self.number_of: Callable[..., int] = lambda proposed, *_limits: proposed
         self.chosen: list[Path] = []  # what the user picks in every file dialog
         self.opened: list[Path] = []  # by the program that Windows has for it
+        # Each click through ``click()`` waits for what it has started, the page too. A test that looks at
+        # the meantime turns this off.
+        self.waits_after_clicks = True
+        self.stood_still_for: list[str] = []
         self._answers: dict[type, deque[Callable]] = {}
         self._log = _LogText()
         self._detached: list[str] = []
@@ -150,8 +168,10 @@ class DesktopApp:
         until(lambda: not self.window.isVisible())
 
     def settle(self) -> None:
-        """Let the application do what it queued for the event loop, and load its page."""
+        """Let the application do what it queued for the event loop, finish what the user
+        has started, and load its page."""
         QApplication.processEvents()
+        finish_actions()
         loader = self.window.page_loader if isValid(self.window) else None
         # Under a dialog the page waits until that is closed.
         while (
@@ -160,6 +180,13 @@ class DesktopApp:
         ):
             until(lambda: not loader.is_loading())
             QApplication.processEvents()
+
+    @contextmanager
+    def calls_of_the_test(self):
+        """The test calls a service itself here: that is not the window standing still."""
+        before = len(self.transport.waited_for)
+        yield
+        del self.transport.waited_for[before:]
 
     def start_action(self) -> None:
         """Count the requests of the next user action only."""
@@ -265,9 +292,12 @@ class DesktopApp:
                 item for item in QApplication.topLevelWidgets()
                 if isinstance(item, RemoteMainWindow) and item.isVisible()
             )
+            # Until here the waiting screen of the sign-in was in front.
+            self.transport.waited_for.clear()
             self.settle()
             try:
                 self._uses.popleft()(self)
+                self.stood_still_for += self.transport.waited_for
             except BaseException as error:
                 failures.append(error)
             self.window.close()
@@ -300,6 +330,7 @@ class DesktopApp:
         left = {name.__name__: len(acts) for name, acts in self._answers.items() if acts}
         assert not left, f"Dialogs that never opened: {left}"
         assert not self._uses, "a user who never signed in"
+        assert not self.stood_still_for, f"The window stood still for {self.stood_still_for}"
         assert self._detached == [], "a screen read data that the server did not send"
         assert not [line for line in self._log.lines if "DetachedInstanceError" in line]
 
@@ -356,10 +387,22 @@ class DesktopApp:
             app._detached.append(str(args))
             create_detached(error, *args, **kwargs)
 
+        click = QAbstractButton.click
+
+        def click_and_wait(pressed) -> None:
+            if pressed.focusPolicy() & Qt.FocusPolicy.ClickFocus:
+                pressed.setFocus(Qt.FocusReason.MouseFocusReason)
+            click(pressed)
+            if app.waits_after_clicks:
+                finish_actions()
+                if app.window is not None and isValid(app.window) and app.window.isVisible():
+                    app.settle()
+
         ok, yes = QMessageBox.StandardButton.Ok, QMessageBox.StandardButton.Yes
         patches = [
             patch.object(remote_app, "HTTPTransport", Transport),
             patch.object(QApplication, "exec", work),
+            patch.object(QAbstractButton, "click", click_and_wait),
             patch.object(QDialog, "exec", execute),
             patch.object(QMessageBox, "exec", execute),
             patch.object(QMessageBox, "information", box(ok)),
@@ -367,8 +410,13 @@ class DesktopApp:
             patch.object(QMessageBox, "critical", box(ok)),
             patch.object(QMessageBox, "question", box(yes)),
             patch.object(QInputDialog, "getText", staticmethod(lambda *_a, **_k: ("Reason", True))),
+            patch.object(
+                QInputDialog, "getMultiLineText", staticmethod(lambda *_a, **_k: ("Reason", True))),
+            patch.object(QInputDialog, "getInt", staticmethod(
+                lambda _parent, _title, _label, *numbers, **_k: (app.number_of(*numbers), True))),
             patch.object(QFileDialog, "getOpenFileName", staticmethod(choose_one)),
             patch.object(QFileDialog, "getOpenFileNames", staticmethod(choose_all)),
+            patch.object(QFileDialog, "getSaveFileName", staticmethod(choose_one)),
             patch.object(QDesktopServices, "openUrl", staticmethod(open_url)),
             patch.object(DetachedInstanceError, "__init__", note_detached),
             # Qt prints an exception of a slot and goes on.
