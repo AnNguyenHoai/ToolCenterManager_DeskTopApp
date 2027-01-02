@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Đăng nhập</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#1565c0}a:hover{color:#0d47a1}
+button{cursor:pointer}
+input:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid #8fbdf0;outline-offset:2px}
+.hero{background:radial-gradient(circle at 12% 18%,#fdebd3 0,rgba(253,235,211,0) 32%),radial-gradient(circle at 84% 12%,#fbe3e3 0,rgba(251,227,227,0) 30%),radial-gradient(circle at 88% 84%,#d6e8f6 0,rgba(214,232,246,0) 42%),#fbfcfe}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes show{from{opacity:0}to{opacity:1}}
+.spin{animation:spin .8s linear infinite}.show{animation:show .15s ease-out}
+@media (max-width:900px){.hero{display:none!important}}
+@media (prefers-reduced-motion:reduce){.spin,.show{animation:none}}
+</style>
+</helmet>
+<div style="display: flex; min-height: 768px; font-family: Inter, system-ui, sans-serif; color: #1a1a1a">
+<section class="hero" style="flex: 55; min-width: 0; box-sizing: border-box; padding: 48px 64px; display: flex; flex-direction: column; justify-content: center; gap: 20px">
+<div style="align-self: flex-start; padding: 12px 16px; border-radius: 20px; background: #ffffff; box-shadow: 0 6px 24px rgba(13,71,161,.10)"><img src="./logo-antechkids.png" alt="AnTechKids – Chạm công nghệ, mở tương lai" style="display: block; width: 340px; height: 195px; object-fit: contain"></div>
+<p style="margin: 8px 0 0; font-size: 13px; font-weight: 700; letter-spacing: 1px; color: #0d47a1">ANTECHKIDS · QUẢN LÝ TRUNG TÂM</p>
+<h1 style="margin: 0; max-width: 560px; font-size: 38px; line-height: 1.2; font-weight: 700; color: #022f7e">Cả trung tâm<br>trong một ứng dụng.</h1>
+<p style="margin: 0; max-width: 460px; font-size: 16px; line-height: 1.6; color: #4d5763">Học sinh, lớp học, điểm danh và học phí, luôn cập nhật cho cả trung tâm.</p>
+</section>
+<section style="flex: 45; min-width: 0; box-sizing: border-box; padding: 32px 24px 16px; background: linear-gradient(180deg, #135eb2, #022f7e); display: flex; flex-direction: column; align-items: center; gap: 16px">
+<div style="flex: 1; width: 100%; display: flex; align-items: center; justify-content: center">
+<div style="width: 100%; max-width: 400px; min-height: 452px; box-sizing: border-box; padding: 32px; border-radius: 20px; background: #ffffff; box-shadow: 0 16px 40px rgba(0,20,60,.28); display: flex; flex-direction: column; gap: 16px">
+<sc-if value="{{form}}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<h2 style="margin: 0; font-size: 26px; font-weight: 700; color: #022f7e">Đăng nhập</h2>
+<p style="margin: 0; font-size: 14px; color: #4d5763">Dành cho quản lý, giáo viên và nhân viên.</p>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="u" style="font-size: 14px; font-weight: 500">Tên đăng nhập</label>
+<input id="u" type="text" placeholder="Nhập tên đăng nhập" disabled="{{busy}}" style="width: 100%; height: 44px; box-sizing: border-box; padding: 0 14px; border: 1px solid #c9d1da; border-radius: 10px; font: 400 15px Inter, sans-serif">
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="p" style="font-size: 14px; font-weight: 500">Mật khẩu</label>
+<span style="position: relative; display: block">
+<input id="p" type="{{ptype}}" placeholder="Nhập mật khẩu" disabled="{{busy}}" style="width: 100%; height: 44px; box-sizing: border-box; padding: 0 70px 0 14px; border: 1px solid #c9d1da; border-radius: 10px; font: 400 15px Inter, sans-serif">
+<button type="button" onClick="{{toggle}}" style="position: absolute; right: 4px; top: 4px; height: 36px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: #1565c0; font: 600 13px Inter, sans-serif">{{ptext}}</button>
+</span>
+</div>
+<button type="button" onClick="{{go}}" disabled="{{busy}}" style="height: 46px; margin-top: 4px; border: 0; border-radius: 10px; background: {{bg}}; color: #ffffff; font: 600 15px Inter, sans-serif; display: flex; align-items: center; justify-content: center; gap: 10px"><sc-if value="{{busy}}" hint-placeholder-val="{{ false }}"><span class="spin" aria-hidden="true" style="width: 16px; height: 16px; box-sizing: border-box; border: 2px solid #ffffff; border-right-color: transparent; border-radius: 50%"></span></sc-if>{{label}}</button>
+<sc-if value="{{busy}}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{cancel}}" style="height: 44px; border: 0; background: transparent; color: #1565c0; font: 600 14px Inter, sans-serif">Hủy</button></sc-if>
+<sc-if value="{{idle}}" hint-placeholder-val="{{ true }}"><p style="margin: 0; padding: 12px 14px; border-radius: 10px; background: #eaf2fc; font-size: 13px; line-height: 1.5; color: #4d5763">Quên mật khẩu? Hãy báo quản trị viên của trung tâm để được cấp lại.</p></sc-if>
+</sc-if>
+<sc-if value="{{welcome}}" hint-placeholder-val="{{ false }}">
+<div class="show" style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px">
+<span class="spin" aria-hidden="true" style="width: 40px; height: 40px; box-sizing: border-box; border: 4px solid #1565c0; border-right-color: transparent; border-radius: 50%"></span>
+<strong style="font-size: 20px; color: #022f7e">Xin chào, Quản lý A</strong>
+<span style="font-size: 14px; color: #4d5763">Đang tải dữ liệu…</span>
+</div>
+</sc-if>
+</div>
+</div>
+<p style="margin: 0; font-size: 13px; color: #ffffff">Máy chủ: trungtam.example · <a href="#" style="color: #ffffff; font-weight: 600">Đổi máy chủ</a> · Phiên bản 1.0.0-rc4</p>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1366,"height":768}}'>
+class Component extends DCLogic {
+state = { step: 'idle', show: false };
+componentWillUnmount() { clearTimeout(this.t); }
+renderVals() {
+const { step, show } = this.state;
+const to = (s, ms, next) => { clearTimeout(this.t); this.setState({ step: s }); if (next) this.t = setTimeout(next, ms); };
+return {
+form: step !== 'welcome', idle: step === 'idle', busy: step === 'busy', welcome: step === 'welcome',
+ptype: show ? 'text' : 'password', ptext: show ? 'Ẩn' : 'Hiện',
+toggle: () => this.setState({ show: !show }),
+bg: step === 'busy' ? '#4d5763' : '#1565c0', label: step === 'busy' ? 'Đang đăng nhập…' : 'Đăng nhập',
+go: () => to('busy', 1400, () => to('welcome', 1800, () => to('idle'))),
+cancel: () => to('idle')
+};
+}
+}
+</script>
+</body>
+</html>
