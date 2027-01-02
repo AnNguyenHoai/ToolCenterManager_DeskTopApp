@@ -15,6 +15,7 @@ from centermanager.models.income import Income
 from centermanager.ui.finance_workspace.action_state import PERIOD_CLOSED_TEXT
 from centermanager.ui.finance_workspace.expense_form_dialog import ExpenseFormDialog
 from centermanager.ui.finance_workspace.income_form_dialog import IncomeFormDialog
+from centermanager.ui.find_widgets import widgets_in
 from centermanager.ui.save_errors import OUTCOME_UNKNOWN_TEXT
 from desktop_app import DesktopApp, button
 from test_rpc_reads import PASSWORD
@@ -71,7 +72,7 @@ def _cash_flow(app) -> tuple[Decimal, Decimal]:
     # The cards from before the last refresh wait here until they are deleted.
     QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
     texts = [
-        label.text() for label in page.findChildren(QLabel)
+        label.text() for label in widgets_in(page, QLabel)
         if label.text() and label.isVisible()
     ]
     return tuple(

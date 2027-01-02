@@ -15,6 +15,7 @@ from centermanager.models.student import Student
 from centermanager.models.timeline_event import TimelineEvent
 from centermanager.ui.class_workspace.class_enrollment_dialog import ClassEnrollmentDialog
 from centermanager.ui.class_workspace.class_form_dialog import ClassFormDialog
+from centermanager.ui.find_widgets import widgets_in
 from centermanager.ui.parents.parent_dialog import ParentDialog
 from centermanager.ui.session.session_detail_dialog import SessionDetailDialog
 from centermanager.ui.student_workspace.enrollment_pricing_dialog import EnrollmentPricingDialog
@@ -28,7 +29,7 @@ SECOND_STUDENT = "Bulk 03"
 
 
 def _texts(widget) -> str:
-    return "\n".join(label.text() for label in widget.findChildren(QLabel))
+    return "\n".join(label.text() for label in widgets_in(widget, QLabel))
 
 
 def _new_student(dialog) -> None:
@@ -128,7 +129,7 @@ def test_a_working_day(app, server, database, username) -> None:
         app.answer(SessionDetailDialog, _new_lesson)
         page.add_session_btn.click()
         app.answer(SessionDetailDialog, _teach)
-        view = page.schedule_widget.table.cellWidget(0, 6).findChildren(QPushButton)[0]
+        view = widgets_in(page.schedule_widget.table.cellWidget(0, 6), QPushButton)[0]
         view.click()
 
         # Leave the screens and read everything again from the server.
@@ -144,7 +145,7 @@ def test_a_working_day(app, server, database, username) -> None:
         assert page.attendance_widget.rate_label.text() == "Tỷ lệ có mặt: 100.0%"
         page = app.open_class(class_)
         app.answer(SessionDetailDialog, _read_the_lesson)
-        page.schedule_widget.table.cellWidget(0, 6).findChildren(QPushButton)[0].click()
+        widgets_in(page.schedule_widget.table.cellWidget(0, 6), QPushButton)[0].click()
         created["token"] = app.window._backend.auth.access_token
 
     app.run(username, PASSWORD, work)

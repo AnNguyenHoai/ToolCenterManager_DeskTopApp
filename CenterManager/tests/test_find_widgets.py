@@ -32,3 +32,13 @@ def test_every_page_is_searched_that_way() -> None:
         if "findChildren(" in path.read_text(encoding="utf-8")
     }
     assert found == {"find_widgets.py"}
+
+
+def test_the_end_to_end_tests_search_that_way_too() -> None:
+    """They run the whole app, so a closed dialog can go away during their search as well."""
+    root = Path(__file__).parent.parent / "tests_remote_e2e"
+    found = [
+        path.name for path in root.glob("*.py")
+        if "findChildren(" in path.read_text(encoding="utf-8")
+    ]
+    assert found == []

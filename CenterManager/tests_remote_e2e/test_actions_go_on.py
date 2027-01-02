@@ -15,6 +15,7 @@ from sqlalchemy import update
 
 from centermanager.models.student import Student
 from centermanager.ui.background_action import SHOW_WAITING_AFTER_MS
+from centermanager.ui.find_widgets import widgets_in
 from centermanager.ui.save_errors import OUTCOME_UNKNOWN_TEXT
 from centermanager.ui.student_workspace.notes_widget import NoteDialog
 from centermanager.ui.students.student_form_dialog import StudentFormDialog
@@ -44,8 +45,8 @@ def _stand_ins() -> list[QWidget]:
 
 def _done_notes(app: DesktopApp) -> list[str]:
     return [
-        item.text for item in app.window.findChildren(QWidget, "ActionDoneNote")
-        if item.isVisible()
+        item.text for item in widgets_in(app.window, QWidget)
+        if item.objectName() == "ActionDoneNote" and item.isVisible()
     ]
 
 

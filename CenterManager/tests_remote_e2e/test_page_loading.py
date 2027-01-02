@@ -21,6 +21,7 @@ import centermanager.ui.page_loading as page_loading
 from centermanager.client import RemoteBackend
 from centermanager.models.parent import Parent
 from centermanager.models.student import Student
+from centermanager.ui.find_widgets import widgets_in
 from centermanager.ui.remote_errors import CONNECTION_LOST_TEXT
 from centermanager_server.auth.models import AuthSession
 from desktop_app import DesktopApp, until
@@ -106,7 +107,7 @@ def _content(page) -> list[str]:
         )),
     ):
         found += [
-            f"{kind.__name__}: {text(item)}" for item in page.findChildren(kind)
+            f"{kind.__name__}: {text(item)}" for item in widgets_in(page, kind)
             if not item.isHidden()
         ]
     return sorted(re.sub(r"Chạy lúc \(UTC\): \S+ \S+", "", text) for text in found)
@@ -308,7 +309,8 @@ def _another_student(database) -> int:
 
 def _covers(page) -> list[QWidget]:
     return [
-        item for item in page.findChildren(QWidget, "PageLoadingCover") if item.isVisible()
+        item for item in widgets_in(page, QWidget)
+        if item.objectName() == "PageLoadingCover" and item.isVisible()
     ]
 
 
@@ -316,7 +318,7 @@ def _on_screen(page) -> list[str]:
     """The labels that can be read at this very moment, those about to be deleted too."""
     if _covers(page):
         return []
-    return [label.text() for label in page.findChildren(QLabel) if label.isVisible()]
+    return [label.text() for label in widgets_in(page, QLabel) if label.isVisible()]
 
 
 def test_no_frame_shows_one_student_under_the_name_of_another(link, database) -> None:
@@ -478,7 +480,7 @@ def test_what_the_user_sees_while_a_page_is_read_again(link) -> None:
         rows = page.data_table.table.rowCount()
         page.data_table.table.selectRow(0)
         page.refresh_action.trigger()
-        bars = lambda: page.findChildren(page_loading.RunningLine)  # noqa: E731
+        bars = lambda: widgets_in(page, page_loading.RunningLine)  # noqa: E731
         assert bars() == [] and not page.add_btn.isEnabled()
         QTest.qWait(page_loading.SHOW_WAITING_AFTER_MS + 60)
         assert page_loading.is_loading(page)

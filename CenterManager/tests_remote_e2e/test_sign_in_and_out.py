@@ -18,6 +18,7 @@ from centermanager.core.current_user import get_current_user
 from centermanager.models.user import User
 from centermanager.ui.change_password_dialog import ChangePasswordDialog
 from centermanager.ui.edit_access import server_mode
+from centermanager.ui.find_widgets import widgets_in
 from centermanager.ui.home.home_page import HomePage
 from centermanager.ui.remote_login_dialog import (
     LOADING_TEXT,
@@ -169,12 +170,12 @@ def test_there_is_always_a_window_until_home_is_shown(app, monkeypatch) -> None:
                       if isinstance(w, RemoteLoginDialog) and w.isVisible())
         screen = dialog.waiting_screen
         assert screen.isVisible() and screen.spinner.isVisible()
-        seen.append([label.text() for label in screen.findChildren(QLabel)
+        seen.append([label.text() for label in widgets_in(screen, QLabel)
                      if label.isVisible() and label.text()])
         # The name of the center stays beside the card (test_new_frame.py shows it at 1366);
         # the screen of this test is too narrow for it.
         assert any(label.text().startswith("ANTECHKIDS")
-                   for label in dialog.page.introduction.findChildren(QLabel))
+                   for label in widgets_in(dialog.page.introduction, QLabel))
         window = build(*args, **kwargs)
         assert dialog.isVisible()
         return window
@@ -361,7 +362,7 @@ def _what_is_shown(app) -> dict:
         page = shell.list_page
         shown[name] = (
             page.data_table.total_rows,
-            [(b.text(), b.isEnabled()) for b in page.findChildren(QPushButton) if b.text()],
+            [(b.text(), b.isEnabled()) for b in widgets_in(page, QPushButton) if b.text()],
         )
     return shown
 
@@ -493,7 +494,7 @@ def test_unsaved_input_is_asked_about(app, leave, button) -> None:
         window._on_workspace_selected("admin")
         window.admin_workspace.navigate_to("settings")
         app.settle()
-        edit = window.admin_workspace.settings_page.findChildren(QLineEdit)[0]
+        edit = widgets_in(window.admin_workspace.settings_page, QLineEdit)[0]
         edit.setText("Typed but not saved")
         app.answer(QMessageBox, press("Ở lại"))
         leave(window)

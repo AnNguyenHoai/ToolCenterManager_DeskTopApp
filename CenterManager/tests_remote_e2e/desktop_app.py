@@ -30,6 +30,7 @@ from centermanager.client import HTTPTransport
 from centermanager.core.config import Config
 from centermanager.core.current_user import set_current_user
 from centermanager.ui import background_action
+from centermanager.ui.find_widgets import widgets_in
 from centermanager.ui.remote_login_dialog import RemoteLoginDialog
 from centermanager.ui.remote_main_window import RemoteMainWindow
 
@@ -85,7 +86,7 @@ class _LogText(logging.Handler):
 def button(parent, text: str) -> QPushButton:
     """The working button with this text."""
     found = [
-        item for item in parent.findChildren(QPushButton)
+        item for item in widgets_in(parent, QPushButton)
         if item.text() == text and item.isEnabled()
     ]
     assert found, f"No enabled button {text!r}"
