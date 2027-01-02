@@ -75,10 +75,13 @@ def test_ep_prototype_05_teacher_selection_converges_on_detail():
     selection_source = ast.unparse(selection)
 
     assert "_current_teacher_id" in names
-    assert "load_teacher" in names
+    assert "_open_teacher" in names
     assert "detail_page" in names
     assert "setCurrentWidget" in names
-    assert "self.detail_page.load_teacher(teacher_id)" in selection_source
+    assert "self._open_teacher(teacher_id)" in selection_source
+    # Loaded directly, or after its data was read in the background (D-030).
+    opening_source = ast.unparse(_method_node(cls, "_open_teacher"))
+    assert "self.detail_page.load_teacher(teacher_id)" in opening_source
 
 
 def test_ep_prototype_05_teacher_detail_required_context():

@@ -78,6 +78,10 @@ class AutoRefresh(QObject):
         ]
 
     def _user_is_busy(self) -> bool:
+        loader = self._window.page_loader
+        return self._user_is_acting() or (loader is not None and loader.is_loading())
+
+    def _user_is_acting(self) -> bool:
         return (
             self._window.isMinimized()
             or bool(self._open_dialogs())
@@ -107,16 +111,30 @@ class AutoRefresh(QObject):
         else:
             self._refresh(visible)
 
+    def _try_again(self, page: QWidget) -> None:
+        if isValid(page) and page not in self._outdated:
+            self._outdated.append(page)
+        self._timer.start(_LOOK_AGAIN_MS)
+
     def _refresh(self, page: QWidget) -> None:
         self._last = time.monotonic()
         self.page_was_loaded(page)
-        view = ViewState(page)
+        loader = self._window.page_loader
+        view = ViewState(page) if loader is None else None
         try:
-            self._window.reload_current_page()
+            if loader is not None:
+                with loader.quietly(
+                    may_fill=lambda: not (self._user_is_acting() or has_unsaved_input(page)),
+                    given_up=lambda: self._try_again(page),
+                ):
+                    self._window.reload_current_page()
+            else:
+                self._window.reload_current_page()
         except Exception:
             # Nobody has asked for this, so the page reports it when the user does.
             logger.exception("The automatic refresh failed")
-        view.restore()
+        if view is not None:
+            view.restore()
         if self._outdated:
             self._timer.start(_LOOK_AGAIN_MS)
 

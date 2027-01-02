@@ -16,6 +16,7 @@ from centermanager.core.data_areas import DataArea
 from centermanager.services.teacher_service import TeacherService
 from centermanager.services.teacher_assignment_service import TeacherAssignmentService
 from centermanager.services.teacher_timeline_service import TeacherTimelineService
+from centermanager.ui.page_loading import Read
 from centermanager.ui.record_navigation import RecordNavigator
 from centermanager.ui.shared import StatisticGrid, SectionHeader, EmptyState, ActivityCard
 from centermanager.ui.shared.record_list import RecordList
@@ -79,6 +80,12 @@ class TeacherDashboardPage(QWidget):
         container_layout.addStretch()
         scroll.setWidget(container)
         layout.addWidget(scroll)
+
+    def page_reads(self):
+        yield [
+            Read(self._teacher_service, "list_teachers"),
+            Read(self._timeline_service, "get_recent_events", limit=10),
+        ]
 
     def refresh(self) -> None:
         try:

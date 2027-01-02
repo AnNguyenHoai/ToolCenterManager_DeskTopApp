@@ -50,12 +50,12 @@ def test_server_stops_and_comes_back(app, server, database) -> None:
         for page in ("classes", "overview", "monthly_attendance"):
             app.start_action()
             app.open_classes(page)
-            assert app.attempts == 1, (page, app.transport.sent)
+            assert app.trips == 1, (page, app.transport.sent)
             assert app.banner.isVisible() and app.banner.label.text() == CONNECTION_LOST_TEXT
         app.start_action()
         app.banner.retry_button.click()
         app.settle()
-        assert app.attempts == 1 and app.banner.isVisible()
+        assert app.trips == 1 and app.banner.isVisible()
 
         # A save that was never sent keeps the form, and can be repeated later.
         def save_twice(dialog) -> None:

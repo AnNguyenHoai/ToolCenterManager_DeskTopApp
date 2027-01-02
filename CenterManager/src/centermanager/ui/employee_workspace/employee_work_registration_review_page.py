@@ -33,6 +33,7 @@ from centermanager.ui.employee_workspace.table_layout import (
     configure_employee_table,
     set_employee_row,
 )
+from centermanager.ui.page_loading import Read, refresh_page
 from centermanager.ui.remote_errors import NOT_LOADED_TITLE, shown_by_main_window
 
 logger = logging.getLogger(__name__)
@@ -47,6 +48,12 @@ REVIEW_COLUMNS = [
     EmployeeTableColumn("fixed", 148, CENTER),
     EmployeeTableColumn("fixed", 148, CENTER),
 ]
+
+
+def review_reads(service):
+    """What the page reads, also before it exists."""
+    week_start = service.next_week()
+    return [Read(service, "get_period", week_start), Read(service, "list_all", week_start)]
 
 
 class EmployeeWorkRegistrationReviewPage(QWidget):
@@ -133,7 +140,7 @@ class EmployeeWorkRegistrationReviewPage(QWidget):
         self.detail_btn.clicked.connect(self.open_detail)
         self.accept_btn.clicked.connect(self.accept_selected)
         self.reopen_btn.clicked.connect(self.reopen_selected)
-        self.refresh_btn.clicked.connect(self.refresh)
+        self.refresh_btn.clicked.connect(lambda: refresh_page(self))
         self.close_btn.clicked.connect(self.close_week)
         self.reopen_period_btn.clicked.connect(self.reopen_period)
         self.table.itemSelectionChanged.connect(self._selection_changed)
@@ -165,6 +172,9 @@ class EmployeeWorkRegistrationReviewPage(QWidget):
     def _registration_identity(registration):
         registration_id = getattr(registration, "id", None)
         return ("registration", registration_id) if registration_id is not None else None
+
+    def page_reads(self):
+        yield review_reads(self._rs)
 
     def refresh(self):
         try:

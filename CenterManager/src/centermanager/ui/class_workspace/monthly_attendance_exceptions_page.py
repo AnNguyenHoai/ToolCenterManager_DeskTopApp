@@ -11,6 +11,7 @@ from centermanager.core.clock import get_clock
 from centermanager.core.data_areas import DataArea
 from centermanager.services.monthly_attendance_exception_service import MonthlyAttendanceExceptionService
 from centermanager.ui.design_system.foundation import Tabs
+from centermanager.ui.page_loading import Read, refresh_page
 from centermanager.ui.record_navigation import RecordNavigator
 from centermanager.ui.shared import DataTable, TableDensity
 from centermanager.ui.shared.row_actions import RowAction, offer_row_actions, run_main
@@ -63,7 +64,7 @@ class MonthlyAttendanceExceptionsPage(QWidget):
             toolbar.addWidget(QLabel(title))
             toolbar.addWidget(widget)
         refresh = QPushButton("Làm mới")
-        refresh.clicked.connect(self.refresh)
+        refresh.clicked.connect(lambda: refresh_page(self))
         toolbar.addWidget(refresh)
         export = QPushButton("Xuất CSV")
         export.clicked.connect(self.export_csv)
@@ -192,6 +193,13 @@ class MonthlyAttendanceExceptionsPage(QWidget):
             sessions, self,
         ).exec()
 
+    def page_reads(self):
+        yield [
+            Read(self._classes, "list_classes", include_archived=True),
+            Read(self._service, "list_rows", **self._row_filters()),
+            Read(self._service, "list_sessions", **self._session_filters()),
+        ]
+
     def refresh(self):
         try:
             selected = self.class_filter.currentData()
@@ -205,11 +213,7 @@ class MonthlyAttendanceExceptionsPage(QWidget):
             index = self.class_filter.findData(selected)
             self.class_filter.setCurrentIndex(max(0, index))
             self.class_filter.blockSignals(previous)
-            self._rows = self._service.list_rows(
-                year=self.year.value(), month=self.month.value(),
-                class_id=self.class_filter.currentData(),
-                minimum_rate=self.threshold.value(), issue=self.issue.currentData(),
-            )
+            self._rows = self._service.list_rows(**self._row_filters())
             # The month box may be changed before the rows are read again.
             self._shown_month = (self.year.value(), self.month.value())
             self._sessions = self._service.list_sessions(**self._session_filters())
@@ -245,6 +249,12 @@ class MonthlyAttendanceExceptionsPage(QWidget):
 
     def is_archived(self, class_id: int) -> bool:
         return class_id in self._archived
+
+    def _row_filters(self) -> dict:
+        return dict(
+            self._session_filters(),
+            minimum_rate=self.threshold.value(), issue=self.issue.currentData(),
+        )
 
     def _session_filters(self) -> dict:
         """Threshold and kind of issue are about students only."""

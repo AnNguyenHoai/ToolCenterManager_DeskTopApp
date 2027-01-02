@@ -48,6 +48,7 @@ from centermanager.ui.finance_workspace.action_state import (
 )
 from centermanager.ui.finance_workspace.income_detail_dialog import IncomeDetailDialog
 from centermanager.ui.finance_workspace.income_form_dialog import IncomeFormDialog
+from centermanager.ui.page_loading import Read, refresh_page
 from centermanager.ui.record_navigation import RecordNavigator
 from centermanager.ui.remote_errors import show_not_loaded, shown_by_main_window
 from centermanager.ui.shared import DataTable, FilterSummaryBar, LoadingWidget, SearchToolbar, TableDensity
@@ -125,7 +126,7 @@ class IncomeListPage(QWidget):
         top_row.addWidget(self.invoice_combo)
 
         self.refresh_btn = SecondaryButton("Làm mới")
-        self.refresh_btn.clicked.connect(self.refresh)
+        self.refresh_btn.clicked.connect(lambda: refresh_page(self))
         top_row.addWidget(self.refresh_btn)
 
         self.export_btn = SecondaryButton("Xuất CSV")
@@ -258,9 +259,8 @@ class IncomeListPage(QWidget):
             widget.setDate(self._to_qdate(value))
             widget.blockSignals(previous)
 
-    def refresh(
+    def _take_scope(
         self,
-        *_args,
         target_date=None,
         period_start=None,
         period_end=None,
@@ -294,6 +294,20 @@ class IncomeListPage(QWidget):
             self._period_closed = False
             self._current_page = 1
 
+    def page_reads(self, **scope):
+        self._take_scope(**scope)
+        kwargs = self._filter_kwargs()
+        if self._period_configured is not False and kwargs["date_from"] <= kwargs["date_to"]:
+            yield [
+                Read(self._income_service, "list_incomes", **self._page_request(kwargs)),
+                Read(
+                    self._income_service, "sum_incomes", **kwargs,
+                    finance_period_start=self._period_start,
+                ),
+            ]
+
+    def refresh(self, *_args, **scope) -> None:
+        self._take_scope(**scope)
         self._apply_action_state()
         self.loading.setVisible(True)
         try:
@@ -349,6 +363,16 @@ class IncomeListPage(QWidget):
         self._current_page = 1
         self._load_page()
 
+    def _page_request(self, filters: dict) -> dict:
+        return dict(
+            filters,
+            finance_period_start=self._period_start,
+            page=self._current_page,
+            per_page=self._page_size,
+            sort_by=self._sort_by,
+            ascending=self._sort_ascending,
+        )
+
     def _load_page(self) -> bool:
         """Read the page; False if the main window reports why it could not be read."""
         try:
@@ -376,26 +400,12 @@ class IncomeListPage(QWidget):
             self._populate_table()
             return
 
-        items, total = self._income_service.list_incomes(
-            **kwargs,
-            finance_period_start=self._period_start,
-            page=self._current_page,
-            per_page=self._page_size,
-            sort_by=self._sort_by,
-            ascending=self._sort_ascending,
-        )
+        items, total = self._income_service.list_incomes(**self._page_request(kwargs))
 
         max_page = max(1, (total + self._page_size - 1) // self._page_size)
         if self._current_page > max_page:
             self._current_page = max_page
-            items, total = self._income_service.list_incomes(
-                **kwargs,
-                finance_period_start=self._period_start,
-                page=self._current_page,
-                per_page=self._page_size,
-                sort_by=self._sort_by,
-                ascending=self._sort_ascending,
-            )
+            items, total = self._income_service.list_incomes(**self._page_request(kwargs))
 
         self._incomes = items
         self._total_rows = total

@@ -27,6 +27,7 @@ from centermanager.client.file_services import (
 )
 from centermanager.client.permissions import RemotePermissionService
 from centermanager.client.proxy import CallObserver, RemoteServiceProxy, RpcManifest
+from centermanager.client.read_ahead import Answers, Read, ReadAhead
 from centermanager.client.transport import (
     HTTPTransport,
     RemoteHTTPError,
@@ -35,8 +36,9 @@ from centermanager.client.transport import (
 )
 
 __all__ = [
-    "AuthClient", "CallObserver", "ChangePoller", "HTTPTransport", "MemoryTokenStore",
-    "PreparedSession", "RemoteBackend", "forget_stored_session",
+    "Answers", "AuthClient", "CallObserver", "ChangePoller", "HTTPTransport", "MemoryTokenStore",
+    "PreparedSession", "Read", "ReadAhead", "RemoteBackend",
+    "forget_stored_session",
     "RemoteCollaborationAdapter", "RemoteEmployeeDocumentService",
     "RemoteFinanceAttachmentService", "RemoteStudentDocumentService", "RemoteStudentService",
     "RemoteTeacherDocumentService",

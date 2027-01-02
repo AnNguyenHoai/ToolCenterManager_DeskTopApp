@@ -19,6 +19,7 @@ from centermanager.services.teacher_assignment_service import TeacherAssignmentS
 from centermanager.services.teacher_document_service import TeacherDocumentService
 from centermanager.services.teacher_timeline_service import TeacherTimelineService
 from centermanager.ui.design_system.foundation import ButtonVariant, Toolbar
+from centermanager.ui.page_loading import Read, refresh_page
 from centermanager.ui.shared.row_actions import RowAction, add_row_actions
 from centermanager.ui.shared import (
     BulkActionBar, DataTable, LoadingWidget, SearchToolbar, TableDensity
@@ -91,7 +92,7 @@ class TeacherListPage(QWidget):
         toolbar.add_widget(self.search_bar, align="start")
 
         self.refresh_btn = toolbar.add_action(
-            "Refresh", self.refresh, variant=ButtonVariant.SECONDARY
+            "Refresh", lambda: refresh_page(self), variant=ButtonVariant.SECONDARY
         )
         self.add_btn = toolbar.add_action(
             "Add Teacher", self.show_add_dialog, variant=ButtonVariant.PRIMARY
@@ -136,6 +137,14 @@ class TeacherListPage(QWidget):
         self.loading = LoadingWidget()
         self.loading.setVisible(False)
         layout.addWidget(self.loading)
+
+    def page_reads(self):
+        reads = []
+        if self._status_filter != "ARCHIVED":
+            reads.append(Read(self._teacher_service, "list_teachers"))
+        if self._status_filter in ("ARCHIVED", "ALL"):
+            reads.append(Read(self._teacher_service, "list_archived_teachers"))
+        yield reads
 
     def refresh(self) -> None:
         self.loading.setVisible(True)

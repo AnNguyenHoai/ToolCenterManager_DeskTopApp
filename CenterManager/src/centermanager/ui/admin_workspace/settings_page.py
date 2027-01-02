@@ -24,6 +24,7 @@ from centermanager.ui.admin_workspace.access import can_write, notify
 from centermanager.services.configuration_service import ConfigurationValidationError
 from centermanager.ui.backup_status_line import may_see_backups, settings_text
 from centermanager.ui.edit_access import server_mode
+from centermanager.ui.page_loading import Read
 from centermanager.ui.remote_errors import NOT_LOADED_TITLE, shown_by_main_window
 from centermanager.ui.unsaved_line import UnsavedLine
 
@@ -241,6 +242,17 @@ class SettingsPage(QWidget):
         if not self._loading:
             self._dirty = True
             self.status_label.setText("Unsaved changes")
+
+    # The backups, which it shows too, are no change of the data that is told.
+    ALWAYS_READ = True
+
+    def page_reads(self):
+        reads = []
+        if not self.has_unsaved_input():
+            reads.append(Read(self._configuration_service, "load"))
+        if may_see_backups():
+            reads.append(Read(self._configuration_service, "backup_status"))
+        yield reads
 
     def refresh(self) -> None:
         """Read the settings again, unless that would drop unsaved changes."""

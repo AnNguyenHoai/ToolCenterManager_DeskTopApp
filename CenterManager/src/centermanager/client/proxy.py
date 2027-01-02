@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from centermanager.client.auth import AuthClient, SessionExpired
+from centermanager.client.read_ahead import prepared_answer
 from centermanager.client.transport import (
     WRITE_RESULT_LOST,
     RemoteHTTPError,
@@ -38,6 +39,8 @@ class RpcManifest:
 
     methods: frozenset[str]
     access: Mapping[str, str]
+    # How many reads the server answers in one request; 0 if it is older than that.
+    batch_limit: int = 0
 
     @classmethod
     def load(cls, auth: AuthClient) -> RpcManifest:
@@ -56,7 +59,8 @@ class RpcManifest:
             or not isinstance(access, dict)
         ):
             raise ValueError("Server returned an invalid RPC manifest.")
-        return cls(frozenset(methods), access)
+        limit = payload.get("batch_limit")
+        return cls(frozenset(methods), access, limit if isinstance(limit, int) else 0)
 
     def is_write(self, name: str) -> bool:
         """Treat a method the server did not classify as a write."""
@@ -100,6 +104,17 @@ class RemoteServiceProxy:
             raise AttributeError(f"{name} is not available remotely.")
 
         def invoke(*args, **kwargs):
+            prepared = prepared_answer(
+                self._service_name, method_name, args, kwargs,
+                is_write=lambda: self._manifest().is_write(name),
+            )
+            if prepared is not None:
+                # Its outcome was reported when it arrived.
+                if prepared.error is not None:
+                    raise prepared.error
+                with based_on_nothing():
+                    replay_events(self._event_dispatcher, prepared.events, name)
+                return prepared.value
             try:
                 result, events = call(args, kwargs)
             except Exception as exc:
@@ -131,18 +146,12 @@ class RemoteServiceProxy:
             if response.status_code != 200:
                 raise remote_error(response)
             try:
-                payload = json_object(response)
-                if "result" not in payload:
-                    raise RemoteHTTPError(
-                        500, "Server response omitted the RPC result."
-                    )
-                result = decode(payload["result"], allow_import=True)
+                return read_answer(200, json_object(response))
             except (RemoteHTTPError, WireDecodeError) as exc:
                 if writes:
                     # Success status: the change is saved, only its answer is not readable.
                     raise WriteOutcomeUnknown() from exc
                 raise
-            return result, payload.get("events")
 
         return invoke
 
@@ -188,13 +197,28 @@ def json_object(response) -> dict:
     return payload
 
 
+def read_answer(status_code: int, payload: object) -> tuple[object, object]:
+    """The result and the events of one call, or the error it answers with."""
+    if not isinstance(payload, dict):
+        raise RemoteHTTPError(status_code, "Server returned an invalid RPC response.")
+    if status_code != 200:
+        raise error_of(status_code, payload)
+    if "result" not in payload:
+        raise RemoteHTTPError(500, "Server response omitted the RPC result.")
+    return decode(payload["result"], allow_import=True), payload.get("events")
+
+
 def remote_error(response) -> Exception:
-    error = json_object(response).get("error")
+    return error_of(response.status_code, json_object(response))
+
+
+def error_of(status_code: int, payload: dict) -> Exception:
+    error = payload.get("error")
     if isinstance(error, dict) and isinstance(error.get("type"), str):
         error_type = error["type"]
         if error_type == WRITE_RESULT_LOST:
             return WriteOutcomeUnknown()
         if "." not in error_type:
-            return RemoteHTTPError(response.status_code, error_type)
+            return RemoteHTTPError(status_code, error_type)
         return decode_exception(error, allow_import=True)
-    return RemoteHTTPError(response.status_code, "Remote RPC request failed.")
+    return RemoteHTTPError(status_code, "Remote RPC request failed.")

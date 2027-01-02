@@ -31,6 +31,7 @@ from centermanager.ui.remote_login_dialog import RemoteLoginDialog
 from centermanager.ui.remote_main_window import RemoteMainWindow
 
 RPC = "/api/v1/rpc"
+BATCH = "/api/v1/rpc/batch"
 CHANGES = "/api/v1/changes"
 FILES = "/api/v1/files/"
 
@@ -40,7 +41,8 @@ class CountingTransport(HTTPTransport):
 
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
-        self.sent: list[str] = []
+        self.sent: list[str] = []  # every call of a batch by itself
+        self.trips = 0  # a batch is one
         # Asked by a thread of its own at any moment, so not a part of a user action.
         self.asked_for_changes = 0
         # Files too: a photo is fetched while the user goes on.
@@ -54,7 +56,11 @@ class CountingTransport(HTTPTransport):
             self.files.append(f"{method} {path.removeprefix(FILES)}")
             return super().request(method, path, **kwargs)
         body = kwargs.get("json")
-        self.sent.append(f"{body['service']}.{body['method']}" if path == RPC else path)
+        calls = {RPC: lambda: [body], BATCH: lambda: body["calls"]}.get(path)
+        self.sent += [path] if calls is None else [
+            f"{call['service']}.{call['method']}" for call in calls()
+        ]
+        self.trips += 1
         return super().request(method, path, **kwargs)
 
 
@@ -144,17 +150,31 @@ class DesktopApp:
         until(lambda: not self.window.isVisible())
 
     def settle(self) -> None:
-        """Let the application do what it queued for the event loop."""
+        """Let the application do what it queued for the event loop, and load its page."""
         QApplication.processEvents()
+        loader = self.window.page_loader if isValid(self.window) else None
+        # Under a dialog the page waits until that is closed.
+        while (
+            loader is not None and loader.is_loading()
+            and QApplication.activeModalWidget() is None
+        ):
+            until(lambda: not loader.is_loading())
+            QApplication.processEvents()
 
     def start_action(self) -> None:
         """Count the requests of the next user action only."""
         self.settle()
         self.transport.sent.clear()
+        self.transport.trips = 0
 
     @property
     def attempts(self) -> int:
         return len(self.transport.sent)
+
+    @property
+    def trips(self) -> int:
+        """How often the server was asked; several calls can go together."""
+        return self.transport.trips
 
     @property
     def refresh_token(self) -> str | None:
@@ -195,6 +215,7 @@ class DesktopApp:
         shell = self.window.finance_workspace
         if self.window.central_stack.currentWidget() is not shell:
             self.window._on_workspace_selected("finance")
+            self.settle()
         if day is not None:
             combo = shell.period_combo
             combo.setCurrentIndex(next(

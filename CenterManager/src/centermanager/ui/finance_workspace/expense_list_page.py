@@ -17,6 +17,7 @@ from centermanager.core.data_areas import DataArea
 from centermanager.services.expense_service import ExpenseService
 from centermanager.ui.design_system import PrimaryButton, SecondaryButton
 from centermanager.ui.design_system.tokens import COLORS, SPACING
+from centermanager.ui.page_loading import Read, refresh_page
 from centermanager.ui.shared import DataTable, FilterSummaryBar, LoadingWidget, SearchToolbar, TableDensity
 from centermanager.ui.shared.row_actions import RowAction, add_row_actions
 from centermanager.ui.edit_access import restrict, server_mode
@@ -79,7 +80,7 @@ class ExpenseListPage(QWidget):
         self.search_bar.search_changed.connect(self._schedule_search)
         top_row.addWidget(self.search_bar)
         self.refresh_btn = SecondaryButton("Làm mới")
-        self.refresh_btn.clicked.connect(self.refresh)
+        self.refresh_btn.clicked.connect(lambda: refresh_page(self))
         top_row.addWidget(self.refresh_btn)
         self.export_btn = SecondaryButton("Xuất CSV")
         self.export_btn.clicked.connect(self._export_csv)
@@ -191,8 +192,8 @@ class ExpenseListPage(QWidget):
         for widget, value in ((self.date_from, self._period_start), (self.date_to, self._period_end)):
             previous = widget.blockSignals(True); widget.setDate(self._to_qdate(value)); widget.blockSignals(previous)
 
-    def refresh(self, *_args, target_date=None, period_start=None, period_end=None,
-                period_configured=None, period_closed=None, **_kwargs) -> None:
+    def _take_scope(self, target_date=None, period_start=None, period_end=None,
+                    period_configured=None, period_closed=None, **_kwargs) -> None:
         if target_date is not None:
             self._target_date = target_date
         period_changed = period_start is not None and period_end is not None and (
@@ -208,6 +209,25 @@ class ExpenseListPage(QWidget):
                 self._reset_date_filters_to_period(); self._current_page = 1
         elif period_configured is False:
             self._period_start = None; self._period_end = None; self._period_closed = False; self._current_page = 1
+
+    def page_reads(self, **scope):
+        self._take_scope(**scope)
+        kwargs = self._filter_kwargs()
+        if self._period_configured is False or kwargs["date_from"] > kwargs["date_to"]:
+            return
+        reads = [
+            Read(self._service, "list_expenses", **self._page_request(kwargs)),
+            Read(
+                self._service, "sum_expenses", **kwargs,
+                finance_period_start=self._period_start,
+            ),
+        ]
+        if kwargs["status"] != "Pending":
+            reads.append(Read(self._service, "sum_expenses", **self._realized_request(kwargs)))
+        yield reads
+
+    def refresh(self, *_args, **scope) -> None:
+        self._take_scope(**scope)
         self._apply_action_state()
         self.loading.setVisible(True)
         try:
@@ -261,6 +281,17 @@ class ExpenseListPage(QWidget):
     def _apply_filters(self) -> None:
         self._filters_changed()
 
+    def _page_request(self, filters: dict) -> dict:
+        return dict(
+            filters, finance_period_start=self._period_start, page=self._current_page,
+            per_page=self._page_size, sort_by=self._sort_by, ascending=self._sort_ascending,
+        )
+
+    def _realized_request(self, filters: dict) -> dict:
+        return dict(
+            filters, status=None, finance_period_start=self._period_start, realized_only=True
+        )
+
     def _load_page(self) -> bool:
         """Read the page; False if the main window reports why it could not be read."""
         try:
@@ -278,21 +309,11 @@ class ExpenseListPage(QWidget):
         kwargs = self._filter_kwargs()
         if kwargs["date_from"] > kwargs["date_to"]:
             self._expenses = []; self._total_rows = 0; self._filtered_amount = Decimal("0"); self._realized_amount = Decimal("0"); self._populate_table(); return
-        items, total = self._service.list_expenses(
-            **kwargs,
-            finance_period_start=self._period_start,
-            page=self._current_page,
-            per_page=self._page_size,
-            sort_by=self._sort_by,
-            ascending=self._sort_ascending,
-        )
+        items, total = self._service.list_expenses(**self._page_request(kwargs))
         max_page = max(1, (total + self._page_size - 1) // self._page_size)
         if self._current_page > max_page:
             self._current_page = max_page
-            items, total = self._service.list_expenses(
-                **kwargs, finance_period_start=self._period_start, page=self._current_page,
-                per_page=self._page_size, sort_by=self._sort_by, ascending=self._sort_ascending,
-            )
+            items, total = self._service.list_expenses(**self._page_request(kwargs))
         self._expenses, self._total_rows = items, total
         self._filtered_amount = self._service.sum_expenses(
             **kwargs,
@@ -301,12 +322,7 @@ class ExpenseListPage(QWidget):
         if kwargs.get("status") == "Pending":
             self._realized_amount = Decimal("0")
         else:
-            realized_kwargs = dict(kwargs, status=None)
-            self._realized_amount = self._service.sum_expenses(
-                **realized_kwargs,
-                finance_period_start=self._period_start,
-                realized_only=True,
-            )
+            self._realized_amount = self._service.sum_expenses(**self._realized_request(kwargs))
         self._populate_table()
 
     def show_not_loaded(self) -> None:

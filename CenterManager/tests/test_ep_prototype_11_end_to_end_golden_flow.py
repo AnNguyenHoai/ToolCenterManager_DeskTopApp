@@ -77,11 +77,13 @@ def test_ep_prototype_11_student_flow_connects_detail_to_operational_surfaces():
     assert "assessment_service" in setup_source
     assert "attendance_service" in setup_source
     assert "enrollment_service" in setup_source
-    assert "load_student" in selected_source
+    assert "detail_page.open_student(student_id)" in selected_source
     assert "setCurrentWidget" in selected_source
 
     detail_source = _read(STUDENT_DETAIL)
     detail_cls = _class_node(detail_source, "StudentDetailPage")
+    opening_source = ast.unparse(_method_node(detail_cls, "open_student"))
+    assert "self.load_student(student_id)" in opening_source
     setup_detail = _method_node(detail_cls, "_setup_ui")
     profile = _method_node(detail_cls, "_create_profile_tab")
     populate = _method_node(detail_cls, "_populate_profile")
@@ -137,7 +139,7 @@ def test_ep_prototype_11_return_home_refreshes_existing_home_surface():
     go_home_source = ast.unparse(go_home)
 
     assert "home_page" in go_home_source
-    assert "refresh" in go_home_source
+    assert "load_page(self.home_page)" in go_home_source  # calls its refresh()
     assert "central_stack.setCurrentWidget" in go_home_source
 
 

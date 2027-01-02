@@ -6,6 +6,7 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QCombo
                                QSpinBox, QLineEdit, QPushButton, QMessageBox)
 from centermanager.core.clock import get_clock
 from centermanager.core.data_areas import DataArea
+from centermanager.ui.page_loading import Read, refresh_page
 from centermanager.ui.record_navigation import RecordNavigator
 from centermanager.ui.shared import DataTable, TableDensity
 from centermanager.ui.shared.row_actions import RowAction, offer_row_actions
@@ -46,7 +47,7 @@ class StudentOverviewPage(QWidget):
             bar.addWidget(control)
         bar.addWidget(self.search)
         refresh = QPushButton("Làm mới")
-        refresh.clicked.connect(self.refresh)
+        refresh.clicked.connect(lambda: refresh_page(self))
         bar.addWidget(refresh)
         layout.addLayout(bar)
         self.summary = QLabel("Tổng quan học sinh")
@@ -68,6 +69,11 @@ class StudentOverviewPage(QWidget):
             control.valueChanged.connect(self.refresh)
         self.status.currentIndexChanged.connect(self._render)
         self.search.textChanged.connect(self._render)
+
+    def page_reads(self):
+        yield [Read(
+            self._service, "list_rows", year=self.year.value(), month=self.month.value()
+        )]
 
     def refresh(self, *_args):
         try:

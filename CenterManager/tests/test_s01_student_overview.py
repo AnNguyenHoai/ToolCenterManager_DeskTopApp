@@ -57,7 +57,7 @@ def test_new_ui_integrated_and_read_only():
     for source in (shell, page, service):
         ast.parse(source)
     assert '"id": "overview"' in shell
-    assert 'self.overview_page.refresh()' in shell
+    assert 'load_page(self.overview_page)' in shell
     assert 'get_outstanding_page(' in service
     assert 'VIEW_OPEN_RECEIVABLES' in service
     assert 'include_all=True' in service

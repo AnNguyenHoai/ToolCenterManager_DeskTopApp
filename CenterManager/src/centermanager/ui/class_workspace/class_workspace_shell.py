@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
 )
 
 from centermanager.ui.edit_access import server_mode
+from centermanager.ui.page_loading import load_page, refresh_page
 from centermanager.ui.workspace_navigation import WorkspaceNavigation
 from centermanager.ui.workspace_header import WorkspaceHeader
 from centermanager.ui.record_navigation import go_back, note_origin
@@ -194,22 +195,22 @@ class ClassWorkspaceShell(QWidget):
             self.content_stack.setCurrentWidget(self.dashboard_page)
             self.nav.set_active_page("dashboard")
             self.header.set_context("Class Workspace", "Dashboard")
-            self.dashboard_page.refresh()
+            load_page(self.dashboard_page)
         elif page_id == "overview":
             self.content_stack.setCurrentWidget(self.overview_page)
             self.nav.set_active_page("overview")
             self.header.set_context("Class Workspace", "Class Overview")
-            self.overview_page.refresh()
+            load_page(self.overview_page)
         elif page_id == "monthly_attendance":
             self.content_stack.setCurrentWidget(self.monthly_attendance_page)
             self.nav.set_active_page("monthly_attendance")
             self.header.set_context("Class Workspace", "Monthly Attendance")
-            self.monthly_attendance_page.refresh()
+            load_page(self.monthly_attendance_page)
         elif page_id == "classes":
             self.content_stack.setCurrentWidget(self.list_page)
             self.nav.set_active_page("classes")
             self.header.set_context("Class Workspace", "Classes")
-            self.list_page.refresh()
+            load_page(self.list_page)
 
     def visible_page(self):
         """The page in front, for the automatic refresh."""
@@ -219,14 +220,20 @@ class ClassWorkspaceShell(QWidget):
         """Read the visible page again without leaving it."""
         page = self.content_stack.currentWidget()
         if page is not self.detail_page:
-            page.refresh()
+            refresh_page(page)
         elif self._current_class_id is not None:
-            self.detail_page.load_class(self._current_class_id)
+            self._open_class(self._current_class_id, always=True)
+
+    def _open_class(self, class_id: int, *, always: bool = False) -> None:
+        load_page(
+            self.detail_page, lambda: self.detail_page.load_class(class_id), subject=class_id,
+            reads=lambda: self.detail_page.reads_for(class_id), always=always,
+        )
 
     def _on_class_selected(self, class_id: int) -> None:
         note_origin(self, class_id)
         self._current_class_id = class_id
-        self.detail_page.load_class(class_id)
+        self._open_class(class_id)
         self.content_stack.setCurrentWidget(self.detail_page)
         self.nav.set_active_page("classes")
         self.header.set_context("Class Workspace", "Class Detail")
@@ -244,7 +251,6 @@ class ClassWorkspaceShell(QWidget):
     def _on_back_from_detail(self) -> None:
         if not go_back(self):
             self.navigate_to("classes")
-            self.list_page.refresh()
 
     def current_record(self) -> Optional[tuple]:
         """What ``show_record`` needs to show the class in front again, if one is."""

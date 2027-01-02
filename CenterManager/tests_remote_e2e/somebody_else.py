@@ -50,6 +50,7 @@ def register_for_next_week(app: DesktopApp) -> None:
     app.window._on_workspace_selected("employee")
     shell = app.window.employee_workspace
     shell.navigate_to("registration")
+    app.settle()
     page = shell.stack.currentWidget()
     app.answer(WorkRegistrationDialog, available)
     page.add.click()

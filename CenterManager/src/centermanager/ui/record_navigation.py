@@ -18,6 +18,7 @@ from PySide6.QtWidgets import QMessageBox, QWidget
 
 from centermanager.core.capabilities import Capability
 from centermanager.ui.edit_access import can, holds
+from centermanager.ui.page_loading import after_loading
 from centermanager.ui.remote_errors import shown_by_main_window
 from centermanager.ui.shared.row_actions import RowAction
 from centermanager.ui.view_state import ViewState
@@ -167,7 +168,7 @@ class RecordNavigator:
             place.show()
         finally:
             self._returning = False
-        place.view.restore()
+        after_loading(self._window, place.view.restore)
         self._window.statusBar().clearMessage()
         self._window._update_waiting_status()
         return True

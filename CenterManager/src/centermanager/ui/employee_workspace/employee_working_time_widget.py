@@ -26,6 +26,7 @@ from centermanager.ui.employee_workspace.table_layout import (
     set_employee_row,
 )
 
+from centermanager.ui.page_loading import Read
 from centermanager.ui.shared.row_actions import RowAction, offer_row_actions
 from centermanager.ui.optional_date import OptionalTimeEdit
 from centermanager.ui.remote_errors import NOT_LOADED_TITLE, shown_by_main_window
@@ -95,6 +96,19 @@ class WorkingTimeBookingDialog(SavingDialog):
             self.typ.currentText(),
             self.notes.text().strip() or None,
         )
+
+
+def _month(year, month):
+    return date(year, month, 1), date(year, month, monthrange(year, month)[1])
+
+
+def working_time_reads(service, employee_id, month_start):
+    """What the widget reads for a month; a new one shows the present month."""
+    start, end = _month(month_start.year, month_start.month)
+    return [
+        Read(service, "list_entries", employee_id, start, end),
+        Read(service, "monthly_summary", employee_id, start.year, start.month),
+    ]
 
 
 class EmployeeWorkingTimeWidget(QWidget):
@@ -190,8 +204,10 @@ class EmployeeWorkingTimeWidget(QWidget):
 
     def _range(self):
         q = self.month.date()
-        y, m = q.year(), q.month()
-        return date(y, m, 1), date(y, m, monthrange(y, m)[1])
+        return _month(q.year(), q.month())
+
+    def page_reads(self):
+        yield working_time_reads(self.service, self.employee.id, self._range()[0])
 
     def _handle_error(self, title, exc):
         if shown_by_main_window(exc):

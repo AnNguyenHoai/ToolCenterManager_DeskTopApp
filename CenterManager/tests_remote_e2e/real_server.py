@@ -52,7 +52,8 @@ class ServerProcess:
             self._process = subprocess.Popen(
                 [sys.executable, "-m", "uvicorn", "--factory",
                  self._application, "--host", "127.0.0.1",
-                 "--port", str(self.port), "--workers", "1"],
+                 "--port", str(self.port), "--workers", "1",
+                 "--timeout-keep-alive", "75"],  # as deploy/Dockerfile
                 cwd=ROOT, env=self._environment, stdout=log, stderr=log,
             )
         deadline = time.monotonic() + START_SECONDS

@@ -136,8 +136,10 @@ def test_a_working_day(app, server, database, username) -> None:
         page = app.open_student(student)
         assert NEW_STUDENT in _texts(page) and NEW_PARENT in _texts(page.parents_container)
         page.tab_widget.setCurrentWidget(page.enrollment_tab)
+        app.settle()
         assert NEW_CLASS in _texts(page.enrollment_widget)
         page.tab_widget.setCurrentWidget(page.attendance_widget)
+        app.settle()
         assert page.attendance_widget.table.rowCount() == 1
         assert page.attendance_widget.rate_label.text() == "Attendance rate: 100.0%"
         page = app.open_class(class_)

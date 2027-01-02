@@ -6,6 +6,7 @@ from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QStackedWidget, QFrame
 
 from centermanager.ui.edit_access import server_mode
+from centermanager.ui.page_loading import load_page, refresh_page
 from centermanager.ui.workspace_navigation import WorkspaceNavigation
 from centermanager.ui.workspace_header import WorkspaceHeader
 from centermanager.ui.admin_workspace.user_list_page import UserListPage
@@ -194,23 +195,23 @@ class AdminWorkspaceShell(QWidget):
             self.content_stack.setCurrentWidget(self.users_page)
             self.nav.set_active_page("users")
             self.header.set_context("Admin Workspace", "Users")
-            self.users_page.refresh()
+            load_page(self.users_page)
         elif page_id == "roles":
             self.content_stack.setCurrentWidget(self.roles_page)
             self.nav.set_active_page("roles")
             self.header.set_context("Admin Workspace", "Roles & Permissions")
-            self.roles_page.refresh()
+            load_page(self.roles_page)
         elif page_id == "audit":
             self.content_stack.setCurrentWidget(self.audit_page)
             self.nav.set_active_page("audit")
             self.header.set_context("Admin Workspace", "Audit Log")
-            self.audit_page.refresh()
+            load_page(self.audit_page)
         elif page_id == "settings":
             self.content_stack.setCurrentWidget(self.settings_page)
             self.nav.set_active_page("settings")
             self.header.set_context("Admin Workspace", "Settings")
             if self._on_server:
-                self.settings_page.refresh()
+                load_page(self.settings_page)
         elif page_id == "operations":
             self.content_stack.setCurrentWidget(self.system_operations_page)
             self.nav.set_active_page("operations")
@@ -242,7 +243,7 @@ class AdminWorkspaceShell(QWidget):
 
     def reload_current_page(self) -> None:
         """Read the visible page again without leaving it."""
-        self.content_stack.currentWidget().refresh()
+        refresh_page(self.content_stack.currentWidget())
 
     def refresh(self) -> None:
         self.set_write_enabled(self._current_write_enabled())

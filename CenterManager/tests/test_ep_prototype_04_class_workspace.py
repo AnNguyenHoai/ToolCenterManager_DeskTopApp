@@ -79,10 +79,12 @@ def test_ep_prototype_04_class_selection_converges_on_detail():
     selection_source = ast.unparse(selection)
 
     assert "_current_class_id" in names
-    assert "load_class" in names
+    assert "_open_class" in names
+    opening_source = ast.unparse(_method_node(cls, "_open_class"))
+    assert "self.detail_page.load_class(class_id)" in opening_source
     assert "detail_page" in names
     assert "setCurrentWidget" in names
-    assert "self.detail_page.load_class(class_id)" in selection_source
+    assert "self._open_class(class_id)" in selection_source
 
 
 def test_ep_prototype_04_class_detail_required_context():
@@ -145,7 +147,8 @@ def test_ep_prototype_04_back_navigation_returns_to_classes():
     # AST unparse may normalize quote style; verify semantic routing.
     assert "navigate_to" in back_source
     assert "classes" in back_source
-    assert "list_page" in back_source
+    # navigate_to loads the list; a second refresh here would read it twice.
+    assert "load_page(self.list_page)" in ast.unparse(_method_node(cls, "navigate_to"))
 
 
 def test_ep_prototype_04_write_boundary_remains_present():

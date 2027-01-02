@@ -8,6 +8,9 @@ import httpx
 
 # A server that does not even accept the connection is not going to answer.
 _CONNECT_TIMEOUT = 5.0
+# httpx closes an unused connection after 5 seconds, which is as often as ChangePoller
+# asks: most clicks of the user would first wait for a new TLS handshake.
+_KEEP_UNUSED_CONNECTION = 60.0
 
 
 class RemoteHTTPError(RuntimeError):
@@ -86,6 +89,11 @@ class HTTPTransport:
         self._client = client or httpx.Client(
             base_url=self.server_url,
             timeout=httpx.Timeout(timeout, connect=min(timeout, _CONNECT_TIMEOUT)),
+            limits=httpx.Limits(
+                max_connections=100,
+                max_keepalive_connections=20,
+                keepalive_expiry=_KEEP_UNUSED_CONNECTION,
+            ),
             verify=True,
             headers={"X-Client-Version": client_version},
         )

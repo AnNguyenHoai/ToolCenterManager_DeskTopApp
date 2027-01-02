@@ -10,6 +10,7 @@ from centermanager.core.data_areas import DataArea
 from centermanager.models.role import Role
 from centermanager.services.permission_service import PermissionService, RoleLifecycleError
 from centermanager.ui.design_system import SearchBar, PrimaryButton, SecondaryButton
+from centermanager.ui.page_loading import Read, refresh_page
 from centermanager.ui.shared import DataTable
 from centermanager.ui.shared.row_actions import RowAction, add_row_actions
 from centermanager.ui.shared.sorting import sorted_records
@@ -55,7 +56,7 @@ class RoleListPage(QWidget):
         layout = QVBoxLayout(self); layout.setContentsMargins(0, 0, 0, 0); layout.setSpacing(0)
         toolbar = QHBoxLayout()
         self.search_bar = SearchBar("Search roles..."); self.search_bar.text_changed.connect(lambda _: self._apply_filters())
-        self.refresh_btn = SecondaryButton("🔄 Refresh"); self.refresh_btn.clicked.connect(self.refresh)
+        self.refresh_btn = SecondaryButton("🔄 Refresh"); self.refresh_btn.clicked.connect(lambda: refresh_page(self))
         self.add_btn = PrimaryButton("+ Add Role"); self.add_btn.clicked.connect(self._show_add)
         toolbar.addWidget(self.search_bar); toolbar.addWidget(self.refresh_btn); toolbar.addWidget(self.add_btn)
         layout.addLayout(toolbar)
@@ -71,6 +72,9 @@ class RoleListPage(QWidget):
         self.data_table.row_double_clicked.connect(self._edit_row)
         self.data_table.context_menu_requested.connect(self._context_menu)
         layout.addWidget(self.data_table)
+
+    def page_reads(self):
+        yield [Read(self._service, "get_all_roles")]
 
     def refresh(self):
         try:

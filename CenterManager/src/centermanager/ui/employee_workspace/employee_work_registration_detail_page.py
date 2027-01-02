@@ -26,6 +26,7 @@ from centermanager.ui.employee_workspace.table_layout import (
     set_employee_row,
 )
 from centermanager.ui.employee_workspace.saving_dialog import save_from_dialog
+from centermanager.ui.page_loading import Read
 from centermanager.ui.remote_errors import shown_by_main_window
 
 
@@ -208,6 +209,11 @@ class EmployeeWorkRegistrationDetailPage(QWidget):
         if week_start is None:
             raise ValueError("Registration week is unavailable.")
         return week_start
+
+    def page_reads(self):
+        yield [Read(
+            self._rs, "list_for_employee", self.registration.employee_id, self._week_start()
+        )]
 
     def reload(self):
         """Read the registration again; the shown one stays if that fails."""

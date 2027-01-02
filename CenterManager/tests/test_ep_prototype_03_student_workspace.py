@@ -79,7 +79,7 @@ def test_ep_prototype_03_student_selection_converges_on_detail():
     dashboard_names = _source_names(dashboard_selection)
 
     assert "_current_student_id" in list_names
-    assert "load_student" in list_names
+    assert "open_student" in list_names
     assert "detail_page" in list_names
     assert "student_selected" in list_names
 

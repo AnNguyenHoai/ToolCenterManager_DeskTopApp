@@ -12,6 +12,7 @@ from centermanager.services.student_analytics_service import StudentAnalyticsSer
 from centermanager.ui.design_system.feedback import FeedbackController
 from centermanager.ui.design_system.foundation import Button, ButtonVariant
 from centermanager.ui.design_system.tokens import SPACING
+from centermanager.ui.page_loading import Read
 from centermanager.ui.shared import ChartCard, MetricCard
 from centermanager.ui.edit_access import lock_local_only, server_mode
 
@@ -91,6 +92,9 @@ class StudentAnalyticsPage(QWidget):
         container_layout.addStretch()
         scroll.setWidget(container)
         layout.addWidget(scroll)
+
+    def page_reads(self):
+        yield [Read(self._service, "get_dashboard_analytics")]
 
     def refresh(self) -> None:
         try:

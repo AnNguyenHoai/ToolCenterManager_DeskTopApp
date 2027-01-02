@@ -70,6 +70,8 @@ _BEARER = HTTPBearer(auto_error=False)
 _ACCESS_TOKEN_SECONDS = 15 * 60
 _MAX_RPC_BODY_BYTES = 1024 * 1024
 _MAX_RPC_JSON_DEPTH = 64
+# What one page of the desktop app reads at most, with room to spare (D-030).
+_MAX_BATCH_CALLS = 12
 
 
 
@@ -103,6 +105,12 @@ class RPCRequest(BaseModel):
     )
 
 
+class RPCBatchRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    calls: list[RPCRequest] = Field(min_length=1, max_length=_MAX_BATCH_CALLS)
+
+
 def _rpc_json_depth_is_valid(
     value: object, max_depth: int = _MAX_RPC_JSON_DEPTH
 ) -> bool:
@@ -120,6 +128,50 @@ def _rpc_json_depth_is_valid(
 
 def _reject_json_constant(value: str) -> None:
     raise ValueError(f"Invalid JSON constant: {value}")
+
+
+class _RefusedBody(Exception):
+    """A request body that is not looked at any further."""
+
+    def __init__(self, status_code: int, error_type: str) -> None:
+        super().__init__(error_type)
+        self.status_code = status_code
+        self.error_type = error_type
+
+
+async def _read_rpc_body(request: Request) -> object:
+    """Read the JSON of an RPC request within the limits on size and depth."""
+    content_length = request.headers.get("content-length")
+    if content_length:
+        try:
+            declared = int(content_length)
+        except ValueError:
+            raise _RefusedBody(422, "INVALID_RPC_REQUEST") from None
+        if declared > _MAX_RPC_BODY_BYTES:
+            raise _RefusedBody(413, "PAYLOAD_TOO_LARGE")
+
+    chunks: list[bytes] = []
+    body_size = 0
+    async for chunk in request.stream():
+        body_size += len(chunk)
+        if body_size > _MAX_RPC_BODY_BYTES:
+            raise _RefusedBody(413, "PAYLOAD_TOO_LARGE")
+        chunks.append(chunk)
+
+    try:
+        payload = json.loads(b"".join(chunks), parse_constant=_reject_json_constant)
+        if not _rpc_json_depth_is_valid(payload):
+            raise _RefusedBody(422, "INVALID_RPC_REQUEST")
+    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError, ValueError):
+        raise _RefusedBody(422, "INVALID_RPC_REQUEST") from None
+    return payload
+
+
+def _rpc_refusal(status_code: int, error_type: str, request_id: str) -> JSONResponse:
+    return JSONResponse(
+        status_code=status_code,
+        content={"error": {"type": error_type}, "request_id": request_id},
+    )
 
 
 def _rpc_error_status(exc: Exception) -> int | None:
@@ -526,69 +578,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 name: "write" if rpc_registry.is_write(*name.split(".")) else "read"
                 for name in methods
             },
+            # How many reads one request may carry; absent from older servers.
+            "batch_limit": _MAX_BATCH_CALLS,
         }
 
-    @app.post("/api/v1/rpc")
-    async def rpc(request: Request, user: User = Depends(current_user)) -> JSONResponse:
+    async def answer_call(
+        payload: RPCRequest, request: Request, user: User, request_id: str
+    ) -> tuple[int, dict]:
+        """Run one call and write its log line; the same for one call and for a batch."""
         started = time.perf_counter()
-        service_method = "invalid"
-        request_id = uuid.uuid4().hex
         outcome = "invalid_request"
-
-        content_length = request.headers.get("content-length")
-        if content_length:
-            try:
-                if int(content_length) > _MAX_RPC_BODY_BYTES:
-                    outcome = "payload_too_large"
-                    return JSONResponse(
-                        status_code=413,
-                        content={"error": {"type": "PAYLOAD_TOO_LARGE"}, "request_id": request_id},
-                    )
-            except ValueError:
-                outcome = "invalid_request"
-                return JSONResponse(
-                    status_code=422,
-                    content={"error": {"type": "INVALID_RPC_REQUEST"}, "request_id": request_id},
-                )
-
-        chunks: list[bytes] = []
-        body_size = 0
-        async for chunk in request.stream():
-            body_size += len(chunk)
-            if body_size > _MAX_RPC_BODY_BYTES:
-                outcome = "payload_too_large"
-                return JSONResponse(
-                    status_code=413,
-                    content={"error": {"type": "PAYLOAD_TOO_LARGE"}, "request_id": request_id},
-                )
-            chunks.append(chunk)
-
-        try:
-            raw_payload = json.loads(b"".join(chunks), parse_constant=_reject_json_constant)
-            if not _rpc_json_depth_is_valid(raw_payload):
-                outcome = "invalid_depth"
-                return JSONResponse(
-                    status_code=422,
-                    content={"error": {"type": "INVALID_RPC_REQUEST"}, "request_id": request_id},
-                )
-            payload = RPCRequest.model_validate(raw_payload)
-        except (UnicodeDecodeError, json.JSONDecodeError, RecursionError, ValueError, ValidationError):
-            outcome = "invalid_request"
-            return JSONResponse(
-                status_code=422,
-                content={"error": {"type": "INVALID_RPC_REQUEST"}, "request_id": request_id},
-            )
-
         request_id = payload.request_id or request_id
         service_method = f"{payload.service}.{payload.method}"
         try:
             method = rpc_registry.resolve(payload.service, payload.method)
             if method is None:
                 outcome = "not_allowed"
-                return JSONResponse(
-                    status_code=403,
-                    content={"error": {"type": "RPC_NOT_ALLOWED"}, "request_id": request_id},
-                )
+                return 403, {"error": {"type": "RPC_NOT_ALLOWED"}, "request_id": request_id}
 
             try:
                 args = wire_decode(payload.args)
@@ -599,10 +605,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     raise WireDecodeError("RPC args and kwargs must decode to a positional sequence and object.")
             except WireDecodeError:
                 outcome = "invalid_arguments"
-                return JSONResponse(
-                    status_code=422,
-                    content={"error": {"type": "INVALID_ARGUMENTS"}, "request_id": request_id},
-                )
+                return 422, {"error": {"type": "INVALID_ARGUMENTS"}, "request_id": request_id}
 
             policy = rpc_registry.policy_for(payload.service, payload.method)
             edited_table = rpc_registry.edited_table(payload.service, payload.method)
@@ -649,10 +652,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 if is_argument_error(exc):
                     # The database message can quote the value, so it is not sent.
                     outcome = "invalid_arguments"
-                    return JSONResponse(
-                        status_code=422,
-                        content={"error": {"type": "INVALID_ARGUMENTS"}, "request_id": request_id},
-                    )
+                    return 422, {"error": {"type": "INVALID_ARGUMENTS"}, "request_id": request_id}
                 status_code = _rpc_error_status(exc)
                 if status_code is None:
                     logger.exception(
@@ -660,15 +660,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         user.id, service_method, request_id,
                     )
                     outcome = "internal_error"
-                    return JSONResponse(
-                        status_code=500,
-                        content={"error": {"type": "INTERNAL_ERROR"}, "request_id": request_id},
-                    )
+                    return 500, {"error": {"type": "INTERNAL_ERROR"}, "request_id": request_id}
                 outcome = f"error_{status_code}"
-                return JSONResponse(
-                    status_code=status_code,
-                    content={"error": wire_encode_exception(exc), "request_id": request_id},
-                )
+                return status_code, {"error": wire_encode_exception(exc), "request_id": request_id}
 
             try:
                 encoded = wire_encode(value, limited=limited)
@@ -680,10 +674,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 outcome = "result_not_encoded"
                 # A write is committed by now, so the client must not hear that it failed.
                 error_type = "WRITE_RESULT_LOST" if policy.writes else "INTERNAL_ERROR"
-                return JSONResponse(
-                    status_code=500,
-                    content={"error": {"type": error_type}, "request_id": request_id},
-                )
+                return 500, {"error": {"type": error_type}, "request_id": request_id}
 
             events = []
             for event in published:
@@ -698,10 +689,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     )
 
             outcome = "success"
-            return JSONResponse(
-                status_code=200,
-                content={"result": encoded, "events": events, "request_id": request_id},
-            )
+            return 200, {"result": encoded, "events": events, "request_id": request_id}
         finally:
             elapsed_ms = (time.perf_counter() - started) * 1000
             logger.info(
@@ -709,6 +697,53 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 user.id, service_method, request_id, elapsed_ms, outcome,
             )
 
+    @app.post("/api/v1/rpc")
+    async def rpc(request: Request, user: User = Depends(current_user)) -> JSONResponse:
+        request_id = uuid.uuid4().hex
+        try:
+            payload = RPCRequest.model_validate(await _read_rpc_body(request))
+        except _RefusedBody as refused:
+            return _rpc_refusal(refused.status_code, refused.error_type, request_id)
+        except (RecursionError, ValidationError):
+            return _rpc_refusal(422, "INVALID_RPC_REQUEST", request_id)
+        status_code, content = await answer_call(payload, request, user, request_id)
+        return JSONResponse(status_code=status_code, content=content)
+
+    @app.post("/api/v1/rpc/batch")
+    async def rpc_batch(
+        request: Request, user: User = Depends(current_user)
+    ) -> JSONResponse:
+        """Answer the reads of one page in one trip (D-030).
+
+        Every call goes the way of ``/rpc`` and has its own status: one that fails
+        does not take the others along. A write has to be sent on its own, because
+        only then can its sender tell whether it was stored.
+        """
+        request_id = uuid.uuid4().hex
+
+        def refuse(status_code: int, error_type: str) -> JSONResponse:
+            logger.info(
+                "RPC batch refused user_id=%s request_id=%s reason=%s",
+                user.id, request_id, error_type,
+            )
+            return _rpc_refusal(status_code, error_type, request_id)
+
+        try:
+            batch = RPCBatchRequest.model_validate(await _read_rpc_body(request))
+        except _RefusedBody as refused:
+            return refuse(refused.status_code, refused.error_type)
+        except (RecursionError, ValidationError):
+            return refuse(422, "INVALID_RPC_REQUEST")
+        if any(rpc_registry.is_write(call.service, call.method) for call in batch.calls):
+            return refuse(422, "WRITE_IN_BATCH")
+
+        answers = []
+        for call in batch.calls:
+            status_code, content = await answer_call(call, request, user, uuid.uuid4().hex)
+            answers.append({"status": status_code, **content})
+        return JSONResponse(
+            status_code=200, content={"answers": answers, "request_id": request_id}
+        )
 
     add_file_routes(
         app,

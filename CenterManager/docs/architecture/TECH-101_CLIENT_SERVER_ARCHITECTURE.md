@@ -61,6 +61,7 @@ CenterManager/src/
 
 - Endpoint duy nhất cho nghiệp vụ: `POST /api/v1/rpc` với body `{"service": "IncomeService", "method": "create_income", "args": [...], "kwargs": {...}, "request_id": "<uuid>"}`.
 - Server chỉ gọi method có trong **allowlist** (`rpc/registry.py`): khai báo tường minh từng `Service.method`. Method không có trong danh sách → `403 RPC_NOT_ALLOWED`.
+- **Gọi gộp (D-030, TECH-115):** `POST /api/v1/rpc/batch` với body `{"calls": [<body của /rpc>, ...]}`, từ 1 đến 12 lượt, **chỉ method đọc**. Mỗi lượt đi đúng đường của `/rpc` (allowlist, phân quyền, codec, dòng log riêng) và có `status` riêng trong `{"answers": [...]}`; một lượt lỗi không kéo lượt khác. Có một method ghi, quá 12 lượt hoặc body sai thì cả lô bị từ chối và không lượt nào chạy: với lệnh ghi, người gửi phải biết chắc nó đã được lưu hay chưa (AD-04). Manifest báo `batch_limit`; server cũ không có thì client gọi từng lượt.
 - Allowlist **không** chứa method nhận đường dẫn file cục bộ, method của platform/Git/backup cũ, hay method private.
 - Lý do: client là app desktop của chính mình; RPC phản chiếu đúng interface service nên UI không phải viết lại và không có lớp mapping thứ hai để sai lệch. Nếu sau này cần web/mobile thì thêm REST công khai trên cùng service, không ảnh hưởng v1.
 - Phân quyền vẫn nằm trong service (capability + domain state). Allowlist là lớp chặn bổ sung, không thay thế.
@@ -185,7 +186,7 @@ Xuất file, báo cáo và nhập Excel làm ở TECH-110c (#87):
 - **`GET /api/v1/changes?since=<mốc>`:** cần đăng nhập, mọi role gọi được. Trả `{"mark": <mốc mới>, "all": <bool>, "areas": [<tên vùng>]}`, chỉ gồm thay đổi do **phiên khác** (`sid` của access token). Không có tên người, id hay nội dung. Mốc gồm mã lần chạy của server và số thứ tự. Mốc thiếu, lạ, quá cũ hoặc của lần chạy trước → `all: true`.
 - **Mốc đầu tiên** đến cùng `GET /api/v1/auth/me` (`changes_mark`) lúc đăng nhập, trước khi màn hình đọc dữ liệu, nên không có khoảng hở.
 - **Client:** `ChangePoller` (`centermanager/client/changes.py`), một luồng nền không dùng Qt, hỏi mỗi 5 giây và phát `ServerDataChanged(areas)`; `EventBus` chuyển event về luồng giao diện. Lỗi mạng: không banner, không hộp thoại, không đăng xuất; giãn nhịp tới 30 giây và hỏi lại bằng mốc cũ. Hết phiên thì ngừng gửi, đăng nhập lại thì hỏi tiếp từ mốc cũ. Đóng app không chờ câu hỏi đang dở.
-- **Màn hình (#78):** mỗi trang khai báo `SHOWN_AREAS`, là các vùng nó hiển thị; `tests_remote_ui/test_auto_refresh.py` so khai báo với các bảng trang thật sự đọc. `AutoRefresh` (`ui/auto_refresh.py`) chỉ được `RemoteMainWindow` tạo, nên app local không đổi. Nó gọi `reload_current_page()` của trang đang mở, cách nhau ít nhất 5 giây; `ViewState` (`ui/view_state.py`) trả lại số trang, dòng chọn (theo id ở cột 0) và vị trí cuộn. Trang đang ẩn đọc lại khi được mở.
+- **Màn hình (#78):** mỗi trang khai báo `SHOWN_AREAS`, là các vùng nó hiển thị; `tests_remote_ui/test_auto_refresh.py` so khai báo với các bảng trang thật sự đọc. `AutoRefresh` (`ui/auto_refresh.py`) chỉ được `RemoteMainWindow` tạo, nên app local không đổi. Nó gọi `reload_current_page()` của trang đang mở, cách nhau ít nhất 5 giây; `ViewState` (`ui/view_state.py`) trả lại số trang, dòng chọn (theo id ở cột 0) và vị trí cuộn. Trang đang ẩn đọc lại khi được mở, nếu có vùng của nó đã đổi (AD-15).
 - **Không tự đọc lại** khi có hộp thoại, menu, nút chuột đang giữ hoặc cửa sổ thu nhỏ. Trang nhập liệu có thêm `has_unsaved_input()` và `load_new_version()`: còn nội dung chưa lưu thì chỉ hiện `NewDataLine`. Trang hay hộp thoại nhập liệu mới phải có hai hàm này.
 - Tín hiệu **không** phải nguồn dữ liệu: màn hình tự đọc lại theo quyền của người dùng.
 - **Ràng buộc: đúng 1 worker** uvicorn (đủ cho 5–10 người). Danh sách nằm trong bộ nhớ của tiến trình, nên với 2 worker mỗi tiến trình chỉ biết lệnh ghi của mình. Khi cần nhiều worker phải chuyển danh sách ra PostgreSQL (`LISTEN/NOTIFY` hoặc một bảng) trước, không thêm Redis.
@@ -303,6 +304,20 @@ Repo dev hiện **không có** `.github/workflows` → thêm lại ở TECH-102a
 - Workflow `pytest-suite.yml` — chạy tự động với mọi PR vào `main` chạm code desktop (`src/centermanager/**`, `migrations/**`, `tests/**`, `scripts/**`, `pytest.ini`, `run.py`, `requirements.txt`, `requirements-dev.txt`); không chạy với PR chỉ chạm server (`src/centermanager_server/**`, `tests_server/**`, `requirements-server.txt`) hay tài liệu; vẫn chạy hằng đêm và chạy tay được.
 - `concurrency` hủy run cũ cùng nhánh khi có push mới; `timeout-minutes` cho mọi job.
 - `windows-prototype-release.yml` (đóng gói client) được khôi phục từ repo gốc; chỉ chạy khi tag/chạy tay, không tốn phút mỗi push.
+
+### AD-15 — Mở trang mà cửa sổ không đứng hình (D-030)
+
+> TECH-115 (#142), phần (a). Chỉ ở chế độ client–server; app local vẫn đọc trực tiếp như cũ.
+
+- **Đường đi:** shell mở trang bằng `load_page(page, ...)` (`ui/page_loading.py`). Trang đích hiện ngay. `PageLoader` hỏi `page_reads()` của trang, lấy dữ liệu ở luồng nền, rồi chạy `refresh()` có sẵn của trang trên luồng giao diện. Trong lúc đó `RemoteServiceProxy` đưa kết quả đã có thay vì gọi server.
+- **Khai báo:** `page_reads()` là generator: `yield [Read(service, "method", ...)]` và nhận lại giá trị, nên lượt sau dùng được kết quả lượt trước (tối đa 2 chuyến tới server). Lượt đọc không khai báo vẫn đúng, chỉ là gọi trực tiếp và làm cửa sổ chờ; `tests_remote_e2e/test_page_loading.py` bắt lỗi này cho từng trang. Tham số dùng chung cho `page_reads()` và `refresh()` để một hàm dựng, không chép hai lần.
+- **Mỗi kết quả dùng đúng một lần**, chỉ cho lần mở đó, và khớp theo service, method và tham số. Không có bộ nhớ đệm dữ liệu, không ghi gì ra đĩa. `Read` đi qua mọi lớp bọc của service nên không có đường thứ hai tới dữ liệu.
+- **Method ghi không được đọc trước.** Ngoại lệ duy nhất là `Read.repeatable_write` cho `get_current_employee` (tạo hồ sơ còn thiếu, làm lại không đổi gì); nó đi riêng, không vào lô.
+- **Trang không đổi thì không đọc lại**, khi đủ các điều kiện: không có `ServerDataChanged` thuộc `SHOWN_AREAS` của trang, máy này chưa ghi gì, chưa có lời gọi nào lỗi, `ChangePoller` đang được trả lời đều, cùng ngày, và chưa quá 5 phút. Nút "Refresh" luôn đọc. Trang có `ALWAYS_READ` hoặc không có `SHOWN_AREAS` luôn đọc.
+- **Người dùng thấy gì:** cùng đối tượng thì giữ nội dung và có vạch chạy ở mép trên; trang chưa có nội dung, hoặc học sinh, lớp, kỳ khác (`subject`), thì bị che bằng khung xám, nên không lúc nào có dữ liệu của người này dưới tên người kia. Dấu hiệu chờ chỉ hiện sau 120 ms. Nút ghi của trang khóa tới khi tải xong. Nội dung mới hiện dần trong 140 ms và theo "Animation effects" của Windows.
+- **Bấm sang trang khác** thì kết quả đang về bị bỏ; có lệnh ghi xen giữa thì đọc lại từ đầu; hộp thoại hay menu đang mở thì chờ nó đóng. Mất kết nối hoặc hết phiên được báo một lần, và phần còn lại của trang không gọi thêm.
+- **Vẫn gọi trên luồng giao diện:** tìm kiếm, lọc và lật trang bên trong một trang, đọc lại sau khi lưu, và mọi hộp thoại. Lưu ở luồng nền là phần (b) của #142.
+- **Kết nối:** client giữ kết nối rảnh 60 giây (`keepalive_expiry`), uvicorn 75 giây, để lần bấm sau không phải bắt tay TLS lại. Phía server phải giữ lâu hơn client: nếu server đóng trước, một yêu cầu gửi đúng lúc đó sẽ lỗi mạng (đo được với mặc định 5 giây của uvicorn). Vì vậy cập nhật server trước, rồi mới tới máy trạm.
 
 ## 4. Những gì bị gỡ sau cutover (TECH-112)
 

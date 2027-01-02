@@ -19,6 +19,7 @@ from centermanager.core.capabilities import Capability
 from centermanager.core.current_user import get_current_user
 from centermanager.events.event_bus import EventBus
 from centermanager.events.finance_events import FinanceDataChanged
+from centermanager.ui.page_loading import Read, load_page, together
 from centermanager.ui.workspace_navigation import WorkspaceNavigation
 from centermanager.ui.workspace_header import WorkspaceHeader
 from centermanager.ui.edit_access import restrict, server_mode
@@ -234,6 +235,17 @@ class FinanceWorkspaceShell(QWidget):
             return f"Current · {bounds}"
         return bounds
 
+    @staticmethod
+    def _index_to_select(periods, preserve_start: Optional[date], business_date: date) -> int:
+        """The period chosen before, else the present one, else the first; -1 without any."""
+        current_index = -1
+        for index, period in enumerate(periods):
+            if period.period_start == preserve_start:
+                return index
+            if period.contains(business_date):
+                current_index = index
+        return 0 if current_index < 0 and periods else current_index
+
     def _populate_period_selector(self, preserve_start: Optional[date] = None) -> None:
         self._periods_not_loaded = False
         previous = self.period_combo.blockSignals(True)
@@ -253,22 +265,12 @@ class FinanceWorkspaceShell(QWidget):
 
             if not server_mode():
                 periods = self._finance_period_service.list_resolved_periods(business_date)
-            selected_index = -1
-            current_index = -1
-            for index, period in enumerate(periods):
+            for period in periods:
                 self.period_combo.addItem(
                     self._period_display_label(period, business_date),
                     period,
                 )
-                if period.period_start == preserve_start:
-                    selected_index = index
-                if period.contains(business_date):
-                    current_index = index
-
-            if selected_index < 0:
-                selected_index = current_index
-            if selected_index < 0 and self.period_combo.count() > 0:
-                selected_index = 0
+            selected_index = self._index_to_select(periods, preserve_start, business_date)
             if selected_index >= 0:
                 self.period_combo.setCurrentIndex(selected_index)
             else:
@@ -356,7 +358,48 @@ class FinanceWorkspaceShell(QWidget):
         ])
 
     def _refresh_page(self, page) -> None:
-        self._refresh_pages([page])
+        self._open_page(page, always=True)
+
+    def _open_page(self, page, *, periods: bool = False, always: bool = False) -> None:
+        """Load ``page`` for the selected period, and with ``periods`` their list before."""
+        def fill() -> None:
+            if periods:
+                self._populate_period_selector()  # keeps the chosen one
+            self._refresh_pages([page])
+
+        load_page(
+            page, fill, subject=self._shown_period, always=always,
+            reads=lambda: self._page_reads(page, periods),
+        )
+
+    def _shown_period(self) -> Optional[tuple]:
+        period = self._selected_period()
+        return None if period is None else (period.period_start, period.period_end)
+
+    def _page_reads(self, page, periods: bool):
+        """What ``_open_page`` reads; only the first visit has to wait for the periods."""
+        business_date = get_clock().today()
+        service = self._finance_period_service
+        period = self._selected_period()
+        reads = []
+        if periods:
+            reads.append(Read(service, "list_resolved_periods", business_date))
+            if period is None:
+                found, = yield reads
+                if found is None:
+                    return
+                index = self._index_to_select(found, None, business_date)
+                period = found[index] if index >= 0 else None
+                reads = []
+        target_date = self._target_date_for_period(period, business_date)
+        if period is not None:
+            reads.append(Read(service, "is_period_closed", target_date))
+        yield from together(reads, page.page_reads(
+            target_date=target_date,
+            period_start=None if period is None else period.period_start,
+            period_end=None if period is None else period.period_end,
+            period_configured=period is not None,
+        ))
 
     def _open_period_config(self) -> None:
         if self._finance_period_service is None or not self._can_manage_periods():
@@ -431,19 +474,12 @@ class FinanceWorkspaceShell(QWidget):
         self.content_stack.setCurrentWidget(page)
         self.nav.set_active_page(page_id)
         self.header.set_context("Finance Workspace", title)
-        if server_mode() and self.period_combo.count() == 0:
-            self._populate_period_selector()
-        self._refresh_page(page)
+        self._open_page(page, periods=server_mode() and self.period_combo.count() == 0)
 
     def refresh(self) -> None:
         if not self._has_finance_access():
             return
-        selected = self._selected_period()
-        preserve_start = getattr(selected, "period_start", None)
-        self._populate_period_selector(preserve_start=preserve_start)
-        current = self.content_stack.currentWidget()
-        if current is not None:
-            self._refresh_page(current)
+        self._open_page(self.content_stack.currentWidget(), periods=True, always=True)
 
     @staticmethod
     def current_record() -> None:

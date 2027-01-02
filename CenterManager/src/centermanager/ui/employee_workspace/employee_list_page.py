@@ -29,6 +29,7 @@ from centermanager.ui.edit_access import restrict, server_mode
 from centermanager.ui.file_transfer import SAVE_AS_LABEL, FileTransfer, opens_directly
 from centermanager.ui.new_data_line import NewDataLine
 from centermanager.ui.optional_date import OptionalDateEdit
+from centermanager.ui.page_loading import Read, reads_in_background, refresh_page
 from centermanager.ui.remote_errors import (
     NOT_LOADED_TITLE, show_not_loaded, shown_by_main_window,
 )
@@ -547,6 +548,7 @@ class EmployeeListPage(QWidget):
         # Global WRITE mode is OFF until MainWindow grants it.
         self.write_enabled = False
         self._profile_opener = None
+        self._opens_by_id = None
         self.rows = []
         self.filtered = []
         self._sort_key = None
@@ -585,7 +587,7 @@ class EmployeeListPage(QWidget):
         self.count_label = QLabel("0 employees", toolbar)
         toolbar.add_widget(self.count_label, align="end")
         self.refresh_btn = toolbar.add_action(
-            "Refresh", self.refresh, variant=ButtonVariant.SECONDARY
+            "Refresh", lambda: refresh_page(self), variant=ButtonVariant.SECONDARY
         )
         self.delete_btn = toolbar.add_action(
             "Delete Employee", self.delete_selected, variant=ButtonVariant.DANGER
@@ -621,8 +623,10 @@ class EmployeeListPage(QWidget):
         user = get_current_user()
         return bool(user and getattr(getattr(user, "role", None), "name", None) == RoleDefinitions.ADMIN)
 
-    def set_profile_opener(self, callback):
+    def set_profile_opener(self, callback, by_id=None):
+        """``by_id`` reads the employee itself, in the background."""
         self._profile_opener = callback
+        self._opens_by_id = by_id
 
     def set_write_enabled(self, enabled):
         self.write_enabled = bool(enabled)
@@ -675,6 +679,9 @@ class EmployeeListPage(QWidget):
             if shown_by_main_window(exc):
                 return
             QMessageBox.critical(self, "Delete Employee", f"Could not delete employee.\n\nReason: {exc}")
+
+    def page_reads(self):
+        yield [Read(self.s, "list_visible_employees")]
 
     def refresh(self):
         try:
@@ -733,6 +740,9 @@ class EmployeeListPage(QWidget):
         return actions
 
     def _open_profile(self, employee_id):
+        if self._opens_by_id is not None and reads_in_background(self):
+            self._opens_by_id(employee_id)
+            return
         try:
             employee = self.s.get_employee(employee_id)
             if self._profile_opener is not None:

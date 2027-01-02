@@ -64,10 +64,12 @@ def _employee_profile(app: DesktopApp, employee_id: int):
     app.window._on_workspace_selected("employee")
     shell = app.window.employee_workspace
     shell.navigate_to("employees")
+    app.settle()
     page = shell.stack.currentWidget()
     page.edit_selected(
         next(n for n, row in enumerate(page.filtered) if row["_id"] == employee_id)
     )
+    app.settle()
     tabs = shell.profile_page.tabs
     tabs.setCurrentIndex(
         next(n for n in range(tabs.count()) if tabs.tabText(n) == "Documents")

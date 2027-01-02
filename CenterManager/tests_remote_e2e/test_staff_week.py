@@ -123,6 +123,7 @@ def test_from_a_new_account_to_a_closed_one(server, database) -> None:
         listing.edit_selected(next(
             n for n, row in enumerate(listing.filtered) if row["_id"] == employee.id
         ))
+        app.settle()
         profile = app.window.employee_workspace.profile_page
         titles = [profile.tabs.tabText(n) for n in range(profile.tabs.count())]
         profile.tabs.setCurrentIndex(titles.index("Schedule"))
