@@ -337,7 +337,7 @@ class TeacherListPage(QWidget):
 
         menu.exec(pos)
 
-    @in_background("Đang khôi phục…", done="Đã khôi phục")
+    @in_background("Đang khôi phục…")
     def _restore_teacher(self, teacher_id: int) -> None:
         if not self._collaboration_manager.ensure_write():
             self._notification_service.notify(

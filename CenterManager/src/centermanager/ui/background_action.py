@@ -366,6 +366,7 @@ class _StandIn(QDialog):
 
     def paintEvent(self, _event) -> None:
         painter = QPainter(self)
+        painter.fillRect(self.rect(), QColor(COLORS["surface_card"]))
         paint_gray_form(painter, self.rect())
         painter.end()
 

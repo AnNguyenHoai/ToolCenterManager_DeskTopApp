@@ -240,7 +240,7 @@ class StudentFormDialog(QDialog):
         self.level_edit.setText(student.current_level or "")
         self.notes_edit.setPlainText(student.notes or "")
 
-    @in_background("Đang lưu…", done="Đã lưu", button="save_btn")
+    @in_background("Đang lưu…", button="save_btn")
     def _save(self) -> None:
         full_name = self.full_name_edit.text().strip()
         preferred_name = self.preferred_name_edit.text().strip() or None

@@ -395,7 +395,7 @@ class TeacherDetailPage(QWidget):
             show_change(self, lambda: self.load_teacher(self._current_teacher_id))
             self.teacher_updated.emit()
 
-    @in_background("Đang khôi phục…", done="Đã khôi phục")
+    @in_background("Đang khôi phục…")
     def _on_restore(self) -> None:
         if self._current_teacher_id is None:
             return
