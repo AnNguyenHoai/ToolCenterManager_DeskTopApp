@@ -31,6 +31,22 @@ PO duyệt ngày 2027-01-02. Hình mẫu: `mockup-pages.png`, `mockup-transition
 - **Hộp thoại:** tiêu đề, nội dung, một hàng nút bên phải, nút chính ngoài cùng bên phải. Không cao quá 700 px.
 - Không dùng emoji làm biểu tượng.
 
+## Phản hồi khi bấm
+Người dùng bấm gì cũng thấy app nhận lệnh ngay. Cách đọc và ghi ở luồng nền: #142; ở đây là phần nhìn.
+
+| Thao tác | Người dùng thấy |
+|---|---|
+| Rê chuột, nhấn nút, chọn dòng, chọn mục menu | Đổi màu ngay; nút bị khóa nhạt màu và không đổi khi rê chuột |
+| Sang trang, đổi tab | Mục mới sáng lên ngay, nội dung cũ giữ lại kèm vạch chạy hoặc khung xám, nội dung mới mờ dần vào 120–150 ms |
+| Tìm, lọc, sắp xếp, lật trang | Bảng mờ nhẹ, vạch chạy trên đầu bảng |
+| Mở hộp thoại | Hiện ngay, mờ dần vào 120 ms; phần chưa có dữ liệu là khung xám |
+| Lưu, xóa và thao tác ghi khác | Nút vừa bấm có vòng xoay nhỏ và chữ "Đang …"; xong thì có dòng báo ngắn, tự ẩn |
+| Xuất, nhập, gửi, tải file | Thanh tiến trình có phần trăm khi biết được |
+
+- Một bộ hiệu ứng trong `design_system/motion.py`; trang không tự viết hiệu ứng.
+- Xong trong 120 ms thì không hiện hiệu ứng chờ. Không hiệu ứng nào dài quá 200 ms hoặc bắt người dùng chờ nó chạy hết.
+- Windows tắt hiệu ứng thì app đổi ngay, không mờ dần; vạch chạy và chữ "Đang …" vẫn có.
+
 ## Chữ
 Toàn bộ tiếng Việt, câu ngắn, động từ rõ: "Thêm học sinh", "Ghi thu học phí". Từ dùng thống nhất:
 
