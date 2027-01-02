@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from datetime import timedelta
 from decimal import Decimal
 
@@ -14,7 +15,7 @@ from centermanager.models.financial_settlement import FinancialSettlement
 from centermanager.models.income import Income
 from centermanager.ui.page_loading import is_loading
 from centermanager.ui.student_workspace.documents_widget import UploadDocumentDialog
-from desktop_app import DesktopApp, until
+from desktop_app import FILES, CountingTransport, DesktopApp, until
 from test_files_on_screen import PDF
 from test_page_loading import _content, _covers
 from test_rpc_reads import PASSWORD
@@ -59,6 +60,12 @@ def books_of_the_month(database) -> None:
         ))
 
 
+def _search_starts(page, meanwhile) -> None:
+    """The moment comes while ``meanwhile`` is on its way, however slow this computer is."""
+    assert page._search_debounce.isActive() and is_loading(meanwhile)
+    page._search_debounce.start(20)
+
+
 def _is_as_read_directly(app: DesktopApp, page) -> None:
     app.settle()
     until(lambda: _covers(page) == [], 3)
@@ -85,8 +92,8 @@ def test_a_search_left_before_it_starts_leaves_the_next_page_alone(
         page = _open_list(app, name, ids)
         everything = page.data_table.total_rows
         assert everything > 0
+        page._search_debounce.setInterval(5000)
         _type(page, NOWHERE)
-        QTest.qWait(150)
         window = app.window
         if other == "classes":
             window._on_workspace_selected("class")
@@ -99,7 +106,7 @@ def test_a_search_left_before_it_starts_leaves_the_next_page_alone(
                 window._on_workspace_selected("finance")
             window.finance_workspace.navigate_to("settlement")
         opened = window.visible_page()
-        assert page._search_debounce.isActive(), "left before the search has started"
+        _search_starts(page, opened)
         until(lambda: not page._search_debounce.isActive(), 3)
         _is_as_read_directly(app, opened)
         if other == "classes":
@@ -122,9 +129,10 @@ def test_a_search_does_not_bring_back_the_period_before(away_app, database, name
         page = app.open_finance(name, database.ids.lesson_day)
         combo = app.window.finance_workspace.period_combo
         assert page.data_table.total_rows > 0
+        page._search_debounce.setInterval(5000)
         _type(page, "0")
-        QTest.qWait(200)
         combo.setCurrentIndex((combo.currentIndex() + 1) % combo.count())
+        _search_starts(page, page)
         while page._search_debounce.isActive() or is_loading(page):
             assert _covers(page), "rows of one period under the name of another"
             QTest.qWait(5)
@@ -135,27 +143,32 @@ def test_a_search_does_not_bring_back_the_period_before(away_app, database, name
 
 
 def test_an_upload_that_ends_behind_another_page_leaves_its_input_alone(
-    link, database, tmp_path,
+    app, database, tmp_path, monkeypatch,
 ) -> None:
-    network = link()
-    app = DesktopApp(network.url)
     app.chosen = [tmp_path / "slow.pdf"]
-    app.chosen[0].write_bytes(PDF + bytes(300_000))
+    app.chosen[0].write_bytes(PDF)
+    may_go_on = threading.Event()
+    request = CountingTransport.request
+
+    def send(transport, method, path, **kwargs):
+        if method != "GET" and path.startswith(FILES):
+            assert may_go_on.wait(60)
+        return request(transport, method, path, **kwargs)
+
+    monkeypatch.setattr(CountingTransport, "request", send)
 
     def work(app) -> None:
         ids = database.ids
         app.open_finance("settlement", ids.lesson_day)
         widget = app.open_student(ids.student).documents_widget
         before = len(widget._documents)
-        network.bytes_per_second = 100_000
         app.answer(UploadDocumentDialog, lambda dialog: dialog.accept())
         widget.upload_btn.click()
-        assert widget.transfer.busy
-        network.bytes_per_second = None
         page = app.open_finance("settlement")
         page.actual_cash.setText("1234")
         page.comment_edit.setPlainText("Half entered")
         assert widget.transfer.busy, "the upload still runs"
+        may_go_on.set()
         until(lambda: not widget.transfer.busy)
         app.settle()
         assert page.comment_edit.toPlainText() == "Half entered"
