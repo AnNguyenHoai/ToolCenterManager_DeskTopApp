@@ -210,30 +210,30 @@ def test_legacy_duplicate_kept_separate(desktop, monkeypatch) -> None:
 def test_settlement(desktop, monkeypatch) -> None:
     window = desktop("admin")
     page = window.open_finance("settlement", window.ids.lesson_day)
-    assert (page.status_label.text(), page._loaded_id) == ("DRAFT", None)
+    assert (page.status_label.text(), page._loaded_id) == ("Chưa chốt", None)
 
     # Counted when the period before was closed.
-    assert page.opening_cash.text() == "1,000 ₫" and not page.opening_cash.isEnabled()
+    assert page.opening_cash.text() == "1.000 đ" and not page.opening_cash.isEnabled()
 
     page.actual_cash.setText("2000")
     page.save_btn.click()
     assert page._loaded_id is not None, "the draft that the server stored"
-    assert page.actual_cash.text() == "2,000 ₫"
+    assert page.actual_cash.text() == "2.000 đ"
 
     page.actual_cash.setText("0")
     page.actual_bank.setText("0")
     page.comment_edit.setPlainText("Counted")
     page.confirm_btn.click()
-    assert page.status_label.text() == "CONFIRMED" and not page.save_btn.isEnabled()
+    assert page.status_label.text() == "Đã chốt" and not page.save_btn.isEnabled()
     income = window.open_finance("income")
     assert not income.add_btn.isEnabled(), "the other pages follow the closed period"
 
     page = window.open_finance("settlement")
     monkeypatch.setattr(QInputDialog, "getText", lambda *_args, **_kwargs: ("Late invoice", True))
     page.reopen_btn.click()
-    assert page.status_label.text() == "DRAFT" and page.save_btn.isEnabled()
+    assert page.status_label.text() == "Chưa chốt" and page.save_btn.isEnabled()
     assert window.open_finance("income").add_btn.isEnabled()
-    assert [title for title, _text in window.messages] == ["Confirm Settlement"]
+    assert [title for title, _text in window.messages] == ["Chốt sổ"]
 
 
 def test_finance_period_settings(desktop, monkeypatch) -> None:
@@ -252,7 +252,7 @@ def test_finance_period_settings(desktop, monkeypatch) -> None:
         assert dialog.table.rowCount() == rows + 1
 
     _answer(monkeypatch, FinancePeriodConfigDialog, configure)
-    window.finance.period_config_btn.click()
+    window.finance.period_config_action.trigger()
     assert combo.currentData().period_start == first
     assert combo.currentData().period_end > one_month
     assert window.finance.income_page._period_end == combo.currentData().period_end
@@ -268,7 +268,7 @@ def test_finance_period_settings(desktop, monkeypatch) -> None:
     monkeypatch.setattr(window.finance, "_populate_period_selector",
                         lambda **kwargs: (reads.append("periods"), listed(**kwargs)))
     _answer(monkeypatch, FinancePeriodConfigDialog, deactivate)
-    window.finance.period_config_btn.click()
+    window.finance.period_config_action.trigger()
     assert reads == ["periods"]
 
 

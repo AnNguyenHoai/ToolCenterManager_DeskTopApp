@@ -242,7 +242,7 @@ FORMS = {
     "end finance period": Form(
         _period_form, lambda f: f.table.setCurrentCell(0, 0),
         lambda f: f.deactivate_btn.click(), "FinancePeriodService.deactivate",
-        "Chưa kết thúc cấu hình", ("Kết thúc Finance Period configuration",),
+        "Chưa kết thúc cấu hình", ("Kết thúc cấu hình kỳ",),
     ),
     "wallet transfer": Form(
         lambda d: WalletTransferFormDialog(d.window._wallet_transfer_service, parent=d.window),
@@ -257,7 +257,7 @@ FORMS = {
     "confirm settlement": Form(
         lambda d: d.open_finance("settlement", d.ids.lesson_day), _fill_settlement,
         lambda f: f.confirm_btn.click(), "FinancialSettlementService.confirm",
-        "Chưa chốt sổ", ("Confirm Settlement",),
+        "Chưa chốt sổ", ("Chốt sổ",),
     ),
     "add student": Form(
         lambda d: StudentFormDialog(d.window._student_service, parent=d.window),
@@ -601,12 +601,12 @@ def test_reopen_settlement(broken, monkeypatch) -> None:
     assert _lines(page) == [
         "Chưa mở lại kỳ: mất kết nối tới máy chủ. Hãy kiểm tra mạng rồi thử lại."
     ]
-    assert broken.messages == [] and page.status_label.text() == "CONFIRMED"
+    assert broken.messages == [] and page.status_label.text() == "Đã chốt"
     broken.restore_connection()
     page.reopen_btn.click()
     QApplication.processEvents()
     assert broken.saved == ["FinancialSettlementService.reopen"]
-    assert _lines(page) == [] and page.status_label.text() == "DRAFT"
+    assert _lines(page) == [] and page.status_label.text() == "Chưa chốt"
 
 
 def test_settlement_figures_survive_the_retry_of_the_banner(broken) -> None:
@@ -625,7 +625,7 @@ def test_settlement_figures_survive_the_retry_of_the_banner(broken) -> None:
     assert not broken.window.connection_banner.isVisible()
 
     # The opening balance is not typed in, so it is the one of the server.
-    assert page.opening_cash.text() == "1,000 ₫"
+    assert page.opening_cash.text() == "1.000 đ"
 
     # Another period shows its own figures, not the ones of this form.
     other = broken.open_finance("settlement", TODAY)

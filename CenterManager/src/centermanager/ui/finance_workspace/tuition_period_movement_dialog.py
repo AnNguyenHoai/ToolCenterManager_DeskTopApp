@@ -7,12 +7,14 @@ from decimal import Decimal
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QHBoxLayout, QHeaderView, QLabel, QPushButton, QTableWidget,
+    QHeaderView, QLabel, QPushButton, QTableWidget,
     QTableWidgetItem, QVBoxLayout, QFileDialog, QMessageBox,
 )
 
-from centermanager.ui.design_system.foundation import AppDialog
+from centermanager.ui.design_system.foundation import AppDialog, button_row
 from centermanager.core.spreadsheet_text import text_cell
+from centermanager.ui.shared.column_widths import dress_table
+from centermanager.ui.words import money_text
 
 
 class TuitionPeriodMovementDialog(AppDialog):
@@ -33,15 +35,16 @@ class TuitionPeriodMovementDialog(AppDialog):
         layout = QVBoxLayout(self)
         title = QLabel(
             f"Kỳ {period_start:%d/%m/%Y} – {period_end:%d/%m/%Y} · "
-            "Số dư theo từng Enrollment, không bù trừ giữa các khóa"
+            "Số dư theo từng ghi danh, không bù trừ giữa các khóa"
         )
         title.setWordWrap(True)
         layout.addWidget(title)
         self.table = QTableWidget(0, len(self.HEADERS))
-        self.table.setHorizontalHeaderLabels(list(self.HEADERS))
+        self.table.setHorizontalHeaderLabels(["Ghi danh", *self.HEADERS[1:]])
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         header.setStretchLastSection(False)
+        dress_table(self.table)
         self.table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
@@ -63,12 +66,14 @@ class TuitionPeriodMovementDialog(AppDialog):
             for col_index, value in enumerate(values):
                 item = QTableWidgetItem(str(value))
                 item.setToolTip(str(value))
+                if col_index > 2:
+                    item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
                 self.table.setItem(row_index, col_index, item)
         layout.addWidget(self.table, 1)
         total = self.report.totals
         assert total["opening"] + total["accrued"] - total["received"] - total["adjustments"] == total["closing"]
         self.summary = QLabel(
-            "TỔNG HỢP CÁC KHÓA ĐÃ CẤU HÌNH: "
+            "Tổng các khóa đã cấu hình: "
             f"Đầu {self._fmt(total['opening'])} + "
             f"Phát sinh {self._fmt(total['accrued'])} − "
             f"Thu thuần {self._fmt(total['received'])} − "
@@ -81,7 +86,7 @@ class TuitionPeriodMovementDialog(AppDialog):
         layout.addWidget(self.summary)
         self.warning = QLabel(
             "Thu thuần gồm các khoản thu và hoàn tiền có dấu. Điều chỉnh gồm "
-            "tín dụng và chuyển lớp. "
+            "giảm giá và chuyển lớp. "
             f"Khóa chưa cấu hình: {total['unconfigured']} "
             f"(thu {self._fmt(total['unresolved_received'])}, "
             f"điều chỉnh {self._fmt(total['unresolved_adjustments'])}); "
@@ -89,21 +94,17 @@ class TuitionPeriodMovementDialog(AppDialog):
         )
         self.warning.setWordWrap(True)
         layout.addWidget(self.warning)
-        controls = QHBoxLayout()
-        controls.addStretch()
         export_btn = QPushButton("Xuất CSV biến động")
         export_btn.clicked.connect(self.export_csv)
-        controls.addWidget(export_btn)
         close_btn = QPushButton("Đóng")
         close_btn.clicked.connect(self.accept)
-        controls.addWidget(close_btn)
-        layout.addLayout(controls)
+        layout.addLayout(button_row(export_btn, close_btn))
 
     @staticmethod
     def _fmt(value):
         if value is None:
             return "Chưa cấu hình"
-        return f"{Decimal(str(value)):,.0f} VND"
+        return money_text(Decimal(str(value)))
 
     def to_csv(self) -> str:
         target = io.StringIO(newline="")

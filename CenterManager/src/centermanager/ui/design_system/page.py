@@ -8,12 +8,12 @@ from typing import Optional, Union
 from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
-    QFrame, QHBoxLayout, QLabel, QMenu, QPushButton, QSizePolicy, QWidget,
+    QButtonGroup, QFrame, QHBoxLayout, QLabel, QMenu, QPushButton, QSizePolicy, QWidget,
 )
 
 from .desktop import ElidedLabel, set_role
 from .foundation import Badge, BadgeTone, Button, ButtonVariant, ComponentSize
-from .tokens import COLORS, COMPONENT_METRICS, RADIUS, SPACING
+from .tokens import COLORS, COMPONENT_METRICS, CONTROL_SIZES, RADIUS, SPACING
 
 
 class MoreButton(Button):
@@ -105,6 +105,11 @@ class PageHead(QWidget):
         self._row.addWidget(self.status_badge)
         self.bar = HeadBar(self)
         self._row.addWidget(self.bar, 1)
+
+    def add_beside_title(self, widget: QWidget) -> QWidget:
+        """Something that says what the page is about, such as a period to choose."""
+        self._row.insertWidget(self._row.indexOf(self.bar), widget)
+        return widget
 
     def set_title(self, title: str) -> None:
         self.title_label.setText(title)
@@ -203,10 +208,73 @@ class FactLine(QWidget):
         return widget
 
 
+class Segments(QFrame):
+    """A few views of the same list side by side, one of them chosen."""
+
+    changed = Signal()
+
+    def __init__(self, name: str, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("Segments")
+        self.setAccessibleName(name)
+        self._row = QHBoxLayout(self)
+        self._row.setContentsMargins(1, 1, 1, 1)
+        self._row.setSpacing(0)
+        self._group = QButtonGroup(self)
+        self._group.setExclusive(True)
+        self._data: list[object] = []
+        self._group.idClicked.connect(lambda _index: self.changed.emit())
+        height = CONTROL_SIZES["md"]["height"] - 4
+        self.setStyleSheet(f"""
+            QFrame#Segments {{
+                border: 1px solid {COLORS['border_strong']}; border-radius: {RADIUS['md']}px;
+            }}
+            QFrame#Segments QPushButton {{
+                background: {COLORS['surface_page']}; color: {COLORS['text_primary']};
+                border: 2px solid transparent; border-radius: {RADIUS['sm']}px;
+                padding: 0 {SPACING['md']}px; min-height: {height - 4}px; max-height: {height - 4}px;
+            }}
+            QFrame#Segments QPushButton:hover {{ background: {COLORS['surface_hover']}; }}
+            QFrame#Segments QPushButton:checked {{
+                background: {COLORS['brand_blue_900']}; color: {COLORS['text_inverse']};
+                font-weight: 600;
+            }}
+            QFrame#Segments QPushButton:focus {{ border-color: {COLORS['focus_ring']}; }}
+        """)
+
+    def add(self, text: str, data: object, *, hidden: bool = False) -> QPushButton:
+        """``hidden``: only shown while it is chosen, from somewhere else."""
+        button = QPushButton(text, self)
+        button.setCheckable(True)
+        button.setProperty("onlyWhileChosen", hidden)
+        button.setVisible(not hidden)
+        self._group.addButton(button, len(self._data))
+        self._data.append(data)
+        self._row.addWidget(button)
+        if len(self._data) == 1:
+            button.setChecked(True)
+        button.toggled.connect(
+            lambda chosen: button.setVisible(chosen or not button.property("onlyWhileChosen"))
+        )
+        return button
+
+    def button(self, data: object) -> QPushButton:
+        return self._group.button(self._data.index(data))
+
+    def current(self) -> object:
+        return self._data[self._group.checkedId()]
+
+    def choose(self, data: object) -> None:
+        """As a click would, but without telling anybody."""
+        self.button(data).setChecked(True)
+
+
 def page_margins() -> tuple[int, int, int, int]:
     """Left, top, right and bottom of a page below the head of the window."""
     side = COMPONENT_METRICS["page_margin"]
     return side, SPACING["sm"], side, SPACING["md"]
 
 
-__all__ = ["FactLine", "HeadBar", "MoreButton", "NoticeStrip", "PageHead", "page_margins"]
+__all__ = [
+    "FactLine", "HeadBar", "MoreButton", "NoticeStrip", "PageHead", "Segments", "page_margins",
+]

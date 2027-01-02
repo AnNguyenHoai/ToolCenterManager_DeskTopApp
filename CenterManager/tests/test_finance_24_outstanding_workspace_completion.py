@@ -73,8 +73,8 @@ def test_outstanding_workspace_preserves_shared_finance_period_contract():
 def test_outstanding_workspace_has_filter_kpis_export_and_is_read_only():
     source = _source(PAGE)
     assert "self.class_combo" in source
-    assert "self.status_combo" in source
-    assert "def _update_kpis" in source
+    assert "self.balance_choice" in source
+    assert "def _show_center_totals" in source
     assert "self.prepaid_kpi" in source
     assert "def _export_csv" in source
     assert "export_outstanding_csv(" in source

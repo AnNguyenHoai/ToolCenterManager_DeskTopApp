@@ -356,7 +356,8 @@ CASES = {
     "outstanding": Case(
         _outstanding,
         lambda db, table, row: _enrollment_target(_column("class_name")(table))(db, table, row),
-        ("Xem chi tiết học phí", "Mở học sinh", "Mở lớp", "Các khoản đã thu của em này"),
+        ("Xem chi tiết học phí", "Ghi thu học phí", "Mở học sinh", "Mở lớp",
+         "Các khoản đã thu của em này"),
     ),
     "income": Case(
         _income,
@@ -605,7 +606,8 @@ SEEN_BY = {  # A role that is not named does not reach the table at all.
     "profile payments": dict.fromkeys(("admin", "manager"), ("Xem khoản thu", "Chứng từ…")),
     "outstanding": {
         **dict.fromkeys(("admin", "manager"), CASES["outstanding"].menu),
-        "finance": ("Xem chi tiết học phí", "Các khoản đã thu của em này"),
+        "finance": (
+            "Xem chi tiết học phí", "Ghi thu học phí", "Các khoản đã thu của em này"),
     },
     "income": {
         **dict.fromkeys(("admin", "manager"), CASES["income"].menu),
@@ -634,7 +636,7 @@ def test_no_entry_leads_to_a_refused_page(filled, role, monkeypatch) -> None:
         return response
 
     monkeypatch.setattr(desktop.transport, "request", request)
-    changes = {"Hủy…", "Sửa", "Void", "Xóa (soft delete)"}
+    changes = {"Hủy…", "Sửa", "Sửa…", "Hủy khoản thu…", "Xóa khỏi danh sách…"}
     for name, roles in SEEN_BY.items():
         if role not in roles:
             continue
@@ -644,9 +646,12 @@ def test_no_entry_leads_to_a_refused_page(filled, role, monkeypatch) -> None:
         offered = tuple(
             text for text in offered if text not in changes and not text.startswith("Mở lớp "))
         assert offered == roles[role], name
-        for number in range(len(offered)):
+        for text in offered:
+            if text == "Ghi thu học phí":
+                continue  # opens an empty form, no record
             menu = watch.menu_of(case.open(desktop), case.row)
-            assert watch.opened_by(menu.actions()[number].trigger) is not None, (name, number)
+            action = next(a for a in menu.actions() if a.text() == text)
+            assert watch.opened_by(action.trigger) is not None, (name, text)
             assert not getattr(desktop.window.central_stack.currentWidget(), "message", "")
     if role == "finance":
         # Nothing to show for a lesson, so nothing happens and no empty menu opens.

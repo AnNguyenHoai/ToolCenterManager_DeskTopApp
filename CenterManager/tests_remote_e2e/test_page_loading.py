@@ -245,6 +245,36 @@ def test_an_unchanged_page_opens_again_without_asking(link, start_other, databas
     assert app.boxes == []
 
 
+@pytest.mark.parametrize("workspace, page_id, name", [
+    ("students", "students", "list_page"), ("classes", "classes", "list_page"),
+    ("finance", "outstanding", "outstanding_page"),
+])
+def test_a_word_typed_while_the_page_loads_does_not_stop_the_window(
+    link, workspace, page_id, name,
+) -> None:
+    """N2 of the review of PR #157: it used to ask for the filtered rows by itself."""
+    app = DesktopApp(link(round_trip=AWAY).url, real_loop=True)
+
+    def work(app) -> None:
+        {"students": app.open_students, "classes": app.open_classes,
+         "finance": app.open_finance}[workspace]()
+        app.settle()
+        shell = app.window.central_stack.currentWidget()
+        shell.navigate_to(page_id)
+        page = getattr(shell, name)
+        assert page_loading.is_loading(page)
+        QTest.qWait(int(AWAY * 500))
+        words = getattr(page.search_bar, "search_input", page.search_bar)
+        words.setText("nobody is called this")
+        app.settle()
+        assert page.data_table.table.rowCount() == 0
+        words.clear()
+        until(lambda: page.data_table.table.rowCount() > 0, 5)
+
+    app.run("admin", PASSWORD, work)  # also fails if the window asked by itself
+    assert app.boxes == []
+
+
 def test_five_quick_clicks_end_on_the_last_page(link, database) -> None:
     app = DesktopApp(link(round_trip=AWAY).url)
 

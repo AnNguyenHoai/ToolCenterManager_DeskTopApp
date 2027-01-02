@@ -20,6 +20,7 @@ from centermanager.ui.shared import MetricCard, StatisticGrid  # noqa: E402
 # Room for the page in the main window at 1366x768.
 SMALL_SCREEN = (938, 494)
 HUNDREDS_OF_BILLIONS = Decimal("987654321098")
+from centermanager.ui.words import money_text
 
 
 class _Money:
@@ -62,7 +63,7 @@ def test_the_dashboard_shows_every_digit_on_a_small_screen(qapp, amount) -> None
 
     viewport = page.findChild(QScrollArea).viewport()
     values = [card.value_label for card in page.stats_grid._cards]
-    assert values[2].text() == f"{-amount:,.0f} VND"
+    assert values[2].text() == money_text(-amount)
     for value in values:
         shown = QRect(value.mapTo(viewport, QPoint(0, 0)), value.size())
         assert _is_whole(value), value.text()

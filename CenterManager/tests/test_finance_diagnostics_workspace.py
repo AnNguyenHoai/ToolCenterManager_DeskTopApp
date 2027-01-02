@@ -49,7 +49,7 @@ def test_ui_live_findings_filters_detail_and_server_pages(db, qtbot):
     with CurrentUserContext(VIEWER):
         page.as_of_edit.setDate(AS_OF)
         _wait(qtbot, page)
-        assert "Total: 251" in page.summary_label.text()
+        assert "Tổng: 251" in page.summary_label.text()
         assert "D01: 250" in page.summary_label.text()
         assert "D02: 1" in page.summary_label.text()
         assert page.data_table.table.rowCount() == 50
@@ -60,10 +60,10 @@ def test_ui_live_findings_filters_detail_and_server_pages(db, qtbot):
         assert page.data_table.table.rowCount() == 1
         assert page.data_table.table.item(0, 1).text() == str(mismatch)
         page._show_detail(0)
-        assert f"Income ID: {mismatch}" in page.detail_label.text()
-        assert "Linked Student/Class IDs" in page.detail_label.text()
-        assert "Possible false positive" in page.detail_label.text()
-        assert "Source:" in page.detail_label.text()
+        assert f"Mã khoản thu: {mismatch}" in page.detail_label.text()
+        assert "Học sinh/Lớp của ghi danh" in page.detail_label.text()
+        assert "Khi nào không phải lỗi" in page.detail_label.text()
+        assert "Phiên bản:" in page.detail_label.text()
 
         page.rule_combo.setCurrentIndex(2)  # D02 only
         _wait(qtbot, page)
@@ -72,7 +72,7 @@ def test_ui_live_findings_filters_detail_and_server_pages(db, qtbot):
         assert page._findings[0].entity_id != legitimate
         page.as_of_edit.setDate(date(2026, 10, 1))
         _wait(qtbot, page)
-        assert "Total: 0" in page.summary_label.text()
+        assert "Tổng: 0" in page.summary_label.text()
         assert page.data_table.content_stack.currentWidget() is page.data_table.empty_state
 
 
@@ -111,14 +111,14 @@ def test_ui_backend_failure_is_error_and_unauthorized_read_is_denied(db, qtbot):
     qtbot.addWidget(page)
     with CurrentUserContext(VIEWER):
         page.refresh()
-        qtbot.waitUntil(lambda: "backend ERROR" in page.metadata_label.text(), timeout=10000)
+        qtbot.waitUntil(lambda: "chưa kiểm tra được" in page.metadata_label.text(), timeout=10000)
     assert page.data_table.content_stack.currentWidget() is page.data_table.error_state
-    assert "Total: —" in page.summary_label.text()
+    assert "Tổng: —" in page.summary_label.text()
 
     real = FinanceDiagnosticsPage(FinanceDiagnosticsService(factory))
     qtbot.addWidget(real)
     real.refresh()  # No current user: service boundary must reject it.
-    qtbot.waitUntil(lambda: "backend ERROR" in real.metadata_label.text(), timeout=10000)
+    qtbot.waitUntil(lambda: "chưa kiểm tra được" in real.metadata_label.text(), timeout=10000)
     assert real.data_table.content_stack.currentWidget() is real.data_table.error_state
 
 
@@ -142,7 +142,7 @@ def test_ui_export_bom_formula_safety_and_limit_without_partial_file(db, qtbot, 
     ))
     with CurrentUserContext(VIEWER):
         page._choose_export()
-        qtbot.waitUntil(lambda: "Export success" in page.export_status.text(), timeout=10000)
+        qtbot.waitUntil(lambda: "Đã xuất" in page.export_status.text(), timeout=10000)
     assert target.read_bytes().startswith(b"\xef\xbb\xbf")
     assert list(csv.DictReader(io.StringIO(target.read_text(encoding="utf-8-sig"))))[0][
         "evidence"
@@ -160,7 +160,7 @@ def test_ui_export_bom_formula_safety_and_limit_without_partial_file(db, qtbot, 
     page._service = LimitedService()
     with CurrentUserContext(VIEWER):
         page._choose_export()
-        qtbot.waitUntil(lambda: "LIMIT_EXCEEDED" in page.export_status.text(), timeout=10000)
+        qtbot.waitUntil(lambda: "quá 10.000 dòng" in page.export_status.text(), timeout=10000)
     assert not target.exists()
 
 

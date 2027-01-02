@@ -334,7 +334,7 @@ def test_expense_repayment_ui_exposes_direct_button_and_both_dates():
     assert 'self.data_table.selection_changed.connect(self._on_expense_selection_changed)' in listing
     assert 'self.reimburse_btn.clicked.connect(self._reimburse_selected)' in listing
     assert '"label": "Ngày phát sinh"' in listing
-    assert '"label": "Ngày thanh toán"' in listing
+    assert '"label": "Ngày chi"' in listing
     assert 'domain_allowed=True' in listing
-    assert 'form.addRow("Ngày phát sinh:", self.incurred_date_label)' in detail
-    assert 'form.addRow("Ngày thanh toán:", self.date_label)' in detail
+    assert 'form.addRow("Ngày phát sinh", self.incurred_date_label)' in detail
+    assert 'form.addRow("Ngày thanh toán", self.date_label)' in detail

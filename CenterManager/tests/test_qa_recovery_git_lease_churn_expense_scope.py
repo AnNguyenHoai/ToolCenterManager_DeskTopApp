@@ -78,9 +78,9 @@ def test_expense_ledger_scope_records_pending_separately():
     info = FinanceDashboardPage._dashboard_scope_text({
         **scope, "expense_period": 150_000, "period_configured": True,
     })
-    assert "recorded 1,900,000 VND" in info
-    assert "Pending 1,750,000 VND" in info
-    assert "paid 150,000 VND" in info
+    assert "đã ghi 1.900.000 đ" in info
+    assert "chưa hoàn trả 1.750.000 đ" in info
+    assert "đã chi 150.000 đ" in info
 
 
 def test_zero_paid_but_recorded_expenses_are_explained_not_counted_as_cash():
@@ -89,7 +89,7 @@ def test_zero_paid_but_recorded_expenses_are_explained_not_counted_as_cash():
         "expense_period": 0, "expense_recorded_period": 4_500_000,
         "expense_pending_period": 4_500_000,
     })
-    assert "recorded 4,500,000 VND" in info
-    assert "Pending 4,500,000 VND" in info
-    assert "not counted as cash outflow" in info
-    assert "Expense status and dates" in info
+    assert "đã ghi 4.500.000 đ" in info
+    assert "chưa hoàn trả 4.500.000 đ" in info
+    assert "chưa tính vào tiền chi" in info
+    assert "trạng thái và ngày của khoản chi" in info

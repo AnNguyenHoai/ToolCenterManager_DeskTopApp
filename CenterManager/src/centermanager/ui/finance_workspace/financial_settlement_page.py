@@ -10,7 +10,6 @@ from PySide6.QtGui import QRegularExpressionValidator
 from PySide6.QtWidgets import (
     QFrame,
     QGridLayout,
-    QGroupBox,
     QHBoxLayout,
     QInputDialog,
     QLabel,
@@ -34,21 +33,18 @@ from centermanager.services.exceptions import ConcurrentModificationError
 from centermanager.services.financial_settlement_service import FinancialSettlementService
 from centermanager.services.opening_balance import MANUAL, WAITING
 from centermanager.ui.background_action import in_background
-from centermanager.ui.design_system.tokens import (
-    COLORS,
-    FONT_FAMILY,
-    FONT_WEIGHTS,
-    RADIUS,
-    SPACING,
-    TYPOGRAPHY,
-)
+from centermanager.ui.design_system.desktop import set_role
+from centermanager.ui.design_system.foundation import Badge, BadgeTone
+from centermanager.ui.design_system.page import HeadBar
+from centermanager.ui.design_system.tokens import COLORS, SPACING
 from centermanager.ui.edit_access import restrict
 from centermanager.ui.finance_workspace.action_state import (
     PERIOD_CLOSED_TEXT, can_mutate, has_capability,
 )
-from centermanager.ui.page_loading import Read
+from centermanager.ui.page_loading import Read, refresh_page
 from centermanager.ui.remote_errors import shown_by_main_window
 from centermanager.ui.unsaved_line import UnsavedLine
+from centermanager.ui.words import amount_text, money_text, parse_money
 
 
 # A server from before FEAT-014 sends none of these, and has no transfer to report.
@@ -65,14 +61,17 @@ _INVOICE_ROWS = (
 _NO_SPLIT_TEXT = "Không có dữ liệu"
 
 
-def _format_vnd(value) -> str:
-    """Format persisted Decimal-compatible money without changing its precision."""
-    if value is None:
-        return "-"
-    amount = Decimal(str(value))
-    if amount == amount.to_integral_value():
-        return f"{amount:,.0f} ₫"
-    return f"{amount:,.2f} ₫"
+# The state of a period as the service names it, in words.
+_STATUS_WORDS = {
+    "DRAFT": ("Chưa chốt", BadgeTone.WARNING),
+    "CONFIRMED": ("Đã chốt", BadgeTone.SUCCESS),
+    "UNAVAILABLE": ("Chưa có số liệu", BadgeTone.NEUTRAL),
+}
+
+
+def _money(value) -> str:
+    """An amount with everything below one đồng that it has."""
+    return money_text(None if value is None else Decimal(str(value)), exact=True)
 
 
 class MoneyLineEdit(QLineEdit):
@@ -82,37 +81,20 @@ class MoneyLineEdit(QLineEdit):
         self,
         *,
         optional: bool,
-        placeholder: str = "0 ₫",
+        placeholder: str = "0 đ",
         parent: Optional[QWidget] = None,
     ) -> None:
         super().__init__(parent)
         self._optional = optional
         self.setPlaceholderText(placeholder)
         self.setAlignment(Qt.AlignmentFlag.AlignRight)
-        # Allows digits, optional leading minus sign, grouping separators and
-        # at most two decimal places. Currency symbol is presentation-only.
-        pattern = QRegularExpression(r"^-?[0-9,]*(?:\.[0-9]{0,2})?$")
-        self.setValidator(QRegularExpressionValidator(pattern, self))
+        # Dots and commas both separate thousands; "đ" is only shown, never typed.
+        self.setValidator(QRegularExpressionValidator(QRegularExpression(r"^-?[0-9.,]*$"), self))
         self.editingFinished.connect(self._normalize_display)
 
-    @staticmethod
-    def _parse(text: str) -> Optional[Decimal]:
-        normalized = (
-            (text or "")
-            .replace(",", "")
-            .replace("₫", "")
-            .replace("VND", "")
-            .strip()
-        )
-        if not normalized:
-            return None
-        try:
-            return Decimal(normalized)
-        except InvalidOperation as exc:
-            raise ValueError("Settlement balances must be valid numbers.") from exc
-
     def money_value(self) -> Optional[Decimal]:
-        value = self._parse(self.text())
+        """The amount typed; ValueError while it is none."""
+        value = parse_money(self.text())
         if value is None and not self._optional:
             return Decimal("0")
         return value
@@ -121,26 +103,27 @@ class MoneyLineEdit(QLineEdit):
         if value is None:
             self.clear()
             return
-        self.setText(_format_vnd(value))
+        self.setText(_money(value))
 
     def focusInEvent(self, event) -> None:  # noqa: N802
-        value = self._parse(self.text())
+        value = self._typed()
         if value is not None:
-            editable = (
-                f"{value:,.0f}"
-                if value == value.to_integral_value()
-                else f"{value:,.2f}"
-            )
-            self.setText(editable)
+            self.setText(amount_text(value, exact=True))
         super().focusInEvent(event)
 
+    def _typed(self) -> Optional[Decimal]:
+        """None also for an amount that is not one; what was typed then stays."""
+        try:
+            return parse_money(self.text())
+        except ValueError:
+            return None
+
     def _normalize_display(self) -> None:
-        value = self._parse(self.text())
-        if value is None:
-            if not self._optional:
-                self.setText(_format_vnd(Decimal("0")))
-            return
-        self.setText(_format_vnd(value))
+        value = self._typed()
+        if value is not None:
+            self.setText(_money(value))
+        elif not self._optional and not self.text().strip():
+            self.setText(_money(Decimal("0")))
 
 
 class FinancialSettlementPage(QWidget):
@@ -186,101 +169,54 @@ class FinancialSettlementPage(QWidget):
         outer.setContentsMargins(0, 0, 0, 0)
         outer.addWidget(scroll, 1)
         layout = QVBoxLayout(body)
-        layout.setContentsMargins(SPACING["xl"], SPACING["lg"], SPACING["xl"], SPACING["xl"])
-        layout.setSpacing(SPACING["lg"])
+        layout.setContentsMargins(0, 0, SPACING["sm"], 0)
+        layout.setSpacing(SPACING["md"])
 
-        header = QFrame(self)
-        header_layout = QHBoxLayout(header)
-        header_layout.setContentsMargins(0, 0, 0, 0)
-        header_layout.setSpacing(SPACING["sm"])
+        self.head_bar = HeadBar()
+        self.reopen_btn = self.head_bar.add(QPushButton("Mở lại kỳ"))
+        self.save_btn = self.head_bar.add(QPushButton("Lưu nháp"))
+        self.confirm_btn = self.head_bar.add(set_role(QPushButton("Chốt sổ"), "primary"))
+        self.save_btn.clicked.connect(self._save_draft)
+        self.confirm_btn.clicked.connect(self._confirm)
+        self.reopen_btn.clicked.connect(self._reopen)
+        self.refresh_action = self.head_bar.more.add("Tải lại", lambda: refresh_page(self))
 
-        title_block = QVBoxLayout()
-        title_block.setSpacing(SPACING["xs"])
-        title = QLabel("Financial Settlement", self)
-        title.setStyleSheet(
-            f"font-family:{FONT_FAMILY}; font-size:{TYPOGRAPHY['page_title']}px; "
-            f"font-weight:{FONT_WEIGHTS['semibold']}; color:{COLORS['text_primary']};"
-        )
-        title_block.addWidget(title)
-
-        period_row = QHBoxLayout()
-        period_caption = QLabel("Settlement period:", self)
-        period_caption.setStyleSheet(
-            f"font-size:{TYPOGRAPHY['body']}px; color:{COLORS['text_muted']};"
-        )
-        period_row.addWidget(period_caption)
-        self.period_label = QLabel("", self)
-        self.period_label.setStyleSheet(
-            f"font-size:{TYPOGRAPHY['body']}px; font-weight:{FONT_WEIGHTS['semibold']}; "
-            f"color:{COLORS['text_primary']};"
-        )
-        period_row.addWidget(self.period_label)
-        period_row.addStretch()
-        title_block.addLayout(period_row)
-        header_layout.addLayout(title_block, 1)
-
-        self.status_label = QLabel("DRAFT", self)
-        self.status_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.status_label.setMinimumWidth(120)
-        self.status_label.setStyleSheet(
-            f"padding:{SPACING['sm']}px {SPACING['md']}px; "
-            f"font-size:{TYPOGRAPHY['body']}px; font-weight:{FONT_WEIGHTS['bold']}; "
-            f"background:{COLORS['state_warning_bg']}; color:{COLORS['state_warning']}; "
-            f"border-radius:{RADIUS['pill']}px;"
-        )
-        header_layout.addWidget(self.status_label)
-        layout.addWidget(header)
-
-        group = QGroupBox("Reconciliation", self)
+        group = set_role(QFrame(self), "card")
         group.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
-        group.setStyleSheet(
-            f"""
-            QGroupBox {{
-                font-family: {FONT_FAMILY};
-                font-size: {TYPOGRAPHY['section_title']}px;
-                font-weight: {FONT_WEIGHTS['semibold']};
-                color: {COLORS['text_primary']};
-                border: 1px solid {COLORS['border_default']};
-                border-radius: {RADIUS['lg']}px;
-                margin-top: {SPACING['md']}px;
-                padding-top: {SPACING['md']}px;
-            }}
-            QGroupBox::title {{
-                subcontrol-origin: margin;
-                left: {SPACING['md']}px;
-                padding: 0 {SPACING['xs']}px;
-            }}
-            """
-        )
         grid = QGridLayout(group)
-        grid.setContentsMargins(SPACING["lg"], SPACING["xl"], SPACING["lg"], SPACING["lg"])
+        grid.setContentsMargins(*[SPACING["lg"]] * 4)
         grid.setHorizontalSpacing(SPACING["xl"])
-        grid.setVerticalSpacing(SPACING["md"])
+        grid.setVerticalSpacing(SPACING["sm"])
         grid.setColumnStretch(0, 2)
         grid.setColumnStretch(1, 3)
         grid.setColumnStretch(2, 3)
 
-        grid.addWidget(self._column_header(""), 0, 0)
-        grid.addWidget(self._column_header("Cash"), 0, 1)
-        grid.addWidget(self._column_header("Bank"), 0, 2)
+        # Which period this is, and whether it is closed.
+        period = QHBoxLayout()
+        period.setSpacing(SPACING["md"])
+        self.period_label = set_role(QLabel("", self), "strong")
+        self.status_label = Badge("", parent=self)
+        period.addWidget(self.period_label)
+        period.addWidget(self.status_label)
+        period.addStretch()
+        grid.addLayout(period, 0, 0)
+        grid.addWidget(self._column_header("Tiền mặt"), 0, 1)
+        grid.addWidget(self._column_header("Ngân hàng"), 0, 2)
 
-        grid.addWidget(self._row_label("Opening balance"), 1, 0)
+        grid.addWidget(self._row_label("Số dư đầu kỳ"), 1, 0)
         self.opening_cash = self._money_input(optional=False)
         self.opening_bank = self._money_input(optional=False)
         for editor in (self.opening_cash, self.opening_bank):
             # A carried balance is locked, but it is still a figure to be read.
-            editor.setStyleSheet(
-                f"QLineEdit {{ {editor.styleSheet()} }} "
-                f"QLineEdit:disabled {{ color:{COLORS['text_primary']}; }}"
-            )
+            editor.setStyleSheet(f"QLineEdit:disabled {{ color: {COLORS['text_primary']}; }}")
         grid.addWidget(self.opening_cash, 1, 1)
         grid.addWidget(self.opening_bank, 1, 2)
-        # The preview is deliberately local. Save Draft/Confirm remain the
+        # The preview is deliberately local. Saving a draft and closing remain the
         # only operations that persist values or close a finance period.
         for editor in (self.opening_cash, self.opening_bank):
             editor.textChanged.connect(self._update_live_projection)
 
-        grid.addWidget(self._row_label("System income"), 2, 0)
+        grid.addWidget(self._row_label("Thu trong kỳ"), 2, 0)
         self.income_cash = self._money_label()
         self.income_bank = self._money_label()
         grid.addWidget(self.income_cash, 2, 1)
@@ -292,7 +228,7 @@ class FinancialSettlementPage(QWidget):
             caption = self._sub_label(f"    {text}")
             grid.addWidget(caption, row, 0)
             for column, wallet in enumerate(("cash", "bank"), start=1):
-                amount = self._sub_label("0 ₫", right=True)
+                amount = self._sub_label(_money(0), right=True)
                 grid.addWidget(amount, row, column)
                 self._split_labels[f"income_{part}_{wallet}"] = amount
             if part == "unclassified":
@@ -302,7 +238,7 @@ class FinancialSettlementPage(QWidget):
                 for widget in self._unclassified_row:
                     widget.setVisible(False)
 
-        grid.addWidget(self._row_label("System expense"), 6, 0)
+        grid.addWidget(self._row_label("Chi trong kỳ"), 6, 0)
         self.expense_cash = self._money_label()
         self.expense_bank = self._money_label()
         grid.addWidget(self.expense_cash, 6, 1)
@@ -321,18 +257,13 @@ class FinancialSettlementPage(QWidget):
         grid.addWidget(self.transfer_out_cash, 8, 1)
         grid.addWidget(self.transfer_out_bank, 8, 2)
 
-        grid.addWidget(self._row_label("Expected closing", strong=True), 9, 0)
+        grid.addWidget(self._row_label("Cuối kỳ dự kiến", strong=True), 9, 0)
         self.expected_cash = self._money_label(strong=True)
         self.expected_bank = self._money_label(strong=True)
         grid.addWidget(self.expected_cash, 9, 1)
         grid.addWidget(self.expected_bank, 9, 2)
 
-        separator = QFrame(group)
-        separator.setFrameShape(QFrame.Shape.HLine)
-        separator.setStyleSheet(f"color:{COLORS['border_default']};")
-        grid.addWidget(separator, 10, 0, 1, 3)
-
-        grid.addWidget(self._row_label("Actual closing", strong=True), 11, 0)
+        grid.addWidget(self._row_label("Cuối kỳ thực tế", strong=True), 11, 0)
         self.actual_cash = self._money_input(optional=True)
         self.actual_bank = self._money_input(optional=True)
         grid.addWidget(self.actual_cash, 11, 1)
@@ -340,7 +271,7 @@ class FinancialSettlementPage(QWidget):
         for editor in (self.actual_cash, self.actual_bank):
             editor.textChanged.connect(self._update_live_projection)
 
-        grid.addWidget(self._row_label("Difference", strong=True), 12, 0)
+        grid.addWidget(self._row_label("Chênh lệch", strong=True), 12, 0)
         self.difference_cash = self._money_label(strong=True)
         self.difference_bank = self._money_label(strong=True)
         grid.addWidget(self.difference_cash, 12, 1)
@@ -349,45 +280,28 @@ class FinancialSettlementPage(QWidget):
         # closed or reopened now.
         self.opening_note = QLabel("", group)
         self.obstacle_note = QLabel("", group)
-        for row, (note, color) in enumerate((
-            (self.opening_note, "text_secondary"), (self.obstacle_note, "state_warning"),
+        for row, (note, role) in enumerate((
+            (self.opening_note, "quiet"), (self.obstacle_note, "attention"),
         ), start=13):
             note.setWordWrap(True)
             note.setVisible(False)
-            note.setStyleSheet(
-                f"font-family:{FONT_FAMILY}; font-size:{TYPOGRAPHY['body']}px; "
-                f"font-weight:{FONT_WEIGHTS['medium']}; color:{COLORS[color]};"
-            )
+            set_role(note, role)
             grid.addWidget(note, row, 0, 1, 3)
         layout.addWidget(group)
 
-        note_label = QLabel("Comment / reconciliation note", self)
-        note_label.setStyleSheet(
-            f"font-size:{TYPOGRAPHY['body']}px; font-weight:{FONT_WEIGHTS['semibold']}; "
-            f"color:{COLORS['text_primary']};"
-        )
-        layout.addWidget(note_label)
+        layout.addWidget(set_role(QLabel("Ghi chú đối soát", self), "strong"))
 
         self.comment_edit = QPlainTextEdit(self)
-        self.comment_edit.setMinimumHeight(120)
-        self.comment_edit.setMaximumHeight(180)
+        self.comment_edit.setMinimumHeight(72)
+        self.comment_edit.setMaximumHeight(120)
         self.comment_edit.setPlaceholderText(
-            "Add a reconciliation note. A comment is required when actual and expected balances differ."
-        )
-        self.comment_edit.setStyleSheet(
-            f"font-family:{FONT_FAMILY}; font-size:{TYPOGRAPHY['body']}px; "
-            f"padding:{SPACING['sm']}px;"
+            "Bắt buộc khi số thực tế khác số dự kiến: nêu lý do chênh lệch."
         )
         layout.addWidget(self.comment_edit)
 
         layout.addStretch(1)
-        layout = QVBoxLayout()
-        layout.setContentsMargins(SPACING["xl"], SPACING["sm"], SPACING["xl"], SPACING["lg"])
-        layout.setSpacing(SPACING["sm"])
-        outer.addLayout(layout)
-
         self.unsaved_line = UnsavedLine(self, reload=self._reload)
-        layout.addWidget(self.unsaved_line)
+        outer.addWidget(self.unsaved_line)
         # What the user typed and the server did not save, with its period.
         self._unsaved: Optional[dict] = None
         # What the form showed after it was read; None while there is nothing to save.
@@ -395,87 +309,43 @@ class FinancialSettlementPage(QWidget):
         # Not saved because somebody else has changed the draft.
         self._outdated = False
 
-        buttons = QHBoxLayout()
-        buttons.setSpacing(SPACING["sm"])
-        buttons.addStretch()
-        self.save_btn = QPushButton("Save Draft", self)
-        self.confirm_btn = QPushButton("Confirm Settlement", self)
-        self.reopen_btn = QPushButton("Reopen Settlement", self)
-        for button in (self.save_btn, self.confirm_btn, self.reopen_btn):
-            button.setMinimumHeight(40)
-            button.setStyleSheet(
-                f"font-size:{TYPOGRAPHY['body']}px; padding:0 {SPACING['lg']}px;"
-            )
-        self.save_btn.clicked.connect(self._save_draft)
-        self.confirm_btn.clicked.connect(self._confirm)
-        self.reopen_btn.clicked.connect(self._reopen)
-        buttons.addWidget(self.save_btn)
-        buttons.addWidget(self.confirm_btn)
-        buttons.addWidget(self.reopen_btn)
-        layout.addLayout(buttons)
         self._apply_write_state()
 
     @staticmethod
     def _column_header(text: str) -> QLabel:
-        label = QLabel(text)
-        label.setAlignment(Qt.AlignmentFlag.AlignRight)
-        label.setStyleSheet(
-            f"font-family:{FONT_FAMILY}; font-size:{TYPOGRAPHY['body']}px; "
-            f"font-weight:{FONT_WEIGHTS['bold']}; color:{COLORS['text_secondary']};"
-        )
+        label = set_role(QLabel(text), "strong")
+        label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         return label
 
     @staticmethod
     def _row_label(text: str, *, strong: bool = False) -> QLabel:
         label = QLabel(text)
-        weight = FONT_WEIGHTS["semibold"] if strong else FONT_WEIGHTS["medium"]
-        size = TYPOGRAPHY["body"] + (1 if strong else 0)
-        label.setStyleSheet(
-            f"font-family:{FONT_FAMILY}; font-size:{size}px; "
-            f"font-weight:{weight}; color:{COLORS['text_primary']};"
-        )
-        return label
+        return set_role(label, "strong") if strong else label
 
     @staticmethod
     def _sub_label(text: str, *, right: bool = False) -> QLabel:
-        label = QLabel(text)
+        label = set_role(QLabel(text), "quiet")
         if right:
             label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        label.setStyleSheet(
-            f"font-family:{FONT_FAMILY}; font-size:{TYPOGRAPHY['body']}px; "
-            f"color:{COLORS['text_secondary']};"
-        )
         return label
 
     @staticmethod
     def _money_input(*, optional: bool) -> MoneyLineEdit:
         edit = MoneyLineEdit(optional=optional)
-        edit.setMinimumHeight(42)
-        edit.setMinimumWidth(220)
-        edit.setStyleSheet(
-            f"font-family:{FONT_FAMILY}; font-size:{TYPOGRAPHY['body'] + 1}px; "
-            f"padding:0 {SPACING['sm']}px;"
-        )
+        edit.setMinimumWidth(200)
         if not optional:
             edit.set_money_value(Decimal("0"))
         return edit
 
     @staticmethod
     def _money_label(*, strong: bool = False) -> QLabel:
-        label = QLabel("0 ₫")
+        label = QLabel(_money(0))
         label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        size = TYPOGRAPHY["body"] + (2 if strong else 1)
-        weight = FONT_WEIGHTS["semibold"] if strong else FONT_WEIGHTS["medium"]
-        label.setMinimumHeight(38)
-        label.setStyleSheet(
-            f"font-family:{FONT_FAMILY}; font-size:{size}px; "
-            f"font-weight:{weight}; color:{COLORS['text_primary']};"
-        )
-        return label
+        return set_role(label, "strong") if strong else label
 
     @staticmethod
     def _format_money(value) -> str:
-        return _format_vnd(value)
+        return _money(value)
 
     @staticmethod
     def _optional_text_money(edit: MoneyLineEdit):
@@ -488,15 +358,16 @@ class FinancialSettlementPage(QWidget):
     def _set_difference(self, label: QLabel, value) -> None:
         label.setText(self._format_money(value))
         if value is None:
-            color = COLORS["text_muted"]
-        elif Decimal(str(value)) == Decimal("0"):
-            color = COLORS["state_success"]
+            role = "quiet"
         else:
-            color = COLORS["state_danger"]
-        label.setStyleSheet(
-            f"font-family:{FONT_FAMILY}; font-size:{TYPOGRAPHY['body'] + 2}px; "
-            f"font-weight:{FONT_WEIGHTS['semibold']}; color:{color};"
-        )
+            role = "done" if Decimal(str(value)) == 0 else "error"
+        set_role(label, role)
+
+    def _show_status(self, status: str) -> None:
+        self._loaded_status = status
+        word, tone = _STATUS_WORDS.get(status, (status, BadgeTone.NEUTRAL))
+        self.status_label.setText(word)
+        self.status_label.set_tone(tone)
 
     def _update_live_projection(self, *_args) -> None:
         """Recalculate unsaved Expected Closing/Difference from cached totals.
@@ -516,8 +387,8 @@ class FinancialSettlementPage(QWidget):
                 self.actual_bank.money_value(),
             )
         except (ValueError, InvalidOperation):
-            self.expected_cash.setText("-")
-            self.expected_bank.setText("-")
+            self.expected_cash.setText("—")
+            self.expected_bank.setText("—")
             self._set_difference(self.difference_cash, None)
             self._set_difference(self.difference_bank, None)
             return
@@ -531,7 +402,7 @@ class FinancialSettlementPage(QWidget):
         if self._notification_service is not None and hasattr(self._notification_service, "notify"):
             self._notification_service.notify(message, level)
         else:
-            QMessageBox.warning(self, "Financial Settlement", message)
+            QMessageBox.warning(self, "Chốt sổ", message)
 
     def _opening_value(self, edit: MoneyLineEdit) -> Optional[Decimal]:
         """The balance shown; None while the period before is not closed."""
@@ -549,7 +420,7 @@ class FinancialSettlementPage(QWidget):
         self._confirm_obstacle = data.get("confirm_obstacle", "")
         self._reopen_obstacle = data.get("reopen_obstacle", "")
         for editor in (self.opening_cash, self.opening_bank):
-            editor.setPlaceholderText("Chưa có" if self._opening_source == WAITING else "0 ₫")
+            editor.setPlaceholderText("Chưa có" if self._opening_source == WAITING else "0 đ")
         note = data.get("carry_note", "")
         self._show_note(self.opening_note, f"Số dư đầu kỳ: {note}" if note else "")
         # The opening note already says it when the period before is not closed.
@@ -577,9 +448,8 @@ class FinancialSettlementPage(QWidget):
         self._projection_totals = None
         self._loaded_payload = None
         self.period_label.setText(message)
-        self._loaded_status = "UNAVAILABLE"
+        self._show_status("UNAVAILABLE")
         self._loaded_id = None
-        self.status_label.setText("UNAVAILABLE")
         for label in (
             self.income_cash,
             self.income_bank,
@@ -595,7 +465,7 @@ class FinancialSettlementPage(QWidget):
             self.difference_cash,
             self.difference_bank,
         ):
-            label.setText("-")
+            label.setText("—")
         self.opening_cash.set_money_value(Decimal("0"))
         self.opening_bank.set_money_value(Decimal("0"))
         self.actual_cash.clear()
@@ -635,13 +505,13 @@ class FinancialSettlementPage(QWidget):
             except (ValueError, InvalidOperation):
                 pass
         if period_configured is False:
-            self._clear_projection("Finance period not configured")
+            self._clear_projection("Chưa cấu hình kỳ tài chính")
             return
         if self._settlement_service is None:
-            self._clear_projection("Settlement service unavailable")
+            self._clear_projection("Phần chốt sổ chưa sẵn sàng")
             return
         if not has_capability(Capability.FINANCE_SETTLEMENT_VIEW):
-            self._clear_projection("Settlement access restricted")
+            self._clear_projection("Tài khoản này không được xem chốt sổ")
             return
         if self._outdated and self._holds_unsaved():
             return  # The form stays as it is until the user asks for the new version.
@@ -677,11 +547,10 @@ class FinancialSettlementPage(QWidget):
         # Suppress transient calculations during programmatic repopulation.
         self._projection_totals = None
         self.period_label.setText(data["period_label"])
-        self._loaded_status = data["status"]
+        self._show_status(data["status"])
         self._loaded_id = data.get("id")
-        self.status_label.setText(data["status"])
         if data.get("confirmed_at") is not None:
-            self.status_label.setToolTip(f"Confirmed: {data['confirmed_at']}")
+            self.status_label.setToolTip(f"Chốt lúc {data['confirmed_at']:%d/%m/%Y %H:%M}")
         else:
             self.status_label.setToolTip("")
 
@@ -782,16 +651,16 @@ class FinancialSettlementPage(QWidget):
         payload = None
         try:
             payload = self._request_payload()
-            question = "Confirm this FinancePeriod settlement? Confirmed settlements close the period for normal ledger mutation."
+            question = "Chốt sổ kỳ này? Sau khi chốt, không thêm, sửa hay xóa được khoản thu, chi của kỳ."
             if self._unclassified_count:
                 question = (
                     f"Còn {self._unclassified_count} khoản thu chưa phân loại hóa đơn. Sau khi chốt "
-                    "không sửa được nữa, trừ khi mở lại kỳ. Để phân loại trước, bấm No rồi vào "
-                    f"trang Income, lọc Hóa đơn: Chưa phân loại.\n\n{question}"
+                    "không sửa được nữa, trừ khi mở lại kỳ. Để phân loại trước, bấm Không rồi vào "
+                    f"trang Thu, lọc Hóa đơn: Chưa phân loại.\n\n{question}"
                 )
             answer = QMessageBox.question(
                 self,
-                "Confirm Settlement",
+                "Chốt sổ",
                 question,
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No,
@@ -809,8 +678,8 @@ class FinancialSettlementPage(QWidget):
     def _reopen(self) -> None:
         reason, accepted = QInputDialog.getText(
             self,
-            "Reopen Settlement",
-            "Reason *:",
+            "Mở lại kỳ",
+            "Lý do *",
         )
         if not accepted:
             return

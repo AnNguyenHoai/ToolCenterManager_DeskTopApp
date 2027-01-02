@@ -244,10 +244,10 @@ def test_migration_keeps_historical_rows_null_and_does_not_guess_backfill():
 
 def test_income_ui_requires_exact_enrollment_for_tuition_and_not_payment_date_lookup():
     source = FORM_DIALOG.read_text(encoding="utf-8")
-    assert "Enrollment học phí *" in source
+    assert "Ghi danh *" in source
     assert "list_tuition_enrollments" in source
-    assert "— Chọn đúng Enrollment —" in source
-    assert "Vui lòng chọn đúng Enrollment cho khoản học phí." in source
+    assert "— Chọn đúng ghi danh —" in source
+    assert "Vui lòng chọn đúng ghi danh cho khoản học phí." in source
     assert "enrollment_id=enrollment_id" in source
 
     reload_start = source.index("def _reload_enrollments")

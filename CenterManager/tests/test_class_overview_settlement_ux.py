@@ -1,6 +1,11 @@
 # -*- coding: utf-8 -*-
 """Regression contracts for Class Overview and Settlement UX hardening."""
+from decimal import Decimal
 from pathlib import Path
+
+import pytest
+
+from centermanager.ui.words import money_text, parse_money
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -49,9 +54,15 @@ def test_settlement_uses_numeric_money_editor_and_vnd_formatting():
 
     assert "class MoneyLineEdit(QLineEdit)" in page
     assert "QRegularExpressionValidator" in page
-    assert 'replace(",", "")' in page
-    assert 'return f"{amount:,.0f} ₫"' in page
-    assert 'return f"{amount:,.2f} ₫"' in page
+    assert "parse_money(self.text())" in page
+    assert parse_money("1.200.000") == parse_money("1,200,000 đ") == Decimal("1200000")
+    assert parse_money("1.200.000,5") == parse_money("1,200,000.50") == Decimal("1200000.5")
+    assert parse_money(" đ") is None
+    for wrong in ("1.20.000", "1.2.3", "-", "0.001"):
+        with pytest.raises(ValueError):
+            parse_money(wrong)
+    for amount in ("0", "-45250000", "1200000.5", "987654321098"):
+        assert parse_money(money_text(Decimal(amount), exact=True)) == Decimal(amount)
     assert "self.opening_cash = self._money_input(optional=False)" in page
     assert "self.actual_cash = self._money_input(optional=True)" in page
     assert "QDoubleSpinBox" not in page
@@ -60,15 +71,14 @@ def test_settlement_uses_numeric_money_editor_and_vnd_formatting():
 def test_settlement_layout_has_readable_financial_hierarchy():
     page = _source("ui/finance_workspace/financial_settlement_page.py")
 
-    assert 'title = QLabel("Financial Settlement"' in page
-    assert 'group = QGroupBox("Reconciliation"' in page
+    assert 'self.head_bar.add(set_role(QPushButton("Chốt sổ"), "primary"))' in page
+    assert 'group = set_role(QFrame(self), "card")' in page
     assert "setMinimumWidth(820)" not in page, "it must fit 1366 x 768 at 125 % (FEAT-023)"
-    assert 'self.comment_edit.setMinimumHeight(120)' in page
-    assert 'self._row_label("Expected closing", strong=True)' in page
-    assert 'self._row_label("Actual closing", strong=True)' in page
-    assert 'self._row_label("Difference", strong=True)' in page
-    assert 'color = COLORS["state_success"]' in page
-    assert 'color = COLORS["state_danger"]' in page
+    assert 'self.comment_edit.setMinimumHeight(72)' in page
+    assert 'self._row_label("Cuối kỳ dự kiến", strong=True)' in page
+    assert 'self._row_label("Cuối kỳ thực tế", strong=True)' in page
+    assert 'self._row_label("Chênh lệch", strong=True)' in page
+    assert 'role = "done" if Decimal(str(value)) == 0 else "error"' in page
 
 
 def test_settlement_business_precision_contract_remains_decimal_backed():

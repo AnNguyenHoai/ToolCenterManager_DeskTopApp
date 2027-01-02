@@ -343,7 +343,7 @@ def test_a_period_is_closed_right_after_its_draft_was_saved(broken) -> None:
             EDITS[name].fill(page)
             _attempt(broken, EDITS[name], page)
             assert broken.saved == [EDITS[name].method] and _lines(page) == []
-        assert page.status_label.text() == "CONFIRMED"
+        assert page.status_label.text() == "Đã chốt"
 
     EDITS["settlement draft"].open(broken, use)
 

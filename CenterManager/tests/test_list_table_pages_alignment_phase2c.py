@@ -72,11 +72,10 @@ def test_finance_lists_use_shared_search_and_compact_tables_without_filter_rewri
         "finance_workspace/outstanding_list_page.py",
     ):
         source = _source(relative)
-        assert "SearchToolbar(" in source
-        assert "density=TableDensity.COMPACT" in source
-        assert "SearchBar(" not in source
-        assert "COLORS['surface_page']" in source
-        assert "COLORS['border_default']" in source
+        # FEAT-023: one wrapping row of filters, and the table of every page.
+        assert "FlowRow(self)" in source and "FinanceSearch(" in source
+        assert "DataTable(" in source
+        assert "SearchBar(" not in source and "setStyleSheet(" not in source
 
 
 def test_finance_action_labels_no_longer_depend_on_emoji_glyphs():
@@ -87,5 +86,5 @@ def test_finance_action_labels_no_longer_depend_on_emoji_glyphs():
     for source in (income, expense, outstanding):
         assert "🔄" not in source
         assert "⬇" not in source
-    assert 'PrimaryButton("Thêm thu nhập")' in income
-    assert 'PrimaryButton("Thêm chi phí")' in expense
+    assert 'PrimaryButton("Ghi khoản thu")' in income
+    assert 'PrimaryButton("Ghi khoản chi")' in expense

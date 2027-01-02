@@ -117,6 +117,10 @@ def desktop_stylesheet() -> str:
             font-size: {TYPOGRAPHY['card_title']}px; font-weight: {FONT_WEIGHTS['bold']};
         }}
         QLabel[role="strong"] {{ font-weight: {FONT_WEIGHTS['semibold']}; }}
+        QLabel[role="bigValue"] {{ font-size: 22px; font-weight: {FONT_WEIGHTS['semibold']}; }}
+        QLabel[role="bigDebt"] {{
+            font-size: 28px; font-weight: {FONT_WEIGHTS['bold']}; color: {COLORS['state_danger']};
+        }}
         QLabel[role="value"] {{
             font-size: {TYPOGRAPHY['stat_value']}px; font-weight: {FONT_WEIGHTS['bold']};
         }}

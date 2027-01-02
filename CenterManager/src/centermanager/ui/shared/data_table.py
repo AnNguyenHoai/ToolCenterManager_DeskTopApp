@@ -128,6 +128,73 @@ class BulkActionBar(QFrame):
         self.setVisible(count > 0)
 
 
+class _TotalsRow(QTableWidget):
+    """One line with the sums, as wide as the columns above it."""
+
+    def __init__(self, table: QTableWidget, parent: QWidget) -> None:
+        super().__init__(1, table.columnCount(), parent)
+        self.setObjectName("DataTableTotals")
+        self._table = table
+        height = COMPONENT_METRICS["data_table_row_height_comfortable"]
+        self.horizontalHeader().setVisible(False)
+        self.horizontalHeader().setMinimumSectionSize(1)
+        self.verticalHeader().setVisible(False)
+        self.verticalHeader().setMinimumSectionSize(1)
+        self.setRowHeight(0, height)
+        self.setFixedHeight(height)
+        self.setShowGrid(False)
+        self.setWordWrap(False)
+        self.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        self.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        table.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        table.horizontalHeader().sectionResized.connect(
+            lambda column, _old, width: self.setColumnWidth(column, width)
+        )
+        bar = table.horizontalScrollBar()
+        bar.rangeChanged.connect(lambda _low, _high: self._follow())
+        bar.valueChanged.connect(lambda _value: self._follow())
+        self.setStyleSheet(f"""
+            QTableWidget#DataTableTotals {{
+                background-color: {COLORS["surface_app"]};
+                color: {COLORS["text_primary"]};
+                border: {COMPONENT_METRICS["border_width"]}px solid {COLORS["border_default"]};
+                border-top: none;
+                border-radius: {RADIUS["md"]}px;
+            }}
+            QTableWidget#DataTableTotals::item {{
+                padding-left: {SPACING["md"]}px; padding-right: {SPACING["md"]}px; border: none;
+            }}
+        """)
+        self.hide()
+
+    def _follow(self) -> None:
+        for column in range(self.columnCount()):
+            self.setColumnWidth(column, self._table.columnWidth(column))
+        # The rows lose the width of their scroll bar; the line below has none.
+        self.horizontalScrollBar().setRange(0, self._table.horizontalScrollBar().maximum())
+        self.horizontalScrollBar().setValue(self._table.horizontalScrollBar().value())
+
+    def show_values(self, cells) -> None:
+        font = QFont(self._table.font())
+        font.setWeight(QFont.Weight.DemiBold)
+        for column, (text, alignment, tone) in enumerate(cells):
+            cell = QTableWidgetItem(text)
+            cell.setTextAlignment(alignment)
+            cell.setFont(font)
+            cell.setToolTip(text)
+            if tone:
+                cell.setForeground(QColor(COLORS[tone]))
+            self.setItem(0, column, cell)
+        self._follow()
+
+    def value(self, column: int) -> str:
+        return self.item(0, column).text()
+
+
 class DataTable(QWidget):
     """Token-driven table with compatible local/server pagination contracts."""
 
@@ -167,6 +234,7 @@ class DataTable(QWidget):
         self._sort_local_data = sort_local_data
         self._server_side = False
         self._density = self._normalize_density(density)
+        self._totals: Optional[Dict[str, str]] = None
         self._empty_title = empty_title
         self._empty_message = empty_message
 
@@ -293,6 +361,9 @@ class DataTable(QWidget):
 
         self.error_state: Optional[ErrorState] = None
         layout.addWidget(self.content_stack, 1)
+        self.totals = _TotalsRow(self.table, self)
+        fit_columns(self.table, self.totals)
+        layout.addWidget(self.totals)
 
         self.footer = QFrame(self)
         self.footer.setObjectName("DataTableFooter")
@@ -379,6 +450,7 @@ class DataTable(QWidget):
         self.table.itemSelectionChanged.connect(self._on_selection_changed)
         self.table.doubleClicked.connect(lambda idx: self.row_double_clicked.emit(idx.row()))
         self.table.customContextMenuRequested.connect(self._on_context_menu)
+        self.content_stack.currentChanged.connect(lambda _index: self._place_totals())
         on_enter(self.table, self.row_double_clicked.emit)
 
     def set_density(self, density: Union[TableDensity, str]) -> None:
@@ -397,6 +469,25 @@ class DataTable(QWidget):
         self.empty_state.title_label.setText(title)
         self.empty_state.message_label.setText(message)
         self.empty_state.message_label.setVisible(bool(message))
+
+    def set_totals(self, values: Optional[Dict[str, str]], tones: Optional[Dict[str, str]] = None) -> None:
+        """The line below the rows, by column: the sum of every row found, not of this page.
+
+        ``None`` takes it away. ``tones`` are names of colors, as in the rows.
+        """
+        self._totals = values
+        if values is not None:
+            self.totals.show_values([
+                (values.get(column["key"], ""), self._alignment(column),
+                 (tones or {}).get(column["key"]))
+                for column in self._columns
+            ])
+        self._place_totals()
+
+    def _place_totals(self) -> None:
+        self.totals.setVisible(
+            self._totals is not None and self.content_stack.currentWidget() is self.table
+        )
 
     def set_loading(self, loading: bool = True) -> None:
         if loading:

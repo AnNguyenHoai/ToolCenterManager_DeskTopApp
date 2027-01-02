@@ -14,6 +14,7 @@ from centermanager.models.finance_period import FinancePeriod, ResolvedFinancePe
 from centermanager.services.authorization_service import AuthorizationService
 from centermanager.services.finance_period_service import FinancePeriodService
 from centermanager.ui.finance_workspace.finance_workspace_shell import FinanceWorkspaceShell
+from centermanager.ui.words import WALLETS
 
 
 class _Session:
@@ -121,7 +122,7 @@ def test_period_selector_label_exposes_exact_bounds_and_current_marker():
     )
     assert FinanceWorkspaceShell._period_display_label(
         period, date(2026, 9, 24)
-    ) == "Current · 15/09/2026 – 14/10/2026"
+    ) == "Kỳ này · 15/09/2026 – 14/10/2026"
     assert FinanceWorkspaceShell._target_date_for_period(
         period, date(2026, 9, 24)
     ) == date(2026, 9, 24)
@@ -149,13 +150,13 @@ def test_realized_write_forms_offer_only_cash_and_bank_wallet_values():
         "src/centermanager/ui/finance_workspace/expense_form_dialog.py"
     ).read_text(encoding="utf-8")
 
-    assert 'addItem("Cash", "CASH")' in income_source
-    assert 'addItem("Bank", "BANK")' in income_source
+    assert "for text, value in WALLETS:" in income_source
+    assert [value for _text, value in WALLETS] == ["CASH", "BANK"]
     # FEAT-001: expenses choose a company wallet or a personal advance; the
     # personal value is never a realized wallet (it is posted on reimbursement).
-    assert 'addItem("CASH CÔNG TY", "CASH")' in expense_source
-    assert 'addItem("BANK CÔNG TY", "BANK")' in expense_source
-    assert 'addItem("TK CÁ NHÂN", "PERSONAL")' in expense_source
+    assert 'addItem("Tiền mặt của trung tâm", "CASH")' in expense_source
+    assert 'addItem("Ngân hàng của trung tâm", "BANK")' in expense_source
+    assert 'addItem("Tài khoản cá nhân", "PERSONAL")' in expense_source
     for source in (income_source, expense_source):
         assert 'addItem("Other", "Other")' not in source
         assert "resolve_wallet" in source

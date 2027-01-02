@@ -262,7 +262,7 @@ Every workflow records **actor/trigger → prerequisites → steps → accepted 
 **Actors:** finance reader/manager. **Requirements:** FIN-001/007/008/015/018.
 
 1. Open Finance workspace; resolve currently valid canonical FinancePeriod by effective date, exact start/end and configuration.
-2. Navigate Dashboard, Income, Expense, Wallet transfers, Outstanding, Settlement and Diagnostics with shared period context.
+2. Navigate Dashboard, Income, Expense, Wallet transfers, Outstanding, Settlement and Diagnostics with shared period context. The choice stands beside the name of the page, and its configuration under “Khác” (FEAT-023).
 3. Read Cash/Bank realized results and relevant finance projections; these are **accounting** totals, not fresh per-period tuition repricing.
 4. Change period to an actual configured period; refresh all dependent panels/exports and indicate closed/no-configuration state.
 5. In client-server mode the current period, “today” and default dates follow the center’s time zone (COL-017), and each Finance read is checked against its permission on the server (FIN-015). The workspace opens for `finance.view`, also for a user without Student or Class access; only the visible page is read, and there is no Start Editing (FIN-018).

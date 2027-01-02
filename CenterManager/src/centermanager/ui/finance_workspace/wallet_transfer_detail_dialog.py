@@ -9,9 +9,9 @@ from PySide6.QtWidgets import QDialogButtonBox, QFormLayout, QLabel, QVBoxLayout
 
 from centermanager.ui.design_system.foundation import AppDialog
 from centermanager.models.wallet_transfer import WalletTransfer
-from centermanager.services.opening_balance import format_money
 from centermanager.ui.design_system.tokens import SPACING
 from centermanager.ui.finance_workspace.wallet_transfer_form_dialog import WALLET_LABELS
+from centermanager.ui.words import money_text
 
 
 class WalletTransferDetailDialog(AppDialog):
@@ -28,7 +28,7 @@ class WalletTransferDetailDialog(AppDialog):
             ("Ngày chuyển", f"{transfer.transfer_date:%d/%m/%Y}"),
             ("Từ ví", WALLET_LABELS[transfer.from_wallet]),
             ("Sang ví", WALLET_LABELS[transfer.to_wallet]),
-            ("Số tiền", format_money(transfer.amount)),
+            ("Số tiền", money_text(transfer.amount, exact=True)),
             ("Ghi chú", transfer.note),
             ("Người tạo", transfer.created_by),
             ("Trạng thái", status),
@@ -40,7 +40,7 @@ class WalletTransferDetailDialog(AppDialog):
                 ("Lý do hủy", transfer.void_reason),
             ]
         for name, value in rows:
-            label = QLabel(value or "-", self)
+            label = QLabel(value or "—", self)
             label.setTextFormat(Qt.TextFormat.PlainText)  # Notes are shown as typed.
             label.setWordWrap(True)
             form.addRow(f"{name}:", label)

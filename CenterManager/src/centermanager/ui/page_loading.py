@@ -108,6 +108,7 @@ class _Loading:
     marks: Optional[_Marks] = None
     answers: Answers = field(default_factory=Answers)
     afterwards: list[Callable[[], None]] = field(default_factory=list)
+    asked_again: bool = False  # because the user typed while the whole page was on its way
 
     @property
     def area(self) -> QWidget:
@@ -384,6 +385,7 @@ class PageLoader(QObject):
             self._start(loading)
             return
         if self._asks_for_something_else(loading):
+            loading.asked_again = True
             self._start(loading)  # The user has typed on, or chosen another filter.
             return
         page = loading.page
@@ -420,8 +422,10 @@ class PageLoader(QObject):
 
     @staticmethod
     def _asks_for_something_else(loading: _Loading) -> bool:
-        if loading.table is None or loading.reads is None or loading.answers.broken is not None:
+        if loading.reads is None or loading.answers.broken is not None:
             return False
+        if loading.table is None and loading.asked_again:
+            return False  # Once is enough for a word typed while the page was coming.
         try:
             return not loading.answers.hold_all_of(loading.reads())
         except Exception:
@@ -588,19 +592,24 @@ def load_page(
         )
 
 
-def load_rows(widget: QWidget, fill: Callable[[], object], table: QWidget) -> None:
+def load_rows(
+    widget: QWidget, fill: Callable[[], object], table: QWidget,
+    reads: Optional[PageReads] = None,
+) -> None:
     """After another search, filter, order or page number: ``fill`` the table again.
 
     ``widget`` is a page or a part of it. Meanwhile the old rows stay, paler. If the user
     has left the page, it is read when it is opened again, and the one in front stays.
     The reads are those of its ``page_reads``, which has to follow the filters as they
-    are; going on typing drops what was on its way.
+    are; going on typing drops what was on its way. ``reads`` is for a page where the rows
+    are only a part of them.
     """
     loader = _loader_of(widget)
+    reads = reads or widget.page_reads
     if loader is None:
-        fill_when_read(widget, fill, widget.page_reads)
+        fill_when_read(widget, fill, reads)
     else:
-        loader.load_rows(widget, fill, widget.page_reads, table)
+        loader.load_rows(widget, fill, reads, table)
 
 
 def is_loading(page: QWidget) -> bool:

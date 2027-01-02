@@ -98,7 +98,7 @@ def test_picker_is_search_first_debounced_and_uses_clear_status_modes():
     assert "limit=20" in source
     assert "Còn phải đóng" in source
     assert "Trả trước" in source
-    assert "Enrollment #" in source
+    assert "Ghi danh #" in source
 
 
 def test_tuition_create_uses_selected_enrollment_identity_not_three_dropdowns():
@@ -114,7 +114,7 @@ def test_tuition_create_uses_selected_enrollment_identity_not_three_dropdowns():
     assert "student_id = choice.student_id" in payload
     assert "class_id = choice.class_id" in payload
     assert "enrollment_id = choice.enrollment_id" in payload
-    assert "Vui lòng tìm và chọn đúng Enrollment học phí." in payload
+    assert "Vui lòng tìm và chọn đúng ghi danh cần đóng học phí." in payload
 
 
 def test_create_filters_archived_but_edit_keeps_legacy_identity_visibility():
@@ -166,7 +166,7 @@ def test_picker_marks_archived_student_and_class_in_old_debt_results():
         SRC / "ui" / "finance_workspace" / "tuition_enrollment_picker.py"
     ).read_text(encoding="utf-8")
 
-    assert 'flags.append("HS ARCHIVED")' in source
-    assert 'flags.append("LỚP ARCHIVED")' in source
-    assert "Công nợ cũ: WITHDRAWN/COMPLETED" in source
+    assert 'flags.append("học sinh đã lưu trữ")' in source
+    assert 'flags.append("lớp đã lưu trữ")' in source
+    assert "Công nợ cũ: ghi danh đã nghỉ" in source
 

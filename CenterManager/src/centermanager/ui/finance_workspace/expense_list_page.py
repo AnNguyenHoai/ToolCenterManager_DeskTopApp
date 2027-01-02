@@ -5,10 +5,10 @@ import logging
 from datetime import date
 from typing import Optional
 
-from PySide6.QtCore import QDate, QTimer, Signal
+from PySide6.QtCore import QTimer, Signal
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel, QMessageBox,
-    QMenu, QComboBox, QDateEdit, QFileDialog,
+    QWidget, QVBoxLayout, QLabel, QMessageBox,
+    QMenu, QFileDialog,
 )
 
 from centermanager.core.capabilities import Capability
@@ -16,9 +16,13 @@ from centermanager.core.clock import get_clock
 from centermanager.core.data_areas import DataArea
 from centermanager.services.expense_service import ExpenseService
 from centermanager.ui.design_system import PrimaryButton, SecondaryButton
-from centermanager.ui.design_system.tokens import COLORS, SPACING
+from centermanager.ui.design_system.desktop import set_role
+from centermanager.ui.design_system.flow import FlowRow
+from centermanager.ui.design_system.page import HeadBar, MoreButton
+from centermanager.ui.design_system.tokens import SPACING
+from centermanager.ui.finance_workspace.list_parts import choice_box, clear_button, DateRange, expense_source_text, expense_status_text, FinanceSearch, PERSONAL_ACCOUNT
 from centermanager.ui.page_loading import Read, at_once, load_rows, refresh_page, show_change
-from centermanager.ui.shared import DataTable, FilterSummaryBar, LoadingWidget, SearchToolbar, TableDensity
+from centermanager.ui.shared import DataTable
 from centermanager.ui.shared.row_actions import RowAction, add_row_actions
 from centermanager.ui.edit_access import restrict, server_mode
 from centermanager.ui.file_transfer import FileTransfer
@@ -31,6 +35,7 @@ from centermanager.ui.finance_workspace.expense_detail_dialog import ExpenseDeta
 from centermanager.ui.finance_workspace.expense_reimburse_dialog import ExpenseReimburseDialog
 from centermanager.platform.collaboration import CollaborationManager
 from centermanager.ui.background_action import in_background, opening
+from centermanager.ui.words import amount_text, choice_text, EXPENSE_CATEGORIES, money_text, WALLETS
 
 logger = logging.getLogger(__name__)
 
@@ -67,110 +72,68 @@ class ExpenseListPage(QWidget):
     def _setup_ui(self) -> None:
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(0)
-        toolbar = QWidget()
-        toolbar.setStyleSheet(
-            f"background: {COLORS['surface_page']}; padding: {SPACING['sm']}px {SPACING['md']}px; "
-            f"border-bottom: 1px solid {COLORS['border_default']};"
-        )
-        toolbar_layout = QVBoxLayout(toolbar)
-        toolbar_layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(SPACING["md"])
 
-        top_row = QHBoxLayout()
-        self.search_bar = SearchToolbar(placeholder="Tìm kiếm theo nội dung, người chi, ghi chú...")
-        self.search_bar.search_changed.connect(self._schedule_search)
-        top_row.addWidget(self.search_bar)
-        self.refresh_btn = SecondaryButton("Làm mới")
-        self.refresh_btn.clicked.connect(lambda: refresh_page(self))
-        top_row.addWidget(self.refresh_btn)
-        self.export_btn = SecondaryButton("Xuất CSV")
-        self.export_btn.clicked.connect(self._export_csv)
-        self.zip_export_btn = SecondaryButton("Xuất ZIP + chứng từ")
-        self.zip_export_btn.clicked.connect(self._export_zip)
-        restrict(self.export_btn, "ExpenseService.export_expenses_csv_text")
+        self.head_bar = HeadBar()
+        self.files_btn = self.head_bar.add(MoreButton("Xuất file"))
+        self.files_btn.setToolTip("Xuất các khoản chi đang lọc")
+        self.export_action = self.files_btn.add("Danh sách (CSV)", self._export_csv)
+        self.zip_export_action = self.files_btn.add("Danh sách và chứng từ (ZIP)", self._export_zip)
+        restrict(self.export_action, "ExpenseService.export_expenses_csv_text")
         # The ZIP has an endpoint of its own, so no RPC method stands for it.
-        restrict(self.zip_export_btn, capability=Capability.FINANCE_VIEW)
-        top_row.addWidget(self.export_btn)
-        top_row.addWidget(self.zip_export_btn)
-        self.reimburse_btn = SecondaryButton("Hoàn trả khoản đã chọn")
+        restrict(self.zip_export_action, capability=Capability.FINANCE_VIEW)
+        self.reimburse_btn = self.head_bar.add(SecondaryButton("Hoàn trả khoản đã chọn"))
         self.reimburse_btn.clicked.connect(self._reimburse_selected)
-        top_row.addWidget(self.reimburse_btn)
-        self.add_btn = PrimaryButton("Thêm chi phí")
+        self.add_btn = self.head_bar.add(PrimaryButton("Ghi khoản chi"))
         self.add_btn.clicked.connect(self._show_add_dialog)
-        top_row.addWidget(self.add_btn)
-        toolbar_layout.addLayout(top_row)
+        self.refresh_action = self.head_bar.more.add("Tải lại", lambda: refresh_page(self))
 
-        filters = QHBoxLayout()
-        self.category_combo = QComboBox()
-        self.category_combo.addItem("Tất cả danh mục", "")
-        for value in ["Teacher Salary", "Office Rent", "Electricity", "Water", "Internet", "Equipment", "Marketing", "Office Supply", "Maintenance", "Transportation", "Other"]:
-            self.category_combo.addItem(value, value)
-        self.category_combo.currentIndexChanged.connect(self._filters_changed)
-        filters.addWidget(QLabel("Danh mục:")); filters.addWidget(self.category_combo)
+        filters = FlowRow(self)
+        self.search_bar = filters.add(FinanceSearch("Tìm theo nội dung, người chi, ghi chú", self))
+        self.search_bar.search_changed.connect(self._schedule_search)
+        changed = self._filters_changed
+        self.category_combo = filters.add(choice_box(
+            "Danh mục", [("Mọi danh mục", ""), *EXPENSE_CATEGORIES], changed, self
+        ))
+        self.method_combo = filters.add(choice_box("Nguồn chi", [
+            ("Mọi nguồn chi", ""), *WALLETS, (f"{PERSONAL_ACCOUNT}, chưa hoàn trả", "PERSONAL"),
+        ], changed, self))
+        self.status_combo = filters.add(choice_box("Trạng thái", [
+            ("Mọi trạng thái", ""), ("Đã chi hoặc đã hoàn trả", "Completed"),
+            ("Chưa hoàn trả", "Pending"),
+        ], changed, self))
+        self.days = filters.add(DateRange(changed, self))
+        self.date_from, self.date_to = self.days.first, self.days.last
+        self.clear_btn = filters.add(clear_button(self._clear_filters, self))
+        layout.addWidget(filters)
 
-        self.method_combo = QComboBox()
-        self.method_combo.addItem("Tất cả nguồn chi", "")
-        self.method_combo.addItem("CASH CÔNG TY", "CASH")
-        self.method_combo.addItem("BANK CÔNG TY", "BANK")
-        self.method_combo.addItem("TK CÁ NHÂN (chưa hoàn trả)", "PERSONAL")
-        self.method_combo.currentIndexChanged.connect(self._filters_changed)
-        filters.addWidget(QLabel("Nguồn chi:")); filters.addWidget(self.method_combo)
-
-        self.status_combo = QComboBox()
-        self.status_combo.addItem("Tất cả trạng thái", "")
-        self.status_combo.addItem("ĐÃ CHI / ĐÃ HOÀN TRẢ", "Completed")
-        self.status_combo.addItem("CHƯA HOÀN TRẢ", "Pending")
-        self.status_combo.currentIndexChanged.connect(self._filters_changed)
-        filters.addWidget(QLabel("Trạng thái:")); filters.addWidget(self.status_combo)
-
-        self.date_from = QDateEdit(); self.date_from.setCalendarPopup(True); self.date_from.setDisplayFormat("dd/MM/yyyy")
-        self.date_from.setDate(QDate.currentDate().addDays(-30)); self.date_from.dateChanged.connect(self._filters_changed)
-        filters.addWidget(QLabel("Từ:")); filters.addWidget(self.date_from)
-        self.date_to = QDateEdit(); self.date_to.setCalendarPopup(True); self.date_to.setDisplayFormat("dd/MM/yyyy")
-        self.date_to.setDate(QDate.currentDate()); self.date_to.dateChanged.connect(self._filters_changed)
-        filters.addWidget(QLabel("Đến:")); filters.addWidget(self.date_to)
-        filters.addStretch()
-        clear_btn = QPushButton("Xóa bộ lọc"); clear_btn.clicked.connect(self._clear_filters); filters.addWidget(clear_btn)
-        toolbar_layout.addLayout(filters)
         self.transfer = FileTransfer(self, title="Chứng từ")
         self.transfer.busy_changed.connect(
-            lambda busy: self.zip_export_btn.setEnabled(not busy)
+            lambda busy: self.zip_export_action.setEnabled(not busy)
         )
-        toolbar_layout.addWidget(self.transfer)
-        layout.addWidget(toolbar)
+        layout.addWidget(self.transfer)
 
-        columns = [
+        self.data_table = DataTable([
             {"key": "incurred_date", "label": "Ngày phát sinh", "sortable": False},
-            {"key": "payment_date", "label": "Ngày thanh toán", "sortable": True},
+            {"key": "payment_date", "label": "Ngày chi", "sortable": True},
             {"key": "category", "label": "Danh mục", "sortable": True},
-            {"key": "description", "label": "Nội dung", "sortable": True},
-            {"key": "amount", "label": "Số tiền", "sortable": True},
+            {"key": "description", "label": "Nội dung", "sortable": True, "strong": True},
+            {"key": "amount", "label": "Số tiền", "sortable": True, "align": "right"},
             {"key": "payment_method", "label": "Nguồn chi", "sortable": True},
             {"key": "paid_by", "label": "Người chi", "sortable": True},
             {"key": "status", "label": "Trạng thái", "sortable": True},
-        ]
-        self.data_table = DataTable(columns, page_size=self._page_size, density=TableDensity.COMPACT)
+        ], page_size=self._page_size, empty_title="Không có khoản chi nào")
         self.data_table.selection_changed.connect(self._on_expense_selection_changed)
         self.data_table.sort_requested.connect(self._on_sort)
         self.data_table.page_requested.connect(self._on_page_requested)
         self.data_table.row_double_clicked.connect(self._on_row_double_clicked)
         self.data_table.context_menu_requested.connect(self._on_context_menu)
-        layout.addWidget(self.data_table)
-        self.summary_bar = FilterSummaryBar(
-            amount_label="Tổng giá trị chi theo bộ lọc:",
-            parent=self,
-        )
-        layout.addWidget(self.summary_bar)
-        # BUG-003: separate the cash-flow total (same definition as the
-        # Dashboard "Paid Expense") from rows not yet counted as outflow.
-        self.cashflow_label = QLabel(self)
+        layout.addWidget(self.data_table, 1)
+        # BUG-003: separate the cash-flow total (same definition as the overview)
+        # from rows not yet counted as outflow.
+        self.cashflow_label = set_role(QLabel(self), "quiet")
         self.cashflow_label.setWordWrap(True)
-        self.cashflow_label.setStyleSheet(
-            f"color: {COLORS['text_secondary']}; "
-            f"padding: 0 {SPACING['md']}px {SPACING['sm']}px {SPACING['md']}px;"
-        )
         layout.addWidget(self.cashflow_label)
-        self.loading = LoadingWidget(); self.loading.setVisible(False); layout.addWidget(self.loading)
         self._search_debounce = QTimer(self)
         self._search_debounce.setSingleShot(True)
         self._search_debounce.setInterval(300)
@@ -183,15 +146,9 @@ class ExpenseListPage(QWidget):
         else:
             logger.warning("Finance notification fallback: %s", message)
 
-    @staticmethod
-    def _to_qdate(value: date) -> QDate:
-        return QDate(value.year, value.month, value.day)
-
     def _reset_date_filters_to_period(self) -> None:
-        if self._period_start is None or self._period_end is None:
-            return
-        for widget, value in ((self.date_from, self._period_start), (self.date_to, self._period_end)):
-            previous = widget.blockSignals(True); widget.setDate(self._to_qdate(value)); widget.blockSignals(previous)
+        if self._period_start is not None and self._period_end is not None:
+            self.days.reset(self._period_start, self._period_end)
 
     def _take_scope(self, target_date=None, period_start=None, period_end=None,
                     period_configured=None, period_closed=None, **_kwargs) -> None:
@@ -230,15 +187,12 @@ class ExpenseListPage(QWidget):
     def refresh(self, *_args, **scope) -> None:
         self._take_scope(**scope)
         self._apply_action_state()
-        self.loading.setVisible(True)
         try:
             self._load_page()
         except Exception as exc:
             logger.exception("Failed to refresh Expense Workspace")
             if not shown_by_main_window(exc):
                 QMessageBox.critical(self, "Lỗi", str(exc))
-        finally:
-            self.loading.setVisible(False)
 
     def _default_transaction_date(self) -> date:
         today = get_clock().today()
@@ -329,8 +283,8 @@ class ExpenseListPage(QWidget):
     def show_not_loaded(self) -> None:
         self._expenses = []
         self._total_rows = 0
+        self.data_table.set_totals(None)
         show_not_loaded(self.data_table)
-        self.summary_bar.set_unknown()
         self.cashflow_label.setText("")
 
     def _populate_table(self) -> None:
@@ -338,42 +292,35 @@ class ExpenseListPage(QWidget):
             "_id": exp.id,
             "incurred_date": (exp.incurred_date or exp.payment_date).strftime("%d/%m/%Y"),
             "payment_date": (exp.payment_date.strftime("%d/%m/%Y")
-                             if exp.status in ("Completed", "Paid") else "-"),
-            "category": exp.category,
+                             if exp.status in ("Completed", "Paid") else "—"),
+            "category": choice_text(EXPENSE_CATEGORIES, exp.category),
             "description": (exp.description or "")[:50] + ("..." if len(exp.description or "") > 50 else ""),
-            "amount": f"{exp.amount:,.0f}", "payment_method": self._wallet_label(exp),
-            "paid_by": exp.paid_by or "-", "status": self._status_label(exp),
+            "amount": amount_text(exp.amount, exact=True), "payment_method": expense_source_text(exp),
+            "paid_by": exp.paid_by or "—", "status": self._status_label(exp),
+            "_tones": {"status": "state_warning"} if self._is_personal_pending(exp) else {},
         } for exp in self._expenses]
         self.data_table.set_server_data(data, self._total_rows, page=self._current_page, page_size=self._page_size)
-        self.summary_bar.set_summary(self._total_rows, self._filtered_amount)
-        not_counted = max((self._filtered_amount or Decimal("0")) - (self._realized_amount or Decimal("0")), Decimal("0"))
-        self.cashflow_label.setText(
-            f"Đã chi – tính vào dòng tiền (khớp Dashboard): {(self._realized_amount or Decimal('0')):,.0f} VND · "
-            f"Chưa tính vào dòng tiền (TK cá nhân chờ hoàn trả / khoản cũ cần xem lại): {not_counted:,.0f} VND"
-        )
+        filtered = self._filtered_amount or Decimal("0")
+        realized = self._realized_amount or Decimal("0")
+        self.data_table.set_totals({
+            "incurred_date": "Tổng", "payment_date": f"{self._total_rows} khoản",
+            "amount": amount_text(filtered, exact=True),
+        })
+        text = f"Đã chi, tính vào dòng tiền: {money_text(realized, exact=True)}"
+        if filtered > realized:
+            text += (
+                f" · Chưa tính vào dòng tiền: {money_text(filtered - realized, exact=True)} "
+                "(tài khoản cá nhân chờ hoàn trả hoặc khoản cũ cần xem lại)"
+            )
+        self.cashflow_label.setText(text)
 
     @staticmethod
     def _is_personal_pending(exp) -> bool:
         return getattr(exp, "funding_source", None) == "PERSONAL" and exp.status == "Pending"
 
     @staticmethod
-    def _wallet_label(exp) -> str:
-        method = exp.payment_method
-        if ExpenseService.is_personal_method(method):
-            return "TK CÁ NHÂN"
-        label = {"CASH": "CASH CÔNG TY", "BANK": "BANK CÔNG TY"}.get(method, method)
-        if getattr(exp, "funding_source", None) == "PERSONAL":
-            return f"{label} (hoàn trả)"
-        return label
-
-    @staticmethod
     def _status_label(exp) -> str:
-        funding = getattr(exp, "funding_source", None)
-        if funding == "PERSONAL":
-            return "CHƯA HOÀN TRẢ" if exp.status == "Pending" else "ĐÃ HOÀN TRẢ"
-        if funding == "COMPANY":
-            return "ĐÃ CHI"
-        return exp.status
+        return expense_status_text(exp)
 
     def _on_expense_selection_changed(self, rows: list) -> None:
         """Keep one-click repayment available only for one pending personal advance."""
@@ -419,19 +366,19 @@ class ExpenseListPage(QWidget):
 
     def _export_zip(self) -> None:
         if self._period_configured is False:
-            self._notify("Finance period is not configured.")
+            self._notify("Chưa cấu hình kỳ tài chính.")
             return
         filters = dict(
             **self._filter_kwargs(), finance_period_start=self._period_start,
             sort_by=self._sort_by, ascending=self._sort_ascending,
         )
         if server_mode():
-            self.transfer.export("Xuất chi phí kèm chứng từ", "expenses_vouchers.zip", lambda path: (
+            self.transfer.export("Xuất khoản chi kèm chứng từ", "expenses_vouchers.zip", lambda path: (
                 self._service.export_expenses_zip(path, **filters)
             ))
             return
         path, _ = QFileDialog.getSaveFileName(
-            self, "Xuất chi phí kèm chứng từ", "expenses_vouchers.zip", "ZIP Files (*.zip)")
+            self, "Xuất khoản chi kèm chứng từ", "expenses_vouchers.zip", "ZIP Files (*.zip)")
         if not path:
             return
         if not path.lower().endswith(".zip"):
@@ -447,9 +394,9 @@ class ExpenseListPage(QWidget):
     @in_background("Đang xuất…")
     def _export_csv(self) -> None:
         if self._period_configured is False:
-            self._notify("Finance period is not configured.")
+            self._notify("Chưa cấu hình kỳ tài chính.")
             return
-        path, _ = QFileDialog.getSaveFileName(self, "Xuất chi phí", "expenses.csv", "CSV Files (*.csv)")
+        path, _ = QFileDialog.getSaveFileName(self, "Xuất khoản chi", "expenses.csv", "CSV Files (*.csv)")
         if not path:
             return
         try:
@@ -482,9 +429,9 @@ class ExpenseListPage(QWidget):
         if row < 0 or row >= len(self._expenses): return
         exp = self._expenses[row]; menu = QMenu(self)
         add_row_actions(menu, [RowAction("Xem", lambda: self._show_detail_dialog(exp.id), main=True)])
-        edit_action = menu.addAction("Sửa", lambda: self._show_edit_dialog(exp.id)); edit_action.setEnabled(self._can(Capability.FINANCE_EXPENSE_UPDATE))
+        edit_action = menu.addAction("Sửa…", lambda: self._show_edit_dialog(exp.id)); edit_action.setEnabled(self._can(Capability.FINANCE_EXPENSE_UPDATE))
         self._restrict(edit_action, "ExpenseService.get_expense", "ExpenseService.update_expense")
-        delete_action = menu.addAction("Xóa", lambda: self._delete_expense(exp.id)); delete_action.setEnabled(self._can(Capability.FINANCE_EXPENSE_DELETE))
+        delete_action = menu.addAction("Xóa…", lambda: self._delete_expense(exp.id)); delete_action.setEnabled(self._can(Capability.FINANCE_EXPENSE_DELETE))
         self._restrict(delete_action, "ExpenseService.delete_expense")
         if self._attachment_service is not None:
             menu.addAction("Chứng từ…", lambda: self._show_voucher_dialog(exp.id))
@@ -519,10 +466,10 @@ class ExpenseListPage(QWidget):
 
     def _show_reimburse_dialog(self, exp) -> None:
         if not self._can_reimburse():
-            self._notify("Cần quyền sửa chi phí và phiên WRITE để hoàn trả.")
+            self._notify("Chưa hoàn trả được: cần quyền sửa khoản chi và đang ở chế độ sửa.")
             return
         if self._collaboration_manager is not None and not self._collaboration_manager.ensure_write():
-            self._notify("Cần lấy quyền WRITE trước khi hoàn trả.")
+            self._notify("Bấm “Bắt đầu sửa” trước khi hoàn trả.")
             return
         dialog = ExpenseReimburseDialog(
             self._service,
@@ -537,16 +484,16 @@ class ExpenseListPage(QWidget):
     def _ensure_action(self, capability, action: str) -> bool:
         if not self._can(capability):
             self._notify(
-                f"Cannot {action} expense: WRITE mode, capability, and an open Finance period are required."
+                f"Chưa {action} được: cần quyền, đang ở chế độ sửa và kỳ tài chính chưa chốt."
             )
             return False
         if self._collaboration_manager is not None and not self._collaboration_manager.ensure_write():
-            self._notify(f"You must be in WRITE mode to {action} expense.")
+            self._notify(f"Bấm “Bắt đầu sửa” trước khi {action}.")
             return False
         return True
 
     def _show_add_dialog(self) -> None:
-        if not self._ensure_action(Capability.FINANCE_EXPENSE_CREATE, "add"):
+        if not self._ensure_action(Capability.FINANCE_EXPENSE_CREATE, "ghi khoản chi"):
             return
         dialog = ExpenseFormDialog(
             self._service,
@@ -560,7 +507,7 @@ class ExpenseListPage(QWidget):
 
     @in_background()
     def _show_edit_dialog(self, expense_id: int) -> None:
-        if not self._ensure_action(Capability.FINANCE_EXPENSE_UPDATE, "edit"):
+        if not self._ensure_action(Capability.FINANCE_EXPENSE_UPDATE, "sửa khoản chi"):
             return
         dialog = yield opening(
             lambda: ExpenseFormDialog(
@@ -568,7 +515,7 @@ class ExpenseListPage(QWidget):
                 attachment_service=self._attachment_service,
             ),
             lambda: ExpenseFormDialog.reads(self._service, self._attachment_service, expense_id),
-            title="Edit Expense", size=(480, 600),
+            title="Sửa khoản chi", size=(480, 600),
         )
         if dialog.exec() == ExpenseFormDialog.DialogCode.Accepted: show_change(self, self.refresh)
 
@@ -577,14 +524,14 @@ class ExpenseListPage(QWidget):
         (yield opening(
             lambda: ExpenseDetailDialog(self._service, expense_id, parent=self),
             lambda: at_once(Read(self._service, "get_expense", expense_id)),
-            title="Expense Detail", size=(450, 380),
+            title="Chi tiết khoản chi", size=(450, 380),
         )).exec()
 
     @in_background("Đang xóa…", done="Đã xóa")
     def _delete_expense(self, expense_id: int) -> None:
-        if not self._ensure_action(Capability.FINANCE_EXPENSE_DELETE, "delete"):
+        if not self._ensure_action(Capability.FINANCE_EXPENSE_DELETE, "xóa khoản chi"):
             return
-        if QMessageBox.question(self, "Xác nhận xóa", "Bạn có chắc muốn xóa chi phí này?", QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes:
+        if QMessageBox.question(self, "Xóa khoản chi", "Xóa khoản chi này?", QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes:
             try:
                 yield lambda: self._service.delete_expense(expense_id)
                 show_change(self, self.refresh)
@@ -595,30 +542,11 @@ class ExpenseListPage(QWidget):
 
     def _clear_filters(self) -> None:
         self._search_debounce.stop()
-        self.search_bar.blockSignals(True)
-        self.category_combo.blockSignals(True)
-        self.method_combo.blockSignals(True)
-        self.status_combo.blockSignals(True)
-        self.date_from.blockSignals(True)
-        self.date_to.blockSignals(True)
-        try:
-            self.search_bar.clear()
-            self.category_combo.setCurrentIndex(0)
-            self.method_combo.setCurrentIndex(0)
-            self.status_combo.setCurrentIndex(0)
-            if self._period_start is not None and self._period_end is not None:
-                self.date_from.setDate(self._to_qdate(self._period_start))
-                self.date_to.setDate(self._to_qdate(self._period_end))
-            else:
-                self.date_from.setDate(QDate.currentDate().addDays(-30))
-                self.date_to.setDate(QDate.currentDate())
-        finally:
-            self.search_bar.blockSignals(False)
-            self.category_combo.blockSignals(False)
-            self.method_combo.blockSignals(False)
-            self.status_combo.blockSignals(False)
-            self.date_from.blockSignals(False)
-            self.date_to.blockSignals(False)
+        for box in (self.search_bar, self.category_combo, self.method_combo, self.status_combo):
+            previous = box.blockSignals(True)
+            box.clear() if box is self.search_bar else box.setCurrentIndex(0)
+            box.blockSignals(previous)
+        self.days.reset(self._period_start, self._period_end)
         self._current_page = 1
         load_rows(self, self._load_page, self.data_table)
 

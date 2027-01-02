@@ -445,27 +445,27 @@ def test_the_page_offers_only_what_can_be_done(books, page) -> None:
     page.actual_bank.setText("0")
     page.comment_edit.setPlainText("Counted")
     page.confirm_btn.click()
-    assert page.messages == [] and page.status_label.text() == "CONFIRMED"
+    assert page.messages == [] and page.status_label.text() == "Đã chốt"
 
     page.refresh(target_date=MAR)
     assert page.opening_cash.placeholderText() == "Chưa có"
-    assert page.opening_cash.text() == "" and page.expected_cash.text() == "-"
+    assert page.opening_cash.text() == "" and page.expected_cash.text() == "—"
     assert "cần chốt kỳ 01/02/2026 - 28/02/2026" in page.opening_note.text()
     assert not page.opening_cash.isEnabled() and not page.confirm_btn.isEnabled()
     page.actual_cash.setText("5")
-    assert page.has_unsaved_input() and page.difference_cash.text() == "-"
+    assert page.has_unsaved_input() and page.difference_cash.text() == "—"
     page.save_btn.click()
-    assert page.messages == [] and page.actual_cash.text() == "5 ₫"
+    assert page.messages == [] and page.actual_cash.text() == "5 đ"
 
     page.refresh(target_date=FEB)
-    assert page.opening_cash.text() == "9,000,000 ₫" and not page.opening_cash.isEnabled()
+    assert page.opening_cash.text() == "9.000.000 đ" and not page.opening_cash.isEnabled()
     assert not page.has_unsaved_input()
     page.actual_cash.setText("9000001")
-    assert page.difference_cash.text() == "1 ₫"
+    assert page.difference_cash.text() == "1 đ"
     page.actual_bank.setText("0")
     page.comment_edit.setPlainText("Counted")
     page.confirm_btn.click()
-    assert page.messages == [] and page.status_label.text() == "CONFIRMED"
+    assert page.messages == [] and page.status_label.text() == "Đã chốt"
 
     page.refresh(target_date=JAN)
     assert not page.reopen_btn.isEnabled() and "01/02/2026" in page.obstacle_note.text()

@@ -18,7 +18,6 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QTableWidget,
     QTableWidgetItem,
-    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -36,12 +35,15 @@ from centermanager.services.tuition_detail_service import (
     TuitionDetailService,
 )
 from centermanager.ui.background_action import opening
+from centermanager.ui.design_system.desktop import set_role
 from centermanager.ui.design_system.foundation import AppDialog, Tabs
-from centermanager.ui.design_system.tokens import COLORS, FONT_FAMILY, FONT_WEIGHTS, SPACING, TYPOGRAPHY
+from centermanager.ui.design_system.tokens import SPACING
 from centermanager.ui.page_loading import at_once
 from centermanager.ui.record_navigation import RecordNavigator
 from centermanager.ui.remote_errors import shown_by_main_window
+from centermanager.ui.shared.column_widths import dress_table
 from centermanager.ui.shared.row_actions import RowAction, offer_row_actions
+from centermanager.ui.words import money_text, state_text, wallet_text
 
 logger = logging.getLogger(__name__)
 
@@ -51,7 +53,7 @@ ENROLLMENT_GONE_TEXT = "Ghi danh này không còn trong dữ liệu. Có thể n
 def _money(value: Optional[Decimal]) -> str:
     if value is None:
         return "Chưa cấu hình"
-    return f"{value:,.0f} VND"
+    return money_text(value)
 
 
 class TuitionDetailDialog(AppDialog):
@@ -60,7 +62,7 @@ class TuitionDetailDialog(AppDialog):
     _SETTLEMENT_KIND_LABELS = {
         "PAYMENT": "Thanh toán",
         "REFUND": "Hoàn tiền",
-        "CREDIT_ADJUSTMENT": "Điều chỉnh tín dụng",
+        "CREDIT_ADJUSTMENT": "Giảm giá",
         "CREDIT_REVERSAL": "Thu hồi giảm giá",
         "TRANSFER_IN": "Chuyển vào",
         "TRANSFER_OUT": "Chuyển ra",
@@ -79,7 +81,7 @@ class TuitionDetailDialog(AppDialog):
         # The user closed the dialog with "Mở học sinh"; the caller opens the record.
         self.student_requested = False
         self.setWindowTitle(f"Chi tiết học phí · {detail.student_name}")
-        self.resize(1040, 740)
+        self.resize(1040, 680)
         self._setup_ui()
 
     @property
@@ -91,7 +93,7 @@ class TuitionDetailDialog(AppDialog):
         labels = {
             BALANCE_STATE_OWED: f"Còn nợ {_money(detail.debt_amount)}",
             BALANCE_STATE_PAID: "Đã thanh toán đủ",
-            BALANCE_STATE_PREPAID: f"Trả trước / Dư {_money(detail.prepaid_amount)}",
+            BALANCE_STATE_PREPAID: f"Trả trước {_money(detail.prepaid_amount)}",
             BALANCE_STATE_NO_TUITION_CONFIGURED: "Chưa cấu hình học phí",
         }
         return labels.get(detail.balance_state, detail.status)
@@ -102,6 +104,12 @@ class TuitionDetailDialog(AppDialog):
         item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
         return item
 
+    @classmethod
+    def _money_item(cls, value: str) -> QTableWidgetItem:
+        item = cls._readonly_item(value)
+        item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        return item
+
     def _setup_ui(self) -> None:
         layout = QVBoxLayout(self)
         layout.setContentsMargins(SPACING["lg"], SPACING["lg"], SPACING["lg"], SPACING["lg"])
@@ -110,13 +118,10 @@ class TuitionDetailDialog(AppDialog):
         identity = QLabel(
             f"<b>{self._detail.student_name}</b> ({self._detail.student_code}) · "
             f"{self._detail.class_name} · {self._detail.course_name or '—'} · "
-            f"Enrollment #{self._detail.enrollment_id}"
+            f"Ghi danh #{self._detail.enrollment_id}"
         )
         identity.setTextFormat(Qt.TextFormat.RichText)
-        identity.setStyleSheet(
-            f"color: {COLORS['text_primary']}; font-family: {FONT_FAMILY}; "
-            f"font-size: {TYPOGRAPHY['section_title']}px; font-weight: {FONT_WEIGHTS['semibold']};"
-        )
+        set_role(identity, "sectionTitle")
         layout.addWidget(identity)
 
         summary_box = QGroupBox("Tóm tắt học phí")
@@ -133,7 +138,7 @@ class TuitionDetailDialog(AppDialog):
         values = [
             ("Học phí thỏa thuận", _money(self._detail.agreed_course_fee)),
             ("Số buổi kế hoạch", self._detail.planned_sessions or "Chưa cấu hình"),
-            ("Phạm vi Enrollment", contract_range),
+            ("Từ buổi tới buổi", contract_range),
             ("Đơn giá / buổi", _money(self._detail.unit_fee)),
             ("Giảm giá hợp đồng", _money(self._detail.contract_discount)),
             ("Đã hoàn thành", self._detail.completed_sessions),
@@ -150,7 +155,7 @@ class TuitionDetailDialog(AppDialog):
             label_widget = QLabel(f"{label}:")
             value_widget = QLabel(str(value))
             if label == "Số dư":
-                value_widget.setStyleSheet("font-weight: 600;")
+                set_role(value_widget, "strong")
             summary.addWidget(label_widget, row, column)
             summary.addWidget(value_widget, row, column + 1)
         layout.addWidget(summary_box)
@@ -158,13 +163,11 @@ class TuitionDetailDialog(AppDialog):
         note = QLabel(
             f"Số liệu tại ngày {self._detail.as_of_date:%d/%m/%Y}. "
             "Học phí phát sinh theo chính sách tính phí chuẩn. Số đã đối soát là tổng có dấu "
-            "của thanh toán, hoàn tiền, điều chỉnh tín dụng và tín dụng chuyển lớp thuộc Enrollment, "
+            "của thanh toán, hoàn tiền, giảm giá và phần chuyển lớp của ghi danh này, "
             "trừ giảm giá bị thu hồi khi hoàn tiền."
         )
         note.setWordWrap(True)
-        note.setStyleSheet(
-            f"color: {COLORS['text_muted']}; font-size: {TYPOGRAPHY['body_small']}px;"
-        )
+        set_role(note, "quiet")
         layout.addWidget(note)
 
         tabs = Tabs(self)
@@ -197,14 +200,14 @@ class TuitionDetailDialog(AppDialog):
         for row, session in enumerate(self._detail.sessions):
             table.setItem(row, 0, self._readonly_item(session.session_number))
             table.setItem(row, 1, self._readonly_item(session.effective_date.strftime("%d/%m/%Y")))
-            table.setItem(row, 2, self._readonly_item(session.status))
+            table.setItem(row, 2, self._readonly_item(state_text(session.status)))
             table.setItem(row, 3, self._readonly_item(session.title))
             table.setItem(row, 4, self._readonly_item("Có" if session.billable else "Không"))
-            table.setItem(row, 5, self._readonly_item(_money(session.billing_contribution)))
+            table.setItem(row, 5, self._money_item(_money(session.billing_contribution)))
             table.setItem(row, 6, self._readonly_item(session.explanation))
         table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         table.horizontalHeader().setStretchLastSection(True)
-        table.setAlternatingRowColors(True)
+        dress_table(table)
         table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         offer_row_actions(table, self._session_actions)
         self.session_table = table
@@ -227,7 +230,7 @@ class TuitionDetailDialog(AppDialog):
         layout = QVBoxLayout(widget)
         table = QTableWidget(len(self._detail.settlement_ledger), 7)
         table.setHorizontalHeaderLabels(
-            ["Ngày", "Loại", "Số tiền", "Ví", "Tham chiếu", "Enrollment liên quan", "Ghi chú"]
+            ["Ngày", "Loại", "Số tiền", "Ví", "Tham chiếu", "Ghi danh liên quan", "Ghi chú"]
         )
         for row, entry in enumerate(self._detail.settlement_ledger):
             table.setItem(row, 0, self._readonly_item(entry.effective_date.strftime("%d/%m/%Y")))
@@ -236,8 +239,8 @@ class TuitionDetailDialog(AppDialog):
                 1,
                 self._readonly_item(self._SETTLEMENT_KIND_LABELS.get(entry.kind, entry.kind)),
             )
-            table.setItem(row, 2, self._readonly_item(_money(entry.amount)))
-            table.setItem(row, 3, self._readonly_item(entry.wallet or "—"))
+            table.setItem(row, 2, self._money_item(_money(entry.amount)))
+            table.setItem(row, 3, self._readonly_item(wallet_text(entry.wallet) or "—"))
             table.setItem(row, 4, self._readonly_item(entry.reference))
             table.setItem(
                 row,
@@ -251,7 +254,7 @@ class TuitionDetailDialog(AppDialog):
             table.setItem(row, 6, self._readonly_item(entry.note or ""))
         table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         table.horizontalHeader().setStretchLastSection(True)
-        table.setAlternatingRowColors(True)
+        dress_table(table)
         table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         layout.addWidget(table)
         if not self._detail.settlement_ledger:
@@ -267,8 +270,8 @@ class TuitionDetailDialog(AppDialog):
         )
         for row, payment in enumerate(self._detail.payments):
             table.setItem(row, 0, self._readonly_item(payment.payment_date.strftime("%d/%m/%Y")))
-            table.setItem(row, 1, self._readonly_item(_money(payment.amount)))
-            table.setItem(row, 2, self._readonly_item(payment.wallet))
+            table.setItem(row, 1, self._money_item(_money(payment.amount)))
+            table.setItem(row, 2, self._readonly_item(wallet_text(payment.wallet)))
             table.setItem(
                 row,
                 3,
@@ -282,13 +285,13 @@ class TuitionDetailDialog(AppDialog):
             table.setItem(row, 5, self._readonly_item(payment.note or ""))
         table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         table.horizontalHeader().setStretchLastSection(True)
-        table.setAlternatingRowColors(True)
+        dress_table(table)
         table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         offer_row_actions(table, self._payment_actions)
         self.payment_table = table
         layout.addWidget(table)
         if not self._detail.payments:
-            layout.addWidget(QLabel("Chưa có khoản Tuition ACTIVE nào được gắn với Enrollment này."))
+            layout.addWidget(QLabel("Chưa có khoản học phí nào gắn với ghi danh này."))
         return widget
 
     def _payment_actions(self, row: int) -> list[RowAction]:

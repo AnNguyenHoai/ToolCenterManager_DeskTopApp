@@ -108,7 +108,7 @@ def _outstanding_page_two(opened):
     """Page 2 of the debts of one class, sorted by name."""
     opened.shell.navigate_to("outstanding")
     page = opened.shell.outstanding_page
-    page.status_combo.setCurrentIndex(page.status_combo.findText("Còn nợ"))
+    page.balance_choice.button("OWED").click()
     page.class_combo.setCurrentIndex(page.class_combo.findText("BIG"))
     page.search_bar.setText("Bulk")
     page._search_debounce.stop()

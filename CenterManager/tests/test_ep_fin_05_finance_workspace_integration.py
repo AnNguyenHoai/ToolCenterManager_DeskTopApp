@@ -76,8 +76,8 @@ def test_settlement_uses_workspace_target_date_for_preview_and_writes():
     assert "self._target_date = target_date" in settlement
     assert "get_preview(target_date=self._target_date)" in settlement
     assert '"target_date": self._target_date' in settlement
-    assert "Save Draft" in settlement
-    assert "Confirm Settlement" in settlement
+    assert '"Lưu nháp"' in settlement
+    assert '"Chốt sổ"' in settlement
 
 
 def test_student_workspace_finance_tab_is_read_only():

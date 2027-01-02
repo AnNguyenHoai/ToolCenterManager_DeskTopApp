@@ -1,16 +1,16 @@
 # -*- coding: utf-8 -*-
 import logging
-from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QVBoxLayout, QFormLayout, QLabel, QPushButton, QWidget,
-    QHBoxLayout, QFrame, QMessageBox
+    QVBoxLayout, QFormLayout, QLabel, QMessageBox
 )
 
 from centermanager.services.expense_service import ExpenseService
-from centermanager.ui.design_system.form_detail import DetailSection
-from centermanager.ui.design_system.foundation import AppDialog, Button, ButtonVariant, ComponentSize
+from centermanager.ui.design_system.desktop import set_role
+from centermanager.ui.design_system.foundation import AppDialog, Button, button_row, ButtonVariant
 from centermanager.ui.design_system.tokens import SPACING
+from centermanager.ui.finance_workspace.list_parts import expense_source_text, expense_status_text
 from centermanager.ui.remote_errors import close_unloaded, shown_by_main_window
+from centermanager.ui.words import EXPENSE_CATEGORIES, choice_text, money_text
 
 logger = logging.getLogger(__name__)
 
@@ -20,7 +20,7 @@ class ExpenseDetailDialog(AppDialog):
         super().__init__(parent)
         self._service = expense_service
         self._expense_id = expense_id
-        self.setWindowTitle("Expense Detail")
+        self.setWindowTitle("Chi tiết khoản chi")
         self.setMinimumWidth(450)
         self.setModal(True)
 
@@ -32,15 +32,10 @@ class ExpenseDetailDialog(AppDialog):
         layout.setContentsMargins(SPACING["lg"], SPACING["lg"], SPACING["lg"], SPACING["lg"])
         layout.setSpacing(SPACING["md"])
 
-        detail_section = DetailSection(
-            "Expense details",
-            "Read-only transaction and payment information.",
-            parent=self,
-        )
-        form_host = QWidget(detail_section)
-        form = QFormLayout(form_host)
+        form = QFormLayout()
         form.setContentsMargins(0, 0, 0, 0)
-        form.setSpacing(SPACING["sm"])
+        form.setHorizontalSpacing(SPACING["lg"])
+        form.setVerticalSpacing(SPACING["sm"])
 
         self.category_label = QLabel()
         self.desc_label = QLabel()
@@ -54,54 +49,43 @@ class ExpenseDetailDialog(AppDialog):
         self.note_label = QLabel()
         self.note_label.setWordWrap(True)
 
-        form.addRow("Category:", self.category_label)
-        form.addRow("Description:", self.desc_label)
-        form.addRow("Amount:", self.amount_label)
-        form.addRow("Payment Method:", self.method_label)
-        form.addRow("Ngày phát sinh:", self.incurred_date_label)
-        form.addRow("Ngày thanh toán:", self.date_label)
-        form.addRow("Paid By:", self.paid_by_label)
-        form.addRow("Status:", self.status_label)
-        form.addRow("Note:", self.note_label)
+        form.addRow("Danh mục", self.category_label)
+        form.addRow("Nội dung", self.desc_label)
+        form.addRow("Số tiền", self.amount_label)
+        form.addRow("Nguồn chi", self.method_label)
+        form.addRow("Ngày phát sinh", self.incurred_date_label)
+        form.addRow("Ngày thanh toán", self.date_label)
+        form.addRow("Người chi", self.paid_by_label)
+        form.addRow("Trạng thái", self.status_label)
+        form.addRow("Ghi chú", self.note_label)
 
-        detail_section.add_widget(form_host)
-        layout.addWidget(detail_section)
+        for row in range(form.rowCount()):
+            set_role(form.itemAt(row, QFormLayout.ItemRole.LabelRole).widget(), "quiet")
+        set_role(self.amount_label, "strong")
+        layout.addLayout(form)
 
-        line = QFrame()
-        line.setFrameShape(QFrame.Shape.HLine)
-        line.setFrameShadow(QFrame.Shadow.Sunken)
-        layout.addWidget(line)
-
-        btn_layout = QHBoxLayout()
-        btn_layout.addStretch()
-        close_btn = Button(
-            "Close",
-            variant=ButtonVariant.SECONDARY,
-            size=ComponentSize.SMALL,
-            parent=self,
-        )
+        close_btn = Button("Đóng", variant=ButtonVariant.SECONDARY, parent=self)
         close_btn.clicked.connect(self.accept)
-        btn_layout.addWidget(close_btn)
-        layout.addLayout(btn_layout)
+        layout.addLayout(button_row(close_btn))
 
     def _load_data(self):
         try:
             exp = self._service.get_expense(self._expense_id)
-            self.category_label.setText(exp.category or "-")
-            self.desc_label.setText(exp.description or "-")
-            self.amount_label.setText(f"{exp.amount:,.0f} VND")
-            self.method_label.setText(exp.payment_method or "-")
+            self.category_label.setText(choice_text(EXPENSE_CATEGORIES, exp.category) or "—")
+            self.desc_label.setText(exp.description or "—")
+            self.amount_label.setText(money_text(exp.amount, exact=True))
+            self.method_label.setText(expense_source_text(exp) or "—")
             incurred = getattr(exp, "incurred_date", None) or exp.payment_date
             self.incurred_date_label.setText(incurred.strftime("%d/%m/%Y"))
             self.date_label.setText(
                 exp.payment_date.strftime("%d/%m/%Y")
                 if exp.status in ("Completed", "Paid") else "Chưa thanh toán"
             )
-            self.paid_by_label.setText(exp.paid_by or "-")
-            self.status_label.setText(exp.status or "-")
-            self.note_label.setText(exp.note or "-")
+            self.paid_by_label.setText(exp.paid_by or "—")
+            self.status_label.setText(expense_status_text(exp))
+            self.note_label.setText(exp.note or "—")
         except Exception as exc:
             logger.exception("Load detail error")
             if not shown_by_main_window(exc):
-                QMessageBox.critical(self, "Error", "Could not load expense")
+                QMessageBox.critical(self, "Lỗi", "Không tải được khoản chi.")
             close_unloaded(self)

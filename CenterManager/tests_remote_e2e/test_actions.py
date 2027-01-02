@@ -47,7 +47,7 @@ ROUND_TRIP = 0.15
 
 def _type(page, text: str) -> None:
     """The user has typed this and stopped."""
-    page.search_bar.search_input.setText(text)
+    getattr(page.search_bar, "search_input", page.search_bar).setText(text)
     page._search_debounce.stop()
     page._search_debounce.timeout.emit()
 
@@ -195,7 +195,7 @@ def _income_and_expense(app: DesktopApp, watch: Watch, ids) -> None:
     watch.does("Khoản thu: sắp xếp", lambda: _sort(page, 0))
     watch.does(
         "Khoản thu: đổi số dòng mỗi trang", lambda: page.data_table.page_requested.emit(1, 100))
-    watch.does("Khoản thu: xuất CSV", page.export_btn.click)
+    watch.does("Khoản thu: xuất CSV", page.export_action.trigger)
 
     def pay(dialog) -> None:
         dialog.source_combo.setCurrentIndex(1)
@@ -212,7 +212,7 @@ def _income_and_expense(app: DesktopApp, watch: Watch, ids) -> None:
     page = app.open_finance("expense")
     watch.does("Khoản chi: tìm kiếm", lambda: _type(page, "pens"))
     watch.does("Khoản chi: bỏ lọc", page._clear_filters)
-    watch.does("Khoản chi: xuất CSV", page.export_btn.click)
+    watch.does("Khoản chi: xuất CSV", page.export_action.trigger)
 
     def spend(dialog) -> None:
         dialog.desc_edit.setPlainText("Whiteboard pens")
@@ -250,7 +250,7 @@ def _books(app: DesktopApp, watch: Watch, ids) -> None:
     watch.does("Tài chính: đổi kỳ", lambda: shell.period_combo.setCurrentIndex(
         (shell.period_combo.currentIndex() + 1) % shell.period_combo.count()))
     watch.opens(
-        "Tài chính: mở cấu hình kỳ", shell.period_config_btn.click, FinancePeriodConfigDialog)
+        "Tài chính: mở cấu hình kỳ", shell.period_config_action.trigger, FinancePeriodConfigDialog)
 
 
 def _staff(app: DesktopApp, watch: Watch, ids) -> None:

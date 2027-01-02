@@ -712,6 +712,20 @@ def button_row(
     return row
 
 
+def side_by_side(first: QWidget, name: str, second: QWidget) -> QWidget:
+    """Two fields in one line of a form, so that a long form fits a small screen."""
+    line = QWidget()
+    row = QHBoxLayout(line)
+    row.setContentsMargins(0, 0, 0, 0)
+    row.setSpacing(SPACING["sm"])
+    label = QLabel(name)
+    label.setBuddy(second)
+    row.addWidget(first, 1)
+    row.addWidget(label)
+    row.addWidget(second, 1)
+    return line
+
+
 class Dialog(AppDialog):
     """Standard dialog shell with title, body and action footer."""
 

@@ -146,4 +146,4 @@ def test_expense_other_payment_method_requires_explicit_wallet_resolution(qtbot)
     )
     qtbot.addWidget(dialog)
     assert dialog.method_combo.currentData() is None
-    assert "requires selection" in dialog.method_combo.currentText()
+    assert "cần chọn lại" in dialog.method_combo.currentText()

@@ -9,8 +9,7 @@ from types import SimpleNamespace
 
 from PySide6.QtCore import QDate, QObject, QRunnable, QThreadPool, Signal
 from PySide6.QtWidgets import (
-    QComboBox, QDateEdit, QFileDialog, QHBoxLayout, QLabel, QPushButton,
-    QVBoxLayout, QWidget,
+    QDateEdit, QFileDialog, QLabel, QVBoxLayout, QWidget,
 )
 
 from centermanager.core.clock import get_clock
@@ -20,19 +19,25 @@ from centermanager.core.data_areas import DataArea
 from centermanager.services.authorization_service import AuthorizationService
 from centermanager.services.finance_diagnostics_service import FinanceDiagnosticsService
 from centermanager.ui.design_system import SecondaryButton
-from centermanager.ui.design_system.tokens import COLORS, SPACING
+from centermanager.ui.design_system.desktop import set_role
+from centermanager.ui.design_system.flow import FlowRow
+from centermanager.ui.design_system.page import HeadBar
+from centermanager.ui.design_system.tokens import SPACING
 from centermanager.ui.edit_access import restrict, server_mode
+from centermanager.ui.finance_workspace.list_parts import choice_box
 from centermanager.ui.page_loading import Read, load_rows, refresh_page
 from centermanager.ui.record_navigation import RecordNavigator
 from centermanager.ui.shared import DataTable, TableDensity
 from centermanager.ui.shared.row_actions import RowAction, offer_row_actions
+from centermanager.ui.words import amount_text
 
 
+_CHOOSE_TEXT = "Chọn một dòng để xem mã liên quan và cách xem lại."
 _RULES = ("D01", "D02", "D11", "D12", "D13", "D14", "D15", "D16")
 
 
 def _summary(total: str, counts: dict[str, str]) -> str:
-    return "  ·  ".join([f"Total: {total}", *(f"{rule}: {counts.get(rule, '—')}" for rule in _RULES)])
+    return "  ·  ".join([f"Tổng: {total}", *(f"{rule}: {counts.get(rule, '—')}" for rule in _RULES)])
 
 
 class _Signals(QObject):
@@ -108,64 +113,57 @@ class FinanceDiagnosticsPage(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(SPACING["sm"])
-        toolbar = QWidget(self)
-        toolbar.setStyleSheet(
-            f"background: {COLORS['surface_page']}; padding: {SPACING['sm']}px {SPACING['md']}px;"
-            f"border-bottom: 1px solid {COLORS['border_default']};"
-        )
-        controls = QHBoxLayout(toolbar)
-        controls.addWidget(QLabel("As of:"))
-        self.as_of_edit = QDateEdit()
+        self.head_bar = HeadBar()
+        self.export_btn = self.head_bar.add(SecondaryButton("Xuất CSV"))
+        restrict(self.export_btn, "FinanceDiagnosticsService.export_findings_csv")
+        self.refresh_action = self.head_bar.more.add("Tải lại", lambda: refresh_page(self))
+
+        filters = FlowRow(self)
+        filters.add(set_role(QLabel("Tính tới ngày"), "quiet"))
+        self.as_of_edit = filters.add(QDateEdit())
         self.as_of_edit.setCalendarPopup(True)
         self.as_of_edit.setDisplayFormat("dd/MM/yyyy")
+        self.as_of_edit.setAccessibleName("Tính tới ngày")
         today = get_clock().today()
         self.as_of_edit.setDate(QDate(today.year, today.month, today.day))
-        controls.addWidget(self.as_of_edit)
-        controls.addWidget(QLabel("Rule:"))
-        self.rule_combo = QComboBox()
-        for label, value in (("All findings", None), *((rule, rule) for rule in _RULES)):
-            self.rule_combo.addItem(label, value)
-        controls.addWidget(self.rule_combo)
-        self.refresh_btn = SecondaryButton("Refresh")
-        controls.addWidget(self.refresh_btn)
-        self.export_btn = SecondaryButton("Export CSV")
-        restrict(self.export_btn, "FinanceDiagnosticsService.export_findings_csv")
-        controls.addWidget(self.export_btn)
-        controls.addStretch()
-        layout.addWidget(toolbar)
+        self.rule_combo = filters.add(choice_box(
+            "Quy tắc kiểm tra", [("Mọi quy tắc", None), *((rule, rule) for rule in _RULES)],
+            self._filters_changed, self,
+        ))
+        layout.addWidget(filters)
 
-        self.summary_label = QLabel(_summary("—", {}))
-        self.metadata_label = QLabel("As of: —  ·  Detected: —  ·  Source: —")
-        self.note_label = QLabel("Observed Income amounts are evidence, not confirmed losses. Live diagnostic run. "
-                                 "D11 to D16 show Enrollments, Sessions and closed periods as they are now, "
-                                 "not as of the chosen date.")
+        self.summary_label = set_role(QLabel(_summary("—", {})), "strong")
+        self.metadata_label = set_role(QLabel("Tính tới: —  ·  Chạy lúc: —"), "quiet")
+        self.note_label = set_role(QLabel(
+            "Số tiền ở đây là dấu hiệu để xem lại, chưa chắc là thất thoát. "
+            "D11 tới D16 xem ghi danh, buổi học và kỳ đã chốt như hiện nay, không theo ngày đã chọn."
+        ), "quiet")
         for label in (self.summary_label, self.metadata_label, self.note_label):
+            label.setWordWrap(True)
             layout.addWidget(label)
 
         columns = [
-            {"key": "rule", "label": "Rule / priority"},
-            {"key": "income", "label": "Income ID"},
-            {"key": "student", "label": "Student ID"},
-            {"key": "class", "label": "Class ID"},
-            {"key": "enrollment", "label": "Enrollment ID"},
-            {"key": "amount", "label": "Observed amount"},
-            {"key": "payment_date", "label": "Payment date"},
-            {"key": "evidence", "label": "Evidence"},
+            {"key": "rule", "label": "Quy tắc / mức"},
+            {"key": "income", "label": "Mã khoản thu"},
+            {"key": "student", "label": "Mã học sinh"},
+            {"key": "class", "label": "Mã lớp"},
+            {"key": "enrollment", "label": "Mã ghi danh"},
+            {"key": "amount", "label": "Số tiền", "align": "right"},
+            {"key": "payment_date", "label": "Ngày thu"},
+            {"key": "evidence", "label": "Dấu hiệu"},
         ]
         self.data_table = DataTable(
             columns, page_size=self.PAGE_SIZE, density=TableDensity.COMPACT,
-            empty_title="No findings", empty_message="No D01, D02 or D11 to D16 candidates for this filter and date.",
+            empty_title="Không có dấu hiệu nào", empty_message="Không có gì cần xem lại với bộ lọc và ngày này.",
         )
         layout.addWidget(self.data_table)
-        self.detail_label = QLabel("Select a finding to inspect its persisted IDs and review guidance.")
+        self.detail_label = QLabel(_CHOOSE_TEXT)
         self.detail_label.setWordWrap(True)
         layout.addWidget(self.detail_label)
         self.export_status = QLabel("")
         layout.addWidget(self.export_status)
 
-        self.refresh_btn.clicked.connect(lambda: refresh_page(self))
         self.export_btn.clicked.connect(self._choose_export)
-        self.rule_combo.currentIndexChanged.connect(self._filters_changed)
         self.as_of_edit.dateChanged.connect(self._filters_changed)
         self.data_table.page_requested.connect(self._page_requested)
         offer_row_actions(self.data_table, self._row_actions)
@@ -183,15 +181,15 @@ class FinanceDiagnosticsPage(QWidget):
             generation = self._generation
             self._findings = ()
             self._detail_of = None
-            self.detail_label.setText("Select a finding to inspect its persisted IDs and review guidance.")
+            self.detail_label.setText(_CHOOSE_TEXT)
             self.summary_label.setText(_summary("—", {}))
-            self.metadata_label.setText("Loading diagnostics…")
+            self.metadata_label.setText("Đang kiểm tra…")
             self.data_table.set_loading(True)
         else:
             self._export_generation += 1
             generation = self._export_generation
             self.export_btn.setEnabled(False)
-            self.export_status.setText("Exporting…")
+            self.export_status.setText("Đang xuất…")
         task = _ReadTask(generation, kind, self._service, principal, kwargs)
         task.signals.finished.connect(self._finished)
         self._tasks.add(task)
@@ -248,9 +246,9 @@ class FinanceDiagnosticsPage(QWidget):
             if user is None or not AuthorizationService.allows(user, Capability.FINANCE_VIEW):
                 error = "PermissionDeniedError"
             if error or result is None or result.state != "OK":
-                self.metadata_label.setText("Diagnostics backend ERROR")
+                self.metadata_label.setText("Lỗi: chưa kiểm tra được")
                 self.data_table.set_error(
-                    "The diagnostic read failed. No finding count is available.",
+                    "Chưa kiểm tra được nên chưa biết số dấu hiệu.",
                     retry_callback=self.refresh,
                 )
                 return
@@ -260,15 +258,15 @@ class FinanceDiagnosticsPage(QWidget):
                 {rule: f"{result.counts_by_rule.get(rule, 0):,}" for rule in _RULES},
             ))
             self.metadata_label.setText(
-                f"As of: {result.as_of_date.isoformat()}  ·  "
-                f"Detected UTC: {result.detected_at.isoformat()}  ·  Source: {result.source_version}"
+                f"Tính tới: {result.as_of_date:%d/%m/%Y}  ·  "
+                f"Chạy lúc (UTC): {result.detected_at:%d/%m/%Y %H:%M:%S}  ·  Phiên bản: {result.source_version}"
             )
             rows = [{
                 "_id": self._key(f),
                 "rule": f"{f.rule_id} / {f.severity}", "income": self._income_id(f),
                 "student": self._id(f.student_id), "class": self._id(f.class_id),
-                "enrollment": self._id(f.enrollment_id), "amount": self._id(f.observed_amount),
-                "payment_date": "—" if f.payment_date is None else f.payment_date.isoformat(), "evidence": f.evidence,
+                "enrollment": self._id(f.enrollment_id), "amount": amount_text(f.observed_amount, exact=True),
+                "payment_date": "—" if f.payment_date is None else f"{f.payment_date:%d/%m/%Y}", "evidence": f.evidence,
             } for f in result.findings]
             self.data_table.set_server_data(rows, result.total_count, result.page, result.per_page)
             for row, finding in enumerate(self._findings):
@@ -284,21 +282,21 @@ class FinanceDiagnosticsPage(QWidget):
             if user is None or not AuthorizationService.allows(user, Capability.FINANCE_VIEW):
                 error = "PermissionDeniedError"
             if error or result is None or result.state == "ERROR":
-                self.export_status.setText("Export ERROR: no file was created.")
+                self.export_status.setText("Lỗi: chưa tạo được file.")
             elif result.state == "LIMIT_EXCEEDED":
                 self.export_status.setText(
-                    f"Export LIMIT_EXCEEDED: {result.total_count:,} findings exceed 10,000. "
-                    "Narrow the rule or as-of date. No file was created."
+                    f"Có {result.total_count:,} dấu hiệu, quá 10.000 dòng nên chưa tạo file. "
+                    "Chọn một quy tắc hoặc ngày khác rồi xuất lại."
                 )
             elif result.state == "OK" and result.csv_text is not None:
                 try:
                     self._write_csv(self._export_path, result.csv_text)
                 except OSError:
-                    self.export_status.setText("Export ERROR: unable to save the CSV.")
+                    self.export_status.setText("Lỗi: không lưu được file CSV.")
                 else:
-                    self.export_status.setText(f"Export success: {result.total_count:,} findings saved.")
+                    self.export_status.setText(f"Đã xuất {result.total_count:,} dòng.")
             else:
-                self.export_status.setText("Export ERROR: no file was created.")
+                self.export_status.setText("Lỗi: chưa tạo được file.")
 
     def _row_actions(self, row) -> list[RowAction]:
         if not 0 <= row < len(self._findings):
@@ -321,21 +319,21 @@ class FinanceDiagnosticsPage(QWidget):
         f = self._findings[row]
         self._detail_of = self._key(f)
         self.detail_label.setText(
-            f"{f.rule_id} / {f.severity} · Income ID: {self._income_id(f)} · "
-            f"Student ID: {self._id(f.student_id)} · Class ID: {self._id(f.class_id)} · "
-            f"Enrollment ID: {self._id(f.enrollment_id)} · "
-            f"Linked Student/Class IDs: {self._id(f.linked_student_id)}/{self._id(f.linked_class_id)} · "
-            f"Canonical Enrollment ID: {self._id(f.canonical_enrollment_id)} · "
-            f"Candidate Enrollments: {self._id(f.candidate_count)}\n"
-            f"Evidence: {f.evidence}\nReview: {f.review_guidance}\n"
-            f"Possible false positive: {f.false_positive_note}\n"
-            f"As of: {f.as_of_date.isoformat()} · Detected UTC: {f.detected_at.isoformat()} · "
-            f"Source: {f.source_version}"
+            f"{f.rule_id} / {f.severity} · Mã khoản thu: {self._income_id(f)} · "
+            f"Mã học sinh: {self._id(f.student_id)} · Mã lớp: {self._id(f.class_id)} · "
+            f"Mã ghi danh: {self._id(f.enrollment_id)} · "
+            f"Học sinh/Lớp của ghi danh: {self._id(f.linked_student_id)}/{self._id(f.linked_class_id)} · "
+            f"Ghi danh đúng: {self._id(f.canonical_enrollment_id)} · "
+            f"Số ghi danh có thể đúng: {self._id(f.candidate_count)}\n"
+            f"Dấu hiệu: {f.evidence}\nCách xem lại: {f.review_guidance}\n"
+            f"Khi nào không phải lỗi: {f.false_positive_note}\n"
+            f"Tính tới: {f.as_of_date:%d/%m/%Y} · Chạy lúc (UTC): {f.detected_at:%d/%m/%Y %H:%M:%S} · "
+            f"Phiên bản: {f.source_version}"
         )
 
     def _choose_export(self):
         path, _ = QFileDialog.getSaveFileName(
-            self, "Export Finance Diagnostics", "finance_diagnostics.csv", "CSV files (*.csv)",
+            self, "Xuất kết quả chẩn đoán", "finance_diagnostics.csv", "CSV files (*.csv)",
         )
         if not path:
             return

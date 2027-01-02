@@ -107,7 +107,7 @@ def test_pressing_again_after_an_unknown_outcome_saves_once(
     # Not "recorded": that would read as a second refund.
     (told,) = broken.bands
     assert told.tone is FeedbackTone.INFO
-    assert "đã được lưu ở lần bấm trước" in told.message and "1,000 VND" in told.message
+    assert "đã được lưu ở lần bấm trước" in told.message and "1.000 đ" in told.message
     broken.bands.clear()
 
     # Its outcome is known now, so the same content is a new command.
@@ -133,7 +133,7 @@ def test_a_tuition_credit_saved_before_is_not_reported_as_a_second_one(broken) -
     QApplication.processEvents()
     ((title, text),) = broken.messages
     assert title == "Đã lưu trước đó" and "đã được lưu ở lần bấm trước" in text
-    assert "3,000 VND" in text and not dialog.isVisible()
+    assert "3.000 đ" in text and not dialog.isVisible()
     assert _adjustments(broken) == [("Sibling", Decimal("3000"))]
 
 

@@ -1,12 +1,14 @@
 # src/centermanager/ui/shared/chart_card.py
 # -*- coding: utf-8 -*-
+from decimal import Decimal
 from typing import Optional, List, Tuple
-from PySide6.QtCore import Qt, QRectF, QPointF
+from PySide6.QtCore import Qt, QRectF
 from PySide6.QtWidgets import QApplication, QFrame, QLabel, QSizePolicy, QVBoxLayout, QWidget
 from PySide6.QtGui import QPainter, QColor, QPen, QBrush, QFont, QFontMetrics
 
 from centermanager.ui.design_system.desktop import set_role
 from centermanager.ui.design_system.tokens import COLORS, SPACING, TYPOGRAPHY
+from centermanager.ui.words import money_text
 
 # One after the other for the bars and the pieces of a chart.
 CHART_COLORS = (
@@ -29,6 +31,8 @@ class ChartCard(QFrame):
         title: str,
         chart_type: str = "bar",  # "bar" or "pie"
         parent: Optional[QWidget] = None,
+        *,
+        money: bool = False,
     ) -> None:
         super().__init__(parent)
         self._title = title
@@ -47,7 +51,7 @@ class ChartCard(QFrame):
         title_label.setWordWrap(True)
         layout.addWidget(title_label)
 
-        self.chart_widget = ChartWidget(self._chart_type)
+        self.chart_widget = ChartWidget(self._chart_type, money=money)
         self.chart_widget.setData(self._data, self._colors)
         layout.addWidget(self.chart_widget)
 
@@ -58,23 +62,24 @@ class ChartCard(QFrame):
 
 
 def format_compact_amount(value: float) -> str:
-    """Short VND tick/label strings that fit narrow chart axes."""
+    """Short amounts that fit narrow chart axes: 1,2 tỷ, 3,4 tr, 500 N."""
     amount = float(value)
     sign = "-" if amount < 0 else ""
     absolute = abs(amount)
     if absolute >= 1_000_000_000:
-        return f"{sign}{absolute / 1_000_000_000:.1f}B"
+        return f"{sign}{absolute / 1_000_000_000:.1f} tỷ".replace(".", ",")
     if absolute >= 1_000_000:
-        return f"{sign}{absolute / 1_000_000:.1f}M"
+        return f"{sign}{absolute / 1_000_000:.1f} tr".replace(".", ",")
     if absolute >= 1_000:
-        return f"{sign}{absolute / 1_000:.1f}K"
+        return f"{sign}{absolute / 1_000:.1f} N".replace(".", ",")
     return f"{amount:,.0f}"
 
 
 class ChartWidget(QWidget):
-    def __init__(self, chart_type: str = "bar", parent: Optional[QWidget] = None) -> None:
+    def __init__(self, chart_type: str = "bar", parent: Optional[QWidget] = None, *, money: bool = False) -> None:
         super().__init__(parent)
         self._chart_type = chart_type
+        self._money = money
         self._data: List[Tuple[str, float]] = []
         self._colors: List[str] = []
         self.setMinimumHeight(180)
@@ -85,7 +90,7 @@ class ChartWidget(QWidget):
         self._data = [(label, float(value)) for label, value in data]
         self._colors = colors
         self.setToolTip("\n".join(
-            f"{label}: {float(value):,.0f} VND" for label, value in data
+            f"{label}: {money_text(Decimal(value)) if self._money else value}" for label, value in data
         ))
         self.update()
 
@@ -94,7 +99,7 @@ class ChartWidget(QWidget):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         rect = self.rect()
         if self._chart_type == "bar":
-            # Reserve enough room for K/M/B ticks and x-axis category labels.
+            # Reserve enough room for short ticks and x-axis category labels.
             chart_rect = rect.adjusted(56, 25, -24, -35)
         else:
             chart_rect = rect.adjusted(30, 30, -30, -30)
@@ -155,7 +160,7 @@ class ChartWidget(QWidget):
             painter.setFont(_font())
             fm = QFontMetrics(painter.font())
             label_str = str(label)
-            label_text = label_str if len(label_str) <= 10 else label_str[:10] + "…"
+            label_text = fm.elidedText(label_str, Qt.TextElideMode.ElideRight, int(bar_spacing))
             label_width = fm.horizontalAdvance(label_text)
             painter.drawText(QRectF(x + (bar_width - label_width) / 2, rect.y() + rect.height() + 4, label_width, 16),
                              Qt.AlignmentFlag.AlignCenter, label_text)
@@ -222,4 +227,4 @@ class ChartWidget(QWidget):
         # Draw total value in center
         painter.setPen(QPen(QColor(COLORS['text_primary']), 1))
         painter.setFont(_font(strong=True))
-        painter.drawText(pie_rect, Qt.AlignmentFlag.AlignCenter, f"Tổng\n{int(total)}")
+        painter.drawText(pie_rect, Qt.AlignmentFlag.AlignCenter, f"Tổng\n{format_compact_amount(total)}")

@@ -207,7 +207,7 @@ def test_the_finance_staff_may_export_vouchers(open_as, role: str) -> None:
     opened = open_as(role)
     for page_id in ("income", "expense"):
         page = opened.open_finance(page_id, opened.ids.lesson_day)
-        assert page.zip_export_btn.isEnabled()
+        assert page.zip_export_action.isEnabled()
 
 
 # --- The same content as in the local app -------------------------------------------------
@@ -392,7 +392,7 @@ def test_the_voucher_zip_holds_the_local_list_and_the_files(
         entity = opened.ids.expense
     opened.window._attachment_service.add_attachment(page_id.upper(), entity, voucher)
     opened.target = tmp_path / "vouchers.zip"
-    page.zip_export_btn.click()
+    page.zip_export_action.trigger()
     _until(lambda: _saved(page.transfer))
 
     with zipfile.ZipFile(opened.target) as archive:
@@ -542,7 +542,7 @@ def test_a_missing_voucher_and_a_lost_connection_leave_no_zip(
         raise httpx.ReadError("the line broke")
 
     opened.on_request[f"{page_id}_vouchers"] = cut_off
-    page.zip_export_btn.click()
+    page.zip_export_action.trigger()
     _until(lambda: "mất kết nối" in page.transfer.text())
     assert page.transfer.retry_button.isVisible() and not opened.target.exists()
     assert list(tmp_path.iterdir()) == []

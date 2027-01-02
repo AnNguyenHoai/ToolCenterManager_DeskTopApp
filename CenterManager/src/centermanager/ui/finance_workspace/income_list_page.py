@@ -6,17 +6,12 @@ from datetime import date
 from pathlib import Path
 from typing import Optional
 
-from PySide6.QtCore import QDate, QTimer, Signal
+from PySide6.QtCore import QTimer, Signal
 from PySide6.QtWidgets import (
-    QComboBox,
-    QDateEdit,
     QFileDialog,
-    QHBoxLayout,
     QInputDialog,
-    QLabel,
     QMenu,
     QMessageBox,
-    QPushButton,
     QVBoxLayout,
     QWidget,
 )
@@ -38,9 +33,10 @@ from centermanager.services.student_service import StudentService
 from centermanager.ui.background_action import in_background, opening
 from centermanager.ui.design_system import (
     PrimaryButton,
-    SecondaryButton,
 )
-from centermanager.ui.design_system.tokens import COLORS, SPACING
+from centermanager.ui.design_system.flow import FlowRow
+from centermanager.ui.design_system.page import HeadBar, MoreButton
+from centermanager.ui.design_system.tokens import SPACING
 from centermanager.ui.edit_access import restrict, server_mode
 from centermanager.ui.file_transfer import FileTransfer
 from centermanager.ui.finance_workspace.action_state import (
@@ -49,11 +45,13 @@ from centermanager.ui.finance_workspace.action_state import (
 )
 from centermanager.ui.finance_workspace.income_detail_dialog import IncomeDetailDialog
 from centermanager.ui.finance_workspace.income_form_dialog import IncomeFormDialog
+from centermanager.ui.finance_workspace.list_parts import choice_box, clear_button, DateRange, FinanceSearch, income_status_text, INCOME_STATUS_WORDS
 from centermanager.ui.page_loading import Read, at_once, load_rows, refresh_page, show_change
 from centermanager.ui.record_navigation import RecordNavigator
 from centermanager.ui.remote_errors import show_not_loaded, shown_by_main_window
-from centermanager.ui.shared import DataTable, FilterSummaryBar, LoadingWidget, SearchToolbar, TableDensity
+from centermanager.ui.shared import DataTable
 from centermanager.ui.shared.row_actions import RowAction, add_row_actions, run_main
+from centermanager.ui.words import amount_text, choice_text, INCOME_TYPES, wallet_text, WALLETS
 
 logger = logging.getLogger(__name__)
 
@@ -101,134 +99,70 @@ class IncomeListPage(QWidget):
     def _setup_ui(self) -> None:
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(0)
+        layout.setSpacing(SPACING["md"])
 
-        toolbar = QWidget()
-        toolbar.setStyleSheet(
-            f"background: {COLORS['surface_page']}; "
-            f"padding: {SPACING['sm']}px {SPACING['md']}px; "
-            f"border-bottom: 1px solid {COLORS['border_default']};"
-        )
-        toolbar_layout = QVBoxLayout(toolbar)
-        toolbar_layout.setContentsMargins(0, 0, 0, 0)
-
-        top_row = QHBoxLayout()
-        self.search_bar = SearchToolbar(placeholder="Tìm theo học sinh, mã HS, lớp, loại, ghi chú, người thu...")
-        self.search_bar.search_changed.connect(self._schedule_search)
-        top_row.addWidget(self.search_bar)
-
-        # Up here, because the row of the other filters is as wide as a small screen.
-        self.invoice_combo = QComboBox()
-        self.invoice_combo.addItem("Tất cả", "")
-        for value, label in (*INVOICE_CHOICES, (UNCLASSIFIED, UNCLASSIFIED_LABEL)):
-            self.invoice_combo.addItem(label, value)
-        self.invoice_combo.currentIndexChanged.connect(self._filters_changed)
-        top_row.addWidget(QLabel("Hóa đơn:"))
-        top_row.addWidget(self.invoice_combo)
-
-        self.refresh_btn = SecondaryButton("Làm mới")
-        self.refresh_btn.clicked.connect(lambda: refresh_page(self))
-        top_row.addWidget(self.refresh_btn)
-
-        self.export_btn = SecondaryButton("Xuất CSV")
-        self.export_btn.clicked.connect(self._export_csv)
-        self.zip_export_btn = SecondaryButton("Xuất ZIP + chứng từ")
-        self.zip_export_btn.clicked.connect(self._export_zip)
-        restrict(self.export_btn, "IncomeService.export_incomes_csv")
+        self.head_bar = HeadBar()
+        self.files_btn = self.head_bar.add(MoreButton("Xuất file"))
+        self.files_btn.setToolTip("Xuất các khoản thu đang lọc")
+        self.export_action = self.files_btn.add("Danh sách (CSV)", self._export_csv)
+        self.zip_export_action = self.files_btn.add("Danh sách và chứng từ (ZIP)", self._export_zip)
+        restrict(self.export_action, "IncomeService.export_incomes_csv")
         # The ZIP has an endpoint of its own, so no RPC method stands for it.
-        restrict(self.zip_export_btn, capability=Capability.FINANCE_VIEW)
-        top_row.addWidget(self.export_btn)
-        top_row.addWidget(self.zip_export_btn)
-
-        self.add_btn = PrimaryButton("Thêm thu nhập")
+        restrict(self.zip_export_action, capability=Capability.FINANCE_VIEW)
+        self.add_btn = self.head_bar.add(PrimaryButton("Ghi khoản thu"))
         self.add_btn.clicked.connect(self._show_add_dialog)
-        top_row.addWidget(self.add_btn)
-        toolbar_layout.addLayout(top_row)
+        self.refresh_action = self.head_bar.more.add("Tải lại", lambda: refresh_page(self))
 
-        filters = QHBoxLayout()
+        filters = FlowRow(self)
+        self.search_bar = filters.add(FinanceSearch(
+            "Tìm theo học sinh, mã, lớp, loại, ghi chú, người thu", self
+        ))
+        self.search_bar.search_changed.connect(self._schedule_search)
+        changed = self._filters_changed
+        self.type_combo = filters.add(choice_box("Loại thu", [
+            ("Mọi loại", ""), *((text, value) for text, value in INCOME_TYPES),
+        ], changed, self))
+        self.method_combo = filters.add(choice_box(
+            "Ví", [("Mọi ví", ""), *WALLETS], changed, self
+        ))
+        self.invoice_combo = filters.add(choice_box("Hóa đơn", [
+            ("Mọi hóa đơn", ""), *((text, value) for value, text in INVOICE_CHOICES),
+            (UNCLASSIFIED_LABEL, UNCLASSIFIED),
+        ], changed, self))
+        self.status_combo = filters.add(choice_box("Trạng thái", [
+            (INCOME_STATUS_WORDS[Income.STATUS_ACTIVE], Income.STATUS_ACTIVE),
+            (INCOME_STATUS_WORDS[Income.STATUS_VOIDED], Income.STATUS_VOIDED),
+            ("Mọi trạng thái", "ALL"),
+        ], changed, self))
+        self.days = filters.add(DateRange(changed, self))
+        self.date_from_edit, self.date_to_edit = self.days.first, self.days.last
+        self.clear_btn = filters.add(clear_button(self._clear_filters, self))
+        layout.addWidget(filters)
 
-        self.type_combo = QComboBox()
-        self.type_combo.addItem("Tất cả loại", "")
-        for value in ["Tuition", "Book", "Robot Kit", "Material", "Other"]:
-            self.type_combo.addItem(value, value)
-        self.type_combo.currentIndexChanged.connect(self._filters_changed)
-        filters.addWidget(QLabel("Loại:"))
-        filters.addWidget(self.type_combo)
-
-        self.method_combo = QComboBox()
-        self.method_combo.addItem("Tất cả wallet", "")
-        self.method_combo.addItem("Cash", "CASH")
-        self.method_combo.addItem("Bank", "BANK")
-        self.method_combo.currentIndexChanged.connect(self._filters_changed)
-        filters.addWidget(QLabel("Wallet:"))
-        filters.addWidget(self.method_combo)
-
-        self.status_combo = QComboBox()
-        self.status_combo.addItem("Đang hiệu lực", Income.STATUS_ACTIVE)
-        self.status_combo.addItem("Đã void", Income.STATUS_VOIDED)
-        self.status_combo.addItem("Tất cả trạng thái", "ALL")
-        self.status_combo.currentIndexChanged.connect(self._filters_changed)
-        filters.addWidget(QLabel("Trạng thái:"))
-        filters.addWidget(self.status_combo)
-
-        self.date_from_edit = QDateEdit()
-        self.date_from_edit.setCalendarPopup(True)
-        self.date_from_edit.setDisplayFormat("dd/MM/yyyy")
-        self.date_from_edit.setDate(QDate.currentDate().addDays(-30))
-        self.date_from_edit.dateChanged.connect(self._filters_changed)
-        filters.addWidget(QLabel("Từ:"))
-        filters.addWidget(self.date_from_edit)
-
-        self.date_to_edit = QDateEdit()
-        self.date_to_edit.setCalendarPopup(True)
-        self.date_to_edit.setDisplayFormat("dd/MM/yyyy")
-        self.date_to_edit.setDate(QDate.currentDate())
-        self.date_to_edit.dateChanged.connect(self._filters_changed)
-        filters.addWidget(QLabel("Đến:"))
-        filters.addWidget(self.date_to_edit)
-
-        filters.addStretch()
-        clear_btn = QPushButton("Xóa bộ lọc")
-        clear_btn.clicked.connect(self._clear_filters)
-        filters.addWidget(clear_btn)
-        toolbar_layout.addLayout(filters)
         self.transfer = FileTransfer(self, title="Chứng từ")
         self.transfer.busy_changed.connect(
-            lambda busy: self.zip_export_btn.setEnabled(not busy)
+            lambda busy: self.zip_export_action.setEnabled(not busy)
         )
-        toolbar_layout.addWidget(self.transfer)
-        layout.addWidget(toolbar)
+        layout.addWidget(self.transfer)
 
-        columns = [
+        self.data_table = DataTable([
             {"key": "payment_date", "label": "Ngày", "sortable": True},
-            {"key": "source", "label": "Nguồn thu", "sortable": False},
-            {"key": "student_name", "label": "Học sinh", "sortable": False},
+            {"key": "student_name", "label": "Người đóng", "sortable": False, "strong": True},
             {"key": "class_name", "label": "Lớp", "sortable": False},
             {"key": "income_type", "label": "Loại", "sortable": True},
-            {"key": "amount", "label": "Số tiền", "sortable": True},
-            {"key": "payment_method", "label": "Wallet", "sortable": True},
+            {"key": "amount", "label": "Số tiền", "sortable": True, "align": "right"},
+            {"key": "payment_method", "label": "Ví", "sortable": True},
             {"key": "invoice", "label": "Hóa đơn", "sortable": False},
             {"key": "payment_period", "label": "Kỳ ghi chú", "sortable": True},
             {"key": "status", "label": "Trạng thái", "sortable": False},
             {"key": "received_by", "label": "Người thu", "sortable": True},
             {"key": "note", "label": "Ghi chú", "sortable": False},
-        ]
-        self.data_table = DataTable(columns, page_size=self._page_size, density=TableDensity.COMPACT)
+        ], page_size=self._page_size, empty_title="Không có khoản thu nào")
         self.data_table.sort_requested.connect(self._on_sort)
         self.data_table.page_requested.connect(self._on_page_requested)
         self.data_table.row_double_clicked.connect(self._on_row_double_clicked)
         self.data_table.context_menu_requested.connect(self._on_context_menu)
-        layout.addWidget(self.data_table)
-
-        self.summary_bar = FilterSummaryBar(
-            amount_label="Tổng giá trị thu theo bộ lọc:",
-            parent=self,
-        )
-        layout.addWidget(self.summary_bar)
-
-        self.loading = LoadingWidget()
-        self.loading.setVisible(False)
-        layout.addWidget(self.loading)
+        layout.addWidget(self.data_table, 1)
 
         self._search_debounce = QTimer(self)
         self._search_debounce.setSingleShot(True)
@@ -245,20 +179,9 @@ class IncomeListPage(QWidget):
         else:
             logger.warning("Finance notification fallback: %s", message)
 
-    @staticmethod
-    def _to_qdate(value: date) -> QDate:
-        return QDate(value.year, value.month, value.day)
-
     def _reset_date_filters_to_period(self) -> None:
-        if self._period_start is None or self._period_end is None:
-            return
-        for widget, value in (
-            (self.date_from_edit, self._period_start),
-            (self.date_to_edit, self._period_end),
-        ):
-            previous = widget.blockSignals(True)
-            widget.setDate(self._to_qdate(value))
-            widget.blockSignals(previous)
+        if self._period_start is not None and self._period_end is not None:
+            self.days.reset(self._period_start, self._period_end)
 
     def _take_scope(
         self,
@@ -310,15 +233,12 @@ class IncomeListPage(QWidget):
     def refresh(self, *_args, **scope) -> None:
         self._take_scope(**scope)
         self._apply_action_state()
-        self.loading.setVisible(True)
         try:
             self._load_page()
         except Exception as exc:
             logger.exception("Failed to refresh Income Workspace")
             if not shown_by_main_window(exc):
                 QMessageBox.critical(self, "Lỗi", str(exc))
-        finally:
-            self.loading.setVisible(False)
 
     def _default_transaction_date(self) -> date:
         today = get_clock().today()
@@ -419,28 +339,30 @@ class IncomeListPage(QWidget):
     def show_not_loaded(self) -> None:
         self._incomes = []
         self._total_rows = 0
+        self.data_table.set_totals(None)
         show_not_loaded(self.data_table)
-        self.summary_bar.set_unknown()
 
     def _populate_table(self) -> None:
         data = []
         for income in self._incomes:
             linked = income.student_id is not None
+            voided = income.status == Income.STATUS_VOIDED
             data.append(
                 {
                     "_id": income.id,
                     "payment_date": income.payment_date.strftime("%d/%m/%Y"),
-                    "source": "STUDENT_PAYMENT" if linked else "OTHER_INCOME",
-                    "student_name": income.student.full_name if linked and income.student else "-",
-                    "class_name": income.class_.name if linked and income.class_ else "-",
-                    "income_type": income.income_type,
-                    "amount": f"{income.amount:,.0f}",
-                    "payment_method": income.payment_method,
+                    "student_name": income.student.full_name if linked and income.student
+                    else "Nguồn khác",
+                    "class_name": income.class_.name if linked and income.class_ else "—",
+                    "income_type": choice_text(INCOME_TYPES, income.income_type),
+                    "amount": amount_text(income.amount, exact=True),
+                    "payment_method": wallet_text(income.payment_method),
                     "invoice": invoice_label(income.invoice_status),
-                    "payment_period": income.payment_period or "-",
-                    "status": income.status,
-                    "received_by": income.received_by or "-",
-                    "note": income.note or "-",
+                    "payment_period": income.payment_period or "—",
+                    "status": income_status_text(income.status),
+                    "received_by": income.received_by or "—",
+                    "note": income.note or "—",
+                    "_tones": {"amount": "text_secondary", "status": "state_danger"} if voided else {},
                 }
             )
         self.data_table.set_server_data(
@@ -449,7 +371,10 @@ class IncomeListPage(QWidget):
             page=self._current_page,
             page_size=self._page_size,
         )
-        self.summary_bar.set_summary(self._total_rows, self._filtered_amount)
+        self.data_table.set_totals({
+            "payment_date": "Tổng", "student_name": f"{self._total_rows} khoản",
+            "amount": amount_text(self._filtered_amount, exact=True),
+        })
 
     def _on_page_requested(self, page: int, page_size: int) -> None:
         self._current_page = page
@@ -520,15 +445,15 @@ class IncomeListPage(QWidget):
         menu.addSeparator()
 
         if income.status == Income.STATUS_ACTIVE:
-            edit_action = menu.addAction("Sửa", lambda: self._show_edit_dialog(income.id))
+            edit_action = menu.addAction("Sửa…", lambda: self._show_edit_dialog(income.id))
             edit_action.setEnabled(self._can(Capability.FINANCE_INCOME_UPDATE))
             self._restrict(edit_action, "IncomeService.get_income", "IncomeService.update_income")
-            void_action = menu.addAction("Void", lambda: self._void_income(income.id))
+            void_action = menu.addAction("Hủy khoản thu…", lambda: self._void_income(income.id))
             void_action.setEnabled(self._can(Capability.FINANCE_INCOME_DELETE))
             self._restrict(void_action, "IncomeService.void_income")
         elif income.status == Income.STATUS_VOIDED:
             delete_action = menu.addAction(
-                "Xóa (soft delete)", lambda: self._delete_income(income.id)
+                "Xóa khỏi danh sách…", lambda: self._delete_income(income.id)
             )
             delete_action.setEnabled(self._can(Capability.FINANCE_INCOME_DELETE))
             self._restrict(delete_action, "IncomeService.delete_income")
@@ -538,11 +463,11 @@ class IncomeListPage(QWidget):
     def _ensure_action(self, capability, action: str) -> bool:
         if not self._can(capability):
             self._notify(
-                f"Cannot {action} income: WRITE mode, capability, and an open Finance period are required."
+                f"Chưa {action} được: cần quyền, đang ở chế độ sửa và kỳ tài chính chưa chốt."
             )
             return False
         if self._collaboration_manager is not None and not self._collaboration_manager.ensure_write():
-            self._notify(f"You must be in WRITE mode to {action} income.")
+            self._notify(f"Bấm “Bắt đầu sửa” trước khi {action}.")
             return False
         return True
 
@@ -570,7 +495,7 @@ class IncomeListPage(QWidget):
 
     @in_background()
     def _show_add_dialog(self) -> None:
-        if not self._ensure_action(Capability.FINANCE_INCOME_CREATE, "add"):
+        if not self._ensure_action(Capability.FINANCE_INCOME_CREATE, "ghi khoản thu"):
             return
         dialog = yield opening(
             lambda: IncomeFormDialog(
@@ -582,7 +507,7 @@ class IncomeListPage(QWidget):
                 attachment_service=self._attachment_service,
             ),
             lambda: IncomeFormDialog.reads(self._income_service, self._attachment_service),
-            title="Thêm khoản thu", size=(620, 760),
+            title="Ghi khoản thu", size=(620, 760),
         )
         if dialog.exec() == IncomeFormDialog.DialogCode.Accepted:
             self._current_page = 1
@@ -590,7 +515,7 @@ class IncomeListPage(QWidget):
 
     @in_background()
     def _show_edit_dialog(self, income_id: int) -> None:
-        if not self._ensure_action(Capability.FINANCE_INCOME_UPDATE, "edit"):
+        if not self._ensure_action(Capability.FINANCE_INCOME_UPDATE, "sửa khoản thu"):
             return
         dialog = yield opening(
             lambda: IncomeFormDialog(
@@ -612,23 +537,23 @@ class IncomeListPage(QWidget):
         (yield opening(
             lambda: IncomeDetailDialog(self._income_service, income_id, parent=self),
             lambda: at_once(Read(self._income_service, "get_income", income_id)),
-            title="Chi tiết thu nhập", size=(520, 560),
+            title="Chi tiết khoản thu", size=(520, 560),
         )).exec()
 
     @in_background("Đang hủy…", done="Đã hủy")
     def _void_income(self, income_id: int) -> None:
-        if not self._ensure_action(Capability.FINANCE_INCOME_DELETE, "void"):
+        if not self._ensure_action(Capability.FINANCE_INCOME_DELETE, "hủy khoản thu"):
             return
         reason, accepted = QInputDialog.getText(
             self,
-            "Void khoản thu",
-            "Lý do void *:",
+            "Hủy khoản thu",
+            "Lý do hủy:",
         )
         if not accepted:
             return
         reason = reason.strip()
         if not reason:
-            QMessageBox.warning(self, "Thiếu lý do", "Vui lòng nhập lý do void.")
+            QMessageBox.warning(self, "Thiếu lý do", "Hãy nhập lý do hủy.")
             return
         try:
             yield lambda: self._income_service.void_income(income_id, reason)
@@ -640,12 +565,12 @@ class IncomeListPage(QWidget):
 
     @in_background("Đang xóa…", done="Đã xóa")
     def _delete_income(self, income_id: int) -> None:
-        if not self._ensure_action(Capability.FINANCE_INCOME_DELETE, "delete"):
+        if not self._ensure_action(Capability.FINANCE_INCOME_DELETE, "xóa khoản thu"):
             return
         reply = QMessageBox.question(
             self,
-            "Xác nhận xóa",
-            "Khoản thu đã VOID sẽ được ẩn khỏi danh sách thông thường nhưng lịch sử/audit vẫn được giữ. Tiếp tục?",
+            "Xóa khoản thu",
+            "Khoản thu đã hủy này sẽ không còn trong danh sách; lịch sử vẫn được giữ. Xóa?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
         )
         if reply != QMessageBox.StandardButton.Yes:
@@ -660,7 +585,7 @@ class IncomeListPage(QWidget):
 
     def _export_zip(self) -> None:
         if self._period_configured is False:
-            self._notify("Finance period is not configured.")
+            self._notify("Chưa cấu hình kỳ tài chính.")
             return
         kwargs = self._filter_kwargs()
         if kwargs["date_from"] > kwargs["date_to"]:
@@ -671,12 +596,12 @@ class IncomeListPage(QWidget):
             sort_by=self._sort_by, ascending=self._sort_ascending,
         )
         if server_mode():
-            self.transfer.export("Xuất Income kèm chứng từ", "income_vouchers.zip", lambda path: (
+            self.transfer.export("Xuất khoản thu kèm chứng từ", "income_vouchers.zip", lambda path: (
                 self._income_service.export_incomes_zip(path, **filters)
             ))
             return
         path, _ = QFileDialog.getSaveFileName(
-            self, "Xuất Income kèm chứng từ", "income_vouchers.zip", "ZIP Files (*.zip)")
+            self, "Xuất khoản thu kèm chứng từ", "income_vouchers.zip", "ZIP Files (*.zip)")
         if not path:
             return
         if not path.lower().endswith(".zip"):
@@ -692,7 +617,7 @@ class IncomeListPage(QWidget):
     @in_background("Đang xuất…")
     def _export_csv(self) -> None:
         if self._period_configured is False:
-            self._notify("Finance period is not configured.")
+            self._notify("Chưa cấu hình kỳ tài chính.")
             return
         kwargs = self._filter_kwargs()
         if kwargs["date_from"] > kwargs["date_to"]:
@@ -701,7 +626,7 @@ class IncomeListPage(QWidget):
 
         filename, _ = QFileDialog.getSaveFileName(
             self,
-            "Xuất Income CSV",
+            "Xuất khoản thu",
             "income_export.csv",
             "CSV files (*.csv)",
         )
@@ -726,33 +651,14 @@ class IncomeListPage(QWidget):
 
     def _clear_filters(self) -> None:
         self._search_debounce.stop()
-        widgets = (
-            self.search_bar,
-            self.type_combo,
-            self.method_combo,
-            self.invoice_combo,
+        for box in (
+            self.search_bar, self.type_combo, self.method_combo, self.invoice_combo,
             self.status_combo,
-            self.date_from_edit,
-            self.date_to_edit,
-        )
-        for widget in widgets:
-            widget.blockSignals(True)
-        try:
-            self.search_bar.clear()
-            self.type_combo.setCurrentIndex(0)
-            self.method_combo.setCurrentIndex(0)
-            self.invoice_combo.setCurrentIndex(0)
-            self.status_combo.setCurrentIndex(0)
-            if self._period_start is not None and self._period_end is not None:
-                self.date_from_edit.setDate(self._to_qdate(self._period_start))
-                self.date_to_edit.setDate(self._to_qdate(self._period_end))
-            else:
-                self.date_from_edit.setDate(QDate.currentDate().addDays(-30))
-                self.date_to_edit.setDate(QDate.currentDate())
-        finally:
-            for widget in widgets:
-                widget.blockSignals(False)
-
+        ):
+            previous = box.blockSignals(True)
+            box.clear() if box is self.search_bar else box.setCurrentIndex(0)
+            box.blockSignals(previous)
+        self.days.reset(self._period_start, self._period_end)
         self._current_page = 1
         load_rows(self, self._load_page, self.data_table)
 

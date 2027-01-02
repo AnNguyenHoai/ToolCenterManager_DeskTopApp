@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Optional
 
 from centermanager.client import WriteOutcomeUnknown
+from centermanager.ui.words import money_text
 
 OUTCOME_UNKNOWN_TEXT = (
     "Chưa chắc đã lưu: mất kết nối khi đang chờ máy chủ trả lời. "
@@ -21,7 +22,7 @@ def already_recorded_text(adjustment) -> str:
     """For a repeated refund or credit that an earlier attempt had saved."""
     what = "hoàn học phí" if adjustment.kind == "REFUND" else "giảm trừ học phí"
     return (
-        f"Khoản {what} {adjustment.amount:,.0f} VND này đã được lưu ở lần bấm trước "
+        f"Khoản {what} {money_text(adjustment.amount)} này đã được lưu ở lần bấm trước "
         f"(ngày {adjustment.adjustment_date:%d/%m/%Y}). Lần này không ghi thêm khoản nào."
     )
 

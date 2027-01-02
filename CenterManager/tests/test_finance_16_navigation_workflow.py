@@ -23,7 +23,7 @@ def test_finance_shell_routes_dashboard_workflow():
     source = read("src/centermanager/ui/finance_workspace/finance_workspace_shell.py")
     assert '"income": (self.income_page, "Thu")' in source
     assert '"expense": (self.expense_page, "Chi")' in source
-    assert '"outstanding": (self.outstanding_page, "Công nợ")' in source
+    assert '"outstanding": (self.outstanding_page, "Công nợ học phí")' in source
     assert "self.dashboard_page.income_selected.connect" in source
     assert "self.dashboard_page.expense_selected.connect" in source
 

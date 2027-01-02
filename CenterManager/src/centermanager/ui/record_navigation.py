@@ -256,7 +256,7 @@ class RecordNavigator:
         self._open(
             parent, lambda: IncomeDetailDialog(service, income_id, parent=parent),
             Read(service, "get_income", income_id),
-            title="Chi tiết thu nhập", size=(520, 560),
+            title="Chi tiết khoản thu", size=(520, 560),
         )
 
     def record_income(self, student_code: str, parent: QWidget) -> Generator:
@@ -273,7 +273,7 @@ class RecordNavigator:
             lambda: IncomeFormDialog.reads(
                 window._income_service, window._attachment_service, search_for=student_code
             ),
-            title="Thêm khoản thu", size=(620, 760),
+            title="Ghi khoản thu", size=(620, 760),
         )
         return dialog.exec() == QDialog.DialogCode.Accepted
 

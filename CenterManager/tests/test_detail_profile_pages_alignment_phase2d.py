@@ -77,8 +77,8 @@ def test_finance_detail_dialogs_use_shared_read_only_detail_presentation():
     expense = _source("finance_workspace/expense_detail_dialog.py")
     tuition = _source("finance_workspace/tuition_detail_dialog.py")
 
-    assert 'detail_section = DetailSection(' in income
-    assert 'detail_section = DetailSection(' in expense
+    assert 'layout.addLayout(form)' in income
+    assert 'layout.addLayout(form)' in expense
     assert 'close_btn = Button(' in income
     assert 'close_btn = Button(' in expense
     assert "tabs = Tabs(self)" in tuition

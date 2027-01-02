@@ -2,6 +2,8 @@
 """Column widths that follow the content, for every table of the app."""
 from __future__ import annotations
 
+from typing import Optional
+
 from PySide6.QtCore import QEvent, QObject, Qt, QTimer
 from PySide6.QtWidgets import QHeaderView, QTableWidget
 
@@ -22,6 +24,7 @@ class _ColumnWidths(QObject):
         self._table = table
         self._fitting = False
         self._set_by_user = False
+        self.totals: Optional[QTableWidget] = None  # a line of sums below, as wide
         header = table.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         header.setStretchLastSection(False)
@@ -57,6 +60,8 @@ class _ColumnWidths(QObject):
                 min(_WIDEST, max(
                     table.sizeHintForColumn(column) + SPACING["sm"],
                     header.sectionSizeHint(column),
+                    0 if self.totals is None or self.totals.isHidden()
+                    else self.totals.sizeHintForColumn(column) + SPACING["sm"],
                 )),
             )
             for column in columns
@@ -73,10 +78,11 @@ class _ColumnWidths(QObject):
             self._fitting = False
 
 
-def fit_columns(table: QTableWidget) -> None:
-    """Once per table, when its columns are known."""
-    if table.findChild(_ColumnWidths) is None:
-        _ColumnWidths(table)
+def fit_columns(table: QTableWidget, totals: Optional[QTableWidget] = None) -> None:
+    """Once per table, when its columns are known; ``totals`` can come later."""
+    widths = table.findChild(_ColumnWidths) or _ColumnWidths(table)
+    if totals is not None:
+        widths.totals = totals
 
 
 def dress_table(table: QTableWidget) -> None:

@@ -70,12 +70,12 @@ def _buttons(desktop, monkeypatch) -> dict:
     settlement = desktop.open_finance("settlement")
     return {
         "income add": (income.add_btn, "IncomeService.create_income"),
-        "income edit": (menu["Sửa"], "IncomeService.update_income"),
-        "income void": (menu["Void"], "IncomeService.void_income"),
-        "income delete": (voided["Xóa (soft delete)"], "IncomeService.delete_income"),
+        "income edit": (menu["Sửa…"], "IncomeService.update_income"),
+        "income void": (menu["Hủy khoản thu…"], "IncomeService.void_income"),
+        "income delete": (voided["Xóa khỏi danh sách…"], "IncomeService.delete_income"),
         "expense add": (expense.add_btn, "ExpenseService.create_expense"),
-        "expense edit": (advance["Sửa"], "ExpenseService.update_expense"),
-        "expense delete": (advance["Xóa"], "ExpenseService.delete_expense"),
+        "expense edit": (advance["Sửa…"], "ExpenseService.update_expense"),
+        "expense delete": (advance["Xóa…"], "ExpenseService.delete_expense"),
         "expense reimburse": (expense.reimburse_btn, "ExpenseService.reimburse_expense"),
         "menu reimburse": (advance["Hoàn trả…"], "ExpenseService.reimburse_expense"),
         "transfer add": (transfers.add_btn, "WalletTransferService.create_transfer"),
@@ -83,7 +83,7 @@ def _buttons(desktop, monkeypatch) -> dict:
         "menu void transfer": (transfer["Hủy…"], "WalletTransferService.void_transfer"),
         "save draft": (settlement.save_btn, "FinancialSettlementService.save_draft"),
         "confirm": (settlement.confirm_btn, "FinancialSettlementService.confirm"),
-        "period settings": (desktop.finance.period_config_btn, "FinancePeriodService.configure"),
+        "period settings": (desktop.finance.period_config_action, "FinancePeriodService.configure"),
     }
 
 
@@ -134,10 +134,10 @@ def test_a_settlement_that_must_wait_says_why(desktop) -> None:
     page.actual_bank.setText("0")
     page.comment_edit.setPlainText("Counted")
     page.confirm_btn.click()
-    assert page.status_label.text() == "CONFIRMED"
+    assert page.status_label.text() == "Đã chốt"
     reopen = opened.open_finance("settlement", CLOSED_MONTH).reopen_btn
     assert not reopen.isEnabled() and lesson_month in reopen.toolTip()
-    assert "Cash 1,000 ₫" in opened.open_finance("dashboard", opened.ids.lesson_day).opening_label.text()
+    assert "Tiền mặt 1.000 đ" in opened.open_finance("dashboard", opened.ids.lesson_day).opening_label.text()
 
 
 def test_a_period_that_could_not_be_checked_is_not_called_closed(broken) -> None:
@@ -209,11 +209,21 @@ class _Clicker:
         dialog.reject()
         return dialog.result()
 
+    def _press_entries(self, menu) -> None:
+        for action in menu.actions():
+            if action.isVisible() and action.isEnabled() and not action.isSeparator():
+                self.pressed.add(action.text())
+                action.trigger()
+                QApplication.processEvents()
+
     def press_all(self, parent) -> None:
         for control in parent.findChildren(QPushButton):
             if parent.isVisible() and control.isVisible() and control.isEnabled():
                 self.pressed.add(control.text())
-                control.click()
+                if control.menu() is None:
+                    control.click()
+                else:
+                    self._press_entries(control.menu())
                 QApplication.processEvents()
 
 
@@ -243,13 +253,16 @@ def test_no_offered_button_fails(desktop, monkeypatch, tmp_path, role) -> None:
                 if table is not None and table.table.rowCount():
                     table.table.selectRow(0)
                 clicker.press_all(page)
-        clicker.press_all(opened.finance.period_config_btn.parentWidget())
+                clicker.press_all(opened.finance.header)
         assert {"IncomeFormDialog", "ExpenseFormDialog", "IncomeDetailDialog",
                 "ExpenseDetailDialog", "TuitionDetailDialog", "WalletTransferFormDialog",
                 "TuitionPeriodMovementDialog", "WalletTransferDetailDialog",
                 "StudentPaymentsDialog"} <= clicker.dialogs
         assert ("FinancePeriodConfigDialog" in clicker.dialogs) is (role == "admin")
-        assert {"Xuất CSV", "Export CSV", "Save Draft", "Void", "Sửa", "Hủy…"} <= clicker.pressed
+        assert {
+            "Xuất CSV", "Danh sách (CSV)", "Lưu nháp", "Hủy khoản thu…", "Sửa…", "Hủy…",
+            "Biến động công nợ trong kỳ…",
+        } <= clicker.pressed
         assert len(list(tmp_path.glob("*.csv"))) >= 5
 
     assert clicker.errors == []
@@ -307,7 +320,7 @@ def _on_screen(page) -> dict[str, list]:
     return {
         "labels": [
             item.text() for item in page.findChildren(QLabel)
-            if item.text() and item.isVisibleTo(page) and "Detected UTC" not in item.text()
+            if item.text() and item.isVisibleTo(page) and "Chạy lúc" not in item.text()
         ],
         "tables": [
             [[table.item(row, column).text() if table.item(row, column) else ""
@@ -337,12 +350,12 @@ def _read_all(shell, folder, monkeypatch) -> dict:
             QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
             page = shell.content_stack.currentWidget()
             seen[page_id, day.month] = _on_screen(page)
-            export = getattr(page, "export_btn", None)
+            export = getattr(page, "export_btn", None) or getattr(page, "export_action", None)
             if export is not None:
                 target = folder / f"{page_id}-{day.month}.csv"
                 monkeypatch.setattr(QFileDialog, "getSaveFileName", staticmethod(
                     lambda *_args, target=target, **_kwargs: (str(target), "")))
-                export.click()
+                export.click() if isinstance(export, QPushButton) else export.trigger()
                 pool_wait(20_000)
                 QApplication.processEvents()
                 seen["file", page_id, day.month] = target.read_bytes()
@@ -380,8 +393,8 @@ def test_every_page_shows_and_exports_what_the_local_app_does(
         assert server[key] == local[key], key
     # Real figures, not two empty screens.
     shown = str(server["dashboard", 12]) + str(server["settlement", 11])
-    assert "3,912,235 VND" in shown and "CONFIRMED" in shown
-    assert "700,000.50" in str(server["wallet_transfer", 12])
+    assert "3.912.235 đ" in shown and "Đã chốt" in shown
+    assert "700.000,50" in str(server["wallet_transfer", 12])
     assert "Slip 12".encode() in server["file", "wallet_transfer", 12]
     assert b"Student SHORT" in server["file", "outstanding", 12]
 

@@ -123,6 +123,12 @@ INCOME_TYPES = (
     ("Học phí", "Tuition"), ("Sách", "Book"), ("Bộ robot", "Robot Kit"),
     ("Dụng cụ học tập", "Material"), ("Khác", "Other"),
 )
+EXPENSE_CATEGORIES = (
+    ("Lương giáo viên", "Teacher Salary"), ("Thuê mặt bằng", "Office Rent"),
+    ("Tiền điện", "Electricity"), ("Tiền nước", "Water"), ("Internet", "Internet"),
+    ("Thiết bị", "Equipment"), ("Quảng cáo", "Marketing"), ("Văn phòng phẩm", "Office Supply"),
+    ("Bảo trì", "Maintenance"), ("Đi lại", "Transportation"), ("Khác", "Other"),
+)
 WALLETS = (("Tiền mặt", "CASH"), ("Ngân hàng", "BANK"))
 NOTE_TYPES = (
     ("Chung", "General"), ("Hành vi", "Behavior"), ("Sức khỏe", "Medical"), ("Học tập", "Learning"),
@@ -166,8 +172,33 @@ def amount_text(value: Union[Decimal, int, None], exact: bool = False) -> str:
     return money_text(value, exact).removesuffix(" đ")
 
 
+_AMOUNT = re.compile(r"(-?)([1-9]\d{0,2}(?:[.,]\d{3})+|\d+)(?:[.,](\d{1,2}))?")
+
+
+def parse_money(text: str) -> Optional[Decimal]:
+    """What the user typed, ``1.200.000``, ``1,200,000`` or ``1200000,5``; None if nothing.
+
+    Three digits after a separator are thousands, one or two at the end are a fraction.
+    """
+    bare = re.sub(r"đ|₫|VND|\s", "", text or "")
+    if not bare:
+        return None
+    found = _AMOUNT.fullmatch(bare)
+    if not found:
+        raise ValueError("Số tiền chưa đúng. Ví dụ: 1.200.000")
+    sign, whole, fraction = found.groups()
+    return Decimal(f"{sign}{re.sub('[.,]', '', whole)}.{fraction or 0}").normalize() + 0
+
+
+def wallet_text(method: Optional[str]) -> str:
+    """“Tiền mặt” or “Ngân hàng”; an old way of paying stays as it was written."""
+    known = choice_text(WALLETS, (method or "").upper())
+    return known if known != (method or "").upper() else (method or "")
+
+
 __all__ = [
     "ASSESSMENT_TYPES",
+    "EXPENSE_CATEGORIES",
     "GENDERS",
     "INCOME_TYPES",
     "NOTE_TYPES",
@@ -181,6 +212,8 @@ __all__ = [
     "event_sentence",
     "event_title",
     "money_text",
+    "parse_money",
     "state_text",
     "state_tone",
+    "wallet_text",
 ]

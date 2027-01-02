@@ -30,7 +30,7 @@ from centermanager.ui.record_navigation import RecordNavigator
 from centermanager.ui.shared import DataTable
 from centermanager.ui.shared.row_actions import RowAction, offer_row_actions
 from centermanager.ui.edit_access import restrict
-from centermanager.ui.words import INCOME_TYPES, WALLETS, amount_text, choice_text, money_text
+from centermanager.ui.words import amount_text, choice_text, INCOME_TYPES, money_text, wallet_text
 
 logger = logging.getLogger(__name__)
 
@@ -493,7 +493,7 @@ class StudentFinancialWidget(QWidget):
                     "class": income.class_.name if income.class_ else "—",
                     "type": choice_text(INCOME_TYPES, income.income_type),
                     "amount": amount_text(income.amount),
-                    "method": choice_text(WALLETS, income.payment_method),
+                    "method": wallet_text(income.payment_method),
                     "received_by": income.received_by or "—",
                 }
             )

@@ -66,8 +66,11 @@ def test_income_text_search_is_debounced_but_filters_remain_immediate():
     assert "setInterval(300)" in source
     assert "search_changed.connect(self._schedule_search)" in source
     assert "timeout.connect(self._apply_debounced_search)" in source
-    assert "currentIndexChanged.connect(self._filters_changed)" in source
-    assert "dateChanged.connect(self._filters_changed)" in source
+    assert "changed = self._filters_changed" in source
+    assert "DateRange(changed, self)" in source
+    parts = _source("ui/finance_workspace/list_parts.py")
+    assert "box.currentIndexChanged.connect(changed)" in parts
+    assert "box.dateChanged.connect(changed)" in parts
 
 
 def test_expense_text_search_is_debounced_but_filters_remain_immediate():
@@ -77,8 +80,11 @@ def test_expense_text_search_is_debounced_but_filters_remain_immediate():
     assert "setInterval(300)" in source
     assert "search_changed.connect(self._schedule_search)" in source
     assert "timeout.connect(self._apply_debounced_search)" in source
-    assert "currentIndexChanged.connect(self._filters_changed)" in source
-    assert "dateChanged.connect(self._filters_changed)" in source
+    assert "changed = self._filters_changed" in source
+    assert "DateRange(changed, self)" in source
+    parts = _source("ui/finance_workspace/list_parts.py")
+    assert "box.currentIndexChanged.connect(changed)" in parts
+    assert "box.dateChanged.connect(changed)" in parts
 
 
 def test_phase1_adds_no_database_migration_or_schema_definition():

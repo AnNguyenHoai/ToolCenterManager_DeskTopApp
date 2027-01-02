@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
 from centermanager.services.income_service import IncomeService, TuitionEnrollmentChoice
 from centermanager.ui.background_action import in_background
 from centermanager.ui.remote_errors import shown_by_main_window
+from centermanager.ui.words import money_text, state_text
 
 
 class TuitionEnrollmentPicker(QWidget):
@@ -50,17 +51,18 @@ class TuitionEnrollmentPicker(QWidget):
         self.mode_combo.addItem("Công nợ cũ", "OLD_DEBT")
         self.mode_combo.addItem("Tất cả", "ALL")
         self.mode_combo.setToolTip(
-            "Đang học: Enrollment ACTIVE. Công nợ cũ: WITHDRAWN/COMPLETED "
-            "còn nợ, kể cả học sinh/lớp đã archive."
+            "Đang học: các ghi danh đang học. Công nợ cũ: ghi danh đã nghỉ hoặc đã "
+            "hoàn thành mà còn nợ, kể cả học sinh và lớp đã lưu trữ."
         )
         search_row.addWidget(self.mode_combo)
         root.addLayout(search_row)
 
         self.results = QListWidget(self)
-        self.results.setMinimumHeight(180)
+        self.results.setMinimumHeight(120)
+        self.results.setSpacing(3)  # Each choice has two lines.
         root.addWidget(self.results)
 
-        self.selection_label = QLabel("Chưa chọn Enrollment học phí.", self)
+        self.selection_label = QLabel("Chưa chọn ghi danh.", self)
         self.selection_label.setWordWrap(True)
         root.addWidget(self.selection_label)
 
@@ -80,7 +82,7 @@ class TuitionEnrollmentPicker(QWidget):
 
     @staticmethod
     def _money(value) -> str:
-        return f"{value:,.0f} VND"
+        return money_text(value)
 
     @classmethod
     def _choice_label(cls, choice: TuitionEnrollmentChoice) -> str:
@@ -96,15 +98,14 @@ class TuitionEnrollmentPicker(QWidget):
         course = f" · {choice.course_name}" if choice.course_name else ""
         flags = []
         if choice.student_status == "ARCHIVED":
-            flags.append("HS ARCHIVED")
+            flags.append("học sinh đã lưu trữ")
         if choice.class_archived:
-            flags.append("LỚP ARCHIVED")
+            flags.append("lớp đã lưu trữ")
         flag_text = f" · {' / '.join(flags)}" if flags else ""
         return (
-            f"{choice.student_name} · {choice.student_code}{flag_text}\n"
-            f"{choice.class_name}{course} · {choice.enrollment_status} · "
-            f"Enrollment #{choice.enrollment_id}\n"
-            f"{balance}"
+            f"{choice.student_name} · {choice.student_code}{flag_text} · {balance}\n"
+            f"{choice.class_name}{course} · {state_text(choice.enrollment_status)} · "
+            f"Ghi danh #{choice.enrollment_id}"
         )
 
     @in_background(locks=False)
@@ -126,12 +127,12 @@ class TuitionEnrollmentPicker(QWidget):
             item = QListWidgetItem(
                 "Chưa tải được danh sách. Kiểm tra mạng rồi tìm lại."
                 if self.not_loaded
-                else f"Không thể tải Enrollment: {exc}"
+                else f"Không tải được danh sách: {exc}"
             )
             item.setData(Qt.ItemDataRole.UserRole, None)
             self.results.addItem(item)
             self.results.blockSignals(False)
-            self.selection_label.setText("Không thể tải Enrollment học phí.")
+            self.selection_label.setText("Không tải được danh sách.")
             self.selection_changed.emit()
             return
 
@@ -146,7 +147,7 @@ class TuitionEnrollmentPicker(QWidget):
                 selected_row = row
 
         if not choices:
-            item = QListWidgetItem("Không tìm thấy Enrollment phù hợp.")
+            item = QListWidgetItem("Không tìm thấy ghi danh phù hợp.")
             item.setData(Qt.ItemDataRole.UserRole, None)
             self.results.addItem(item)
 
@@ -154,7 +155,7 @@ class TuitionEnrollmentPicker(QWidget):
         if selected_row is not None:
             self.results.setCurrentRow(selected_row)
         else:
-            self.selection_label.setText("Chưa chọn Enrollment học phí.")
+            self.selection_label.setText("Chưa chọn ghi danh.")
             self.selection_changed.emit()
 
     def _clear_results(self) -> None:
@@ -167,11 +168,11 @@ class TuitionEnrollmentPicker(QWidget):
         choice = item.data(Qt.ItemDataRole.UserRole) if item is not None else None
         self._selected = choice if isinstance(choice, TuitionEnrollmentChoice) else None
         if self._selected is None:
-            self.selection_label.setText("Chưa chọn Enrollment học phí.")
+            self.selection_label.setText("Chưa chọn ghi danh.")
         else:
             self.selection_label.setText(
                 f"Đã chọn: {self._selected.student_name} · "
-                f"{self._selected.class_name} · Enrollment #{self._selected.enrollment_id}"
+                f"{self._selected.class_name} · Ghi danh #{self._selected.enrollment_id}"
             )
         self.selection_changed.emit()
 
@@ -184,7 +185,7 @@ class TuitionEnrollmentPicker(QWidget):
     def clear_selection(self) -> None:
         self.results.clearSelection()
         self._selected = None
-        self.selection_label.setText("Chưa chọn Enrollment học phí.")
+        self.selection_label.setText("Chưa chọn ghi danh.")
         self.selection_changed.emit()
 
 

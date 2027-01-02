@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from PySide6.QtCore import Signal
+from PySide6.QtCore import QLocale, Signal
 from PySide6.QtWidgets import QDoubleSpinBox, QWidget
 
 from .foundation import Button, ButtonVariant, Input
@@ -48,6 +48,8 @@ class AutoClearDoubleSpinBox(QDoubleSpinBox):
             self.setSuffix(suffix)
         self.setRange(0.01, 999999999.99)
         self.setDecimals(0)
+        self.setLocale(QLocale(QLocale.Language.Vietnamese, QLocale.Country.Vietnam))
+        self.setGroupSeparatorShown(True)
         self.setValue(0.00)
         self.lineEdit().setPlaceholderText("0")
     

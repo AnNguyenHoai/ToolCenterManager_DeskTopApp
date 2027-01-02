@@ -171,14 +171,14 @@ def fake_page():
 def test_expected_closing_and_difference_update_immediately_without_save():
     page = fake_page()
     FinancialSettlementPage._update_live_projection(page)
-    assert page.expected_cash.text_value == "17,903,000 ₫"
-    assert page.expected_bank.text_value == "1,450 ₫"
+    assert page.expected_cash.text_value == "17.903.000 đ"
+    assert page.expected_bank.text_value == "1.450 đ"
     assert page.difference_cash.value == Decimal("-3000")
     assert page.difference_bank.value == Decimal("-50")
 
     page.opening_cash.value = Decimal("18303000")
     FinancialSettlementPage._update_live_projection(page, "changed")
-    assert page.expected_cash.text_value == "18,103,000 ₫"
+    assert page.expected_cash.text_value == "18.103.000 đ"
     assert page.difference_cash.value == Decimal("-203000")
 
 
@@ -187,7 +187,7 @@ def test_blank_actual_balance_is_not_fabricated_as_zero():
     page.actual_cash.value = None
     FinancialSettlementPage._update_live_projection(page)
     assert page.difference_cash.value is None
-    assert page.expected_cash.text_value == "17,903,000 ₫"
+    assert page.expected_cash.text_value == "17.903.000 đ"
 
 
 def test_ui_signal_wiring_recalculates_without_automatic_save():

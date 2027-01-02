@@ -9,24 +9,24 @@ from uuid import uuid4
 from PySide6.QtCore import QDate, QRegularExpression
 from PySide6.QtGui import QRegularExpressionValidator
 from PySide6.QtWidgets import (
-    QComboBox, QDateEdit, QFormLayout, QHBoxLayout, QLabel,
+    QComboBox, QDateEdit, QFormLayout, QLabel,
     QMessageBox, QPlainTextEdit, QPushButton, QVBoxLayout, QWidget,
 )
 
-from centermanager.ui.design_system.foundation import AppDialog
+from centermanager.ui.design_system.foundation import AppDialog, button_row
 from centermanager.core.clock import get_clock
 from centermanager.core.wallet import Wallet
-from centermanager.services.opening_balance import format_money
 from centermanager.services.wallet_transfer_service import (
     WalletTransferService, WalletTransferValidationError,
 )
 from centermanager.ui.background_action import in_background
 from centermanager.ui.finance_workspace.financial_settlement_page import MoneyLineEdit
 from centermanager.ui.unsaved_line import UnsavedLine
+from centermanager.ui.words import money_text
 
 logger = logging.getLogger(__name__)
 
-WALLET_LABELS = {Wallet.CASH.value: "Tiền mặt (CASH)", Wallet.BANK.value: "Ngân hàng (BANK)"}
+WALLET_LABELS = {Wallet.CASH.value: "Tiền mặt", Wallet.BANK.value: "Ngân hàng"}
 
 
 class WalletTransferFormDialog(AppDialog):
@@ -68,7 +68,7 @@ class WalletTransferFormDialog(AppDialog):
 
         self.amount_edit = MoneyLineEdit(optional=True, parent=self)
         self.amount_edit.setValidator(QRegularExpressionValidator(
-            QRegularExpression(r"^(?:[0-9][0-9,]*(?:\.[0-9]{0,2})?)?$"), self.amount_edit
+            QRegularExpression(r"^[0-9.,]*$"), self.amount_edit
         ))
         form.addRow("Số tiền *", self.amount_edit)
 
@@ -90,13 +90,9 @@ class WalletTransferFormDialog(AppDialog):
         self.unsaved_line = UnsavedLine(self)
         layout.addWidget(self.unsaved_line)
 
-        buttons = QHBoxLayout()
-        buttons.addStretch()
         self.save_btn = QPushButton("Lưu", self)
         self.cancel_btn = QPushButton("Đóng", self)
-        buttons.addWidget(self.save_btn)
-        buttons.addWidget(self.cancel_btn)
-        layout.addLayout(buttons)
+        layout.addLayout(button_row(self.cancel_btn, main=self.save_btn))
         self.save_btn.clicked.connect(self._save)
         self.cancel_btn.clicked.connect(self.reject)
 
@@ -111,7 +107,10 @@ class WalletTransferFormDialog(AppDialog):
     def _save(self) -> None:
         self.unsaved_line.clear()
         try:
-            amount = self.amount_edit.money_value()
+            try:
+                amount = self.amount_edit.money_value()
+            except ValueError as exc:
+                raise WalletTransferValidationError(str(exc)) from exc
             if amount is None or amount <= 0:
                 raise WalletTransferValidationError("Số tiền phải lớn hơn 0.")
             content = {
@@ -144,8 +143,8 @@ class WalletTransferFormDialog(AppDialog):
             self,
             "Số dư dự kiến bị âm",
             f"Ví {WALLET_LABELS[content['from_wallet']]} trong kỳ này dự kiến còn "
-            f"{format_money(expected)}. Sau khi chuyển sẽ là "
-            f"{format_money(expected - content['amount'])}.\n\nBạn vẫn muốn lưu?",
+            f"{money_text(expected, exact=True)}. Sau khi chuyển sẽ là "
+            f"{money_text(expected - content['amount'], exact=True)}.\n\nBạn vẫn muốn lưu?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
