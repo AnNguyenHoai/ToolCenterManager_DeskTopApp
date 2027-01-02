@@ -15,7 +15,7 @@ Một **cửa sổ lớn**, không phải hộp thoại nhỏ. Mẫu: `mockup-lo
 - Đang đăng nhập: nút có vòng xoay và chữ "Đang đăng nhập…", có nút Hủy. Xong thì lời chào và "Đang tải dữ liệu…" hiện **trong chính ô đó**, rồi mờ sang Trang chủ. Lỗi hiện ngay trong ô, không nhảy bố cục.
 - Ô mật khẩu có nút Hiện/Ẩn. Không có ô "nhớ mật khẩu". Dưới cùng: máy chủ, "Đổi máy chủ", phiên bản. Nhập địa chỉ máy chủ lần đầu dùng cùng trang và ô này.
 - Hết phiên giữa chừng: ô đăng nhập hiện **đè lên** trang đang mở, không chuyển sang trang lớn, để không mất nội dung đang nhập.
-- Logo: `logo-antechkids.png` là bản tạm cắt từ ảnh chụp; PO sẽ gửi file gốc.
+- Logo (PO cung cấp 2027-01-02, nền trong suốt): `logo-antechkids.png` 960×550, đặt trên nền trắng, không kéo méo. `logo-mark.png` 256×256 (đầu robot): cạnh tên ở đầu menu 32 px, biểu tượng cửa sổ, thanh tác vụ, file EXE và bộ cài (tạo `.ico` từ file này). Chép vào tài nguyên của app, không đọc từ `docs`.
 
 ## Màu, chữ, khoảng cách
 | Dùng cho | Giá trị |
