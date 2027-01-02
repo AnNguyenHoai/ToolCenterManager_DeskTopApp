@@ -446,7 +446,7 @@ def test_the_diagnostics_show_the_text_of_the_row_and_lead_to_its_records(filled
         act(table)
         assert page._detail_of == page._key(page._findings[4])
         assert page._income_id(page._findings[4]) == _cell(table, 4, 1)
-        return page.detail_label.text().split("Detected UTC")[0]
+        return page.detail_label.text().split("Chạy lúc (UTC)")[0]
 
     first = details(lambda table: _double_click(table, 4))
     assert first and first == details(lambda table: _enter(table, 4))
