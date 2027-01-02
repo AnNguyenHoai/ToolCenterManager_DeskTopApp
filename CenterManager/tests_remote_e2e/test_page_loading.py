@@ -17,7 +17,6 @@ from PySide6.QtWidgets import (
 )
 from sqlalchemy import select, update
 
-import centermanager.ui.background_action as background_action
 import centermanager.ui.page_loading as page_loading
 from centermanager.client import RemoteBackend
 from centermanager.models.parent import Parent
@@ -156,17 +155,11 @@ def test_read_ahead_a_page_shows_the_same_as_read_directly(
             page = window.visible_page()
             ahead = _content(page)
 
-            loader, window.page_loader = window.page_loader, None
-            background_action.act_in_background(None)
-            try:
-                with app.calls_of_the_test():
-                    window.reload_current_page()
-                    app.settle()
-                assert asked_by_the_window, f"{name} was not read directly"
-                assert _content(page) == ahead, name
-            finally:
-                window.page_loader = loader
-                background_action.act_in_background(window._backend)
+            with app.reading_directly():
+                window.reload_current_page()
+                app.settle()
+            assert asked_by_the_window, f"{name} was not read directly"
+            assert _content(page) == ahead, name
             seen += 1
         assert seen >= (30 if role == "admin" else 4)
 

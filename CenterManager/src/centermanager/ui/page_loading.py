@@ -250,12 +250,39 @@ class PageLoader(QObject):
         # Opening "Settings" passes through "Users": only the last page is read.
         QTimer.singleShot(0, self, lambda: self._start(loading))
 
-    def load_rows(self, fill, reads: PageReads, table: QWidget) -> None:
-        self.load(self._window.visible_page(), fill, reads=reads, always=True, table=table)
+    def load_rows(self, widget: QWidget, fill, reads: PageReads, table: QWidget) -> None:
+        page, loading = self._window.visible_page(), self._loading
+        if not _is_part_of(widget, page):
+            self._read_when_opened(widget)
+        elif (
+            loading is not None and loading.page is page and loading.quietly is None
+            and loading.part is None and loading.table is None
+        ):
+            # All of the page is on its way, perhaps for another period: again with the filters.
+            self.load(
+                page, loading.fill, subject=loading.subject, reads=loading.reads, always=True,
+            )
+        else:
+            self.load(page, fill, reads=reads, always=True, table=table)
+            self._read_when_opened(widget)  # also if it is left at once
 
-    def reload_page_in_front(self) -> None:
-        if not self._stopped:
+    def show_change(self, widget: QWidget) -> None:
+        page = self._window.visible_page()
+        if self._stopped:
+            return
+        if _is_part_of(widget, page) or widget.isAncestorOf(page):
             self._window.reload_current_page()
+        else:
+            self._read_when_opened(widget)
+
+    @staticmethod
+    def _read_when_opened(widget: Optional[QWidget]) -> None:
+        """The page of ``widget`` does not count as fresh, whatever it still shows."""
+        while widget is not None:
+            content: Optional[_Content] = getattr(widget, "_loaded_content", None)
+            if content is not None:
+                widget._loaded_content = replace(content, marks=None)
+            widget = widget.parentWidget()
 
     def is_loading(self, page: Optional[QWidget] = None) -> bool:
         loading = self._loading
@@ -531,6 +558,10 @@ class PageLoader(QObject):
             self._window._update_write_buttons()
 
 
+def _is_part_of(widget: QWidget, page: QWidget) -> bool:
+    return widget is page or page.isAncestorOf(widget)
+
+
 def _loader_of(widget: QWidget) -> Optional[PageLoader]:
     return getattr(widget.window(), "page_loader", None)
 
@@ -560,7 +591,8 @@ def load_page(
 def load_rows(widget: QWidget, fill: Callable[[], object], table: QWidget) -> None:
     """After another search, filter, order or page number: ``fill`` the table again.
 
-    ``widget`` is the page in front or a part of it. Meanwhile the old rows stay, paler.
+    ``widget`` is a page or a part of it. Meanwhile the old rows stay, paler. If the user
+    has left the page, it is read when it is opened again, and the one in front stays.
     The reads are those of its ``page_reads``, which has to follow the filters as they
     are; going on typing drops what was on its way.
     """
@@ -568,7 +600,7 @@ def load_rows(widget: QWidget, fill: Callable[[], object], table: QWidget) -> No
     if loader is None:
         fill_when_read(widget, fill, widget.page_reads)
     else:
-        loader.load_rows(fill, widget.page_reads, table)
+        loader.load_rows(widget, fill, widget.page_reads, table)
 
 
 def is_loading(page: QWidget) -> bool:
@@ -611,14 +643,15 @@ def refresh_page(page: QWidget) -> None:
 def show_change(widget: QWidget, refresh: Callable[[], object]) -> None:
     """After something was saved: ``refresh`` ``widget``, which shows it.
 
-    In server mode the page in front is read again, whichever widget of it asks; a page
-    behind it is read when it is opened. So several calls in a row cost one reading.
+    In server mode the page in front is read again, whichever widget of it or workspace
+    around it asks; so several calls in a row cost one reading. For a widget of another
+    page, left while a file was sent, nothing is read before that page is opened.
     """
     loader = _loader_of(widget)
     if loader is None:
         fill_when_read(widget, refresh)
     else:
-        loader.reload_page_in_front()
+        loader.show_change(widget)
 
 
 def after_loading(widget: QWidget, callback: Callable[[], None]) -> None:

@@ -188,6 +188,18 @@ class DesktopApp:
         yield
         del self.transport.waited_for[before:]
 
+    @contextmanager
+    def reading_directly(self):
+        """Pages load on the GUI thread here, without anything read ahead."""
+        loader, self.window.page_loader = self.window.page_loader, None
+        background_action.act_in_background(None)
+        try:
+            with self.calls_of_the_test():
+                yield
+        finally:
+            self.window.page_loader = loader
+            background_action.act_in_background(self.window._backend)
+
     def start_action(self) -> None:
         """Count the requests of the next user action only."""
         self.settle()
