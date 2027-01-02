@@ -328,6 +328,8 @@ class DataTable(QWidget):
         rows_label = QLabel("Số dòng mỗi trang", self.footer)
         rows_label.setObjectName("DataTableRowsLabel")
         pagination.addWidget(rows_label)
+        for label in (self.result_label, rows_label):
+            label.setMinimumWidth(1)  # In a narrow window the buttons are what must stay whole.
         size_options = ["10", "20", "50", "100"]
         if str(self._page_size) not in size_options:
             size_options.append(str(self._page_size))

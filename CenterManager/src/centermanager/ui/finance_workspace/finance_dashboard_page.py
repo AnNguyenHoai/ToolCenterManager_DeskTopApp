@@ -96,9 +96,9 @@ class FinanceDashboardPage(QWidget):
         drilldown_row = QHBoxLayout()
         drilldown_row.setSpacing(SPACING['sm'])
         for label, page_id in (
-            ("View Income", "income"),
-            ("View Expense", "expense"),
-            ("View Outstanding", "outstanding"),
+            ("Xem Thu", "income"),
+            ("Xem Chi", "expense"),
+            ("Xem Công nợ", "outstanding"),
         ):
             button = Button(
                 label,
