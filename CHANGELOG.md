@@ -5,6 +5,7 @@
 ## [Unreleased]
 
 ### Changed
+- 2027-01-02 — Phát hành bản thử `v1.0.0-rc3` từ commit `2eb5e22`: gồm #137, #139, #140, #141, #145, #147. Server phải cập nhật trước, rồi mọi máy trạm; đặt `CM_SERVER_MIN_CLIENT_VERSION=1.0.0-rc3`. Không có thay đổi cấu trúc database. (PR #151)
 - 2027-01-02 — FEAT-021: một cửa sổ buổi học, chỉ còn tiêu đề, ngày giờ và điểm danh; bỏ nhận xét, học sinh nổi bật và PDF từng buổi khỏi giao diện, dữ liệu cũ giữ nguyên. (Issue #141, PR #150)
 - 2027-01-02 — FEAT-020: màn hình chờ khi đăng nhập, menu Đăng xuất, trang chỉ tải dữ liệu khi được mở (app client–server). Chưa phát hành. (Issue #140, PR #149)
 - 2027-01-01 — BUG-044: nợ của hợp đồng có ngày bắt đầu sau hôm nay hiện ngay khi đã có buổi dạy. Chưa phát hành. (Issue #147, PR #148)
