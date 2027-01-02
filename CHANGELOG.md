@@ -5,6 +5,7 @@
 ## [Unreleased]
 
 ### Changed
+- 2027-01-02 — FEAT-021: một cửa sổ buổi học, chỉ còn tiêu đề, ngày giờ và điểm danh; bỏ nhận xét, học sinh nổi bật và PDF từng buổi khỏi giao diện, dữ liệu cũ giữ nguyên. (Issue #141, PR #150)
 - 2027-01-02 — FEAT-020: màn hình chờ khi đăng nhập, menu Đăng xuất, trang chỉ tải dữ liệu khi được mở (app client–server). Chưa phát hành. (Issue #140, PR #149)
 - 2027-01-01 — BUG-044: nợ của hợp đồng có ngày bắt đầu sau hôm nay hiện ngay khi đã có buổi dạy. Chưa phát hành. (Issue #147, PR #148)
 - 2027-01-01 — BUG-043: công nợ luôn tính tới hôm nay, không theo kỳ đang chọn; Trang chủ tính cả hợp đồng đã kết thúc; Outstanding có cột và bộ lọc "Ghi danh". Chưa phát hành; server và máy trạm phải cập nhật cùng lúc. (Issue #145, PR #146)
