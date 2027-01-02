@@ -161,7 +161,7 @@ def install_by_hand(installer: Path, windows: Windows) -> None:
     ))
     windows.picture(wizard, "installer-start")
     press(wizard, "Cài đặt")
-    wait_for("the installer has finished", lambda: child(wizard, "Xong"))
+    wait_for("the installer has finished", lambda: "Xong" in button_names(wizard))
     windows.picture(wizard, "installer-end")
     installed = {path.name for path in APP.iterdir()}
     assert installed == {
