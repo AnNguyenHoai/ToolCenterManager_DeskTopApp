@@ -8,12 +8,15 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QDialog, QMessageBox, QWidget
+from PySide6.QtWidgets import (
+    QApplication, QDialog, QDialogButtonBox, QMessageBox, QWidget,
+)
 from sqlalchemy import update
 
 from centermanager.models.student import Student
 from centermanager.ui.background_action import SHOW_WAITING_AFTER_MS
 from centermanager.ui.save_errors import OUTCOME_UNKNOWN_TEXT
+from centermanager.ui.student_workspace.notes_widget import NoteDialog
 from centermanager.ui.students.student_form_dialog import StudentFormDialog
 from centermanager_server.auth.models import AuthSession
 from desktop_app import DesktopApp, until
@@ -79,11 +82,29 @@ def test_two_quick_clicks_save_once(far_app, database) -> None:
         page.add_btn.click()
         app.settle()
         assert app.transport.sent.count(CREATE) == 1
-        assert _done_notes(app) == ["Đã lưu"]
-        until(lambda: _done_notes(app) == [], 5)
+        assert _done_notes(app) == [], "this form has a message of its own"
 
     far_app.run("manager", PASSWORD, work)
     assert far_app.boxes == [] and _count(database, "Once Only") == 1
+
+
+def test_a_form_without_a_message_says_for_a_moment_that_it_is_saved(link, database) -> None:
+    app = DesktopApp(link(round_trip=AWAY).url)
+
+    def write(dialog) -> None:
+        dialog.content_edit.setPlainText("Entered")
+        dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Ok).click()
+
+    def work(app) -> None:
+        page = app.open_student(database.ids.student)
+        app.answer(NoteDialog, write)
+        page.quick_actions.add_note_btn.click()
+        app.settle()
+        assert _done_notes(app) == ["Đã lưu"]
+        until(lambda: _done_notes(app) == [], 5)
+
+    app.run("manager", PASSWORD, work)
+    assert app.boxes == []
 
 
 def test_quick_typing_ends_with_the_last_letters(far_app, database) -> None:
