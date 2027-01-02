@@ -590,3 +590,27 @@ def test_leaving_while_a_page_is_loading(link, database, leave) -> None:
         app.then_sign_in_as("teacher", PASSWORD, lambda _app: None)
     app.run("manager", PASSWORD, work)
     assert app.boxes == [] and "Traceback" not in app.log
+
+
+def test_home_reads_again_in_one_trip_and_sees_a_new_class(app, database) -> None:
+    """FEAT-023: what is to be done needs the classes, which are mostly those of before."""
+    def work(app) -> None:
+        home = app.window.home_page
+        app.settle()
+
+        def read_again() -> int:
+            app.start_action()
+            home._on_refresh_clicked()
+            app.settle()
+            return app.trips
+
+        assert home.to_do._known_ids, "signing in has read them"
+        assert read_again() == 1
+        before = list(home.to_do._known_ids)
+        with app.calls_of_the_test():
+            added = app.window._class_service.create_class(name="Mới mở").id
+        assert read_again() == 2, "the classes, then what belongs to them"
+        assert sorted(home.to_do._known_ids) == sorted([*before, added])
+        assert read_again() == 1
+
+    app.run("manager", PASSWORD, work)

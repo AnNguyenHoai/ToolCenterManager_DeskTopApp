@@ -152,6 +152,7 @@ class ToDoArea(QWidget):
     ) -> None:
         super().__init__(parent)
         self._classes = class_service
+        self._known_ids: list[int] = []  # the active classes when this was last filled
         self._sessions = session_service
         self._outstanding = outstanding_service
         self._open_debts = open_debts
@@ -204,22 +205,28 @@ class ToDoArea(QWidget):
     # ---- Reading ----
 
     def page_reads(self):
-        first = []
-        if self.sessions_card or self.contracts_card:
+        """One trip if the classes are those of the last time, else a second for the new ones."""
+        first, of_classes = [], bool(self.sessions_card or self.contracts_card)
+        if of_classes:
             first.append(Read(self._classes, "list_classes"))
         if self.debts_card:
             first.append(Read(self._outstanding, "get_outstanding_page", **_DEBTS))
         if not first:
             return
-        answers = yield first
-        if (self.sessions_card or self.contracts_card) and answers[0] is not None:
+        known = self._known_ids
+        answers = yield first + (self._reads_of(known) if of_classes and known else [])
+        if of_classes and answers[0] is not None:
             ids = self._ids(answers[0])
-            second = []
-            if self.sessions_card:
-                second.append(Read(self._sessions, "get_sessions_for_classes", ids))
-            if self.contracts_card:
-                second.append(Read(self._classes, "get_contract_alerts", ids))
-            yield second
+            if ids != known:
+                yield self._reads_of(ids)
+
+    def _reads_of(self, ids: list[int]) -> list[Read]:
+        reads = []
+        if self.sessions_card:
+            reads.append(Read(self._sessions, "get_sessions_for_classes", ids))
+        if self.contracts_card:
+            reads.append(Read(self._classes, "get_contract_alerts", ids))
+        return reads
 
     @staticmethod
     def _ids(classes) -> list[int]:
@@ -230,6 +237,7 @@ class ToDoArea(QWidget):
         if self.sessions_card or self.contracts_card:
             try:
                 classes = [item for item in self._classes.list_classes() if item.is_active]
+                self._known_ids = self._ids(classes)
             except Exception:
                 logger.exception("Home could not read the classes")
                 classes = None
