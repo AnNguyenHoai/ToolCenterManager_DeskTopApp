@@ -386,6 +386,8 @@ class PageLoader(QObject):
             # As from a click: the pages report their own errors.
             logger.exception("Filling %s failed", type(page).__name__)
             loading.answers.failed = True
+        if loading.part is None and isValid(page):
+            self._uncover_filled_parts(page)
         if not isValid(page) or self._loading is not None or self._stopped:
             self._end_fade()  # Filling it has led to another page.
             return
@@ -458,6 +460,22 @@ class PageLoader(QObject):
             area.removeEventFilter(known[0])
             known[0].hide()
             known[0].deleteLater()
+
+    def _uncover_filled_parts(self, page: QWidget) -> None:
+        """The tab in front was filled with its page, so nobody else uncovers it.
+
+        A tab behind it was not, and may show another subject: it stays covered until it
+        is opened and loaded.
+        """
+        for area, (_cover, left) in self._covers.items():
+            if (
+                left.part is not None and left.page is page
+                and isValid(area) and area.isVisibleTo(page)
+            ):
+                # Later, as with the page itself.
+                QTimer.singleShot(
+                    0, self, lambda area=area, left=left: self._uncover(area, left)
+                )
 
     def _cover_is_shown(self, area: QWidget) -> None:
         """A way to the page that does not load it must not end at an empty cover."""

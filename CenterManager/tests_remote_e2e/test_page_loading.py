@@ -336,6 +336,100 @@ def test_no_frame_shows_one_student_under_the_name_of_another(link, database) ->
     assert app.boxes == []
 
 
+def _uncovered(app, page) -> None:
+    app.settle()
+    until(lambda: _covers(page) == [], 3)
+
+
+@pytest.mark.parametrize("pause_ms", (0, 90))
+def test_a_student_tab_left_while_loading_is_there_afterwards(link, database, pause_ms) -> None:
+    app = DesktopApp(link(round_trip=AWAY).url)
+    student = database.ids.student
+
+    def work(app) -> None:
+        ways = (
+            lambda: app.students.navigate_to("students"),
+            app.open_classes,
+            lambda: None,
+        )
+        page = app.open_student(student)
+        for leave in ways:
+            page.tab_widget.setCurrentWidget(page.profile_tab)
+            app.settle()
+            page = app.open_student(student)
+            # Every tab but the one in front has to be read again.
+            page.tab_widget.setCurrentWidget(page.finance_scroll_tab)
+            QTest.qWait(pause_ms)
+            leave()
+            app.open_student(student)
+            _uncovered(app, page)
+            assert page.tab_widget.currentWidget() is page.finance_scroll_tab
+            assert page.finance_scroll_tab not in page._stale_tabs
+
+    app.run("manager", PASSWORD, work)
+    assert app.boxes == []
+
+
+@pytest.mark.parametrize("tab_text", ("Schedule", "Attendance"))
+def test_an_employee_tab_reloaded_while_loading_is_there_afterwards(
+    link, database, tab_text,
+) -> None:
+    app = DesktopApp(link(round_trip=AWAY).url)
+
+    def work(app) -> None:
+        shell = app.window.employee_workspace
+        app.window._on_workspace_selected("employee")
+        app.settle()
+        shell.show_employee(database.ids.employee)
+        app.settle()
+        page = shell.profile_page
+        tabs = page.tabs
+        tabs.setCurrentIndex(next(n for n in range(tabs.count()) if tabs.tabText(n) == tab_text))
+        QTest.qWait(50)
+        assert page_loading.is_loading(page)
+        shell.reload_current_page()
+        _uncovered(app, page)
+        widget = page._schedule_widget if tab_text == "Schedule" else page._working_time_widget
+        assert widget is not None and widget.isVisible()
+
+    app.run("admin", PASSWORD, work)
+    assert app.boxes == []
+
+
+def test_a_tab_left_for_one_student_shows_only_the_next_one(link, database) -> None:
+    app = DesktopApp(link(round_trip=AWAY).url)
+    with database.factory() as db:
+        parent = db.scalar(select(Parent.name).where(Parent.student_id == database.ids.student))
+    second_id = _another_student(database)
+
+    def work(app) -> None:
+        page = app.open_student(second_id)
+        page.tab_widget.setCurrentWidget(page.enrollment_tab)
+        app.settle()
+        of_second = _content(page.enrollment_tab)
+        page = app.open_student(database.ids.student)
+        of_first = _content(page.enrollment_tab)
+        assert of_first != of_second
+
+        # The profile of the first student, left at once for the second one.
+        page.tab_widget.setCurrentWidget(page.profile_tab)
+        QTest.qWait(50)
+        assert page_loading.is_loading(page)
+        app.students.show_student(second_id)
+        deadline = time.monotonic() + 5
+        while page_loading.is_loading(page) or _covers(page):
+            assert time.monotonic() < deadline
+            assert not [text for text in _on_screen(page) if parent in text]
+            QApplication.processEvents()
+        assert not [text for text in _content(page.profile_tab) if parent in text]
+        page.tab_widget.setCurrentWidget(page.enrollment_tab)
+        _uncovered(app, page)
+        assert _content(page.enrollment_tab) == of_second
+
+    app.run("manager", PASSWORD, work)
+    assert app.boxes == []
+
+
 def _colors(image: QImage) -> set[int]:
     return {
         image.pixel(x, y) for x in range(0, image.width(), 3)

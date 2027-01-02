@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QDialog, QLabel, QLineEdit, QWidget
+from PySide6.QtWidgets import QApplication, QDialog, QLabel, QLineEdit, QTabWidget, QWidget
 
 import centermanager.ui.page_loading as page_loading
 from centermanager.client.read_ahead import Answer, prepared_answer
@@ -245,6 +245,58 @@ def test_another_subject_is_covered_until_its_data_is_there(setting) -> None:
     it.backend.may_answer.set()
     _loaded(it)
     assert _covers(it.page) == [] and it.page.filled == 1
+
+
+def _page_with_tabs(it) -> tuple[QTabWidget, list[QLabel]]:
+    tabs = QTabWidget(it.page)
+    shown = [QLabel("old", tabs), QLabel("old", tabs)]
+    for label in shown:
+        tabs.addTab(label, "tab")
+    tabs.show()
+    return tabs, shown
+
+
+def test_a_tab_that_was_left_while_loading_is_filled_with_its_page(setting) -> None:
+    it = setting
+    tabs, (first, second) = _page_with_tabs(it)
+    assert _open(it, subject=1) == 1
+    it.backend.may_answer.clear()
+    tabs.setCurrentWidget(second)
+    load_page(it.page, lambda: second.setText("of 1"), subject=1, part=second)
+    it.window.front = it.window.other  # Left before it has come, and back.
+    load_page(it.window.other)
+    it.window.front = it.page
+    load_page(it.page, lambda: second.setText("of 2"), subject=2)
+    assert len(_covers(it.page)) == 2
+    it.backend.may_answer.set()
+    _loaded(it)
+    _until(lambda: _covers(it.page) == [])
+    assert second.text() == "of 2"
+
+
+def test_a_tab_that_its_page_did_not_fill_stays_covered(setting) -> None:
+    it = setting
+    tabs, (first, second) = _page_with_tabs(it)
+    it.backend.may_answer.clear()
+    tabs.setCurrentWidget(second)
+    load_page(it.page, lambda: second.setText("of 1"), subject=1, part=second)
+    tabs.setCurrentWidget(first)
+    load_page(it.page, lambda: first.setText("of 2"), subject=2)
+    it.backend.may_answer.set()
+    _loaded(it)
+    _until(lambda: _covers(it.page) == [])
+    assert first.text() == "of 2"
+    QTest.qWait(20)
+    cover, = second.findChildren(QWidget, "PageLoadingCover")
+    assert not cover.isHidden(), "the tab behind still shows something else"
+    it.backend.may_answer.clear()
+    tabs.setCurrentWidget(second)
+    load_page(it.page, lambda: second.setText("of 2"), subject=2, part=second)
+    assert second.text() == "old" and len(_covers(second)) == 1
+    it.backend.may_answer.set()
+    _loaded(it)
+    _until(lambda: _covers(it.page) == [])
+    assert second.text() == "of 2"
 
 
 def test_an_open_dialog_keeps_the_rows_it_speaks_of(setting) -> None:
