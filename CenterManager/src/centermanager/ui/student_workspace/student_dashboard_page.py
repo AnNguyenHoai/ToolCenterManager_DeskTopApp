@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
 
 from centermanager.core.data_areas import DataArea
 from centermanager.services.student_dashboard_service import StudentDashboardService
+from centermanager.ui.page_loading import Read
 from centermanager.ui.record_navigation import RecordNavigator
 from centermanager.ui.shared import (
     MetricCard, StatisticGrid, ActivityCard, WarningBanner,
@@ -180,6 +181,16 @@ class StudentDashboardPage(QWidget):
         restrict(self.add_btn, "StudentService.create_student")
         restrict(self.import_btn, STUDENT_IMPORT_METHOD)
         restrict(self.export_btn, STUDENT_EXPORT_METHOD)
+
+    def page_reads(self):
+        yield [
+            Read(self._service, "get_stats"),
+            Read(self._service, "get_today_summary"),
+            Read(self._service, "get_quick_insights"),
+            Read(self._service, "get_students_requiring_attention", limit=10),
+            Read(self._service, "get_upcoming_events"),
+            Read(self._service, "list_recent_class_activities", limit=10),
+        ]
 
     def refresh(self) -> None:
         try:

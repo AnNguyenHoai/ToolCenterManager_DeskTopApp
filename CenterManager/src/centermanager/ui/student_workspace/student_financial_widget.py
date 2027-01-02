@@ -24,6 +24,7 @@ from centermanager.ui.design_system.feedback import FeedbackController
 from centermanager.ui.design_system.foundation import Button, ButtonVariant, Card
 from centermanager.ui.design_system.state_patterns import PermissionState
 from centermanager.ui.design_system.tokens import COLORS, FONT_WEIGHTS, SPACING, TYPOGRAPHY
+from centermanager.ui.page_loading import Read
 from centermanager.ui.record_navigation import RecordNavigator
 from centermanager.ui.shared import DataTable, TableDensity
 from centermanager.ui.shared.row_actions import RowAction, offer_row_actions
@@ -293,6 +294,51 @@ class StudentFinancialWidget(QWidget):
         self._load_incomes(None, target_date)
         self._update_ui()
 
+    @staticmethod
+    def _income_request(student_id: int, period_start, period_end, *, per_page: int) -> dict:
+        return dict(
+            student_id=student_id,
+            income_type="Tuition",
+            page=1,
+            per_page=per_page,
+            finance_period_start=period_start,
+            date_from=period_start,
+            date_to=period_end,
+            status=Income.STATUS_ACTIVE,
+            sort_by="payment_date",
+            ascending=False,
+        )
+
+    @staticmethod
+    def _summary_request(period_start, target_date: date) -> dict:
+        return dict(
+            period_start=period_start,
+            on_date=target_date,
+            as_of_date=target_date,
+            view=OutstandingService.VIEW_COURSE_BALANCES,
+        )
+
+    def reads_for(self, student_id: int):
+        """What ``set_student`` reads; all payments need to know how many there are."""
+        if not self._can_view_finance():
+            return
+        cutoff = self._cutoff()
+        _summary, payments = yield [
+            Read(
+                self._outstanding_service, "get_student_summary", student_id,
+                **self._summary_request(None, cutoff),
+            ),
+            Read(
+                self._income_service, "list_incomes",
+                **self._income_request(student_id, None, cutoff, per_page=1),
+            ),
+        ]
+        if payments is not None and payments[1] > 1:
+            yield [Read(
+                self._income_service, "list_incomes",
+                **self._income_request(student_id, None, cutoff, per_page=payments[1]),
+            )]
+
     def _can_view_finance(self) -> bool:
         try:
             allowed = bool(self._permission_service.has_permission("finance.view"))
@@ -348,31 +394,13 @@ class StudentFinancialWidget(QWidget):
             return
         try:
             first_page, total = self._income_service.list_incomes(
-                student_id=self._student_id,
-                income_type="Tuition",
-                page=1,
-                per_page=1,
-                finance_period_start=period_start,
-                date_from=period_start,
-                date_to=period_end,
-                status=Income.STATUS_ACTIVE,
-                sort_by="payment_date",
-                ascending=False,
+                **self._income_request(self._student_id, period_start, period_end, per_page=1)
             )
             if total <= 1:
                 self._incomes = first_page
                 return
             items, _ = self._income_service.list_incomes(
-                student_id=self._student_id,
-                income_type="Tuition",
-                page=1,
-                per_page=total,
-                finance_period_start=period_start,
-                date_from=period_start,
-                date_to=period_end,
-                status=Income.STATUS_ACTIVE,
-                sort_by="payment_date",
-                ascending=False,
+                **self._income_request(self._student_id, period_start, period_end, per_page=total)
             )
             self._incomes = items
         except Exception as exc:
@@ -391,11 +419,7 @@ class StudentFinancialWidget(QWidget):
             return
         try:
             self._summary = self._outstanding_service.get_student_summary(
-                self._student_id,
-                period_start=period_start,
-                on_date=target_date,
-                as_of_date=target_date,
-                view=OutstandingService.VIEW_COURSE_BALANCES,
+                self._student_id, **self._summary_request(period_start, target_date)
             )
         except Exception as exc:
             logger.exception("Failed to load outstanding summary")

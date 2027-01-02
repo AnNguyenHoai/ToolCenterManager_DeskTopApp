@@ -64,6 +64,7 @@ def work_with(app: DesktopApp, name: str) -> None:
 
     page = app.open_student(students[0].id)
     page.tab_widget.setCurrentWidget(page.enrollment_tab)
+    app.settle()
     app.answer(ConfirmationDialog, lambda dialog: dialog.primary_button.click())
     button(page.enrollment_widget, "Withdraw").click()
     app.settle()

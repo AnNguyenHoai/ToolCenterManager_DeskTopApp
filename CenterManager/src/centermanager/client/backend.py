@@ -1,7 +1,7 @@
 """One signed-in connection to the server, shared by all remote services."""
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from itertools import count
 
@@ -9,7 +9,14 @@ from centermanager.client.auth import AuthClient, SessionExpired
 from centermanager.client.changes import ChangePoller
 from centermanager.client.files import RemoteFiles
 from centermanager.client.permissions import RemotePermissionService
-from centermanager.client.proxy import CallObserver, RemoteServiceProxy, RpcManifest
+from centermanager.client.proxy import (
+    CallObserver,
+    RemoteServiceProxy,
+    RpcManifest,
+    read_answer,
+    report_outcome,
+)
+from centermanager.client.read_ahead import Answer, ReadAhead
 from centermanager.client.transport import RemoteHTTPError, WriteOutcomeUnknown
 from centermanager.core.current_user import set_current_user
 from centermanager.core.private_files import private_files
@@ -111,6 +118,15 @@ class RemoteBackend:
             observer=observer,
         )
 
+    def read_ahead(self) -> ReadAhead:
+        """For a page that wants its data read in another thread (D-030)."""
+        return ReadAhead(self.auth, lambda: self._current_manifest().batch_limit, read_answer)
+
+    def report(self, answers: Iterable[Answer]) -> None:
+        """Tell the observer how reading ahead went, as the calls themselves would have."""
+        for answer in answers:
+            report_outcome(self._observer, answer.error)
+
     def can_call(self, name: str) -> bool:
         """Whether the server offers ``Service.method`` to the signed-in user."""
         return self._manifest is not None and name in self._manifest.methods
@@ -166,6 +182,10 @@ class RemoteBackend:
         tell_server = self.auth.end_session()
         self._forget_user()
         return tell_server
+
+    def hears_of_changes(self) -> bool:
+        """Whether a change by somebody else would have been published by now."""
+        return self._changes is not None and self._changes.is_up_to_date()
 
     def is_asking_for_changes(self) -> bool:
         """Whether the thread of watch_changes runs, also for a last answer after the end."""

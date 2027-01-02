@@ -10,10 +10,18 @@ from PySide6.QtWidgets import (
     QFormLayout, QMessageBox, QPushButton
 )
 
+from centermanager.core.clock import get_clock
 from centermanager.core.current_user import get_current_user
 from centermanager.core.data_areas import DataArea
 from centermanager.services.employee_service import EmployeeNotFoundError, EmployeeServiceError
 from centermanager.ui.edit_access import server_mode
+from centermanager.ui.page_loading import (
+    Read,
+    at_once,
+    load_page,
+    reads_in_background,
+    together,
+)
 from centermanager.ui.record_navigation import go_back, note_origin
 from centermanager.ui.remote_errors import NOT_LOADED_TITLE, shown_by_main_window
 from centermanager.ui.workspace_header import WorkspaceHeader
@@ -22,6 +30,11 @@ from .employee_list_page import EMPLOYEE_GONE_TEXT, EmployeeListPage, EmployeePr
 from .employee_workspace_capabilities import EmployeeWorkspaceCapabilities
 
 logger = logging.getLogger(__name__)
+
+
+def own_employee(service):
+    """It is a write for the server, because it makes a profile that is missing, but once."""
+    return Read.repeatable_write(service, "get_current_employee")
 
 
 class LazyEmployeeProfileDialog(EmployeeProfileDialog):
@@ -92,6 +105,44 @@ class LazyEmployeeProfileDialog(EmployeeProfileDialog):
 
     def _on_tab_changed(self, index):
         tab_text = self.tabs.tabText(index)
+        missing = {
+            "Schedule": self._schedule_widget is None,
+            "Attendance": self._working_time_widget is None,
+        }.get(tab_text, False)
+        if missing:
+            load_page(
+                self, lambda: self._ensure_tab(tab_text), always=True,
+                reads=lambda: self._tab_reads(tab_text), part=self.tabs.widget(index),
+            )
+
+    def page_reads(self):
+        """What ``reload`` reads."""
+        tab_text = self.tabs.tabText(self.tabs.currentIndex())
+        reads = [Read(self.ds, "list_documents", self.employee.id)]
+        if not self.has_unsaved_input():
+            reads.append(Read(self.s, "get_employee", self.employee.id))
+        yield from together(reads, self._tab_reads(tab_text))
+
+    def _tab_reads(self, tab_text):
+        from centermanager.ui.employee_workspace.employee_schedule_widget import schedule_reads
+        from centermanager.ui.employee_workspace.employee_working_time_widget import (
+            working_time_reads,
+        )
+        if tab_text == "Schedule":
+            if self._schedule_widget is not None:
+                yield from self._schedule_widget.page_reads()
+            else:
+                yield schedule_reads(
+                    self.ss, self.employee.id, self.ss.next_week(),
+                    editable=self._schedule_editable(),
+                )
+        elif tab_text == "Attendance":
+            if self._working_time_widget is not None:
+                yield from self._working_time_widget.page_reads()
+            else:
+                yield working_time_reads(self.wts, self.employee.id, get_clock().today())
+
+    def _ensure_tab(self, tab_text):
         if tab_text == "Schedule":
             self._ensure_schedule_widget()
         elif tab_text == "Attendance":
@@ -122,7 +173,7 @@ class LazyEmployeeProfileDialog(EmployeeProfileDialog):
         else:
             if not documents_read:
                 self._load_documents()
-            self._on_tab_changed(self.tabs.currentIndex())
+            self._ensure_tab(self.tabs.tabText(self.tabs.currentIndex()))
 
     def _ensure_schedule_widget(self):
         if self._schedule_widget is not None:
@@ -219,6 +270,11 @@ class MyEmployeeProfilePage(QWidget):
         root.addWidget(self.edit_btn)
         root.addStretch()
 
+    def page_reads(self):
+        employee, = yield [own_employee(self._service)]
+        if employee is not None:
+            yield [Read(self._documents, "list_documents", employee.id)]
+
     def refresh(self):
         try:
             employee = self._service.get_current_employee()
@@ -302,6 +358,14 @@ class MyEmployeeSchedulePage(QWidget):
         self.root.addWidget(self.body)
         self.root.addStretch()
 
+    def page_reads(self):
+        from centermanager.ui.employee_workspace.employee_schedule_widget import schedule_reads
+
+        employee, = yield [own_employee(self._es)]
+        if employee is not None:
+            week = self._ss.next_week() if self._widget is None else self._widget._week_start
+            yield schedule_reads(self._ss, employee.id, week, editable=False)
+
     def refresh(self):
         try:
             employee = self._es.get_current_employee()
@@ -345,6 +409,7 @@ class EmployeeWorkspaceShell(QWidget):
         self.registration_review_page = None
         self.management_self_registration = None
         self.profile_page = None
+        self._waiting_page = None
         self.self_page = None
         self.attendance_page = None
         self._attendance_widget = None
@@ -434,7 +499,7 @@ class EmployeeWorkspaceShell(QWidget):
             admin_management_service=self._admin_management_service,
             parent=self
         )
-        self.list_page.set_profile_opener(self._show_profile)
+        self.list_page.set_profile_opener(self._show_profile, self.show_employee)
         self.list_page.set_write_enabled(self._write_enabled)
         placeholder = self._management_placeholders["employees"]
         index = self.stack.indexOf(placeholder)
@@ -526,6 +591,21 @@ class EmployeeWorkspaceShell(QWidget):
             self.attendance_page.setText(f"Could not load attendance.\n\n{exc}")
             self._explain_missing_page(self.attendance_page, exc)
 
+    def _wait_in_front(self, build, reads):
+        """Show that a profile is coming, which ``build`` makes when its data is there."""
+        self._stop_waiting()
+        self._waiting_page = QWidget(self)
+        self.stack.addWidget(self._waiting_page)
+        self.stack.setCurrentWidget(self._waiting_page)
+        self.header.set_context("Employee Workspace", "Employee Profile")
+        load_page(self._waiting_page, build, reads=reads)
+
+    def _stop_waiting(self):
+        if self._waiting_page is not None:
+            self.stack.removeWidget(self._waiting_page)
+            self._waiting_page.deleteLater()
+            self._waiting_page = None
+
     def open_employee_profile(self, employee):
         if self.profile_page is not None:
             self.stack.removeWidget(self.profile_page)
@@ -538,6 +618,7 @@ class EmployeeWorkspaceShell(QWidget):
         self.profile_page.back_requested.connect(self._close_employee_profile)
         self.stack.addWidget(self.profile_page)
         self.stack.setCurrentWidget(self.profile_page)
+        self._stop_waiting()
         self.header.set_context("Employee Workspace", f"Employee Profile • {employee.employee_code}")
 
     def _refresh_list_after_saving(self, profile_page):
@@ -547,6 +628,7 @@ class EmployeeWorkspaceShell(QWidget):
             profile_page.profile_saved.connect(self.list_page.refresh)
 
     def _close_employee_profile(self):
+        self._stop_waiting()
         if self.profile_page is not None:
             self.stack.removeWidget(self.profile_page)
             self.profile_page.deleteLater()
@@ -559,7 +641,27 @@ class EmployeeWorkspaceShell(QWidget):
         self.open_employee_profile(employee)
 
     def show_employee(self, employee_id: int) -> bool:
-        """Open a profile from another part of the app; False if it cannot be read."""
+        """Open a profile from another part of the app; False if it cannot be read.
+
+        Read in the background, it is in front before that is known: then the user is
+        told, and comes back to where they were.
+        """
+        if not reads_in_background(self):
+            return self._read_and_show(employee_id, self._show_profile)
+        note_origin(self, employee_id)
+
+        def build():
+            if not self._read_and_show(employee_id, self.open_employee_profile):
+                self._close_employee_profile()
+
+        self._wait_in_front(build, lambda: at_once(
+            Read(self._es, "get_employee", employee_id),
+            Read(self._ds, "list_documents", employee_id),
+        ))
+        self.nav.set_active_page("employees")
+        return True
+
+    def _read_and_show(self, employee_id, show) -> bool:
         try:
             employee = self._es.get_employee(employee_id)
         except EmployeeNotFoundError:
@@ -572,7 +674,7 @@ class EmployeeWorkspaceShell(QWidget):
                     self, "Employee Profile", f"Could not open profile.\n\nReason: {exc}"
                 )
             return False
-        self._show_profile(employee)
+        show(employee)
         self.nav.set_active_page("employees")
         return True
 
@@ -615,7 +717,7 @@ class EmployeeWorkspaceShell(QWidget):
             self.stack.setCurrentWidget(self.registration_review_page)
             self.nav.set_active_page("registrations")
             self.header.set_context("Employee Workspace", "Work Registrations")
-            self.registration_review_page.refresh()
+            load_page(self.registration_review_page)
 
     def visible_page(self):
         """The page in front, for the automatic refresh."""
@@ -626,7 +728,7 @@ class EmployeeWorkspaceShell(QWidget):
         page = self.stack.currentWidget()
         if page is self.profile_page or page is self.registration_detail_page:
             if page is not None:
-                page.reload()
+                load_page(page, page.reload, always=True)
         elif isinstance(page, QLabel):
             placeholders = (
                 self._management_placeholders if self.management_mode else self._self_placeholders
@@ -636,10 +738,78 @@ class EmployeeWorkspaceShell(QWidget):
                     self.navigate_to(page_id)
                     break
         elif hasattr(page, "refresh"):
-            page.refresh()
+            load_page(page, always=True)
+
+    def _page_to_open(self, page_id):
+        """The page in the menu of this user or what stands there until it is made."""
+        allowed, page, title = {
+            "employees": (self.capabilities.management, self.list_page, "Employees"),
+            "registrations": (
+                self.capabilities.registration_all, self.registration_review_page,
+                "Work Registrations",
+            ),
+            "my_registration": (
+                self.capabilities.registration_self, self.management_self_registration,
+                "My Work Registration",
+            ),
+        }.get(page_id, (False, None, "")) if self.management_mode else {
+            "attendance": (
+                self.capabilities.attendance_self, self.attendance_page, "Attendance"
+            ),
+            "registration": (
+                self.capabilities.registration_self, self.registration_page, "Work Registration"
+            ),
+            "schedule": (self.capabilities.schedule_self, self.schedule_page, "Schedule"),
+            "profile": (True, self.self_page, "My Profile"),
+        }.get(page_id, (False, None, ""))
+        if allowed and page is None:
+            page = self._management_placeholders[page_id]
+        return (page, title) if allowed else (None, "")
+
+    def _page_reads(self, page_id, page):
+        """What ``_fill_page`` reads: of the page, or of the one that it makes."""
+        if hasattr(page, "page_reads"):
+            yield from page.page_reads()
+        elif page_id == "employees":
+            yield [Read(self._es, "list_visible_employees")]
+        elif page_id == "registrations":
+            from centermanager.ui.employee_workspace.employee_work_registration_review_page import (
+                review_reads,
+            )
+            yield review_reads(self._work_registration_service)
+        else:
+            employee, = yield [own_employee(self._es)]
+            if employee is None:
+                return
+            if page_id == "attendance":
+                from centermanager.ui.employee_workspace.employee_working_time_widget import (
+                    working_time_reads,
+                )
+                yield working_time_reads(
+                    self._working_time_service, employee.id, get_clock().today()
+                )
+            else:
+                from centermanager.ui.employee_workspace.employee_work_registration_widget import (
+                    registration_reads,
+                )
+                yield registration_reads(self._work_registration_service, employee.id)
 
     def navigate_to(self, page_id):
         """Navigate only to capability-visible pages and lazy-load on first use."""
+        page, title = self._page_to_open(page_id)
+        if page is None or not reads_in_background(self):
+            self._fill_page(page_id)
+            return
+        self.stack.setCurrentWidget(page)
+        self._stop_waiting()
+        self.nav.set_active_page(page_id)
+        self.header.set_context("Employee Workspace", title)
+        load_page(
+            page, lambda: self._fill_page(page_id),
+            reads=lambda: self._page_reads(page_id, page),
+        )
+
+    def _fill_page(self, page_id):
         if self.management_mode:
             if page_id == "employees" and self.capabilities.management:
                 created = self.list_page is None

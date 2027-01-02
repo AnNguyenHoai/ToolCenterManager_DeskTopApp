@@ -32,6 +32,7 @@ from centermanager.ui.design_system.tokens import (
     TYPOGRAPHY,
 )
 from centermanager.ui.edit_access import server_mode
+from centermanager.ui.page_loading import Read
 
 logger = logging.getLogger(__name__)
 
@@ -103,6 +104,9 @@ class ClassOverviewPage(QWidget):
         self.cards_layout.addStretch()
         self.scroll.setWidget(self.container)
         root.addWidget(self.scroll, 1)
+
+    def page_reads(self):
+        yield [Read(self._class_service, "get_active_class_overview")]
 
     def refresh(self) -> None:
         try:

@@ -85,6 +85,10 @@ class AuthClient:
         self._session_number = 0
         self._session_lock = threading.RLock()
         self._refresh_lock = threading.Lock()
+        # For telling whether what was read before still holds; only ever compared.
+        self._counting_lock = threading.Lock()
+        self.writes_sent = 0
+        self.failures = 0
         self.session_expired = threading.Event()
 
     @property
@@ -148,14 +152,35 @@ class AuthClient:
         self._clear_session()
 
     def request(
-        self, method: str, path: str, *, json: object = None, writes: bool = True, **options
+        self, method: str, path: str, *, json: object = None, writes: bool = True,
+        changes_data: bool | None = None, **options,
     ) -> httpx.Response:
         """Send an authenticated call; only a 401 is answered by sending it again.
 
         ``writes`` tells whether the call may change data. A lost answer raises
         WriteOutcomeUnknown for a write and ServerUnavailable for a read. ``options``
         are those of HTTPTransport.request; they must be fit to be sent twice.
+
+        ``changes_data`` is False for a write after which nothing has to be read again.
         """
+        if writes if changes_data is None else changes_data:
+            self._count("writes_sent")
+        try:
+            response = self._request(method, path, json=json, writes=writes, **options)
+        except Exception:
+            self._count("failures")
+            raise
+        if response.status_code >= 400:
+            self._count("failures")
+        return response
+
+    def _count(self, name: str) -> None:
+        with self._counting_lock:
+            setattr(self, name, getattr(self, name) + 1)
+
+    def _request(
+        self, method: str, path: str, *, json: object, writes: bool, **options
+    ) -> httpx.Response:
         with self._session_lock:
             observed_token, session = self._access_token, self._session_number
         if not observed_token:

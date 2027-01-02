@@ -38,6 +38,7 @@ from centermanager.ui.edit_access import restrict, server_mode
 from centermanager.ui.finance_workspace.action_state import has_capability
 from centermanager.ui.finance_workspace.tuition_detail_dialog import open_tuition_detail
 from centermanager.ui.finance_workspace.tuition_period_movement_dialog import TuitionPeriodMovementDialog
+from centermanager.ui.page_loading import Read, refresh_page
 from centermanager.ui.record_navigation import RecordNavigator
 from centermanager.ui.remote_errors import show_not_loaded, shown_by_main_window
 from centermanager.ui.shared import DataTable, LoadingWidget, SearchToolbar, TableDensity
@@ -116,7 +117,7 @@ class OutstandingListPage(QWidget):
 
         self.refresh_btn = SecondaryButton("Làm mới")
         self.refresh_btn.setFixedHeight(34)
-        self.refresh_btn.clicked.connect(self.refresh)
+        self.refresh_btn.clicked.connect(lambda: refresh_page(self))
         top_row.addWidget(self.refresh_btn)
 
         self.export_btn = SecondaryButton("Xuất CSV")
@@ -247,9 +248,8 @@ class OutstandingListPage(QWidget):
         self._current_page = 1
         self.refresh()
 
-    def refresh(
+    def _take_scope(
         self,
-        *_args,
         target_date: Optional[date] = None,
         period_start=None,
         period_end=None,
@@ -273,9 +273,25 @@ class OutstandingListPage(QWidget):
         if previous_period != self._period_start:
             self._current_page = 1
 
+    def _has_nothing_to_show(self) -> bool:
+        return (
+            self._period_configured is False
+            and self._view() == OutstandingService.VIEW_PERIOD_ACTIVITY
+        )
+
+    def page_reads(self, **scope):
+        self._take_scope(**scope)
+        if not self._has_nothing_to_show():
+            yield [
+                Read(self._service, "list_outstanding_classes", **self._classes_request()),
+                Read(self._service, "get_outstanding_page", **self._page_request()),
+            ]
+
+    def refresh(self, *_args, **scope) -> None:
+        self._take_scope(**scope)
         self.loading.setVisible(True)
         try:
-            if self._period_configured is False and self._view() == OutstandingService.VIEW_PERIOD_ACTIVITY:
+            if self._has_nothing_to_show():
                 self._items = []
                 self._total_rows = 0
                 self._populate_table()
@@ -283,11 +299,7 @@ class OutstandingListPage(QWidget):
                 self._load_class_filter([])
                 return
             self._load_class_filter(
-                self._service.list_outstanding_classes(
-                    period_start=self._period_start,
-                    on_date=self._target_date,
-                    view=self._view(),
-                )
+                self._service.list_outstanding_classes(**self._classes_request())
             )
             self._load_page()
         except Exception as exc:
@@ -318,6 +330,24 @@ class OutstandingListPage(QWidget):
             "enrollment_status": self.enrollment_combo.currentData(),
         }
 
+    def _classes_request(self) -> dict:
+        return dict(
+            period_start=self._period_start, on_date=self._target_date, view=self._view()
+        )
+
+    def _page_request(self) -> dict:
+        return dict(
+            self._filter_kwargs(),
+            offset=(self._current_page - 1) * self._page_size,
+            limit=self._page_size,
+            period_start=self._period_start,
+            on_date=self._target_date,
+            sort_by=self._sort_by,
+            ascending=self._sort_ascending,
+            hide_settled_inactive=True,
+            view=self._view(),
+        )
+
     def _search_changed(self, *_args) -> None:
         if server_mode():
             self._search_debounce.start()
@@ -341,38 +371,18 @@ class OutstandingListPage(QWidget):
         return True
 
     def _read_page(self) -> None:
-        if self._period_configured is False and self._view() == OutstandingService.VIEW_PERIOD_ACTIVITY:
+        if self._has_nothing_to_show():
             self._items = []
             self._total_rows = 0
             self._populate_table()
             self._update_kpis({})
             return
 
-        items, total, stats = self._service.get_outstanding_page(
-            **self._filter_kwargs(),
-            offset=(self._current_page - 1) * self._page_size,
-            limit=self._page_size,
-            period_start=self._period_start,
-            on_date=self._target_date,
-            sort_by=self._sort_by,
-            ascending=self._sort_ascending,
-            hide_settled_inactive=True,
-            view=self._view(),
-        )
+        items, total, stats = self._service.get_outstanding_page(**self._page_request())
         max_page = max(1, (total + self._page_size - 1) // self._page_size)
         if self._current_page > max_page:
             self._current_page = max_page
-            items, total, stats = self._service.get_outstanding_page(
-                **self._filter_kwargs(),
-                offset=(self._current_page - 1) * self._page_size,
-                limit=self._page_size,
-                period_start=self._period_start,
-                on_date=self._target_date,
-                sort_by=self._sort_by,
-                ascending=self._sort_ascending,
-                hide_settled_inactive=True,
-                view=self._view(),
-            )
+            items, total, stats = self._service.get_outstanding_page(**self._page_request())
 
         self._items = items
         self._total_rows = total

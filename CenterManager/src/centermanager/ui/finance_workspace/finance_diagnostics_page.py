@@ -22,6 +22,7 @@ from centermanager.services.finance_diagnostics_service import FinanceDiagnostic
 from centermanager.ui.design_system import SecondaryButton
 from centermanager.ui.design_system.tokens import COLORS, SPACING
 from centermanager.ui.edit_access import restrict, server_mode
+from centermanager.ui.page_loading import Read, refresh_page
 from centermanager.ui.record_navigation import RecordNavigator
 from centermanager.ui.shared import DataTable, TableDensity
 from centermanager.ui.shared.row_actions import RowAction, offer_row_actions
@@ -162,7 +163,7 @@ class FinanceDiagnosticsPage(QWidget):
         self.export_status = QLabel("")
         layout.addWidget(self.export_status)
 
-        self.refresh_btn.clicked.connect(self.refresh)
+        self.refresh_btn.clicked.connect(lambda: refresh_page(self))
         self.export_btn.clicked.connect(self._choose_export)
         self.rule_combo.currentIndexChanged.connect(self._filters_changed)
         self.as_of_edit.dateChanged.connect(self._filters_changed)
@@ -201,12 +202,18 @@ class FinanceDiagnosticsPage(QWidget):
         else:
             self._pool.start(task)
 
+    def _page_request(self) -> dict:
+        return {**self._scope(), "page": self._page, "per_page": self._page_size}
+
+    def page_reads(self, **_scope):
+        yield [Read(self._service, "get_findings", **self._page_request())]
+
     def refresh(self, **_context):
         # On a server somebody else's change refreshes the page while the user reads.
         self._kept_detail = self._detail_of if server_mode() else None
         row = self.data_table.table.currentRow()
         self._kept_row = self._key(self._findings[row]) if 0 <= row < len(self._findings) else None
-        self._start("page", {**self._scope(), "page": self._page, "per_page": self._page_size})
+        self._start("page", self._page_request())
 
     def _filters_changed(self, *_args):
         self._page = 1

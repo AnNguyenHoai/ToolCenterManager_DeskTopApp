@@ -25,6 +25,7 @@ from centermanager.services.session_service import SessionService
 from centermanager.services.attendance_service import AttendanceService
 from centermanager.ui.design_system import SectionHeader, PrimaryButton, SecondaryButton
 from centermanager.ui.design_system.foundation import ButtonVariant, EmptyState, Toolbar
+from centermanager.ui.page_loading import Read
 from centermanager.ui.shared import EntityHeader
 from centermanager.ui.design_system.tokens import COLORS, SPACING
 from centermanager.ui.class_workspace.class_form_dialog import ClassFormDialog
@@ -257,6 +258,22 @@ class ClassDetailPage(QWidget):
     def _show_detail(self) -> None:
         self.not_loaded_state.setVisible(False)
         self.overview_tab.setVisible(True)
+
+    def reads_for(self, class_id: int):
+        """What ``load_class`` reads; an archived class is only known as such afterwards."""
+        found, *_others = yield [
+            Read(self._class_service, "get_class_with_details", class_id),
+            Read(self._class_service, "get_contract_alerts", [class_id]),
+            Read(self._class_service, "get_enrolled_students", class_id),
+            Read(self._session_service, "get_sessions_for_class", class_id),
+            Read(self._attendance_service, "get_missing_attendance_counts", class_id),
+            Read(self._timeline_service, "get_class_timeline", class_id),
+        ]
+        if found is None:
+            yield [
+                Read(self._class_service, "get_archived_class_with_details", class_id),
+                Read(self._class_service, "get_historical_enrolled_students", class_id),
+            ]
 
     def load_class(self, class_id: int) -> None:
         try:

@@ -45,6 +45,7 @@ from centermanager.ui.edit_access import restrict
 from centermanager.ui.finance_workspace.action_state import (
     PERIOD_CLOSED_TEXT, can_mutate, has_capability,
 )
+from centermanager.ui.page_loading import Read
 from centermanager.ui.remote_errors import shown_by_main_window
 from centermanager.ui.unsaved_line import UnsavedLine
 
@@ -604,6 +605,16 @@ class FinancialSettlementPage(QWidget):
 
     def show_not_loaded(self) -> None:
         self._clear_projection("Chưa tải được dữ liệu chốt sổ")
+
+    def page_reads(self, *, target_date=None, period_configured=None, **_scope):
+        if (
+            period_configured is not False and has_capability(Capability.FINANCE_SETTLEMENT_VIEW)
+            and not (self._outdated and self._holds_unsaved())
+        ):
+            yield [Read(
+                self._settlement_service, "get_preview",
+                target_date=target_date or self._target_date,
+            )]
 
     def refresh(
         self,

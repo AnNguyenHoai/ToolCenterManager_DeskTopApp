@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-"""The movements of the app: a spinner, and one picture that fades out.
+"""The movements of the app: a spinner, a running line, and a picture that fades out.
 
-Both follow "Animation effects" of Windows. Neither makes the user wait: the new screen
+All follow "Animation effects" of Windows. None makes the user wait: the new screen
 is complete and takes clicks and keys from the first moment on.
 """
 from __future__ import annotations
@@ -11,10 +11,12 @@ import sys
 from PySide6.QtCore import QEasingCurve, QPropertyAnimation, QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import QLabel, QWidget
+from shiboken6 import isValid
 
 from .tokens import COLORS
 
 FADE_MS = 180
+PAGE_FADE_MS = 140
 _TURN_MS = 1000
 _FRAME_MS = 40
 
@@ -75,10 +77,46 @@ class Spinner(QWidget):
         painter.end()
 
 
+class RunningLine(QWidget):
+    """A thin line with a part that runs along it; without animations it stands still."""
+
+    HEIGHT = 3
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setFixedHeight(self.HEIGHT)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.place = 0.35
+        self._timer = QTimer(self)
+        self._timer.setInterval(_FRAME_MS)
+        self._timer.timeout.connect(self._run)
+
+    def _run(self) -> None:
+        self.place = (self.place + _FRAME_MS / _TURN_MS) % 1.0
+        self.update()
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        if animations_enabled():
+            self._timer.start()
+
+    def hideEvent(self, event) -> None:
+        self._timer.stop()
+        super().hideEvent(event)
+
+    def paintEvent(self, _event) -> None:
+        painter = QPainter(self)
+        painter.fillRect(self.rect(), QColor(COLORS["blue_100"]))
+        part = self.width() * 0.3
+        left = self.place * (self.width() + part) - part
+        painter.fillRect(QRectF(left, 0, part, self.height()), QColor(COLORS["action_primary"]))
+        painter.end()
+
+
 class _FadingPicture(QLabel):
     """A picture above the window that lets every click and key through."""
 
-    def __init__(self, shown: QWidget, window: QWidget) -> None:
+    def __init__(self, shown: QWidget, window: QWidget, duration: int) -> None:
         super().__init__(
             window,
             Qt.WindowType.Tool
@@ -96,7 +134,7 @@ class _FadingPicture(QLabel):
                          shown.width(), shown.height())
         # The system blends the whole window, so the one below is not painted again.
         self._fade = QPropertyAnimation(self, b"windowOpacity", self)
-        self._fade.setDuration(FADE_MS)
+        self._fade.setDuration(duration)
         self._fade.setStartValue(1.0)
         self._fade.setEndValue(0.0)
         self._fade.setEasingCurve(QEasingCurve.Type.OutCubic)
@@ -113,7 +151,31 @@ def fade_out(shown: QWidget, *, over: QWidget) -> None:
     Call it when ``over`` is visible already; ``shown`` can be hidden right afterwards.
     """
     if animations_enabled():
-        _FadingPicture(shown, over.window()).start()
+        _FadingPicture(shown, over.window(), FADE_MS).start()
 
 
-__all__ = ["FADE_MS", "Spinner", "animations_enabled", "fade_out"]
+class PageFade:
+    """Keeps what a page looks like now, to let it fade away over its new content.
+
+    Nothing happens without animations, or while the page is not to be seen.
+    """
+
+    def __init__(self, page: QWidget) -> None:
+        self._picture = None
+        if animations_enabled() and page.isVisible() and not page.window().isMinimized():
+            self._picture = _FadingPicture(page, page.window(), PAGE_FADE_MS)
+
+    def start(self) -> None:
+        if self._picture is not None:
+            self._picture.start()
+
+    def cut_short(self) -> None:
+        """The page is not in front any more, so its picture must not be either."""
+        if self._picture is not None and isValid(self._picture):
+            self._picture.close()
+        self._picture = None
+
+
+__all__ = [
+    "FADE_MS", "PAGE_FADE_MS", "PageFade", "RunningLine", "Spinner", "animations_enabled", "fade_out",
+]

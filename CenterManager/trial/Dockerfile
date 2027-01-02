@@ -15,4 +15,4 @@ ENV PYTHONPATH=/srv/src PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 RUN useradd --create-home trial && mkdir runtime files && chown trial runtime files
 USER trial
 
-CMD ["sh", "-c", "alembic -c alembic_server.ini upgrade head && exec uvicorn --factory centermanager_server.app:create_app --host 0.0.0.0 --port 8000 --workers 1"]
+CMD ["sh", "-c", "alembic -c alembic_server.ini upgrade head && exec uvicorn --factory centermanager_server.app:create_app --host 0.0.0.0 --port 8000 --workers 1 --timeout-keep-alive 75"]

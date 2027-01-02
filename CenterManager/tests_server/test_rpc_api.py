@@ -519,3 +519,118 @@ def test_temporary_lockout_preserves_existing_rpc_and_refresh_sessions(rpc_clien
         },
     )
     assert password_login.status_code == 423
+
+
+# --- Several reads in one request (D-030) -------------------------------------
+
+
+def _batch(client: TestClient, token: str | None, calls: object):
+    return client.post(
+        "/api/v1/rpc/batch", json={"calls": calls},
+        headers={} if token is None else {"Authorization": f"Bearer {token}"},
+    )
+
+
+def _call(service: str, method: str, *args, **kwargs) -> dict:
+    return {
+        "service": service, "method": method,
+        "args": wire_encode(tuple(args)), "kwargs": wire_encode(kwargs),
+    }
+
+
+def test_a_batch_answers_each_call_as_a_single_request_does(rpc_client, caplog) -> None:
+    client, allowed, denied, student_id, *_ = rpc_client
+    token = _login(client, allowed)
+    calls = [
+        _call("StudentService", "get_student", student_id),
+        _call("StudentService", "get_student", 999_999),  # not found
+        _call("AdminManagementService", "get_all_users"),  # not permitted
+        _call("StudentService", "no_such_method"),
+        {**_call("StudentService", "get_student"), "args": {"$t": "nonsense"}},
+        _call("ParentService", "get_parents_for_student", student_id),
+    ]
+    with caplog.at_level(logging.INFO, logger="centermanager_server.app"):
+        caplog.clear()
+        response = _batch(client, token, calls)
+        lines = [item.getMessage() for item in caplog.records if "RPC call " in item.getMessage()]
+    assert response.status_code == 200
+    answers = response.json()["answers"]
+    single = [
+        client.post("/api/v1/rpc", json=call, headers={"Authorization": f"Bearer {token}"})
+        for call in calls
+    ]
+    assert [item["status"] for item in answers] == [item.status_code for item in single]
+    assert [item["status"] for item in answers] == [200, 404, 403, 403, 422, 200]
+    for answer, alone in zip(answers, single):
+        for part in ("result", "error", "events"):
+            assert answer.get(part) == alone.json().get(part)
+    assert decode(answers[0]["result"]).id == student_id
+    assert isinstance(decode_exception(answers[1]["error"]), StudentNotFoundError)
+    # One line for each call, each with its own id and outcome.
+    assert len(lines) == len(calls) == len({item["request_id"] for item in answers})
+    assert "RPC Student Sensitive Result" not in "\n".join(lines)
+
+    nothing = _batch(client, _login(client, denied), calls[:1]).json()["answers"]
+    assert [item["status"] for item in nothing] == [403] and "result" not in nothing[0]
+
+
+def test_a_write_refuses_the_whole_batch(rpc_client, monkeypatch) -> None:
+    client, allowed, _denied, student_id, *_ = rpc_client
+    called = []
+    monkeypatch.setattr(
+        "centermanager.services.student_service.StudentService.get_student",
+        lambda *_args, **_kwargs: called.append(1),
+    )
+    response = _batch(client, _login(client, allowed), [
+        _call("StudentService", "get_student", student_id),
+        _call("StudentService", "create_student", full_name="Never stored"),
+    ])
+    assert response.status_code == 422
+    assert response.json()["error"] == {"type": "WRITE_IN_BATCH"}
+    assert "answers" not in response.json() and called == []
+
+
+@pytest.mark.parametrize("calls", (
+    [], "calls", None, [{"service": "StudentService"}],
+    [_call("StudentService", "get_student", 1)] * 13,
+), ids=("none", "text", "null", "incomplete", "too many"))
+def test_a_malformed_batch_is_refused(rpc_client, calls) -> None:
+    client, allowed, *_ = rpc_client
+    response = _batch(client, _login(client, allowed), calls)
+    assert response.status_code == 422
+    assert response.json()["error"] == {"type": "INVALID_RPC_REQUEST"}
+
+
+def test_a_batch_has_the_limits_of_one_request(rpc_client) -> None:
+    client, allowed, *_ = rpc_client
+    token = _login(client, allowed)
+    large = _batch(client, token, [_call("StudentService", "get_student", "x" * 1024 * 1024)])
+    assert large.status_code == 413
+    nested: object = 1
+    for _ in range(70):
+        nested = [nested]
+    deep = {**_call("StudentService", "get_student", 1), "args": nested}
+    assert _batch(client, token, [deep]).status_code == 422
+
+
+def test_a_batch_needs_a_living_session(rpc_client) -> None:
+    client, allowed, *_ = rpc_client
+    calls = [_call("StudentService", "get_student", 1)]
+    assert _batch(client, None, calls).status_code == 401
+    token = _login(client, allowed)
+    assert _batch(client, token, calls).status_code == 200
+    with client.app.state.session_factory() as db:
+        user_id = db.query(User).filter(User.username == allowed).one().id
+    client.app.state.permission_service.set_user_active(user_id, False)
+    assert _batch(client, token, calls).status_code == 401
+
+
+def test_the_manifest_tells_how_many_calls_go_together(rpc_client) -> None:
+    client, allowed, *_ = rpc_client
+    token = _login(client, allowed)
+    limit = client.get(
+        "/api/v1/rpc/manifest", headers={"Authorization": f"Bearer {token}"}
+    ).json()["batch_limit"]
+    assert limit == 12
+    answer = _batch(client, token, [_call("StudentService", "get_student", 1)] * limit)
+    assert answer.status_code == 200 and len(answer.json()["answers"]) == limit

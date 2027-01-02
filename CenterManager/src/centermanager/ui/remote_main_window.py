@@ -27,6 +27,7 @@ from centermanager.ui.design_system.tokens import COLORS, FONT_FAMILY, SPACING, 
 from centermanager.ui.edit_access import NOT_PERMITTED_TEXT, can
 from centermanager.ui.main_window import MainWindow
 from centermanager.ui.new_data_line import NewDataLine
+from centermanager.ui.page_loading import PageLoader, load_page
 from centermanager.ui.remote_errors import SESSION_EXPIRED_TEXT
 from centermanager.ui.remote_login_dialog import RemoteLoginDialog
 from centermanager.ui.waiting_screen import WaitingScreen
@@ -134,7 +135,14 @@ class RemoteMainWindow(MainWindow):
             poller=None,
             **services,
         )
+        # Until start_page_loader: a page is filled as soon as it is opened.
+        self.page_loader: Optional[PageLoader] = None
         self._auto_refresh = AutoRefresh(self, self._event_bus)
+
+    def start_page_loader(self) -> None:
+        """From now on pages are read in the background (D-030)."""
+        self.page_loader = PageLoader(self, self._backend, self._event_bus)
+        self.page_loader.already_filled(self.home_page)
 
     # ===== Composition =====
 
@@ -248,7 +256,7 @@ class RemoteMainWindow(MainWindow):
         """Read the visible page again without leaving it."""
         page = self.central_stack.currentWidget()
         if page is self.home_page:
-            page.refresh()
+            load_page(page, always=True)
         else:
             page.reload_current_page()
 
@@ -282,7 +290,7 @@ class RemoteMainWindow(MainWindow):
         if self._leaving or not self._may_cut_off_unfinished_work("đăng xuất"):
             return
         self._leaving = True
-        self._auto_refresh.stop()
+        self._stop_reading()
         self.signing_out.emit()
         self.waiting_screen = WaitingScreen()
         self.waiting_screen.say(SIGNING_OUT_TEXT)
@@ -305,7 +313,12 @@ class RemoteMainWindow(MainWindow):
     def closeEvent(self, event) -> None:
         super().closeEvent(event)
         if event.isAccepted():  # The user may have chosen to stay.
-            self._auto_refresh.stop()
+            self._stop_reading()
+
+    def _stop_reading(self) -> None:
+        self._auto_refresh.stop()
+        if self.page_loader is not None:
+            self.page_loader.stop()
 
     def show_connection_problem(self, text: str) -> None:
         self.connection_banner.show_problem(text)

@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
 from centermanager.ui.application_shell import ApplicationTopBar
 from centermanager.ui.background import abandon_unfinished_work, unfinished_work
 from centermanager.ui.global_navigation import GlobalSidebar
+from centermanager.ui.page_loading import load_page
 from centermanager.ui.shared import AmbientBackground
 from centermanager.ui.design_system.tokens import COLORS, FONT_FAMILY, SPACING, TYPOGRAPHY
 from centermanager.ui.home import HomePage
@@ -1811,7 +1812,7 @@ class MainWindow(QMainWindow):
         self.records.forget_trail()
         self.global_sidebar.set_active("home")
         self.central_stack.setCurrentWidget(self.home_page)
-        self.home_page.refresh()
+        load_page(self.home_page)
         self.statusBar().showMessage("Home")
         self._update_waiting_status()
 

@@ -16,6 +16,7 @@ from centermanager.core.data_areas import DataArea
 from centermanager.services.class_service import ClassService
 from centermanager.services.session_service import SessionService
 from centermanager.services.class_timeline_service import ClassTimelineService
+from centermanager.ui.page_loading import Read
 from centermanager.ui.record_navigation import RecordNavigator
 from centermanager.ui.shared import StatisticGrid, SectionHeader, EmptyState, ActivityCard
 from centermanager.ui.shared.record_list import RecordList
@@ -92,6 +93,15 @@ class ClassDashboardPage(QWidget):
         container_layout.addStretch()
         scroll.setWidget(container)
         layout.addWidget(scroll)
+
+    def page_reads(self):
+        classes, = yield [Read(self._class_service, "list_classes")]
+        if classes is not None:
+            ids = [class_obj.id for class_obj in classes]
+            yield [
+                Read(self._session_service, "get_sessions_for_classes", ids),
+                Read(self._timeline_service, "get_timelines_for_classes", ids, limit=5),
+            ]
 
     def refresh(self) -> None:
         try:

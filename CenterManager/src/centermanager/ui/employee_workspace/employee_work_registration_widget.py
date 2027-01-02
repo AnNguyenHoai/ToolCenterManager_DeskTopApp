@@ -36,6 +36,7 @@ from centermanager.ui.employee_workspace.table_layout import (
     set_employee_row,
 )
 
+from centermanager.ui.page_loading import Read
 from centermanager.ui.shared.row_actions import RowAction, offer_row_actions
 from centermanager.ui.remote_errors import NOT_LOADED_TITLE, shown_by_main_window
 
@@ -132,6 +133,15 @@ def stored_block(service, employee_id, week_start, block_id):
     return next((block for block in blocks if block.id == block_id), None)
 
 
+def registration_reads(service, employee_id):
+    """What the widget reads, also before it exists."""
+    week_start = service.next_week()
+    return [
+        Read(service, "list_for_employee", employee_id, week_start),
+        Read(service, "get_period", week_start),
+    ]
+
+
 class EmployeeWorkRegistrationWidget(QWidget):
     """Employee self-service weekly availability registration."""
 
@@ -222,6 +232,9 @@ class EmployeeWorkRegistrationWidget(QWidget):
         self.table.itemSelectionChanged.connect(self._update_actions)
         offer_row_actions(self.table, self._row_actions)
         self.set_editable(self.editable)
+
+    def page_reads(self):
+        yield registration_reads(self.service, self.employee.id)
 
     def _range(self):
         start = self.service.next_week()

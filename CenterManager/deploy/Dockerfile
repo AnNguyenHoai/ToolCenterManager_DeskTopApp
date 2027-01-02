@@ -24,4 +24,5 @@ USER 10001:10001
 # One worker: the sign-in limits and the list of changes live in the memory of one process.
 # No --proxy-headers: only client_address.py decides whose address a request has.
 # Migrations are a step of cm.sh, never of a start.
-CMD ["uvicorn", "--factory", "centermanager_server.app:create_app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--no-proxy-headers"]
+# The app keeps an unused connection for 60 seconds, so the server must do so for longer.
+CMD ["uvicorn", "--factory", "centermanager_server.app:create_app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--no-proxy-headers", "--timeout-keep-alive", "75"]

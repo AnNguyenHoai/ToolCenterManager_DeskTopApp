@@ -18,6 +18,7 @@ from centermanager.core.clock import get_clock
 from centermanager.core.data_areas import DataArea
 from centermanager.services.finance_dashboard_service import FinanceDashboardService
 from centermanager.services.opening_balance import format_money
+from centermanager.ui.page_loading import Read
 from centermanager.ui.shared import StatisticGrid, DataTable, LoadingWidget, ChartCard, SectionHeader
 from centermanager.ui.design_system.foundation import Button, ButtonVariant, ComponentSize
 from centermanager.ui.design_system.tokens import COLORS, SPACING
@@ -172,6 +173,13 @@ class FinanceDashboardPage(QWidget):
         self.loading = LoadingWidget()
         self.loading.setVisible(False)
         layout.addWidget(self.loading)
+
+    def page_reads(self, *, target_date, period_start, period_end, period_configured):
+        yield [Read(
+            self._service, "get_dashboard_data", target_date=target_date,
+            period_start=period_start, period_end=period_end,
+            period_configured=period_configured,
+        )]
 
     def refresh(
         self,

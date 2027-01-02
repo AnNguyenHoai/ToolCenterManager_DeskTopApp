@@ -39,6 +39,7 @@ from centermanager.ui.design_system.feedback import ConfirmationDialog, Feedback
 from centermanager.ui.design_system.form_detail import DetailSection, EditStateBanner
 from centermanager.ui.design_system.foundation import Button, ButtonVariant, EmptyState, ErrorState, Tabs, Toolbar
 from centermanager.ui.design_system.tokens import SPACING
+from centermanager.ui.page_loading import Read, is_loading, load_page, together
 from centermanager.ui.parents import ParentCard, ParentDialog
 from centermanager.ui.student_workspace.documents_widget import DocumentsWidget
 from centermanager.ui.student_workspace.enrollment_widget import EnrollmentWidget
@@ -322,7 +323,7 @@ class StudentDetailPage(QWidget):
         if self._error_state is not None:
             self.content_state_stack.removeWidget(self._error_state)
             self._error_state.deleteLater()
-        retry_callback = self.refresh_current_student if retry and self._current_student_id is not None else self.back_clicked.emit
+        retry_callback = self._retry if retry and self._current_student_id is not None else self.back_clicked.emit
         self._error_state = ErrorState(
             title=title,
             description=message,
@@ -335,6 +336,55 @@ class StudentDetailPage(QWidget):
     def refresh_current_student(self) -> None:
         if self._current_student_id is not None:
             self.load_student(self._current_student_id)
+
+    def _retry(self) -> None:
+        self.open_student(self._current_student_id, always=True)
+
+    def open_student(self, student_id: int, *, always: bool = False) -> None:
+        """Load a student, in the background where that is possible."""
+        self._opened_student_id = student_id
+        load_page(
+            self, lambda: self.load_student(student_id),
+            subject=lambda: (student_id, self._shows_tab_of(student_id)),
+            reads=lambda: together(
+                [Read(self._student_service, "get_student", student_id)],
+                self._tab_reads(student_id),
+            ),
+            always=always,
+        )
+
+    def _shows_tab_of(self, student_id: int) -> bool:
+        """The tab in front may still hold the student before this one."""
+        return (
+            self._current_student is not None and self._current_student.id == student_id
+            and self.tab_widget.currentWidget() not in self._stale_tabs
+        )
+
+    def _tab_reads(self, student_id: int):
+        """What ``_load_current_tab`` reads."""
+        tab = self.tab_widget.currentWidget()
+        if tab is self.profile_tab:
+            yield [
+                Read(self._parent_service, "get_parents_for_student", student_id),
+                Read(self._summary_service, "get_summary", student_id),
+                Read(self._assessment_service, "get_latest_assessment", student_id),
+                Read(self._assessment_service, "get_assessments_for_student", student_id),
+                Read(self._timeline_service, "get_student_timeline", student_id),
+                Read(self._student_note_service, "get_notes_for_student", student_id),
+                Read(self._document_service, "get_documents_for_student", student_id),
+            ]
+        elif tab is self.enrollment_tab:
+            yield [
+                Read(self._enrollment_service, "get_student_history", student_id),
+                Read(self._class_service, "list_classes"),
+            ]
+        elif tab is self.finance_scroll_tab:
+            yield from self.financial_tab.reads_for(student_id)
+        elif tab is self.attendance_widget:
+            yield [
+                Read(self._attendance_service, "get_attendance_for_student", student_id),
+                Read(self._attendance_service, "get_attendance_rate_for_student", student_id),
+            ]
 
     def load_student(self, student_id: int) -> None:
         if student_id != self._current_student_id:
@@ -370,8 +420,18 @@ class StudentDetailPage(QWidget):
         self.choose_tab(self._finance_tab_index)
 
     def _on_tab_changed(self, _index: int) -> None:
-        if self._current_student is not None:
-            self._load_current_tab(self._current_student)
+        if is_loading(self):
+            # The answers on their way are for the tab that was in front.
+            self.open_student(self._opened_student_id, always=True)
+            return
+        student = self._current_student
+        tab = self.tab_widget.currentWidget()
+        if student is not None and tab in self._stale_tabs:
+            load_page(
+                self, lambda: self._load_current_tab(student),
+                subject=lambda: (student.id, self._shows_tab_of(student.id)),
+                reads=lambda: self._tab_reads(student.id), always=True, part=tab,
+            )
 
     def _load_current_tab(self, student: Student) -> None:
         """Load the visible tab; the others load when the user opens them."""

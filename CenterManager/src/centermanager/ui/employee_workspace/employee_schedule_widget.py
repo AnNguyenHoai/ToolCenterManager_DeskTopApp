@@ -41,6 +41,7 @@ from centermanager.ui.employee_workspace.table_layout import (
     set_employee_row,
 )
 
+from centermanager.ui.page_loading import Read
 from centermanager.ui.shared.row_actions import RowAction, offer_row_actions
 from centermanager.ui.remote_errors import NOT_LOADED_TITLE, shown_by_main_window
 from centermanager.ui.unsaved_line import found
@@ -258,6 +259,21 @@ class WeeklyAssignmentDialog(SavingDialog):
             self.end.time().toPython(),
             self.note.text().strip() or None,
         )
+
+
+def schedule_reads(service, employee_id, week_start, *, editable):
+    """What the widget reads for a week; a new one shows the next week."""
+    reads = [Read(service, "employee_week_state", employee_id, week_start)]
+    if editable:
+        reads += [
+            Read(service, "list_employee_week", employee_id, week_start),
+            Read(service, "registered_vs_scheduled", employee_id, week_start),
+        ]
+    else:
+        reads.append(Read(service, "list_official_employee_week", employee_id, week_start))
+    return reads + [
+        Read(service, "list_rules", employee_id), Read(service, "list_exceptions", employee_id),
+    ]
 
 
 class EmployeeScheduleWidget(QWidget):
@@ -674,6 +690,11 @@ class EmployeeScheduleWidget(QWidget):
             on_error=on_error,
             employee_id=self.employee.id,
             capability="schedule.view",
+        )
+
+    def page_reads(self):
+        yield schedule_reads(
+            self.service, self.employee.id, self._week_start, editable=self.editable
         )
 
     def refresh(self):

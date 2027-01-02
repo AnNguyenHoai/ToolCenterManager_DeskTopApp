@@ -22,7 +22,12 @@ def test_outstanding_ui_uses_operational_default_for_page_reload_and_export():
         ROOT / "src" / "centermanager" / "ui" / "finance_workspace" / "outstanding_list_page.py"
     ).read_text(encoding="utf-8")
 
-    assert source.count("hide_settled_inactive=True") >= 3
+    # One request for the page, used wherever it is read, and one for the CSV.
+    assert source.count("hide_settled_inactive=True") == 2
+    assert source.count("get_outstanding_page(**self._page_request())") == 2
+    assert "get_outstanding_page(" not in source.replace(
+        "get_outstanding_page(**self._page_request())", ""
+    )
 
 
 def test_explicit_paid_filter_can_reveal_settled_inactive_history():

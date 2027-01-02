@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
 """Work that would freeze the window, in a thread of its own.
 
-Only for the sign-in and for files in server mode, those made from what services return
-included (TECH-110c): every other service call stays on the GUI thread.
+For the sign-in, for what a page reads when it is opened (``page_loading``) and for files
+in server mode, those made from what services return included (TECH-110c). Every other
+service call stays on the GUI thread.
 """
 from __future__ import annotations
 

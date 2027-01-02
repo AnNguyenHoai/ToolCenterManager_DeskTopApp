@@ -27,6 +27,7 @@ from centermanager.ui.finance_workspace.wallet_transfer_detail_dialog import (
 from centermanager.ui.finance_workspace.wallet_transfer_form_dialog import (
     WALLET_LABELS, WalletTransferFormDialog,
 )
+from centermanager.ui.page_loading import Read, refresh_page
 from centermanager.ui.remote_errors import show_not_loaded, shown_by_main_window
 from centermanager.ui.shared import DataTable, TableDensity
 from centermanager.ui.shared.row_actions import RowAction, add_row_actions, run_main
@@ -85,7 +86,7 @@ class WalletTransferListPage(QWidget):
         row.addWidget(self.status_combo)
         row.addStretch()
         self.refresh_btn = SecondaryButton("Làm mới")
-        self.refresh_btn.clicked.connect(self.refresh)
+        self.refresh_btn.clicked.connect(lambda: refresh_page(self))
         row.addWidget(self.refresh_btn)
         self.export_btn = SecondaryButton("Xuất CSV")
         self.export_btn.clicked.connect(self._export_csv)
@@ -132,9 +133,8 @@ class WalletTransferListPage(QWidget):
 
     # ---- Reading ----
 
-    def refresh(self, *_args, period_start=None, period_end=None,
-                period_configured=None, period_closed=None, **_kwargs) -> None:
-        """The workspace passes its period; the button of the page reads the same again."""
+    def _take_scope(self, period_start=None, period_end=None,
+                    period_configured=None, period_closed=None, **_kwargs) -> None:
         if period_closed is not None:
             self._period_closed = bool(period_closed)
         if period_configured is False:
@@ -145,6 +145,18 @@ class WalletTransferListPage(QWidget):
             if (period_start, period_end) != (self._period_start, self._period_end):
                 self._current_page = 1
             self._period_start, self._period_end = period_start, period_end
+
+    def page_reads(self, **scope):
+        self._take_scope(**scope)
+        if self._period_start is not None and self._period_end is not None:
+            yield [
+                Read(self._service, "list_transfers", **self._page_request()),
+                Read(self._service, "sum_by_direction", self._period_start, self._period_end),
+            ]
+
+    def refresh(self, *_args, **scope) -> None:
+        """The workspace passes its period; the button of the page reads the same again."""
+        self._take_scope(**scope)
         self._load_page()
 
     def _filters(self) -> dict:
@@ -197,11 +209,14 @@ class WalletTransferListPage(QWidget):
             "Không tính vào thu hay chi."
         )
 
-    def _read_items(self):
-        return self._service.list_transfers(
-            **self._filters(), page=self._current_page, per_page=self._page_size,
+    def _page_request(self) -> dict:
+        return dict(
+            self._filters(), page=self._current_page, per_page=self._page_size,
             sort_by=self._sort_by, ascending=self._sort_ascending,
         )
+
+    def _read_items(self):
+        return self._service.list_transfers(**self._page_request())
 
     def show_not_loaded(self) -> None:
         self._transfers = []

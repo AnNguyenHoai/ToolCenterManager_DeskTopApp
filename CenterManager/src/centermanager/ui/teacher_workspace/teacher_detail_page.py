@@ -22,6 +22,7 @@ from centermanager.services.teacher_document_service import TeacherDocumentServi
 from centermanager.services.teacher_timeline_service import TeacherTimelineService
 from centermanager.ui.design_system import SectionHeader, PrimaryButton, SecondaryButton
 from centermanager.ui.design_system.foundation import ButtonVariant, EmptyState, Toolbar
+from centermanager.ui.page_loading import Read
 from centermanager.ui.shared import EntityHeader
 from centermanager.ui.design_system.tokens import COLORS, SPACING
 from centermanager.ui.teacher_workspace.teacher_form_dialog import TeacherFormDialog
@@ -234,6 +235,16 @@ class TeacherDetailPage(QWidget):
         self.classes_widget.setVisible(True)
         self.documents_widget.setVisible(True)
         self.timeline_widget.setVisible(True)
+
+    def reads_for(self, teacher_id: int):
+        """What ``load_teacher`` reads."""
+        found, *_others = yield [
+            Read(self._teacher_service, "get_teacher_with_details", teacher_id),
+            Read(self._document_service, "get_documents_for_teacher", teacher_id),
+            Read(self._timeline_service, "get_teacher_timeline", teacher_id),
+        ]
+        if found is None:
+            yield [Read(self._teacher_service, "get_archived_teacher", teacher_id)]
 
     def load_teacher(self, teacher_id: int) -> None:
         try:

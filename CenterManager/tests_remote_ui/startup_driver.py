@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
 runtime, server_url, username, password = sys.argv[1:5]
@@ -83,6 +84,13 @@ def sign_in(dialog) -> int:
 remote_app.RemoteLoginDialog.exec = sign_in
 
 
+def wait_for_the_page(window) -> None:
+    deadline = time.monotonic() + 30
+    while window.page_loader.is_loading() and time.monotonic() < deadline:
+        QApplication.processEvents()
+        time.sleep(0.005)
+
+
 def use_window(*_args) -> int:
     window = next(
         item for item in QApplication.topLevelWidgets()
@@ -91,9 +99,11 @@ def use_window(*_args) -> int:
     result["visible"] = window.isVisible()
     window._on_workspace_selected("student")
     window.student_workspace.navigate_to("students")
+    wait_for_the_page(window)
     result["students"] = window.student_workspace.list_page.data_table.table.rowCount()
     window._on_workspace_selected("class")
     window.class_workspace.navigate_to("classes")
+    wait_for_the_page(window)
     result["classes"] = window.class_workspace.list_page.data_table.table.rowCount()
     window.close()
     return 0

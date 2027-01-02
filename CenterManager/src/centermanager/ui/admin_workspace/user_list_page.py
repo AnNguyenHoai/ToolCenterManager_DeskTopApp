@@ -15,6 +15,7 @@ from centermanager.models.user import User
 from centermanager.services.permission_service import PermissionService, UserNotFoundError, UserLifecycleError
 from centermanager.ui.design_system import SearchBar, PrimaryButton, SecondaryButton
 from centermanager.ui.design_system.tokens import COLORS, SPACING
+from centermanager.ui.page_loading import Read, refresh_page
 from centermanager.ui.record_navigation import RecordNavigator
 from centermanager.ui.shared import DataTable, LoadingWidget
 from centermanager.ui.shared.row_actions import RowAction, add_row_actions
@@ -101,7 +102,7 @@ class UserListPage(QWidget):
         self.password_filter = QComboBox(); self.password_filter.addItem("Password: all", None)
         self.password_filter.addItem("Change required", True); self.password_filter.addItem("No change required", False)
         self.password_filter.currentIndexChanged.connect(self._apply_filters); toolbar_layout.addWidget(self.password_filter)
-        self.refresh_btn = SecondaryButton("🔄 Refresh"); self.refresh_btn.setFixedHeight(34); self.refresh_btn.clicked.connect(self.refresh); toolbar_layout.addWidget(self.refresh_btn)
+        self.refresh_btn = SecondaryButton("🔄 Refresh"); self.refresh_btn.setFixedHeight(34); self.refresh_btn.clicked.connect(lambda: refresh_page(self)); toolbar_layout.addWidget(self.refresh_btn)
         self.add_btn = PrimaryButton("+ Add User"); self.add_btn.setFixedHeight(34); self.add_btn.clicked.connect(self._show_add_dialog); toolbar_layout.addWidget(self.add_btn)
         layout.addWidget(toolbar)
         columns = [
@@ -115,6 +116,9 @@ class UserListPage(QWidget):
         self.data_table.context_menu_requested.connect(self._on_context_menu)
         layout.addWidget(self.data_table)
         self.loading = LoadingWidget(); self.loading.setVisible(False); layout.addWidget(self.loading)
+
+    def page_reads(self):
+        yield [Read(self._service, "get_all_users"), Read(self._service, "get_all_roles")]
 
     def refresh(self) -> None:
         self.loading.setVisible(True)

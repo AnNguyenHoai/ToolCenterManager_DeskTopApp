@@ -327,6 +327,7 @@ def _run_on_server(qapp: QApplication, server_url: str) -> Union[int, _Next]:
     def open_window() -> RemoteMainWindow:
         nonlocal window
         window = create_main_window(backend, event_bus, errors, server_name=server_name)
+        window.start_page_loader()
         window.show()
         return window
 

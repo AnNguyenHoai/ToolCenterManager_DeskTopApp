@@ -16,6 +16,7 @@ from centermanager.platform.context import PlatformContext
 from centermanager.platform.sync.events import ReloadRequired
 from centermanager.ui.design_system.feedback import FeedbackController
 from centermanager.ui.edit_access import server_mode
+from centermanager.ui.page_loading import load_page, refresh_page
 from centermanager.ui.record_navigation import go_back, note_origin
 from centermanager.ui.student_workspace.student_analytics_page import StudentAnalyticsPage
 from centermanager.ui.student_workspace.student_overview_page import StudentOverviewPage
@@ -142,11 +143,11 @@ class StudentWorkspaceShell(WorkspaceBase):
 
     def _on_feedback_action(self, action_id: str) -> None:
         routes = {
-            "student-list-refresh": self.list_page.refresh,
-            "student-detail-refresh": self.detail_page.refresh_current_student,
+            "student-list-refresh": lambda: refresh_page(self.list_page),
+            "student-detail-refresh": self.reload_current_page,
             "student-enrollment-refresh": self.detail_page.enrollment_widget.refresh,
             "student-attendance-refresh": self.detail_page.attendance_widget.refresh,
-            "student-analytics-refresh": self.analytics_page.refresh,
+            "student-analytics-refresh": lambda: refresh_page(self.analytics_page),
         }
         callback = routes.get(action_id)
         if callback is not None:
@@ -309,22 +310,22 @@ class StudentWorkspaceShell(WorkspaceBase):
             self.content_stack.setCurrentWidget(self.dashboard_page)
             self.nav.set_active_page("dashboard")
             self.header.set_context("Student Workspace", "Dashboard")
-            self.dashboard_page.refresh()
+            load_page(self.dashboard_page)
         elif page_id == "students":
             self.content_stack.setCurrentWidget(self.list_page)
             self.nav.set_active_page("students")
             self.header.set_context("Student Workspace", "Students")
-            self.list_page.refresh()
+            load_page(self.list_page)
         elif page_id == "overview":
             self.content_stack.setCurrentWidget(self.overview_page)
             self.nav.set_active_page("overview")
             self.header.set_context("Student Workspace", "Overview")
-            self.overview_page.refresh()
+            load_page(self.overview_page)
         elif page_id == "analytics":
             self.content_stack.setCurrentWidget(self.analytics_page)
             self.nav.set_active_page("analytics")
             self.header.set_context("Student Workspace", "Analytics")
-            self.analytics_page.refresh()
+            load_page(self.analytics_page)
 
     def visible_page(self):
         """The page in front, for the automatic refresh."""
@@ -333,10 +334,10 @@ class StudentWorkspaceShell(WorkspaceBase):
     def reload_current_page(self) -> None:
         """Read the visible page again without leaving it."""
         page = self.content_stack.currentWidget()
-        if page is self.detail_page:
-            self.refresh_current_student()
-        else:
-            page.refresh()
+        if page is not self.detail_page:
+            refresh_page(page)
+        elif self._current_student_id is not None:
+            self.detail_page.open_student(self._current_student_id, always=True)
 
     def _on_mode_changed(self, event: ModeChanged) -> None:
         mode = event.mode if isinstance(event.mode, str) else event.mode.value
@@ -423,7 +424,7 @@ class StudentWorkspaceShell(WorkspaceBase):
     def _on_student_selected(self, student_id: int) -> None:
         note_origin(self, student_id)
         self._current_student_id = student_id
-        self.detail_page.load_student(student_id)
+        self.detail_page.open_student(student_id)
         self.content_stack.setCurrentWidget(self.detail_page)
         self.nav.set_active_page("students")
         self.header.set_context("Student Workspace", "Student Detail")

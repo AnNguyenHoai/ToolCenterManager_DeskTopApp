@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
 )
 
 from centermanager.ui.edit_access import server_mode
+from centermanager.ui.page_loading import load_page, refresh_page
 from centermanager.ui.workspace_navigation import WorkspaceNavigation
 from centermanager.ui.workspace_header import WorkspaceHeader
 from centermanager.ui.record_navigation import go_back, note_origin
@@ -117,17 +118,17 @@ class TeacherWorkspaceShell(QWidget):
             self.content_stack.setCurrentWidget(self.dashboard_page)
             self.nav.set_active_page("dashboard")
             self.header.set_context("Teacher Workspace", "Dashboard")
-            self.dashboard_page.refresh()
+            load_page(self.dashboard_page)
         elif page_id == "teachers":
             self.content_stack.setCurrentWidget(self.list_page)
             self.nav.set_active_page("teachers")
             self.header.set_context("Teacher Workspace", "Teachers")
-            self.list_page.refresh()
+            load_page(self.list_page)
 
     def _on_teacher_selected(self, teacher_id: int) -> None:
         note_origin(self, teacher_id)
         self._current_teacher_id = teacher_id
-        self.detail_page.load_teacher(teacher_id)
+        self._open_teacher(teacher_id)
         self.content_stack.setCurrentWidget(self.detail_page)
         self.nav.set_active_page("teachers")
         self.header.set_context("Teacher Workspace", "Teacher Detail")
@@ -161,9 +162,16 @@ class TeacherWorkspaceShell(QWidget):
         page = self.content_stack.currentWidget()
         if page is self.detail_page:
             if self._current_teacher_id is not None:
-                page.load_teacher(self._current_teacher_id)
+                self._open_teacher(self._current_teacher_id, always=True)
         else:
-            page.refresh()
+            refresh_page(page)
+
+    def _open_teacher(self, teacher_id: int, *, always: bool = False) -> None:
+        load_page(
+            self.detail_page, lambda: self.detail_page.load_teacher(teacher_id),
+            subject=teacher_id, reads=lambda: self.detail_page.reads_for(teacher_id),
+            always=always,
+        )
 
     def _refresh_teacher_views(self) -> None:
         if server_mode():

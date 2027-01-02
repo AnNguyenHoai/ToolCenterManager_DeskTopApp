@@ -106,7 +106,7 @@ def test_ep_prototype_02_navigation_returns_to_home():
     go_home = _method(class_node, "_go_home")
     source = ast.get_source_segment(_read(MAIN_WINDOW_PATH), go_home) or ""
     assert "self.central_stack.setCurrentWidget(self.home_page)" in source
-    assert "self.home_page.refresh()" in source
+    assert "load_page(self.home_page)" in source  # calls its refresh()
 
 
 def test_ep_prototype_02_shell_keeps_business_crud_out_of_workspace_selection():

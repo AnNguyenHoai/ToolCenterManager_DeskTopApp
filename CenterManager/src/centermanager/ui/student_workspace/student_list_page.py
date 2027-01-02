@@ -30,6 +30,7 @@ from centermanager.ui.design_system.form_detail import EditStateBanner
 from centermanager.ui.design_system.foundation import ButtonVariant, Toolbar
 from centermanager.ui.design_system.state_patterns import EmptySearchState
 from centermanager.ui.design_system.tokens import SPACING
+from centermanager.ui.page_loading import Read, refresh_page
 from centermanager.ui.shared import BulkActionBar, DataTable, SearchToolbar, TableDensity
 from centermanager.ui.shared.row_actions import RowAction, add_row_actions
 from centermanager.ui.students.student_filter_dialog import StudentFilterDialog
@@ -145,7 +146,7 @@ class StudentListPage(WorkspaceBase):
         # execute exactly one server refresh instead of one refresh per control.
         self.search_bar.clear_btn.clicked.disconnect(self.search_bar.clear)
         self.search_bar.clear_btn.clicked.connect(self._clear_toolbar_filters)
-        self.refresh_btn = toolbar.add_action("Refresh", self.refresh, variant=ButtonVariant.SECONDARY)
+        self.refresh_btn = toolbar.add_action("Refresh", lambda: refresh_page(self), variant=ButtonVariant.SECONDARY)
         self.import_btn = toolbar.add_action("Import", self.show_import_dialog, variant=ButtonVariant.SECONDARY)
         self.export_btn = toolbar.add_action("Export", self.export_students, variant=ButtonVariant.SECONDARY)
         self.add_btn = toolbar.add_action("Add student", self.show_add_dialog, variant=ButtonVariant.PRIMARY)
@@ -251,6 +252,27 @@ class StudentListPage(WorkspaceBase):
             assessment_status=assessment_map.get(filters.get("assessment", "")),
         )
 
+    def _page_request(self) -> dict:
+        criteria = self._toolbar_filter_values()
+        return dict(
+            search_text=self.search_bar.text().strip(),
+            status=criteria.status,
+            enrollment_status=criteria.enrollment_status,
+            assessment_status=criteria.assessment_status,
+            page=self._current_page,
+            per_page=self._page_size,
+            sort_by=self._sort_key or "student_code",
+            ascending=self._sort_asc,
+        )
+
+    def page_reads(self):
+        if self._advanced_filter_active and self._advanced_filter_criteria is not None:
+            yield [Read(
+                self._filter_service, "filter_students", self._advanced_filter_criteria
+            )]
+        else:
+            yield [Read(self._student_service, "search_students_page", **self._page_request())]
+
     def refresh(self) -> None:
         """Refresh the current view without discarding the user's list context."""
         if self._advanced_filter_active and self._advanced_filter_criteria is not None:
@@ -275,31 +297,12 @@ class StudentListPage(WorkspaceBase):
         self._selected_ids = []
         self._update_bulk_bar()
         try:
-            criteria = self._toolbar_filter_values()
             self._filters_active = any(value for value in self.search_bar.filters().values())
-            items, total = self._student_service.search_students_page(
-                search_text=self.search_bar.text().strip(),
-                status=criteria.status,
-                enrollment_status=criteria.enrollment_status,
-                assessment_status=criteria.assessment_status,
-                page=self._current_page,
-                per_page=self._page_size,
-                sort_by=self._sort_key or "student_code",
-                ascending=self._sort_asc,
-            )
+            items, total = self._student_service.search_students_page(**self._page_request())
             max_page = max(1, (total + self._page_size - 1) // self._page_size)
             if self._current_page > max_page:
                 self._current_page = max_page
-                items, total = self._student_service.search_students_page(
-                    search_text=self.search_bar.text().strip(),
-                    status=criteria.status,
-                    enrollment_status=criteria.enrollment_status,
-                    assessment_status=criteria.assessment_status,
-                    page=self._current_page,
-                    per_page=self._page_size,
-                    sort_by=self._sort_key or "student_code",
-                    ascending=self._sort_asc,
-                )
+                items, total = self._student_service.search_students_page(**self._page_request())
             self._filtered = list(items)
             self._total_rows = total
             self._populate_table(server_side=True)
@@ -308,7 +311,7 @@ class StudentListPage(WorkspaceBase):
             self.data_table.set_error(
                 "Student records could not be loaded.",
                 title="Unable to load students",
-                retry_callback=self.refresh,
+                retry_callback=lambda: refresh_page(self),
             )
             self._feedback.system_error(
                 exc,

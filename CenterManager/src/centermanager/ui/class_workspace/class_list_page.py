@@ -18,6 +18,7 @@ from centermanager.services.class_service import ClassService
 from centermanager.services.class_timeline_service import ClassTimelineService
 from centermanager.services.teacher_assignment_service import TeacherAssignmentService
 from centermanager.ui.design_system.foundation import ButtonVariant, Toolbar
+from centermanager.ui.page_loading import Read, refresh_page
 from centermanager.ui.shared.row_actions import RowAction, add_row_actions
 from centermanager.ui.shared import (
     BulkActionBar, DataTable, LoadingWidget, SearchToolbar, TableDensity
@@ -94,7 +95,7 @@ class ClassListPage(QWidget):
         toolbar.add_widget(self.search_bar, align="start")
 
         self.refresh_btn = toolbar.add_action(
-            "Refresh", self.refresh, variant=ButtonVariant.SECONDARY
+            "Refresh", lambda: refresh_page(self), variant=ButtonVariant.SECONDARY
         )
         self.add_btn = toolbar.add_action(
             "Add Class", self.show_add_dialog, variant=ButtonVariant.PRIMARY
@@ -140,12 +141,23 @@ class ClassListPage(QWidget):
         self.loading.setVisible(False)
         layout.addWidget(self.loading)
 
+    @staticmethod
+    def _ids_in_use(classes) -> List[int]:
+        return [item.id for item in classes if item.deleted_at is None]
+
+    def page_reads(self):
+        classes, = yield [Read(self._class_service, "list_classes", include_archived=True)]
+        if classes is not None:
+            yield [Read(
+                self._class_service, "get_contract_alerts", self._ids_in_use(classes)
+            )]
+
     def refresh(self) -> None:
         self.loading.setVisible(True)
         try:
             self._classes = self._class_service.list_classes(include_archived=True)
             self._alerts = self._class_service.get_contract_alerts(
-                [item.id for item in self._classes if item.deleted_at is None]
+                self._ids_in_use(self._classes)
             )
             self._apply_filters_and_sort()
         except Exception as e:

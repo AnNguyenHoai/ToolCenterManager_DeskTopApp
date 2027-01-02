@@ -3,6 +3,7 @@ from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QWidget,QVBoxLayout,QHBoxLayout,QComboBox
 from centermanager.ui.design_system import SearchBar, SecondaryButton
 from centermanager.ui.edit_access import server_mode
+from centermanager.ui.page_loading import Read, refresh_page
 from centermanager.ui.remote_errors import show_not_loaded, shown_by_main_window
 from centermanager.ui.shared import DataTable
 from centermanager.ui.shared.row_actions import RowAction, offer_row_actions
@@ -26,7 +27,7 @@ class AuditLogPage(QWidget):
         bar=QHBoxLayout(); self.search_bar=SearchBar('Search audit trail...'); self.search_bar.text_changed.connect(self._on_search)
         self.module_filter=QComboBox(); self.module_filter.addItems(['All modules','admin','system']); self.module_filter.currentTextChanged.connect(self._on_filter)
         self.result_filter=QComboBox(); self.result_filter.addItems(['All results','success','failed']); self.result_filter.currentTextChanged.connect(self._on_filter)
-        self.refresh_btn=SecondaryButton('🔄 Refresh'); self.refresh_btn.clicked.connect(self.refresh)
+        self.refresh_btn=SecondaryButton('🔄 Refresh'); self.refresh_btn.clicked.connect(lambda: refresh_page(self))
         for w in (self.search_bar,self.module_filter,self.result_filter,self.refresh_btn): bar.addWidget(w)
         l.addLayout(bar)
         # A server sends one page at a time, newest first; ordering that page alone would mislead.
@@ -39,6 +40,18 @@ class AuditLogPage(QWidget):
     def _row_actions(self,row):
         log=self.data_table.row_data(row)['_log']
         return [RowAction('Xem chi tiết',lambda: AuditLogDetailDialog(log,self).exec(),main=True)]
+    def _page_request(self, page, size):
+        module=self.module_filter.currentText(); result=self.result_filter.currentText()
+        return dict(
+            search_text=self.search_bar.text().strip() or None,
+            module=None if module=='All modules' else module,
+            result=None if result=='All results' else result,
+            page=page, per_page=size,
+        )
+    def page_reads(self):
+        yield [Read(
+            self._service, "search_logs_page", **self._page_request(1, self.data_table.page_size)
+        )]
     def refresh(self):
         if server_mode(): self._load_page()
         else: self._logs=self._service.list_logs(limit=500); self._apply()
@@ -51,15 +64,9 @@ class AuditLogPage(QWidget):
     def _load_page(self, page=1, page_size=None):
         """Read one page of the records that match the filters; the server searches."""
         self._search_debounce.stop()
-        module=self.module_filter.currentText(); result=self.result_filter.currentText()
         size=page_size or self.data_table.page_size
         try:
-            logs,total=self._service.search_logs_page(
-                search_text=self.search_bar.text().strip() or None,
-                module=None if module=='All modules' else module,
-                result=None if result=='All results' else result,
-                page=page, per_page=size,
-            )
+            logs,total=self._service.search_logs_page(**self._page_request(page, size))
         except Exception as exc:
             if not shown_by_main_window(exc): raise
             show_not_loaded(self.data_table); return

@@ -469,6 +469,7 @@ def test_unsaved_input_is_asked_about(app, leave, button) -> None:
         window = app.window
         window._on_workspace_selected("admin")
         window.admin_workspace.navigate_to("settings")
+        app.settle()
         edit = window.admin_workspace.settings_page.findChildren(QLineEdit)[0]
         edit.setText("Typed but not saved")
         app.answer(QMessageBox, press("Ở lại"))

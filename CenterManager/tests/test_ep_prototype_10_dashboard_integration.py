@@ -88,7 +88,7 @@ def test_ep_prototype_10_main_window_owns_application_workspace_routing():
     assert "finance.view" in selected_source
     assert "user.manage" in selected_source
     assert "central_stack.setCurrentWidget" in selected_source
-    assert "home_page.refresh" in go_home_source
+    assert "load_page(self.home_page)" in go_home_source  # calls its refresh()
 
 
 def test_ep_prototype_10_no_parallel_application_router_is_introduced():

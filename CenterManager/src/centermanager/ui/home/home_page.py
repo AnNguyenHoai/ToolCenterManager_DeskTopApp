@@ -37,6 +37,7 @@ from centermanager.ui.design_system.tokens import (
     TYPOGRAPHY,
 )
 from centermanager.ui.home.workspace_card import WorkspaceCard
+from centermanager.ui.page_loading import Read, load_page
 
 logger = logging.getLogger(__name__)
 
@@ -263,7 +264,10 @@ class HomePage(QWidget):
         return panel
 
     def _on_refresh_clicked(self) -> None:
-        self.refresh(force=True)
+        load_page(self, lambda: self.refresh(force=True), always=True)
+
+    def page_reads(self):
+        yield [Read(self._service, "get_workspace_summaries")]
 
     def refresh(self, *, force: bool = False) -> None:
         try:

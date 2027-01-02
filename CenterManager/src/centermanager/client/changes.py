@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import logging
+import math
 import threading
+import time
 from collections.abc import Callable
 from urllib.parse import quote
 
@@ -42,6 +44,7 @@ class ChangePoller:
         self._stopped = threading.Event()
         # Held while publishing, so nothing is published after stop() returned.
         self._publishing = threading.RLock()
+        self._last_answer = -math.inf
         # A daemon, so a request without an answer does not keep the application open.
         self._thread = threading.Thread(target=self._run, name="ChangePoller", daemon=True)
 
@@ -52,6 +55,11 @@ class ChangePoller:
         """Publish nothing more; does not wait for a request on its way."""
         with self._publishing:
             self._stopped.set()
+
+    def is_up_to_date(self) -> bool:
+        """Whether the server has answered lately, so no change can have gone unnoticed."""
+        silence = time.monotonic() - self._last_answer
+        return not self._stopped.is_set() and silence <= 2.5 * self._interval
 
     def is_running(self) -> bool:
         """After stop() too, while a request is still on its way."""
@@ -78,6 +86,7 @@ class ChangePoller:
                 if areas:
                     self._publish(ServerDataChanged(areas))
                 self._since = mark
+                self._last_answer = time.monotonic()
 
     def _ask(self) -> tuple[str, frozenset[DataArea]]:
         path = "/api/v1/changes"
