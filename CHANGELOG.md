@@ -5,6 +5,7 @@
 ## [Unreleased]
 
 ### Changed
+- TECH-115b (PR #157, `2337ae9`): lưu, tìm, lọc, sắp xếp, lật trang, mở hộp thoại và mọi thao tác ghi khác của app client–server chờ server ở luồng nền; nút vừa bấm đổi thành "Đang …" và bị khóa, bấm đúp chỉ ghi một lần, hộp thoại hiện ngay. Theo số đo của PR ở độ trễ 150 ms, lần đứng hình lâu nhất qua 73 thao tác từ 4,06 s còn 0,14 s. Trang đã rời đi không còn làm trống trang đang mở. Không migration.
 - TECH-115a (PR #156, `d13cf27`): app client–server mở trang không còn đứng hình. Trang đọc dữ liệu ở luồng nền, gộp nhiều lần đọc thành một lượt (`POST /api/v1/rpc/batch`), trang không đổi thì không đọc lại; có vạch chạy, khung xám và hiệu ứng mờ dần. Ở độ trễ 150 ms, hồ sơ học sinh đứng hình từ 1,58 s còn 0,13 s. Không migration. Khi phát hành phải cập nhật server trước máy trạm.
 - 2027-01-02 — Phát hành bản thử `v1.0.0-rc3` từ commit `2eb5e22`: gồm #137, #139, #140, #141, #145, #147. Server phải cập nhật trước, rồi mọi máy trạm; đặt `CM_SERVER_MIN_CLIENT_VERSION=1.0.0-rc3`. Không có thay đổi cấu trúc database. (PR #151)
 - 2027-01-02 — FEAT-021: một cửa sổ buổi học, chỉ còn tiêu đề, ngày giờ và điểm danh; bỏ nhận xét, học sinh nổi bật và PDF từng buổi khỏi giao diện, dữ liệu cũ giữ nguyên. (Issue #141, PR #150)
