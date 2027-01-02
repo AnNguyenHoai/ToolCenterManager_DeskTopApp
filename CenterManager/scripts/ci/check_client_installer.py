@@ -32,7 +32,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / "src")]
 
 NAME = "CenterManager Online"
 NEWER = "99.0.0"
-LOGIN, ADDRESS, MAIN = "CenterManager - Đăng nhập", "CenterManager - Máy chủ", "AnTechKids - Management App"
+LOGIN, ADDRESS, MAIN = "AnTechKids - Đăng nhập", "AnTechKids - Máy chủ", "AnTechKids - Management App"
 APP = Path(os.environ["LOCALAPPDATA"]) / "Programs" / NAME
 CONFIG = APP / "runtime" / "Config" / "config.json"
 UNINSTALL_KEY = (
