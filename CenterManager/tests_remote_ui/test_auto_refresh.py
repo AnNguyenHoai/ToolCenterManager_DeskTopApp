@@ -296,11 +296,11 @@ def test_the_diagnostics_detail_stays(desktop, monkeypatch, no_pause) -> None:
     page = window.open_page("finance", "diagnostics")
     assert len(page._findings) >= 2
     page._show_detail(1)
-    detail = page.detail_label.text().split("As of")[0]
+    detail = page.detail_label.text().split("Tính tới")[0]
     reloads = _reloads(window, monkeypatch)
     _others_change(window, A.FINANCE)
     _wait(lambda: reloads)
-    assert page.detail_label.text().split("As of")[0] == detail
+    assert page.detail_label.text().split("Tính tới")[0] == detail
 
 
 # ----- When it has to wait -----
