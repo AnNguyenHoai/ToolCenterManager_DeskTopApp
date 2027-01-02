@@ -43,6 +43,7 @@ class SectionHeader(QWidget):
         copy.setSpacing(2)
         self.title_label = QLabel(title, self)
         self.title_label.setObjectName("SharedSectionTitle")
+        self.title_label.setMinimumWidth(1)  # A long title does not widen the page.
         copy.addWidget(self.title_label)
 
         self.subtitle_label = QLabel(subtitle or "", self)
