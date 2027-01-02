@@ -223,3 +223,9 @@
 - **Phương án không chọn (B):** giữ đăng ký ca và xếp lịch để biết ai rảnh, nhưng không cần duyệt: đăng ký xong là dùng được. Chỉ bảng công tuần cần duyệt.
 - **Cách thực hiện (Reviewer chọn):** không dùng duyệt từng dòng và khóa tháng; giữ chức năng xóa nhân viên ở Quản trị.
 - **Thực hiện:** FEAT-022, trong #101. #100 và #102 không đổi phạm vi.
+
+## D-030 — App đọc và ghi server ở luồng nền
+- **Ngày:** 2027-01-02 · **Trạng thái:** PROPOSED — chờ PO duyệt
+- **Bối cảnh:** TECH-106 chọn gọi server ngay trên luồng giao diện cho đơn giản. Khi dùng thật qua Internet, mỗi lần mở trang cửa sổ đứng hình theo số lần gọi × độ trễ.
+- **Đề xuất (Reviewer):** mỗi trang khai báo các lần đọc; luồng nền đọc gộp một lượt; code hiện có của trang lấy kết quả có sẵn. Trang chưa có gì thay đổi thì không đọc lại. Hộp thoại ghi ở luồng nền. Không viết lại các trang.
+- **Đổi lại:** trang đã mở có thể cũ hơn server vài giây, như hiện nay khi đứng yên ở một trang. Quy tắc không ghi đè nhau (D-017) không đổi.
