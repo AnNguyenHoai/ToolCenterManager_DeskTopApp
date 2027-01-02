@@ -20,6 +20,10 @@ from desktop_app import DesktopApp, button
 from test_rpc_reads import PASSWORD
 
 CREATE_INCOME = "IncomeService.create_income"
+READS_OF_THE_INCOME_PAGE = {
+    "FinancePeriodService.list_resolved_periods", "FinancePeriodService.is_period_closed",
+    "IncomeService.list_incomes", "IncomeService.sum_incomes",
+}
 TUITION, SPENT = Decimal("200000"), Decimal("50000")
 
 
@@ -201,7 +205,10 @@ def test_a_payment_whose_answer_was_lost_is_saved_once(
         app.answer(QMessageBox, answer_box)
         app.start_action()
         dialog.save_btn.click()
-        assert app.transport.sent == [CREATE_INCOME]
+        # "Tải lại" reads the page behind the form at once, in a thread of its own.
+        sent, *reads = app.transport.sent
+        assert sent == CREATE_INCOME
+        assert set(reads) <= (READS_OF_THE_INCOME_PAGE if reload_first else set())
         assert dialog.isVisible() and dialog.unsaved_line.text() == OUTCOME_UNKNOWN_TEXT
         assert asked == [OUTCOME_UNKNOWN_TEXT]
         dialog.save_btn.click()
