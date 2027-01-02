@@ -7,10 +7,11 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import QApplication, QDialog
+from PySide6.QtWidgets import QDialog
 from shiboken6 import isValid
 
 from centermanager.ui import background_action
+from centermanager.ui.find_widgets import top_level_widgets
 from desktop_app import DesktopApp, until
 
 LATEST_SIGN = 150  # ms
@@ -126,7 +127,7 @@ class Watch:
         self._timer.start()
 
     def _sign(self) -> str:
-        for window in QApplication.topLevelWidgets():
+        for window in top_level_widgets():
             if window.objectName() == "DialogStandIn" and window.isVisible():
                 return "hộp thoại khung xám"
         for action in background_action._unanswered:

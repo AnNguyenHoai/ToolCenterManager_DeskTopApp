@@ -309,8 +309,8 @@ def _another_student(database) -> int:
 
 def _covers(page) -> list[QWidget]:
     return [
-        item for item in widgets_in(page, QWidget)
-        if item.objectName() == "PageLoadingCover" and item.isVisible()
+        item for item in widgets_in(page, QWidget, "PageLoadingCover")
+        if item.isVisible()
     ]
 
 
@@ -451,9 +451,13 @@ def test_a_tab_left_for_one_student_shows_only_the_next_one(link, database) -> N
         app.students.show_student(second_id)
         deadline = time.monotonic() + 5
         while page_loading.is_loading(page) or _covers(page):
-            assert time.monotonic() < deadline
+            assert time.monotonic() < deadline, (
+                page_loading.is_loading(page), _covers(page), app.transport.waited_for,
+                QApplication.activeModalWidget(), QApplication.activePopupWidget(),
+            )
             assert not [text for text in _on_screen(page) if parent in text]
             QApplication.processEvents()
+            time.sleep(0.001)  # The slow line to the server is another thread of this process.
         assert not [text for text in _content(page.aside) if parent in text]
         page.tab_widget.setCurrentWidget(page.enrollment_tab)
         _uncovered(app, page)

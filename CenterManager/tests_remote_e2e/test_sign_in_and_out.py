@@ -8,7 +8,7 @@ import time
 import pytest
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QDialog, QLabel, QLineEdit, QMessageBox, QPushButton
+from PySide6.QtWidgets import QDialog, QLabel, QLineEdit, QMessageBox, QPushButton
 from sqlalchemy import func, select, update
 
 import centermanager.remote_app as remote_app
@@ -18,7 +18,7 @@ from centermanager.core.current_user import get_current_user
 from centermanager.models.user import User
 from centermanager.ui.change_password_dialog import ChangePasswordDialog
 from centermanager.ui.edit_access import server_mode
-from centermanager.ui.find_widgets import widgets_in
+from centermanager.ui.find_widgets import top_level_widgets, widgets_in
 from centermanager.ui.home.home_page import HomePage
 from centermanager.ui.remote_login_dialog import (
     LOADING_TEXT,
@@ -166,7 +166,7 @@ def test_there_is_always_a_window_until_home_is_shown(app, monkeypatch) -> None:
     build = remote_app.create_main_window
 
     def create(*args, **kwargs):
-        dialog = next(w for w in QApplication.topLevelWidgets()
+        dialog = next(w for w in top_level_widgets()
                       if isinstance(w, RemoteLoginDialog) and w.isVisible())
         screen = dialog.waiting_screen
         assert screen.isVisible() and screen.spinner.isVisible()
@@ -184,7 +184,7 @@ def test_there_is_always_a_window_until_home_is_shown(app, monkeypatch) -> None:
 
     def done(dialog, result) -> None:
         assert any(
-            w.isVisible() for w in QApplication.topLevelWidgets() if isinstance(w, RemoteMainWindow)
+            w.isVisible() for w in top_level_widgets() if isinstance(w, RemoteMainWindow)
         )
         close(dialog, result)
 
@@ -398,7 +398,7 @@ def test_the_next_user_sees_nothing_of_the_one_before(server, database) -> None:
         assert not first["file"].exists()
         assert get_current_user().username == "teacher"
         assert [
-            type(w).__name__ for w in QApplication.topLevelWidgets()
+            type(w).__name__ for w in top_level_widgets()
             if isinstance(w, (RemoteMainWindow, QDialog)) and w.isVisible()
         ] == ["RemoteMainWindow"]
         sent = len(first["transport"].sent), first["transport"].asked_for_changes

@@ -18,6 +18,7 @@ from shiboken6 import isValid
 
 from centermanager.events.server_events import ServerDataChanged
 from centermanager.ui.background import action_is_waiting
+from centermanager.ui.find_widgets import top_level_widgets
 from centermanager.ui.view_state import ViewState
 
 if TYPE_CHECKING:
@@ -74,7 +75,7 @@ class AutoRefresh(QObject):
     @staticmethod
     def _open_dialogs() -> list[QDialog]:
         return [
-            item for item in QApplication.topLevelWidgets()
+            item for item in top_level_widgets()
             if isinstance(item, QDialog) and item.isVisible()
         ]
 

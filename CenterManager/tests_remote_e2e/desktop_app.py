@@ -30,7 +30,7 @@ from centermanager.client import HTTPTransport
 from centermanager.core.config import Config
 from centermanager.core.current_user import set_current_user
 from centermanager.ui import background_action
-from centermanager.ui.find_widgets import widgets_in
+from centermanager.ui.find_widgets import top_level_widgets, widgets_in
 from centermanager.ui.remote_login_dialog import RemoteLoginDialog
 from centermanager.ui.remote_main_window import RemoteMainWindow
 
@@ -307,7 +307,7 @@ class DesktopApp:
 
         def work() -> int:
             self.window = next(
-                item for item in QApplication.topLevelWidgets()
+                item for item in top_level_widgets()
                 if isinstance(item, RemoteMainWindow) and item.isVisible()
             )
             # Until here the waiting screen of the sign-in was in front.

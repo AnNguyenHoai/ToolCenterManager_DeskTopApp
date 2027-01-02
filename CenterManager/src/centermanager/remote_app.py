@@ -52,6 +52,7 @@ from centermanager.ui.design_system.desktop import (
     WindowPlace, place_first_window, use_app_style,
 )
 from centermanager.ui.edit_access import use_server_permissions
+from centermanager.ui.find_widgets import top_level_widgets
 from centermanager.ui.remote_errors import RemoteErrorPresenter
 from centermanager.ui.remote_login_dialog import RemoteLoginDialog
 from centermanager.ui.remote_main_window import RemoteMainWindow
@@ -335,7 +336,7 @@ def _run_on_server(qapp: QApplication, server_url: str, stage: _Stage) -> Union[
     Everything that belongs to a session is made here, so nothing of it is left for the
     next one.
     """
-    others = set(QApplication.topLevelWidgets())
+    others = set(top_level_widgets())
     transport = HTTPTransport(server_url, APPLICATION_VERSION)
     server_name = server_display_name(server_url)
     event_bus = EventBus()
@@ -387,7 +388,7 @@ def _run_on_server(qapp: QApplication, server_url: str, stage: _Stage) -> Union[
         if backend.user is not None:
             sign_outs.start(backend.end_session())
         if window is not None and window.signed_out:
-            _delete_windows(set(QApplication.topLevelWidgets()) - others)
+            _delete_windows(set(top_level_widgets()) - others)
         use_server_permissions(None)
         reset_clock()
         close_private_files()

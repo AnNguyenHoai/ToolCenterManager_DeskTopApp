@@ -91,9 +91,11 @@ class _WriteHandoffUiRefreshBarrier(QObject):
 
         # The barrier intentionally avoids importing MainWindow here. That
         # would create a platform -> UI import cycle during application startup.
+        from centermanager.ui.find_widgets import top_level_widgets
+
         windows = [
             widget
-            for widget in app.topLevelWidgets()
+            for widget in top_level_widgets()
             if hasattr(widget, "central_stack") and hasattr(widget, "student_workspace")
         ]
         if not windows:

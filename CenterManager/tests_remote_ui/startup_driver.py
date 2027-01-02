@@ -43,6 +43,7 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 import centermanager.app as app  # noqa: E402
 import centermanager.remote_app as remote_app  # noqa: E402
 from centermanager.database import engine as local_engine  # noqa: E402
+from centermanager.ui.find_widgets import top_level_widgets
 
 result: dict = {"called": []}
 
@@ -93,7 +94,7 @@ def wait_for_the_page(window) -> None:
 
 def use_window(*_args) -> int:
     window = next(
-        item for item in QApplication.topLevelWidgets()
+        item for item in top_level_widgets()
         if isinstance(item, remote_app.RemoteMainWindow)
     )
     result["visible"] = window.isVisible()
