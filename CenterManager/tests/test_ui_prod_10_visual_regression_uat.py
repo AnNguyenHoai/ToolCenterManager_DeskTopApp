@@ -144,8 +144,9 @@ def _semantic_snapshot(gallery: VisualRegressionGallery) -> dict[str, object]:
 
 
 def _sampled_color_count(image: QImage) -> int:
-    step_x = max(1, image.width() // 80)
-    step_y = max(1, image.height() // 45)
+    # Close enough together that a control moved by a pixel does not change the verdict.
+    step_x = max(1, image.width() // 320)
+    step_y = max(1, image.height() // 180)
     colors = {
         image.pixelColor(x, y).rgba()
         for x in range(0, image.width(), step_x)

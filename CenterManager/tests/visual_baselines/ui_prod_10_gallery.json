@@ -9,7 +9,7 @@
     "page_header_min_height": 54
   },
   "image_quality": {
-    "min_sampled_colors": 12,
+    "min_sampled_colors": 40,
     "min_png_bytes": 3000
   },
   "states": {
